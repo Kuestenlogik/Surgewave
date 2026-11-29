@@ -523,7 +523,7 @@ public sealed class NativeDataHandler : INativeRequestHandler
         // ERROR_USER_MAPPED_FILE). Holding it across a backpressured write to a slow consumer would
         // stretch that window over the whole response.
         BigEndianWriter writer;
-        using (var read = await FetchWithLongPollAsync(topicPartition, log, offset, maxBytes, maxWaitMs, cancellationToken))
+        using (var read = await FetchWithLongPollAsync(context, topicPartition, log, offset, maxBytes, maxWaitMs, cancellationToken))
         {
             writer = ReframeFetchResponse(read, log.HighWatermark);
         }
@@ -603,11 +603,18 @@ public sealed class NativeDataHandler : INativeRequestHandler
     }
 
     /// <summary>
-    /// Reads the partition, long-polling until data arrives or the deadline passes. Each retry
-    /// disposes the empty read before taking the next one, so at most one storage lease is held
-    /// at a time (#78).
+    /// Reads the partition, long-polling until data arrives, the deadline passes, or a request that is not a fetch
+    /// waits behind this one on its connection (#308). Each retry disposes the empty read before taking the next
+    /// one, so at most one storage lease is held at a time (#78).
     /// </summary>
+    /// <remarks>
+    /// The requests of a connection are carried out in turn, so whatever is read behind a waiting fetch waits with
+    /// it. A consumer that had cancelled its fetch got its last commit answered only when the fetch's wait was over;
+    /// the fetch gives way instead and is answered with what there is, which its client reads as "nothing yet" or
+    /// no longer reads at all.
+    /// </remarks>
     private async ValueTask<ContiguousBatchRead> FetchWithLongPollAsync(
+        NativeRequestContext context,
         TopicPartition topicPartition,
         IPartitionLog log,
         long offset,
@@ -617,21 +624,46 @@ public sealed class NativeDataHandler : INativeRequestHandler
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(maxWaitMs);
         var read = await _logManager.ReadContiguousAsync(topicPartition, offset, maxBytes, cancellationToken);
+        if (read.Data.Length > 0 || maxWaitMs <= 0)
+            return read;
 
-        while (read.Data.Length == 0 && maxWaitMs > 0 && DateTime.UtcNow < deadline)
+        // Ends both waits below when the first of them is over, so neither is left behind.
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var anotherRequest = context.AnotherRequestWaitsAsync(waiting.Token);
+        try
         {
-            var remainingMs = (int)(deadline - DateTime.UtcNow).TotalMilliseconds;
-            if (remainingMs <= 0) break;
+            while (read.Data.Length == 0 && DateTime.UtcNow < deadline && !anotherRequest.IsCompleted)
+            {
+                var remainingMs = (int)(deadline - DateTime.UtcNow).TotalMilliseconds;
+                if (remainingMs <= 0) break;
 
-            await log.WaitForDataAsync(offset, TimeSpan.FromMilliseconds(Math.Min(remainingMs, 1000)), cancellationToken);
+                var data = log.WaitForDataAsync(offset, TimeSpan.FromMilliseconds(Math.Min(remainingMs, 1000)), waiting.Token);
+                if (await Task.WhenAny(data, anotherRequest).ConfigureAwait(false) == anotherRequest)
+                {
+                    await waiting.CancelAsync().ConfigureAwait(false);
+                    try { await data.ConfigureAwait(false); }
+                    catch (OperationCanceledException) { /* the wait for data, ended here */ }
+                    break;
+                }
 
-            // Re-read regardless of whether WaitForDataAsync returned true
-            // (handles race conditions where data arrived but notification was missed)
-            read.Dispose();
-            read = await _logManager.ReadContiguousAsync(topicPartition, offset, maxBytes, cancellationToken);
+                await data.ConfigureAwait(false);
+
+                // Re-read regardless of whether WaitForDataAsync returned true
+                // (handles race conditions where data arrived but notification was missed)
+                read.Dispose();
+                read = await _logManager.ReadContiguousAsync(topicPartition, offset, maxBytes, cancellationToken);
+            }
+
+            // The broker stopping ends the wait as well, and is not answered as "nothing yet".
+            cancellationToken.ThrowIfCancellationRequested();
+            return read;
         }
-
-        return read;
+        finally
+        {
+            await waiting.CancelAsync().ConfigureAwait(false);
+            try { await anotherRequest.ConfigureAwait(false); }
+            catch (OperationCanceledException) { /* the wait for another request, ended here */ }
+        }
     }
 
     private async Task HandleListOffsetsAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)

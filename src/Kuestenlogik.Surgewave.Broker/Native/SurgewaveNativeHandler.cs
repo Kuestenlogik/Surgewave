@@ -218,8 +218,12 @@ public sealed class SurgewaveNativeHandler
                 // Start reader and processor as concurrent tasks. The reader has a token of its own: it reads for
                 // as long as the processor answers.
                 using var readerStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                var readerTask = ReadRequestsAsync(pipeReader, requestChannel.Writer, readerStop.Token);
-                var processorTask = ProcessPipelinedRequestsAsync(responder, subscriptionManager, requestChannel.Reader, cancellationToken);
+
+                // What the reader has read and the processor has not begun: a fetch that waits for data gives
+                // way to a request that waits behind it (#308).
+                var backlog = new ConnectionBacklog();
+                var readerTask = ReadRequestsAsync(pipeReader, requestChannel.Writer, backlog, readerStop.Token);
+                var processorTask = ProcessPipelinedRequestsAsync(responder, subscriptionManager, requestChannel.Reader, backlog, cancellationToken);
 
                 // Wait for either to complete (reader finishes on disconnect, processor on channel completion)
                 var first = await Task.WhenAny(readerTask, processorTask);
@@ -267,6 +271,7 @@ public sealed class SurgewaveNativeHandler
     private async Task ReadRequestsAsync(
         PipeReader pipeReader,
         ChannelWriter<PendingNativeRequest> writer,
+        ConnectionBacklog backlog,
         CancellationToken cancellationToken)
     {
         try
@@ -320,6 +325,9 @@ public sealed class SurgewaveNativeHandler
                         decompressedPayload = NativeCompressionCodec.DecompressWithHeader(
                             rentedPayload.AsSpan(0, header.PayloadLength));
                     }
+
+                    // Said before it is queued: the request being carried out may be waiting for exactly this.
+                    backlog.Arrived(header.OpCode);
 
                     // Enqueue for processing (blocks if channel is full = backpressure)
                     await writer.WriteAsync(new PendingNativeRequest(header, rentedPayload, header.PayloadLength, decompressedPayload), cancellationToken);
@@ -385,14 +393,16 @@ public sealed class SurgewaveNativeHandler
         NativeConnectionResponder responder,
         StreamSubscriptionManager? subscriptionManager,
         ChannelReader<PendingNativeRequest> reader,
+        ConnectionBacklog backlog,
         CancellationToken cancellationToken)
     {
         // One reusable context per connection: this loop is the single reader and awaits each
         // handler to completion, so only Header changes between requests (#83).
-        var context = new NativeRequestContext(responder, _config, subscriptionManager);
+        var context = new NativeRequestContext(responder, _config, subscriptionManager, backlog);
 
         await foreach (var request in reader.ReadAllAsync(cancellationToken))
         {
+            backlog.Taken(request.Header.OpCode);
             try
             {
                 // Determine actual payload (decompressed or original slice)

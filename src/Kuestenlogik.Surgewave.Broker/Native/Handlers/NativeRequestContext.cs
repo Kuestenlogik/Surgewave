@@ -15,16 +15,27 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Handlers;
 public sealed class NativeRequestContext
 {
     private readonly NativeConnectionResponder _responder;
+    private readonly ConnectionBacklog? _backlog;
 
     internal NativeRequestContext(
         NativeConnectionResponder responder,
         BrokerConfig config,
-        StreamSubscriptionManager? subscriptionManager)
+        StreamSubscriptionManager? subscriptionManager,
+        ConnectionBacklog? backlog = null)
     {
         _responder = responder;
         Config = config;
         SubscriptionManager = subscriptionManager;
+        _backlog = backlog;
     }
+
+    /// <summary>
+    /// Completes when a request that is not a fetch has been read off this connection and waits behind the one
+    /// being carried out (#308): what a request that waits for something gives way to. Cancelled with
+    /// <paramref name="cancellationToken"/>, and by nothing else on a connection that does not say what it has read.
+    /// </summary>
+    public Task AnotherRequestWaitsAsync(CancellationToken cancellationToken)
+        => _backlog?.AnotherRequestWaitsAsync(cancellationToken) ?? Task.Delay(Timeout.Infinite, cancellationToken);
 
     /// <summary>Header of the request currently being processed. Changes per request.</summary>
     public SurgewaveRequestHeader Header { get; private set; }
