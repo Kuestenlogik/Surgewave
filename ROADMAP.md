@@ -50,11 +50,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#271](https://github.com/Kuestenlogik/Surgewave/issues/271) **bug(broker): a broker reports ready before it is registered with the controller** 
 - [#273](https://github.com/Kuestenlogik/Surgewave/issues/273) **feat(broker): separate advertised listeners for clients inside and outside the cluster network** 
 - [#274](https://github.com/Kuestenlogik/Surgewave/issues/274) **bug(deploy): Control UI liveness, scaling a live release, and what was rendered but not run** 
-- [#277](https://github.com/Kuestenlogik/Surgewave/issues/277) **test: Clustering.Tests and IntegrationTests run their test collections one after another** 
-- [#278](https://github.com/Kuestenlogik/Surgewave/issues/278) **bug(raft): leftovers from the transport and start-order fix** 
-- [#279](https://github.com/Kuestenlogik/Surgewave/issues/279) **bug(packaging): the installed broker reads no appsettings.json (.deb and MSI)** 
-- [#280](https://github.com/Kuestenlogik/Surgewave/issues/280) **bug(image): no HTTP/3 in the broker image, and its health check fails under a private certificate** 
-- [#282](https://github.com/Kuestenlogik/Surgewave/issues/282) **bug(connect): the embedded Connect worker is usable on one broker of a cluster only** 
 
 ### v0.8 — Streams & client parity
 
@@ -68,6 +63,11 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#239](https://github.com/Kuestenlogik/Surgewave/issues/239) **chore(kafka): StreamsGroup RPCs are offered without a streams.version feature** 
 - [#241](https://github.com/Kuestenlogik/Surgewave/issues/241) **fix(client): the connection retry loop has no overall limit and no exception type of its own** 
 - [#242](https://github.com/Kuestenlogik/Surgewave/issues/242) **fix(client): blocking waits left in the Confluent compatibility builders and in ComputeAssignments** 
+- [#277](https://github.com/Kuestenlogik/Surgewave/issues/277) **test: Clustering.Tests and IntegrationTests run their test collections one after another** 
+- [#278](https://github.com/Kuestenlogik/Surgewave/issues/278) **bug(raft): leftovers from the transport and start-order fix** 
+- [#279](https://github.com/Kuestenlogik/Surgewave/issues/279) **bug(packaging): the installed broker reads no appsettings.json (.deb and MSI)** 
+- [#280](https://github.com/Kuestenlogik/Surgewave/issues/280) **bug(image): no HTTP/3 in the broker image, and its health check fails under a private certificate** 
+- [#282](https://github.com/Kuestenlogik/Surgewave/issues/282) **bug(connect): the embedded Connect worker is usable on one broker of a cluster only** 
 - [#283](https://github.com/Kuestenlogik/Surgewave/issues/283) **bug(clustering): errors seen in cluster starts that were not traced** 
 - [#284](https://github.com/Kuestenlogik/Surgewave/issues/284) **bug(deploy): the Helm chart cannot enable TLS, and docs outside the deployment pages still describe the ports wrongly** 
 - [#286](https://github.com/Kuestenlogik/Surgewave/issues/286) **feat(groups): initial rebalance delay for a new group, and leftovers from the consumer-close investigation** 
