@@ -49,7 +49,9 @@ public sealed class RateLimiterTests : IAsyncDisposable
     [Fact]
     public void RateLimiter_ExceedLimit_ReturnsWaitTime()
     {
-        var limiter = new RateLimiter(100);
+        // On a clock that stands still: at 100 tokens a second a token is back after 10 ms, and on a loaded machine
+        // that much passed between the lines below — the wait was then 0, rightly, and the test failed.
+        var limiter = new RateLimiter(100, new ManualTime());
 
         // Exhaust all tokens
         Assert.True(limiter.TryConsume(100));
@@ -66,19 +68,32 @@ public sealed class RateLimiterTests : IAsyncDisposable
     [Fact]
     public void RateLimiter_RefillsOverTime()
     {
-        var limiter = new RateLimiter(1000); // 1000/sec = 1/ms
+        var time = new ManualTime();
+        var limiter = new RateLimiter(1000, time); // 1000/sec = 1/ms
 
         // Exhaust
         Assert.True(limiter.TryConsume(1000));
         Assert.False(limiter.TryConsume(1));
 
-        // Wait 50ms for refill
-        Thread.Sleep(50);
+        // 50 ms later
+        time.Advance(TimeSpan.FromMilliseconds(50));
         limiter.Refill();
 
-        // Should have some tokens back
-        Assert.True(limiter.AvailableTokens > 0);
+        // A token for each of them is back
+        Assert.Equal(50, limiter.AvailableTokens);
         Assert.True(limiter.TryConsume(1));
+    }
+
+    /// <summary>A clock that moves when the test says.</summary>
+    private sealed class ManualTime : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
     }
 
     [Fact]

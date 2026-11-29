@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Kuestenlogik.Surgewave.Streams;
 
 /// <summary>
@@ -8,6 +6,7 @@ namespace Kuestenlogik.Surgewave.Streams;
 public sealed class RateLimiter
 {
     private readonly long _tokensPerSecond;
+    private readonly TimeProvider _time;
     private long _availableTokens;
     private long _lastRefillTicks;
     private long _throttleCount;
@@ -18,11 +17,17 @@ public sealed class RateLimiter
     public long AvailableTokens => Interlocked.Read(ref _availableTokens);
     public bool IsUnlimited => _tokensPerSecond <= 0;
 
-    public RateLimiter(long tokensPerSecond)
+    /// <param name="tokensPerSecond">The rate; zero or less is unlimited.</param>
+    /// <param name="time">
+    /// The clock the bucket refills by; the system's unless given. A test gives its own, so that what it asserts
+    /// about a bucket does not depend on how long the machine took between two of its lines.
+    /// </param>
+    public RateLimiter(long tokensPerSecond, TimeProvider? time = null)
     {
         _tokensPerSecond = tokensPerSecond;
+        _time = time ?? TimeProvider.System;
         _availableTokens = tokensPerSecond;
-        _lastRefillTicks = Stopwatch.GetTimestamp();
+        _lastRefillTicks = _time.GetTimestamp();
     }
 
     /// <summary>
@@ -79,9 +84,9 @@ public sealed class RateLimiter
 
     private void RefillInternal()
     {
-        var now = Stopwatch.GetTimestamp();
+        var now = _time.GetTimestamp();
         var lastTicks = Interlocked.Read(ref _lastRefillTicks);
-        var elapsedMs = (now - lastTicks) * 1000L / Stopwatch.Frequency;
+        var elapsedMs = (now - lastTicks) * 1000L / _time.TimestampFrequency;
 
         if (elapsedMs <= 0)
             return;
