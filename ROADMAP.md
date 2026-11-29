@@ -44,12 +44,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#258](https://github.com/Kuestenlogik/Surgewave/issues/258) **bug(clustering): __share_group_state is created again after a controller change** 
 - [#259](https://github.com/Kuestenlogik/Surgewave/issues/259) **test(integration): cluster tests poll, and kill the controller before a follower is in the ISR** 
 - [#263](https://github.com/Kuestenlogik/Surgewave/issues/263) **feat(broker): a broker that falls behind its metadata log, or never gets a quorum — decide the behaviour** 
-- [#264](https://github.com/Kuestenlogik/Surgewave/issues/264) **bug(runtime): the embedded runtime is not gated on the metadata log in a multi-broker quorum** 
-- [#266](https://github.com/Kuestenlogik/Surgewave/issues/266) **bug(clustering): shutdown order and leftovers of a stopping broker** 
-- [#267](https://github.com/Kuestenlogik/Surgewave/issues/267) **refactor(clustering): replace the remaining polls with signals** 
-- [#271](https://github.com/Kuestenlogik/Surgewave/issues/271) **bug(broker): a broker reports ready before it is registered with the controller** 
-- [#273](https://github.com/Kuestenlogik/Surgewave/issues/273) **feat(broker): separate advertised listeners for clients inside and outside the cluster network** 
-- [#274](https://github.com/Kuestenlogik/Surgewave/issues/274) **bug(deploy): Control UI liveness, scaling a live release, and what was rendered but not run** 
 
 ### v0.8 — Streams & client parity
 
@@ -63,6 +57,12 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#239](https://github.com/Kuestenlogik/Surgewave/issues/239) **chore(kafka): StreamsGroup RPCs are offered without a streams.version feature** 
 - [#241](https://github.com/Kuestenlogik/Surgewave/issues/241) **fix(client): the connection retry loop has no overall limit and no exception type of its own** 
 - [#242](https://github.com/Kuestenlogik/Surgewave/issues/242) **fix(client): blocking waits left in the Confluent compatibility builders and in ComputeAssignments** 
+- [#264](https://github.com/Kuestenlogik/Surgewave/issues/264) **bug(runtime): the embedded runtime is not gated on the metadata log in a multi-broker quorum** 
+- [#266](https://github.com/Kuestenlogik/Surgewave/issues/266) **bug(clustering): shutdown order and leftovers of a stopping broker** 
+- [#267](https://github.com/Kuestenlogik/Surgewave/issues/267) **refactor(clustering): replace the remaining polls with signals** 
+- [#271](https://github.com/Kuestenlogik/Surgewave/issues/271) **bug(broker): a broker reports ready before it is registered with the controller** 
+- [#273](https://github.com/Kuestenlogik/Surgewave/issues/273) **feat(broker): separate advertised listeners for clients inside and outside the cluster network** 
+- [#274](https://github.com/Kuestenlogik/Surgewave/issues/274) **bug(deploy): Control UI liveness, scaling a live release, and what was rendered but not run** 
 - [#277](https://github.com/Kuestenlogik/Surgewave/issues/277) **test: Clustering.Tests and IntegrationTests run their test collections one after another** 
 - [#278](https://github.com/Kuestenlogik/Surgewave/issues/278) **bug(raft): leftovers from the transport and start-order fix** 
 - [#279](https://github.com/Kuestenlogik/Surgewave/issues/279) **bug(packaging): the installed broker reads no appsettings.json (.deb and MSI)** 
