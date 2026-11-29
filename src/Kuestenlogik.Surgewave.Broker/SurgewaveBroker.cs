@@ -36,9 +36,17 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _shutdownCts = new();
 
+    // Cancelled first when the broker stops: its connections take no further request and end once what they have
+    // read is answered. _shutdownCts follows when the shutdown timeout has run out, for those that did not.
+    private readonly CancellationTokenSource _drainCts = new();
+
     // Completed when the listener is bound and its connections are accepted, failed with what kept it from binding.
     private readonly TaskCompletionSource _accepting = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<Task> _clientTasks = [];
+
+    // The sockets of the connections being served, so that a stop that has run out of time can close them: a
+    // handler that waits in a read or a write ends with its socket, whatever it does with its token.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<TcpClient, byte> _clients = new();
     private bool _disposed;
 
     // Frozen at construction: the ordered per-connection protocol handlers, walked once per
@@ -296,6 +304,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
     private async Task HandleClientAsync(TcpClient client, CancellationToken cancellationToken)
     {
         using var _ = client;
+        _clients.TryAdd(client, 0);
         var endpoint = client.Client.RemoteEndPoint;
         Log.ClientConnected(_logger, endpoint);
 
@@ -335,6 +344,11 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
             await using var _stream = stream;
             await HandleAsync(stream, clientHost, endpoint, cancellationToken);
         }
+        catch (Exception) when (_drainCts.IsCancellationRequested)
+        {
+            // The broker stops and ended this connection, by its token or by its socket: no error of the client's
+            // and none of the broker's. It was logged as one for every connection that stood (#304).
+        }
         catch (Exception ex)
         {
             Log.ClientError(_logger, ex, endpoint);
@@ -342,6 +356,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         }
         finally
         {
+            _clients.TryRemove(client, out byte _);
             _metrics.DecrementActiveConnections();
             Log.ClientDisconnected(_logger, endpoint);
         }
@@ -380,15 +395,28 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         // depending on pacing), so loop until we've got all four.
         var magicBuffer = new byte[4];
         var totalRead = 0;
-        while (totalRead < 4)
+
+        // A connection that has not said what it speaks has nothing under way, and ends when the broker stops
+        // (#256): a port probe or a client that connected and sent nothing held the stop as an idle client did.
+        using (var unidentified = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _drainCts.Token))
         {
-            var n = await stream.ReadAsync(magicBuffer.AsMemory(totalRead, 4 - totalRead), cancellationToken);
-            if (n == 0)
+            try
             {
-                Log.EndOfStream(_logger, endpoint);
+                while (totalRead < 4)
+                {
+                    var n = await stream.ReadAsync(magicBuffer.AsMemory(totalRead, 4 - totalRead), unidentified.Token);
+                    if (n == 0)
+                    {
+                        Log.EndOfStream(_logger, endpoint);
+                        return;
+                    }
+                    totalRead += n;
+                }
+            }
+            catch (OperationCanceledException) when (_drainCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
                 return;
             }
-            totalRead += n;
         }
 
         // Hand the connection to the first registered protocol handler that claims the peeked
@@ -401,7 +429,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
             if (handler.CanHandle(magicBuffer))
             {
                 await handler.HandleConnectionAsync(
-                    stream, magicBuffer, new ConnectionContext(clientHost, endpoint), cancellationToken);
+                    stream, magicBuffer, new ConnectionContext(clientHost, endpoint, _drainCts.Token), cancellationToken);
                 return;
             }
         }
@@ -418,6 +446,12 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         _listener.Stop();
         Log.ShutdownStoppedListener(_logger);
 
+        // The connections end by themselves from here: none takes a further request, and each closes when what it
+        // had read is answered. The wait below is for requests under way, not for clients to go — it used to be
+        // for the connections as they stood, and a connection with nothing under way, a peer's idle one as much
+        // as a client's, held the broker for the whole shutdown timeout (#256).
+        _drainCts.Cancel();
+
         if (_clientTasks.Count > 0)
         {
             Log.ShutdownWaitingForClients(_logger, _clientTasks.Count);
@@ -429,6 +463,19 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         }
 
         _shutdownCts.Cancel();
+
+        // The connections that are still there end now, with their token and their socket, and the stop returns
+        // when they have: it used to return while their handlers still ran, and what they logged afterwards met a
+        // host that had taken its logging down — an ObjectDisposedException from the event log, which ended the
+        // broker process with an unhandled exception instead of 0 (#304).
+        foreach (var client in _clients.Keys)
+        {
+            try { client.Close(); }
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { /* gone already */ }
+        }
+
+        try { await Task.WhenAll(_clientTasks); }
+        catch (Exception ex) { Log.ShutdownClientError(_logger, ex); }
 
         Log.ShutdownDisposingResources(_logger);
         // Not _logManager: it is the HOST's, handed in through the constructor, and disposing it
@@ -443,6 +490,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         // the second one silent. Whoever created it disposes it.
         _connectorRepositoryManager.Dispose();
         _shutdownCts.Dispose();
+        _drainCts.Dispose();
         _listener.Dispose();
 
         _disposed = true;

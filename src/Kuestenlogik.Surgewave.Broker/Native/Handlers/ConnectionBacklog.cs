@@ -25,6 +25,7 @@ internal sealed class ConnectionBacklog
 {
     private readonly Lock _lock = new();
     private int _waiting;
+    private bool _stopped;
     private TaskCompletionSource? _arrival;
 
     /// <summary>A request was read off the connection and waits to be carried out.</summary>
@@ -37,6 +38,23 @@ internal sealed class ConnectionBacklog
         lock (_lock)
         {
             _waiting++;
+            arrival = _arrival;
+            _arrival = null;
+        }
+
+        arrival?.TrySetResult();
+    }
+
+    /// <summary>
+    /// The connection takes no further request: the broker stops (#256). Whatever waits is to stop waiting, as for
+    /// a request behind it, so that it is answered and the connection can end.
+    /// </summary>
+    public void StopWaiting()
+    {
+        TaskCompletionSource? arrival;
+        lock (_lock)
+        {
+            _stopped = true;
             arrival = _arrival;
             _arrival = null;
         }
@@ -64,7 +82,7 @@ internal sealed class ConnectionBacklog
     {
         lock (_lock)
         {
-            if (_waiting > 0)
+            if (_waiting > 0 || _stopped)
                 return Task.CompletedTask;
 
             _arrival ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

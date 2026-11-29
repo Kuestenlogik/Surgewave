@@ -141,7 +141,7 @@ internal static partial class Log
     [LoggerMessage(Level = LogLevel.Information, Message = "Stopped accepting new connections")]
     public static partial void ShutdownStoppedListener(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Waiting for {ClientCount} active client(s) to complete")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Waiting for {ClientCount} connection(s) to answer what they have read and end")]
     public static partial void ShutdownWaitingForClients(ILogger logger, int clientCount);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Shutdown timeout: {RemainingCount} client(s) still active, forcing disconnect")]

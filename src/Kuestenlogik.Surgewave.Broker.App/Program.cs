@@ -1771,6 +1771,12 @@ surgewaveBroker.SetClusterView(clusterView);
 // the stream, so transports don't need to know which protocol is inside.
 Kuestenlogik.Surgewave.Protocol.SurgewaveStreamHandlerHolder.Instance = surgewaveBroker;
 
+// The client listener and its connections end while the host stops, not after it: the cleanup at the end of this
+// file runs when the host is disposed and its logging with it, and a connection handler that logged then — the end
+// of its connection — met a disposed event log, which ended the process with an unhandled exception (#304). The
+// later DisposeAsync finds the broker stopped.
+app.Lifetime.ApplicationStopping.Register(() => surgewaveBroker.DisposeAsync().AsTask().GetAwaiter().GetResult());
+
 // Register GraphQL broker service (needs LogManager, serializer, and group coordinator).
 // FeatureId literal matches the FeatureId the GraphQL plugin declares for itself.
 if (activatedFeatures.Contains("Surgewave.Api.GraphQL"))

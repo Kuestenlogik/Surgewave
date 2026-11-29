@@ -64,13 +64,14 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
         ConnectionContext context,
         CancellationToken cancellationToken)
         => HandleKafkaConnectionAsync(
-            stream, magic.ToArray(), new ConnectionState(context.ClientHost), context.Endpoint, cancellationToken);
+            stream, magic.ToArray(), new ConnectionState(context.ClientHost), context.Endpoint, context.Draining, cancellationToken);
 
     private async Task HandleKafkaConnectionAsync(
         Stream stream,
         byte[] initialBytes,
         ConnectionState connectionState,
         EndPoint? endpoint,
+        CancellationToken draining,
         CancellationToken cancellationToken)
     {
         // Channel-based pipeline: reader task reads ahead while processor handles current request.
@@ -90,7 +91,9 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
 
         // Start reader and processor as concurrent tasks. The reader has a token of its own: it reads for as long
         // as the processor answers.
-        using var readerStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // It also stops when the broker does (#256): no further request is read, the processor answers what was
+        // read, and the connection ends.
+        using var readerStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, draining);
         var readerTask = ReadKafkaRequestsAsync(stream, initialBytes, requestChannel.Writer, endpoint, readerStop.Token);
         var processorTask = ProcessKafkaRequestsAsync(pipeWriter, connectionState, requestChannel.Reader, endpoint, cancellationToken);
 

@@ -155,7 +155,15 @@ public sealed class SurgewaveNativeHandler
     /// Uses a Channel-based pipeline: reader task reads ahead while processor handles current request.
     /// A SemaphoreSlim serializes all PipeWriter access between the request-processing loop and push-streaming tasks.
     /// </summary>
-    public async Task HandleConnectionAsync(Stream stream, CancellationToken cancellationToken)
+    public Task HandleConnectionAsync(Stream stream, CancellationToken cancellationToken)
+        => HandleConnectionAsync(stream, CancellationToken.None, cancellationToken);
+
+    /// <summary>
+    /// Serves a native connection until the client goes, the broker gives up on it (<paramref name="cancellationToken"/>),
+    /// or the broker stops (<paramref name="draining"/>): then no further request is read, what was read is
+    /// answered, and the connection ends (#256).
+    /// </summary>
+    public async Task HandleConnectionAsync(Stream stream, CancellationToken draining, CancellationToken cancellationToken)
     {
         // Create PipeWriter for efficient response writes (managed buffer pool, zero-allocation)
         var pipeWriter = PipeWriter.Create(stream, new StreamPipeWriterOptions(minimumBufferSize: 4096));
@@ -217,11 +225,12 @@ public sealed class SurgewaveNativeHandler
 
                 // Start reader and processor as concurrent tasks. The reader has a token of its own: it reads for
                 // as long as the processor answers.
-                using var readerStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                using var readerStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, draining);
 
                 // What the reader has read and the processor has not begun: a fetch that waits for data gives
-                // way to a request that waits behind it (#308).
+                // way to a request that waits behind it (#308), and to the broker stopping (#256).
                 var backlog = new ConnectionBacklog();
+                using var stopsWaiting = draining.Register(backlog.StopWaiting);
                 var readerTask = ReadRequestsAsync(pipeReader, requestChannel.Writer, backlog, readerStop.Token);
                 var processorTask = ProcessPipelinedRequestsAsync(responder, subscriptionManager, requestChannel.Reader, backlog, cancellationToken);
 
