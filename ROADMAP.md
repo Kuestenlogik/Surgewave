@@ -34,6 +34,41 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#174](https://github.com/Kuestenlogik/Surgewave/issues/174) **deps: 12 outdated packages in the main repo** `area:multi`
 - [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
 - [#178](https://github.com/Kuestenlogik/Surgewave/issues/178) **Keep the licence assignment per project and check it in CI** `area:multi`
+- [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
+- [#243](https://github.com/Kuestenlogik/Surgewave/issues/243) **test(clustering): waits that poll instead of waiting on a signal — leader election, replication, ISR** 
+- [#248](https://github.com/Kuestenlogik/Surgewave/issues/248) **bug(kafka): request encoders write the header's client id as a compact string** 
+- [#254](https://github.com/Kuestenlogik/Surgewave/issues/254) **test(integration): cluster fixtures overwrite the registered inter-broker protocol level** 
+- [#255](https://github.com/Kuestenlogik/Surgewave/issues/255) **bug(clustering): a controller without quorum spends its whole shutdown deadline on hand-overs that cannot commit** 
+- [#256](https://github.com/Kuestenlogik/Surgewave/issues/256) **bug(broker): disposing a broker waits the full shutdown timeout on idle inter-broker connections** 
+- [#257](https://github.com/Kuestenlogik/Surgewave/issues/257) **bug(clustering): the heartbeat monitor awaits failure handlers one after another** 
+- [#258](https://github.com/Kuestenlogik/Surgewave/issues/258) **bug(clustering): __share_group_state is created again after a controller change** 
+- [#259](https://github.com/Kuestenlogik/Surgewave/issues/259) **test(integration): cluster tests poll, and kill the controller before a follower is in the ISR** 
+- [#263](https://github.com/Kuestenlogik/Surgewave/issues/263) **feat(broker): a broker that falls behind its metadata log, or never gets a quorum — decide the behaviour** 
+- [#264](https://github.com/Kuestenlogik/Surgewave/issues/264) **bug(runtime): the embedded runtime is not gated on the metadata log in a multi-broker quorum** 
+- [#266](https://github.com/Kuestenlogik/Surgewave/issues/266) **bug(clustering): shutdown order and leftovers of a stopping broker** 
+- [#267](https://github.com/Kuestenlogik/Surgewave/issues/267) **refactor(clustering): replace the remaining polls with signals** 
+- [#271](https://github.com/Kuestenlogik/Surgewave/issues/271) **bug(broker): a broker reports ready before it is registered with the controller** 
+- [#273](https://github.com/Kuestenlogik/Surgewave/issues/273) **feat(broker): separate advertised listeners for clients inside and outside the cluster network** 
+- [#274](https://github.com/Kuestenlogik/Surgewave/issues/274) **bug(deploy): Control UI liveness, scaling a live release, and what was rendered but not run** 
+- [#277](https://github.com/Kuestenlogik/Surgewave/issues/277) **test: Clustering.Tests and IntegrationTests run their test collections one after another** 
+- [#278](https://github.com/Kuestenlogik/Surgewave/issues/278) **bug(raft): leftovers from the transport and start-order fix** 
+- [#279](https://github.com/Kuestenlogik/Surgewave/issues/279) **bug(packaging): the installed broker reads no appsettings.json (.deb and MSI)** 
+- [#280](https://github.com/Kuestenlogik/Surgewave/issues/280) **bug(image): no HTTP/3 in the broker image, and its health check fails under a private certificate** 
+- [#282](https://github.com/Kuestenlogik/Surgewave/issues/282) **bug(connect): the embedded Connect worker is usable on one broker of a cluster only** 
+- [#283](https://github.com/Kuestenlogik/Surgewave/issues/283) **bug(clustering): errors seen in cluster starts that were not traced** 
+- [#284](https://github.com/Kuestenlogik/Surgewave/issues/284) **bug(deploy): the Helm chart cannot enable TLS, and docs outside the deployment pages still describe the ports wrongly** 
+- [#286](https://github.com/Kuestenlogik/Surgewave/issues/286) **feat(groups): initial rebalance delay for a new group, and leftovers from the consumer-close investigation** 
+- [#288](https://github.com/Kuestenlogik/Surgewave/issues/288) **feat(kafka): answer a failed request with UNKNOWN_SERVER_ERROR instead of closing the connection** 
+- [#292](https://github.com/Kuestenlogik/Surgewave/issues/292) **bug(hosting): two in-process brokers with memory storage collide on cluster.id in the working directory** 
+- [#293](https://github.com/Kuestenlogik/Surgewave/issues/293) **bug(endpoints): listeners that ignore the address they are given** 
+- [#294](https://github.com/Kuestenlogik/Surgewave/issues/294) **chore(tests): Cli.IntegrationTests does not build the Tool it runs, and two container fixtures are unused** 
+- [#295](https://github.com/Kuestenlogik/Surgewave/issues/295) **feat(raft): directory flush on Linux and the refusal of a 0.6.0 metadata log are not verified on a running broker** 
+- [#296](https://github.com/Kuestenlogik/Surgewave/issues/296) **feat(clustering): a starting broker knows its controller before startup returns, and the cluster fixture waits for every broker to know it** 
+- [#297](https://github.com/Kuestenlogik/Surgewave/issues/297) **bug(native): ElectLeader over the native protocol elects nobody, so surgewave partitions elect-leader does nothing in a cluster** 
+- [#298](https://github.com/Kuestenlogik/Surgewave/issues/298) **feat(clustering): leftovers of the leaderless partition (#253)** 
+- [#299](https://github.com/Kuestenlogik/Surgewave/issues/299) **bug(admin): other answers that describe only the broker asked, left by #272** 
+- [#300](https://github.com/Kuestenlogik/Surgewave/issues/300) **bug(native): an operation's deliberate refusals are InvalidOperationExceptions, so every such exception is answered InvalidRequest** 
+- [#301](https://github.com/Kuestenlogik/Surgewave/issues/301) **feat(client): a response timeout for a broker that is there and does not answer, and what #289 did not exercise** 
 
 ### v0.8 — Streams & client parity
 
@@ -41,6 +76,12 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#43](https://github.com/Kuestenlogik/Surgewave/issues/43) **Native client: multi-broker bootstrap & failover** 
 - [#44](https://github.com/Kuestenlogik/Surgewave/issues/44) **StreamsProducer: transactional changelog writes** 
 - [#45](https://github.com/Kuestenlogik/Surgewave/issues/45) **Confluent compat: real partition assignment callbacks in Consumer** 
+- [#132](https://github.com/Kuestenlogik/Surgewave/issues/132) **feat(groups): rack-aware partition assignment** 
+- [#192](https://github.com/Kuestenlogik/Surgewave/issues/192) **feat(streams): Streams groups v1 — StreamsGroupHeartbeat/Describe v1, API 93, AssignorName, MISSING_CLIENT_TAGS (KIP-1331, KIP-1357)** 
+- [#193](https://github.com/Kuestenlogik/Surgewave/issues/193) **feat(share-groups): share.version 2 dead-letter queue and the AlterOffsets epoch bump (KIP-1191, KAFKA-20910)** 
+- [#239](https://github.com/Kuestenlogik/Surgewave/issues/239) **chore(kafka): StreamsGroup RPCs are offered without a streams.version feature** 
+- [#241](https://github.com/Kuestenlogik/Surgewave/issues/241) **fix(client): the connection retry loop has no overall limit and no exception type of its own** 
+- [#242](https://github.com/Kuestenlogik/Surgewave/issues/242) **fix(client): blocking waits left in the Confluent compatibility builders and in ComputeAssignments** 
 
 ### v0.9 — Protocol plugins & transport
 
@@ -48,6 +89,17 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#25](https://github.com/Kuestenlogik/Surgewave/issues/25) **QUIC retransmit statistics** `area:observability` `track:transport`
 - [#62](https://github.com/Kuestenlogik/Surgewave/issues/62) **Surgewave.Client schema introspection for Bowire discovery (adopt Client.SchemaRegistry, drop Confluent)** 
 - [#70](https://github.com/Kuestenlogik/Surgewave/issues/70) **Config decoupling: native IConfiguration canonical, Kafka-style properties as an optional compat mapping layer** 
+- [#65](https://github.com/Kuestenlogik/Surgewave/issues/65) **Normalize schema-registry package naming (SchemaRegistry vs Schema.Registry) + fill placeholder descriptions** 
+- [#81](https://github.com/Kuestenlogik/Surgewave/issues/81) **perf(transport): sendfile (SendFileAsync) for closed-segment fetch via the dormant DataSource seam** 
+- [#115](https://github.com/Kuestenlogik/Surgewave/issues/115) **Split the Surgewave client SDK into a stable contract layer + separable impl (so downstream plugins bind only to the contract)** 
+- [#130](https://github.com/Kuestenlogik/Surgewave/issues/130) **chore(api): declare and enforce the public contract surface for the plugin ecosystem** 
+- [#135](https://github.com/Kuestenlogik/Surgewave/issues/135) **test(plugins): recommended-plugin catalog, plugins recommend CLI and Control banner ship with zero tests** 
+- [#136](https://github.com/Kuestenlogik/Surgewave/issues/136) **test(broker): cover the RequiresLicense activation gate, /api/license and the Control license client** 
+- [#244](https://github.com/Kuestenlogik/Surgewave/issues/244) **feat(clustering): gaps left by offline log directories (#162)** 
+- [#245](https://github.com/Kuestenlogik/Surgewave/issues/245) **feat(clustering): check the cluster id on Raft RPCs too (#203)** 
+- [#246](https://github.com/Kuestenlogik/Surgewave/issues/246) **bug(kafka): CreateTopics checks Kafka makes that Surgewave does not yet (#202)** 
+- [#247](https://github.com/Kuestenlogik/Surgewave/issues/247) **docs(kafka): conformance page and KIP-951 leader hints** 
+- [#249](https://github.com/Kuestenlogik/Surgewave/issues/249) **bug(kafka): admin API gaps found behind kafka-topics --describe (#240)** 
 
 ### v0.10 — Multi-tenancy & data mesh
 
@@ -65,6 +117,14 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#66](https://github.com/Kuestenlogik/Surgewave/issues/66) **Fine-grained role authorization on the broker REST/gRPC surface** 
 - [#153](https://github.com/Kuestenlogik/Surgewave/issues/153) **Extract the client-side runtime (Core / Protocol / Transport / Client) into its own repository** `area:multi`
 - [#155](https://github.com/Kuestenlogik/Surgewave/issues/155) **Publish reference assemblies for the commercial packages so their code compiles without shipping the implementation** `area:plugin-sdk`
+- [#68](https://github.com/Kuestenlogik/Surgewave/issues/68) **Broker REST auth: enforce audience + graceful [Authorize] with auth disabled** 
+- [#88](https://github.com/Kuestenlogik/Surgewave/issues/88) **deps: lift the SQLitePCLRaw.lib.e_sqlite3 audit suppression (GHSA-2m69-gcr7-jv3q) once upstream ships a patched version** 
+- [#128](https://github.com/Kuestenlogik/Surgewave/issues/128) **feat(security): CIDR host patterns for ACLs** 
+- [#143](https://github.com/Kuestenlogik/Surgewave/issues/143) **Edge in the main repo is superseded by the Surgewave.Edge sibling repo — migrate and remove** 
+- [#145](https://github.com/Kuestenlogik/Surgewave/issues/145) **Gateway duplicates the gRPC contract of Api.Grpc.Server — with visible semantic drift** 
+- [#146](https://github.com/Kuestenlogik/Surgewave/issues/146) **Move the client DI extensions out of the server hosting package** 
+- [#206](https://github.com/Kuestenlogik/Surgewave/issues/206) **SurgewaveRuntime as a first-class host: one composition root shared with the broker app, documented for in-process hosting** 
+- [#238](https://github.com/Kuestenlogik/Surgewave/issues/238) **feat(clustering): fence a broker the controller sees not making replication progress (#162 option 2)** 
 
 ### Later
 
@@ -73,7 +133,17 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [Kuestenlogik/Surgewave.Bootcamp#6](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/6) **deps: SSH.NET and SQLitePCLRaw with known advisories in the lessons** 
 - [#185](https://github.com/Kuestenlogik/Surgewave/issues/185) **Document the public API of the src/ libraries and drop the CS1591/CS1573 suppression** 
 - [Kuestenlogik/Surgewave.Bootcamp#8](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/8) **Lesson code: clear the analyzer warnings and fix unit-11/lesson-6 (SurgewaveAdminClient no longer exists)** 
+- [#184](https://github.com/Kuestenlogik/Surgewave/issues/184) **Flaky integration test: ControllerFailoverTests.AfterTheControllerDies_TheClusterCanStillCreateATopic** 
+- [#233](https://github.com/Kuestenlogik/Surgewave/issues/233) **Internal sinks write to their topic's partition leader in a cluster** 
+- [#235](https://github.com/Kuestenlogik/Surgewave/issues/235) **Flaky cluster tests: the admin client finds no controller ("Failed while waiting for controller") under load** 
+- [#303](https://github.com/Kuestenlogik/Surgewave/issues/303) **bug(broker): a record's size is bounded nowhere on produce, and a batch larger than the fetch is not delivered on the memory-mapped read path** 
+- [#304](https://github.com/Kuestenlogik/Surgewave/issues/304) **Broker on Windows ends with an unhandled exception at shutdown: a client error logged to the event log after its logger was disposed** 
+- [Kuestenlogik/Surgewave.Ai#44](https://github.com/Kuestenlogik/Surgewave.Ai/issues/44) **MCP tools call the broker's gRPC API with the caller's token, not the server's own identity** 
+- [Kuestenlogik/Surgewave.Bootcamp#1](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/1) **Lessons need an API-currency pass against Surgewave 0.3.x** 
+- [Kuestenlogik/Surgewave.Bootcamp#2](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/2) **unit-11 lesson-6 has never compiled: SurgewaveAdminClient does not exist** 
+- [Kuestenlogik/Surgewave.Connectors#33](https://github.com/Kuestenlogik/Surgewave.Connectors/issues/33) **Package icon: use Surgewave's generated icon.png instead of the old black-disc copy** 
+- [Kuestenlogik/Surgewave.Governance#4](https://github.com/Kuestenlogik/Surgewave.Governance/issues/4) **The broker plugin is never packaged — only the Control UI plugin is** 
 
 ---
 
-*Generated 2026-11-28 from [Project #4](https://github.com/orgs/Kuestenlogik/projects/4).*
+*Generated 2026-11-29 from [Project #4](https://github.com/orgs/Kuestenlogik/projects/4).*
