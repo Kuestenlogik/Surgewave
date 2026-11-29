@@ -71,12 +71,50 @@ public sealed class CoordinatorCluster : IAsyncDisposable
         return Brokers.Single(b => b.BrokerId == id);
     }
 
-    /// <summary>Stops a broker; the cluster takes over its partitions.</summary>
+    /// <summary>
+    /// Stops a broker once every partition it leads has another in-sync replica; the cluster takes over its
+    /// partitions.
+    /// </summary>
+    /// <remarks>
+    /// A partition starts with its leader as its only in-sync replica, and the others join as they catch up. A
+    /// broker stopped before that leaves its partitions without a leader until it is back (#253), and a test that
+    /// stopped it right after creating a topic — or after the first transaction had created
+    /// <c>__transaction_state</c> — then depended on whether the followers had been quick: once in CI they had not,
+    /// and the producer that was to take the transactional id over waited for a coordinator that could not be
+    /// elected (#259). The wait is for the partitions' own signal, on a broker that stays.
+    /// </remarks>
     public async Task StopAsync(SurgewaveRuntime broker)
     {
+        await HasAnInSyncSuccessorForWhatItLeadsAsync(broker);
         _stopped.Add(broker);
         await broker.DisposeAsync();
         _output.WriteLine($"broker {broker.BrokerId} stopped");
+    }
+
+    private async Task HasAnInSyncSuccessorForWhatItLeadsAsync(SurgewaveRuntime broker)
+    {
+        var state = Running.First(b => b != broker).ClusterState!;
+        while (true)
+        {
+            var changed = state.PartitionsChanged;
+            var alone = state.PartitionStates
+                .Where(p => p.Value.LeaderBrokerId == broker.BrokerId && p.Value.Replicas.Count > 1
+                    && state.GetIsrSnapshot(p.Key).Count < 2)
+                .Select(p => p.Key.ToString())
+                .ToList();
+            if (alone.Count == 0)
+                return;
+
+            try
+            {
+                await changed.WaitAsync(TimeSpan.FromSeconds(60));
+            }
+            catch (TimeoutException)
+            {
+                throw new TimeoutException(
+                    $"broker {broker.BrokerId} is still the only in-sync replica of {string.Join(", ", alone)}: no follower joined their ISR");
+            }
+        }
     }
 
     public async ValueTask DisposeAsync()

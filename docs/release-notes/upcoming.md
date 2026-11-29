@@ -137,6 +137,11 @@ request of the unclean type for the partitions it wants back at once; see
 [Failover](../clustering/failover.md). A preferred `ElectLeaders`, a rebalance and a reassignment no longer fall
 back to a replica that is not in sync.
 
+A partition starts with its leader as its only in-sync replica; the other replicas join the ISR as they catch up,
+which on an idle cluster is a matter of moments. Until they have, the leader is the partition's last in-sync
+replica, and a leader that fails in that time leaves the partition without one until it is back. Kafka starts a
+partition with all its replicas in sync and has no such window; Surgewave does not yet (#306).
+
 "No leader" is a `LeaderChanged` entry with leader `-1` in the metadata log, which a 0.6.0 broker reads as a
 request to elect the first ISR member; a cluster is upgraded as a whole.
 
