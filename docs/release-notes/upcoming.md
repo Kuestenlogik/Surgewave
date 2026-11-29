@@ -1,23 +1,28 @@
 ---
-title: <what this delivery is about, as a sentence — it is the release's heading, not its version>
-version: <X.Y.Z, no leading v>
+title: A consumer that stops at once, and a new topic that survives its leader
+version: 0.7.1
 ---
 
-<One-sentence summary of what the release is about. Sets the frame
-before Highlights drops into specifics.>
-
-## Highlights
-
-### <Headline of the first major change> (#issue)
-
-<2-4 sentences. What changed, why it matters to the user, where to
-look in the docs / settings.>
-
-### <Headline of the second major change> (#issue)
-
-<...>
+0.7.1 closes two gaps that 0.7.0 left open. A native consumer that is stopped ends within a round trip instead of
+waiting out the fetch it had cancelled, and a new partition starts with its live replicas in sync, so it has a
+successor for its leader from the moment it is created. Both are changes in the broker: a cluster gets them by
+upgrading its brokers, a client alone does not.
 
 ## Fixes
+
+### A consumer's dispose no longer waits behind the fetch it cancelled (#308)
+
+A broker carries out the requests of a connection one after another. A fetch that finds no data waits for some,
+for as long as the client asked for, and whatever the client sent behind it waited with it. A consumer whose
+`ConsumeAsync` was cancelled and that was then disposed sent its last commit behind the fetch it had just
+cancelled, and `DisposeAsync` returned when the fetch's wait was over: about 3.5 seconds on an idle topic, and a
+host that stops several consumers one after another needed that for each of them.
+
+A fetch that waits now gives way to a request that is not a fetch and waits behind it on the same connection: it
+is answered at once with what there is, and the request behind it is carried out. Measured against an embedded
+broker, the dispose of such a consumer takes 1 to 10 ms instead of 3.5 s. A fetch that waits is not ended by
+another fetch behind it, so a client with several partitions on one connection keeps its waits. The fix is in the
+broker; the client is unchanged.
 
 ### A new topic survives the loss of a leader from the moment it is created (#306)
 
@@ -27,17 +32,3 @@ that fails then leaves the partition without one until it is back. A new partiti
 the controller holds to be alive in its ISR, as in Kafka: their logs are as empty as the leader's. A replica that
 is in the ISR and never fetches is taken out by the leader after its lag time, as before; until then an `acks=all`
 produce waits for it.
-
-## Breaking changes
-
-<Only when real. Each change has been on a back-compat ramp through the
-prior minor and is removed in this release.>
-
-### <Title of the breaking change> (#issue)
-
-<What changed on the wire / API / package surface, what to do to migrate.>
-
-## Acknowledgements
-
-<Optional. Short. Names contributors who exercised the rc series or
-reported the bugs that landed as fixes.>
