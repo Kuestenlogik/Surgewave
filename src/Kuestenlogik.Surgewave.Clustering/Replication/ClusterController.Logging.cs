@@ -47,6 +47,10 @@ public sealed partial class ClusterController
         Message = "{Topic}-{Partition} is left without a leader: broker {BrokerId} was its last in-sync replica, and the topic does not allow an unclean election (unclean.leader.election.enable)")]
     private partial void LogLeftWithoutLeader(string topic, int partition, int brokerId);
 
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Giving up the hand-over of the partitions this broker leads ({Count} in all): a leadership decision did not commit, and the next would not either")]
+    private partial void LogHandoversGivenUp(int count);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "No replicas available for {Topic}-{Partition}")]
     private partial void LogNoReplicasAvailable(string topic, int partition);
 

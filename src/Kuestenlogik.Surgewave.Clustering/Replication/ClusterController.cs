@@ -533,7 +533,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                 var state = _clusterState.GetPartitionState(tp);
                 if (state != null)
                 {
-                    var eligibleLeaders = state.Isr.Where(b => b != _config.BrokerId).ToList();
+                    // A successor that is alive (#255): the ISR may still hold a broker that is gone, and a
+                    // partition handed to it was led by nobody the moment this broker left.
+                    var eligibleLeaders = state.Isr.Where(b => b != _config.BrokerId && IsEligibleLeader(b)).ToList();
                     if (eligibleLeaders.Count > 0)
                     {
                         var newLeader = eligibleLeaders.First();
@@ -543,7 +545,12 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                             // Not "no eligible leader" — the ISR had one. Either this broker is not
                             // the controller and may not elect, or the commit did not land.
                             LogLeadershipHandoverFailed(tp.Topic, tp.Partition, newLeader);
-                            continue;
+
+                            // Neither will be different for the next partition (#255): a controller without its
+                            // quorum waited out a commit that could not come for each of them in turn, and spent
+                            // its whole shutdown on that, the step-down after it included.
+                            LogHandoversGivenUp(partitionsToTransfer.Count);
+                            break;
                         }
 
                         var (electedLeader, index) = elected.Value;
@@ -1142,7 +1149,13 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         var index = await ProposeAsync(MetadataCommandType.IsrChanged, data, ct);
         if (index < 0) return false;
 
-        return await _raftNode.WaitForCommitOfAsync(index, data, TimeSpan.FromSeconds(5), ct);
+        if (await _raftNode.WaitForCommitOfAsync(index, data, TimeSpan.FromSeconds(5), ct))
+            return true;
+
+        // Said, as for every other decision: a controller that waited here for a quorum it no longer had left
+        // no line of it in the log (#255).
+        LogRaftCommitTimeout("IsrChanged", index);
+        return false;
     }
 
     /// <summary>

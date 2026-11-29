@@ -1539,7 +1539,13 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// </summary>
     /// <param name="timeout">Maximum time to wait for leader election to complete</param>
     /// <param name="ct">Cancellation token</param>
-    /// <returns>True if shutdown was graceful (new leader elected or was not leader)</returns>
+    /// <returns>True if shutdown was graceful (new leader elected, was not leader, or there is no other voter)</returns>
+    /// <remarks>
+    /// A leader that is the only voter has nobody to follow it, and does not wait for one (#255): it used to wait
+    /// out the whole timeout for a leader that could not come, which was half the shutdown timeout of every broker
+    /// that runs alone. Where there are other voters, the wait is for this node's own word of the next leader,
+    /// not a look every 50 ms.
+    /// </remarks>
     public async Task<bool> GracefulShutdownAsync(TimeSpan timeout, CancellationToken ct = default)
     {
         // Mark as shutting down to prevent new elections
@@ -1573,22 +1579,38 @@ public sealed partial class RaftNode : IAsyncDisposable
             LogGracefulShutdownHandlerError(ex);
         }
 
-        // Wait for a new leader to be elected
-        var deadline = DateTimeOffset.UtcNow + timeout;
-        while (DateTimeOffset.UtcNow < deadline && !ct.IsCancellationRequested)
+        // Nobody else can lead: there is no election to wait for.
+        if (PeerIds.Count == 0)
         {
-            // Check if a new leader has been elected (not us)
-            if (_leaderId.HasValue && _leaderId.Value != NodeId)
-            {
-                LogGracefulShutdownNewLeader(_leaderId.Value);
-                return true;
-            }
-
-            await Task.Delay(50, ct);
+            LogGracefulShutdownNoOtherVoter();
+            return true;
         }
 
-        LogGracefulShutdownTimeout();
-        return false;
+        // Wait for a new leader to be elected: told by the node itself, when it hears from one.
+        var elected = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnLeadershipChanged(RaftLeadership leadership)
+        {
+            if (leadership.LeaderId is { } leader && leader != NodeId)
+                elected.TrySetResult(leader);
+        }
+
+        LeadershipChanged += OnLeadershipChanged;
+        try
+        {
+            OnLeadershipChanged(Leadership);
+            var newLeader = await elected.Task.WaitAsync(timeout, ct).ConfigureAwait(false);
+            LogGracefulShutdownNewLeader(newLeader);
+            return true;
+        }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+        {
+            LogGracefulShutdownTimeout();
+            return false;
+        }
+        finally
+        {
+            LeadershipChanged -= OnLeadershipChanged;
+        }
     }
 
     private Task SendHeartbeatsAsync(CancellationToken ct)
@@ -2067,6 +2089,9 @@ public sealed partial class RaftNode : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Graceful shutdown complete: new leader is broker {LeaderId}")]
     private partial void LogGracefulShutdownNewLeader(int leaderId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Graceful shutdown: stepped down, and there is no other voter to lead")]
+    private partial void LogGracefulShutdownNoOtherVoter();
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Graceful shutdown timeout: no new leader elected")]
     private partial void LogGracefulShutdownTimeout();
