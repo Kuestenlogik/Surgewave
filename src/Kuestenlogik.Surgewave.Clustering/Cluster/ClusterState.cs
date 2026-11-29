@@ -451,7 +451,16 @@ public sealed class ClusterState
             return _partitionStates.TryGetValue(tp, out var state) ? [.. state.Replicas] : [];
     }
 
-    public void AssignReplicas(TopicPartition tp, List<int> replicas, int minIsr = 1)
+    /// <summary>
+    /// Sets a partition's replicas. A partition that has no leader yet gets its first replica as its leader, and
+    /// starts with <paramref name="initialIsr"/> in sync where one is given (#306).
+    /// </summary>
+    /// <param name="initialIsr">
+    /// The replicas a new partition starts with in sync: their logs are as empty as the leader's. Without it the
+    /// partition starts with its leader alone, and the others join as they catch up. Ignored for a partition that
+    /// has a leader: its ISR is what that leader has reported.
+    /// </param>
+    public void AssignReplicas(TopicPartition tp, List<int> replicas, int minIsr = 1, IReadOnlyList<int>? initialIsr = null)
     {
         lock (_stateLock)
         {
@@ -464,6 +473,13 @@ public sealed class ClusterState
             if (state.LeaderBrokerId == -1 && replicas.Count > 0)
             {
                 ElectLeader(tp, replicas[0]);
+
+                // The election put the leader in; the others follow in the order of the replicas.
+                foreach (var replica in initialIsr ?? [])
+                {
+                    if (replicas.Contains(replica) && !state.Isr.Contains(replica))
+                        state.Isr.Add(replica);
+                }
             }
         }
         _topicsChanged.Notify();

@@ -19,9 +19,14 @@ look in the docs / settings.>
 
 ## Fixes
 
-### <Grouped fix headline> (#issue, #issue)
+### A new topic survives the loss of a leader from the moment it is created (#306)
 
-<1-3 sentences per group.>
+A partition started with its leader as its only in-sync replica; the other replicas joined the ISR when the leader
+had seen them fetch. For that long the leader was the partition's last in-sync replica, and since 0.7.0 a leader
+that fails then leaves the partition without one until it is back. A new partition now starts with every replica
+the controller holds to be alive in its ISR, as in Kafka: their logs are as empty as the leader's. A replica that
+is in the ISR and never fetches is taken out by the leader after its lag time, as before; until then an `acks=all`
+produce waits for it.
 
 ## Breaking changes
 

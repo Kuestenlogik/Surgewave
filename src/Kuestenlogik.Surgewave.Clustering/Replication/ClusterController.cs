@@ -901,6 +901,21 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             () => CreateTopicInTurnAsync(topic, partitionCount, replicationFactor, config, replicaAssignment, ct));
     }
 
+    /// <summary>
+    /// The replicas a new partition starts with in sync (#306): its leader, and those of the others this controller
+    /// holds to be alive, with their log directory online.
+    /// </summary>
+    /// <remarks>
+    /// The logs of a new partition are empty, so its replicas are in sync from the start, and Kafka starts it so.
+    /// It used to start with its leader alone, the others joining when the leader had seen them fetch: for that
+    /// long the leader was the partition's last in-sync replica, and a leader that fails then leaves the partition
+    /// without one until it is back (#253). A replica held to be failed is left out: it would hold up every
+    /// acks=all produce until the leader gave up on it. One that is in and never fetches is taken out by the leader
+    /// after its lag time, as any other.
+    /// </remarks>
+    private List<int> InitialIsr(List<int> replicas)
+        => [.. replicas.Where((replica, position) => position == 0 || IsEligibleLeader(replica))];
+
     private async Task<bool> CreateTopicInTurnAsync(
         string topic,
         int partitionCount,
@@ -923,10 +938,13 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         // The client's own placement as it is, in its order — its first replica is the preferred leader (#202); the
         // broker that took the request checked it. Without one the controller places the replicas.
         var assignments = Enumerable.Range(0, partitionCount)
-            .Select(p => new PartitionAssignment(
-                p,
-                replicaAssignment is not null ? [.. replicaAssignment[p]] : _replicaAssignment.AssignReplicas(brokerIds, p, replicationFactor),
-                _config.MinInSyncReplicas))
+            .Select(p =>
+            {
+                List<int> replicas = replicaAssignment is not null
+                    ? [.. replicaAssignment[p]]
+                    : _replicaAssignment.AssignReplicas(brokerIds, p, replicationFactor);
+                return new PartitionAssignment(p, replicas, _config.MinInSyncReplicas, InitialIsr(replicas));
+            })
             .ToList();
 
         var topicId = Guid.NewGuid();
@@ -978,7 +996,8 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         foreach (var partition in partitions)
         {
             var replicas = _replicaAssignment.AssignReplicas(brokerIds, partition, replicationFactor);
-            var assignCmd = new PartitionAssignedCommand(topic, partition, replicas, _config.MinInSyncReplicas);
+            var assignCmd = new PartitionAssignedCommand(
+                topic, partition, replicas, _config.MinInSyncReplicas, InitialIsr(replicas));
             var assignData = JsonSerializer.SerializeToUtf8Bytes(assignCmd, ClusteringJsonContext.Default.PartitionAssignedCommand);
 
             var index = await ProposeAsync(MetadataCommandType.PartitionAssigned, assignData, ct);

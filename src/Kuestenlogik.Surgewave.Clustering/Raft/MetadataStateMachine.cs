@@ -208,7 +208,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
 
         _clusterState.AddTopic(topic);
         foreach (var assignment in cmd.Assignments ?? [])
-            Assign(cmd.Name, assignment.Partition, assignment.Replicas, assignment.MinIsr);
+            Assign(cmd.Name, assignment.Partition, assignment.Replicas, assignment.MinIsr, assignment.Isr);
         LogTopicCreated(cmd.Name, cmd.PartitionCount, cmd.ReplicationFactor);
     }
 
@@ -226,14 +226,14 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         var cmd = JsonSerializer.Deserialize(data, ClusteringJsonContext.Default.PartitionAssignedCommand);
         if (cmd == null) return;
 
-        Assign(cmd.Topic, cmd.Partition, cmd.Replicas, cmd.MinIsr);
+        Assign(cmd.Topic, cmd.Partition, cmd.Replicas, cmd.MinIsr, cmd.Isr);
     }
 
     // A partition's replicas, from a topic's creation or a later assignment.
-    private void Assign(string topic, int partition, List<int> replicas, int minIsr)
+    private void Assign(string topic, int partition, List<int> replicas, int minIsr, List<int>? isr)
     {
         var tp = new TopicPartition { Topic = topic, Partition = partition };
-        _clusterState.AssignReplicas(tp, replicas, minIsr);
+        _clusterState.AssignReplicas(tp, replicas, minIsr, isr);
 
         // The same half ApplyLeaderChanged was missing (#165), in the place a new topic actually
         // goes through: creating one commits TopicCreated and PartitionAssigned and NEVER a
@@ -391,7 +391,15 @@ public sealed record TopicCreatedCommand(
 );
 
 /// <summary>The replicas of one partition of a topic being created; the first is its leader.</summary>
-public sealed record PartitionAssignment(int Partition, List<int> Replicas, int MinIsr);
+/// <param name="Partition">The partition's index.</param>
+/// <param name="Replicas">Its replicas, the preferred leader first.</param>
+/// <param name="MinIsr">How many replicas have to be in sync for an acks=all produce.</param>
+/// <param name="Isr">
+/// The replicas a NEW partition starts with in sync (#306): those the controller held to be alive when it assigned
+/// them, whose logs are as empty as the leader's. Null in an entry written before 0.8.0, which starts with the leader
+/// alone as it did then. Not applied to a partition that exists: its ISR is what its leader reported since.
+/// </param>
+public sealed record PartitionAssignment(int Partition, List<int> Replicas, int MinIsr, List<int>? Isr = null);
 
 /// <summary>
 /// Command to delete a topic.
@@ -405,7 +413,9 @@ public sealed record PartitionAssignedCommand(
     string Topic,
     int Partition,
     List<int> Replicas,
-    int MinIsr
+    int MinIsr,
+    // As PartitionAssignment.Isr: where a new partition starts, null in an entry written before 0.8.0.
+    List<int>? Isr = null
 );
 
 /// <summary>

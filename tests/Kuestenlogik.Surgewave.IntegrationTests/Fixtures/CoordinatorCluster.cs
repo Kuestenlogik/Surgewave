@@ -91,6 +91,17 @@ public sealed class CoordinatorCluster : IAsyncDisposable
         _output.WriteLine($"broker {broker.BrokerId} stopped");
     }
 
+    /// <summary>
+    /// Stops a broker without waiting for anything, as a broker that fails does. For a test of what the cluster
+    /// makes of exactly that; every other test stops a broker with <see cref="StopAsync"/>.
+    /// </summary>
+    public async Task StopAtOnceAsync(SurgewaveRuntime broker)
+    {
+        _stopped.Add(broker);
+        await broker.DisposeAsync();
+        _output.WriteLine($"broker {broker.BrokerId} stopped at once");
+    }
+
     private async Task HasAnInSyncSuccessorForWhatItLeadsAsync(SurgewaveRuntime broker)
     {
         var state = Running.First(b => b != broker).ClusterState!;
