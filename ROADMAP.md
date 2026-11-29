@@ -55,10 +55,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#279](https://github.com/Kuestenlogik/Surgewave/issues/279) **bug(packaging): the installed broker reads no appsettings.json (.deb and MSI)** 
 - [#280](https://github.com/Kuestenlogik/Surgewave/issues/280) **bug(image): no HTTP/3 in the broker image, and its health check fails under a private certificate** 
 - [#282](https://github.com/Kuestenlogik/Surgewave/issues/282) **bug(connect): the embedded Connect worker is usable on one broker of a cluster only** 
-- [#283](https://github.com/Kuestenlogik/Surgewave/issues/283) **bug(clustering): errors seen in cluster starts that were not traced** 
-- [#284](https://github.com/Kuestenlogik/Surgewave/issues/284) **bug(deploy): the Helm chart cannot enable TLS, and docs outside the deployment pages still describe the ports wrongly** 
-- [#286](https://github.com/Kuestenlogik/Surgewave/issues/286) **feat(groups): initial rebalance delay for a new group, and leftovers from the consumer-close investigation** 
-- [#288](https://github.com/Kuestenlogik/Surgewave/issues/288) **feat(kafka): answer a failed request with UNKNOWN_SERVER_ERROR instead of closing the connection** 
 
 ### v0.8 — Streams & client parity
 
@@ -72,6 +68,10 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#239](https://github.com/Kuestenlogik/Surgewave/issues/239) **chore(kafka): StreamsGroup RPCs are offered without a streams.version feature** 
 - [#241](https://github.com/Kuestenlogik/Surgewave/issues/241) **fix(client): the connection retry loop has no overall limit and no exception type of its own** 
 - [#242](https://github.com/Kuestenlogik/Surgewave/issues/242) **fix(client): blocking waits left in the Confluent compatibility builders and in ComputeAssignments** 
+- [#283](https://github.com/Kuestenlogik/Surgewave/issues/283) **bug(clustering): errors seen in cluster starts that were not traced** 
+- [#284](https://github.com/Kuestenlogik/Surgewave/issues/284) **bug(deploy): the Helm chart cannot enable TLS, and docs outside the deployment pages still describe the ports wrongly** 
+- [#286](https://github.com/Kuestenlogik/Surgewave/issues/286) **feat(groups): initial rebalance delay for a new group, and leftovers from the consumer-close investigation** 
+- [#288](https://github.com/Kuestenlogik/Surgewave/issues/288) **feat(kafka): answer a failed request with UNKNOWN_SERVER_ERROR instead of closing the connection** 
 - [#292](https://github.com/Kuestenlogik/Surgewave/issues/292) **bug(hosting): two in-process brokers with memory storage collide on cluster.id in the working directory** 
 - [#293](https://github.com/Kuestenlogik/Surgewave/issues/293) **bug(endpoints): listeners that ignore the address they are given** 
 - [#294](https://github.com/Kuestenlogik/Surgewave/issues/294) **chore(tests): Cli.IntegrationTests does not build the Tool it runs, and two container fixtures are unused** 
