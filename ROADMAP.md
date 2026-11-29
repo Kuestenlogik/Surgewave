@@ -36,14 +36,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#178](https://github.com/Kuestenlogik/Surgewave/issues/178) **Keep the licence assignment per project and check it in CI** `area:multi`
 - [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
 - [#243](https://github.com/Kuestenlogik/Surgewave/issues/243) **test(clustering): waits that poll instead of waiting on a signal — leader election, replication, ISR** 
-- [#248](https://github.com/Kuestenlogik/Surgewave/issues/248) **bug(kafka): request encoders write the header's client id as a compact string** 
-- [#254](https://github.com/Kuestenlogik/Surgewave/issues/254) **test(integration): cluster fixtures overwrite the registered inter-broker protocol level** 
-- [#255](https://github.com/Kuestenlogik/Surgewave/issues/255) **bug(clustering): a controller without quorum spends its whole shutdown deadline on hand-overs that cannot commit** 
-- [#256](https://github.com/Kuestenlogik/Surgewave/issues/256) **bug(broker): disposing a broker waits the full shutdown timeout on idle inter-broker connections** 
-- [#257](https://github.com/Kuestenlogik/Surgewave/issues/257) **bug(clustering): the heartbeat monitor awaits failure handlers one after another** 
-- [#258](https://github.com/Kuestenlogik/Surgewave/issues/258) **bug(clustering): __share_group_state is created again after a controller change** 
-- [#259](https://github.com/Kuestenlogik/Surgewave/issues/259) **test(integration): cluster tests poll, and kill the controller before a follower is in the ISR** 
-- [#263](https://github.com/Kuestenlogik/Surgewave/issues/263) **feat(broker): a broker that falls behind its metadata log, or never gets a quorum — decide the behaviour** 
 
 ### v0.8 — Streams & client parity
 
@@ -57,6 +49,14 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#239](https://github.com/Kuestenlogik/Surgewave/issues/239) **chore(kafka): StreamsGroup RPCs are offered without a streams.version feature** 
 - [#241](https://github.com/Kuestenlogik/Surgewave/issues/241) **fix(client): the connection retry loop has no overall limit and no exception type of its own** 
 - [#242](https://github.com/Kuestenlogik/Surgewave/issues/242) **fix(client): blocking waits left in the Confluent compatibility builders and in ComputeAssignments** 
+- [#248](https://github.com/Kuestenlogik/Surgewave/issues/248) **bug(kafka): request encoders write the header's client id as a compact string** 
+- [#254](https://github.com/Kuestenlogik/Surgewave/issues/254) **test(integration): cluster fixtures overwrite the registered inter-broker protocol level** 
+- [#255](https://github.com/Kuestenlogik/Surgewave/issues/255) **bug(clustering): a controller without quorum spends its whole shutdown deadline on hand-overs that cannot commit** 
+- [#256](https://github.com/Kuestenlogik/Surgewave/issues/256) **bug(broker): disposing a broker waits the full shutdown timeout on idle inter-broker connections** 
+- [#257](https://github.com/Kuestenlogik/Surgewave/issues/257) **bug(clustering): the heartbeat monitor awaits failure handlers one after another** 
+- [#258](https://github.com/Kuestenlogik/Surgewave/issues/258) **bug(clustering): __share_group_state is created again after a controller change** 
+- [#259](https://github.com/Kuestenlogik/Surgewave/issues/259) **test(integration): cluster tests poll, and kill the controller before a follower is in the ISR** 
+- [#263](https://github.com/Kuestenlogik/Surgewave/issues/263) **feat(broker): a broker that falls behind its metadata log, or never gets a quorum — decide the behaviour** 
 - [#264](https://github.com/Kuestenlogik/Surgewave/issues/264) **bug(runtime): the embedded runtime is not gated on the metadata log in a multi-broker quorum** 
 - [#266](https://github.com/Kuestenlogik/Surgewave/issues/266) **bug(clustering): shutdown order and leftovers of a stopping broker** 
 - [#267](https://github.com/Kuestenlogik/Surgewave/issues/267) **refactor(clustering): replace the remaining polls with signals** 
