@@ -1,32 +1,16 @@
 ---
-title: <what this delivery is about, as a sentence — it is the release's heading, not its version>
-version: <X.Y.Z, no leading v>
+title: Metadata that survives a power loss, and a client that notices a broker is gone
+version: 0.7.0
 ---
 
-<One-sentence summary of what the release is about. Sets the frame
-before Highlights drops into specifics.>
+0.7.0 goes on where 0.6.0 stopped: at what a cluster does when something fails. Acknowledged metadata is on disk
+before it counts, a partition whose last in-sync replica is gone waits for it instead of losing what it had
+acknowledged, and a controller that takes office deals with the failures it finds. On the client's side the native
+client notices a broker that vanished without a word, and its consumers end with the connection instead of waiting
+on it. It carries breaking changes, among them the format of the metadata log on disk; an existing cluster is
+upgraded as a whole and created anew, not broker by broker.
 
 ## Highlights
-
-### <Headline of the first major change> (#issue)
-
-<2-4 sentences. What changed, why it matters to the user, where to
-look in the docs / settings.>
-
-### <Headline of the second major change> (#issue)
-
-<...>
-
-## Fixes
-
-### The replication listener binds the address you name (#285)
-
-`Surgewave:ReplicationBindAddress` says which address the replication listener binds. Unset it is every IPv4
-interface, as before, which is what a cluster on several hosts needs. A broker whose peers all run on its own
-host sets `127.0.0.1` and is then not reachable on that port from outside. The embedded broker
-(`SurgewaveRuntime`) does this by itself whenever its client listener is on loopback, so a cluster started in a
-test or on a developer's machine no longer listens on every interface, which on Windows raised a firewall prompt
-for each new checkout.
 
 ### Acknowledged metadata survives a power loss (#260, #261, #262)
 
@@ -46,6 +30,43 @@ repaired by itself.
 
 Proposals made at the same time could reach the log file in the opposite order to their indexes. They are written
 in the order of their indexes now.
+
+
+### A partition whose last in-sync replica fails waits for it (#253)
+
+When the only in-sync replica of a partition failed, the controller elected any live replica, and what the failed
+leader had acknowledged and that replica had not fetched was lost. The partition now has no leader until the
+in-sync replica is back, as in Kafka, and is elected again with nothing lost; a topic that prefers availability
+sets `unclean.leader.election.enable=true`. What changes for a cluster that relied on the old behaviour is under
+[Breaking changes](#breaking-changes), and [Failover](../clustering/failover.md) describes it.
+
+### The native client notices a broker that is gone, and its consumers end with the connection (#289)
+
+A broker that closes its connection says so. A host that loses power, or a network that drops its packets, says
+nothing, and the native client waited on such a connection for as long as it ran. Its connections are now kept
+alive: over TCP the operating system probes a connection that carries nothing, over QUIC the connection has an
+idle timeout and is kept alive while the broker answers. With the defaults a broker that vanished is noticed
+after about 30 seconds; `TransportOptions.KeepAliveTime`, `KeepAliveInterval` and `KeepAliveRetryCount` set the
+times, and `KeepAliveTime = Timeout.InfiniteTimeSpan` turns it off.
+
+`SurgewavePrefetchingConsumer` retried every failed fetch every 100 ms, also on a connection that was lost, and
+`ConsumeAsync` then waited for a message with no end. It hands out what it had fetched and then fails with the
+`IOException` the connection ended with. A streaming consumer no longer drops the records the broker pushes
+before the answer to its Subscribe is read. And with pipelining off, a request cancelled while its answer was
+awaited left that answer for the next request, which failed with "Request ID mismatch" or waited behind it; the
+connection is closed instead, and the next request says so.
+
+
+## Fixes
+
+### The replication listener binds the address you name (#285)
+
+`Surgewave:ReplicationBindAddress` says which address the replication listener binds. Unset it is every IPv4
+interface, as before, which is what a cluster on several hosts needs. A broker whose peers all run on its own
+host sets `127.0.0.1` and is then not reachable on that port from outside. The embedded broker
+(`SurgewaveRuntime`) does this by itself whenever its client listener is on loopback, so a cluster started in a
+test or on a developer's machine no longer listens on every interface, which on Windows raised a firewall prompt
+for each new checkout.
 
 ### Live brokers are no longer reported failed while one peer does not answer (#251)
 
@@ -92,22 +113,6 @@ controller took, as while the office changes hands, was `InternalError` too; it 
 code `NotController` (23), which says that nothing was done and asking again may work. A client that does not
 know the code reads it as an unknown error.
 
-### The native client notices a broker that is gone, and its consumers end with the connection (#289)
-
-A broker that closes its connection says so. A host that loses power, or a network that drops its packets, says
-nothing, and the native client waited on such a connection for as long as it ran. Its connections are now kept
-alive: over TCP the operating system probes a connection that carries nothing, over QUIC the connection has an
-idle timeout and is kept alive while the broker answers. With the defaults a broker that vanished is noticed
-after about 30 seconds; `TransportOptions.KeepAliveTime`, `KeepAliveInterval` and `KeepAliveRetryCount` set the
-times, and `KeepAliveTime = Timeout.InfiniteTimeSpan` turns it off.
-
-`SurgewavePrefetchingConsumer` retried every failed fetch every 100 ms, also on a connection that was lost, and
-`ConsumeAsync` then waited for a message with no end. It hands out what it had fetched and then fails with the
-`IOException` the connection ended with. A streaming consumer no longer drops the records the broker pushes
-before the answer to its Subscribe is read. And with pipelining off, a request cancelled while its answer was
-awaited left that answer for the next request, which failed with "Request ID mismatch" or waited behind it; the
-connection is closed instead, and the next request says so.
-
 ## Breaking changes
 
 ### `ISurgewaveTransport.ConnectionEnded` has no default (#289)
@@ -143,8 +148,3 @@ keeps its metadata only if it is created anew with this release. `raft-state.jso
 
 `RaftPersistence.AppendEntriesAsync` and `TruncateLogAsync` no longer take a cancellation token: the write is
 queued when the call returns and completes when it is on disk.
-
-## Acknowledgements
-
-<Optional. Short. Names contributors who exercised the rc series or
-reported the bugs that landed as fixes.>

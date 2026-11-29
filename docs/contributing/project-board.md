@@ -39,7 +39,7 @@ The roadmap, in-flight work, and bug triage all live on the [Surgewave Project b
 ## Milestones and releases
 
 A milestone is a release: its title is the version and the theme, `vX.Y — <theme>`, as in the other Küstenlogik
-products (`v0.6 — Correctness & durability`, `v0.7 — Hygiene: CI, dependencies, licences`, … `v1.0 — First stable`).
+products (`v0.6 — Correctness & durability`, `v0.7 — Durability & failure handling`, … `v1.0 — First stable`).
 Until 2026-11-04 the open milestones were ordered sections `M<n> — <theme>` that got their version only at the release
 cut; they were renamed to the versions they ship in.
 
