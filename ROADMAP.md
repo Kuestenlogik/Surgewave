@@ -66,9 +66,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#296](https://github.com/Kuestenlogik/Surgewave/issues/296) **feat(clustering): a starting broker knows its controller before startup returns, and the cluster fixture waits for every broker to know it** 
 - [#297](https://github.com/Kuestenlogik/Surgewave/issues/297) **bug(native): ElectLeader over the native protocol elects nobody, so surgewave partitions elect-leader does nothing in a cluster** 
 - [#298](https://github.com/Kuestenlogik/Surgewave/issues/298) **feat(clustering): leftovers of the leaderless partition (#253)** 
-- [#299](https://github.com/Kuestenlogik/Surgewave/issues/299) **bug(admin): other answers that describe only the broker asked, left by #272** 
-- [#300](https://github.com/Kuestenlogik/Surgewave/issues/300) **bug(native): an operation's deliberate refusals are InvalidOperationExceptions, so every such exception is answered InvalidRequest** 
-- [#301](https://github.com/Kuestenlogik/Surgewave/issues/301) **feat(client): a response timeout for a broker that is there and does not answer, and what #289 did not exercise** 
 
 ### v0.8 — Streams & client parity
 
@@ -82,6 +79,9 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#239](https://github.com/Kuestenlogik/Surgewave/issues/239) **chore(kafka): StreamsGroup RPCs are offered without a streams.version feature** 
 - [#241](https://github.com/Kuestenlogik/Surgewave/issues/241) **fix(client): the connection retry loop has no overall limit and no exception type of its own** 
 - [#242](https://github.com/Kuestenlogik/Surgewave/issues/242) **fix(client): blocking waits left in the Confluent compatibility builders and in ComputeAssignments** 
+- [#299](https://github.com/Kuestenlogik/Surgewave/issues/299) **bug(admin): other answers that describe only the broker asked, left by #272** 
+- [#300](https://github.com/Kuestenlogik/Surgewave/issues/300) **bug(native): an operation's deliberate refusals are InvalidOperationExceptions, so every such exception is answered InvalidRequest** 
+- [#301](https://github.com/Kuestenlogik/Surgewave/issues/301) **feat(client): a response timeout for a broker that is there and does not answer, and what #289 did not exercise** 
 
 ### v0.9 — Protocol plugins & transport
 
