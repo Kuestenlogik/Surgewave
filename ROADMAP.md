@@ -48,8 +48,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#243](https://github.com/Kuestenlogik/Surgewave/issues/243) **test(clustering): waits that poll instead of waiting on a signal — leader election, replication, ISR** 
 - [#248](https://github.com/Kuestenlogik/Surgewave/issues/248) **bug(kafka): request encoders write the header's client id as a compact string** 
 - [#254](https://github.com/Kuestenlogik/Surgewave/issues/254) **test(integration): cluster fixtures overwrite the registered inter-broker protocol level** 
-- [#255](https://github.com/Kuestenlogik/Surgewave/issues/255) **bug(clustering): a controller without quorum spends its whole shutdown deadline on hand-overs that cannot commit** 
-- [#256](https://github.com/Kuestenlogik/Surgewave/issues/256) **bug(broker): disposing a broker waits the full shutdown timeout on idle inter-broker connections** 
 - [#257](https://github.com/Kuestenlogik/Surgewave/issues/257) **bug(clustering): the heartbeat monitor awaits failure handlers one after another** 
 - [#258](https://github.com/Kuestenlogik/Surgewave/issues/258) **bug(clustering): __share_group_state is created again after a controller change** 
 - [#259](https://github.com/Kuestenlogik/Surgewave/issues/259) **test(integration): cluster tests poll, and kill the controller before a follower is in the ISR** 
@@ -134,7 +132,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#233](https://github.com/Kuestenlogik/Surgewave/issues/233) **Internal sinks write to their topic's partition leader in a cluster** 
 - [#235](https://github.com/Kuestenlogik/Surgewave/issues/235) **Flaky cluster tests: the admin client finds no controller ("Failed while waiting for controller") under load** 
 - [#303](https://github.com/Kuestenlogik/Surgewave/issues/303) **bug(broker): a record's size is bounded nowhere on produce, and a batch larger than the fetch is not delivered on the memory-mapped read path** 
-- [#304](https://github.com/Kuestenlogik/Surgewave/issues/304) **Broker on Windows ends with an unhandled exception at shutdown: a client error logged to the event log after its logger was disposed** 
 - [Kuestenlogik/Surgewave.Ai#44](https://github.com/Kuestenlogik/Surgewave.Ai/issues/44) **MCP tools call the broker's gRPC API with the caller's token, not the server's own identity** 
 - [Kuestenlogik/Surgewave.Bootcamp#1](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/1) **Lessons need an API-currency pass against Surgewave 0.3.x** 
 - [Kuestenlogik/Surgewave.Bootcamp#2](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/2) **unit-11 lesson-6 has never compiled: SurgewaveAdminClient does not exist** 
