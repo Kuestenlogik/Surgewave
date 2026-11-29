@@ -28,27 +28,24 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [Kuestenlogik/Surgewave.Connectors#9](https://github.com/Kuestenlogik/Surgewave.Connectors/issues/9) **G17 — Flink connector** `area:connect`
 - [Kuestenlogik/Surgewave.Ai#8](https://github.com/Kuestenlogik/Surgewave.Ai/issues/8) **G26 — AI pipeline cost tracking** 
 
-### v0.7 — Hygiene: CI, dependencies, licences
-
-- [#173](https://github.com/Kuestenlogik/Surgewave/issues/173) **deps: the same package is pinned at different versions across the repos** `area:multi`
-- [#174](https://github.com/Kuestenlogik/Surgewave/issues/174) **deps: 12 outdated packages in the main repo** `area:multi`
-- [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
-- [#178](https://github.com/Kuestenlogik/Surgewave/issues/178) **Keep the licence assignment per project and check it in CI** `area:multi`
-- [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
-- [#243](https://github.com/Kuestenlogik/Surgewave/issues/243) **test(clustering): waits that poll instead of waiting on a signal — leader election, replication, ISR** 
-
 ### v0.8 — Streams & client parity
 
 - [#42](https://github.com/Kuestenlogik/Surgewave/issues/42) **Streams: cross-instance rebalancing for StreamsConsumer** 
 - [#43](https://github.com/Kuestenlogik/Surgewave/issues/43) **Native client: multi-broker bootstrap & failover** 
 - [#44](https://github.com/Kuestenlogik/Surgewave/issues/44) **StreamsProducer: transactional changelog writes** 
 - [#45](https://github.com/Kuestenlogik/Surgewave/issues/45) **Confluent compat: real partition assignment callbacks in Consumer** 
+- [#173](https://github.com/Kuestenlogik/Surgewave/issues/173) **deps: the same package is pinned at different versions across the repos** `area:multi`
+- [#174](https://github.com/Kuestenlogik/Surgewave/issues/174) **deps: 12 outdated packages in the main repo** `area:multi`
+- [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
+- [#178](https://github.com/Kuestenlogik/Surgewave/issues/178) **Keep the licence assignment per project and check it in CI** `area:multi`
 - [#132](https://github.com/Kuestenlogik/Surgewave/issues/132) **feat(groups): rack-aware partition assignment** 
+- [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
 - [#192](https://github.com/Kuestenlogik/Surgewave/issues/192) **feat(streams): Streams groups v1 — StreamsGroupHeartbeat/Describe v1, API 93, AssignorName, MISSING_CLIENT_TAGS (KIP-1331, KIP-1357)** 
 - [#193](https://github.com/Kuestenlogik/Surgewave/issues/193) **feat(share-groups): share.version 2 dead-letter queue and the AlterOffsets epoch bump (KIP-1191, KAFKA-20910)** 
 - [#239](https://github.com/Kuestenlogik/Surgewave/issues/239) **chore(kafka): StreamsGroup RPCs are offered without a streams.version feature** 
 - [#241](https://github.com/Kuestenlogik/Surgewave/issues/241) **fix(client): the connection retry loop has no overall limit and no exception type of its own** 
 - [#242](https://github.com/Kuestenlogik/Surgewave/issues/242) **fix(client): blocking waits left in the Confluent compatibility builders and in ComputeAssignments** 
+- [#243](https://github.com/Kuestenlogik/Surgewave/issues/243) **test(clustering): waits that poll instead of waiting on a signal — leader election, replication, ISR** 
 - [#248](https://github.com/Kuestenlogik/Surgewave/issues/248) **bug(kafka): request encoders write the header's client id as a compact string** 
 - [#254](https://github.com/Kuestenlogik/Surgewave/issues/254) **test(integration): cluster fixtures overwrite the registered inter-broker protocol level** 
 - [#255](https://github.com/Kuestenlogik/Surgewave/issues/255) **bug(clustering): a controller without quorum spends its whole shutdown deadline on hand-overs that cannot commit** 
