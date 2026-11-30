@@ -38,6 +38,13 @@ public sealed class ControllerEndpointResolver
     /// other voters are never tried — the node waits for one machine while a quorum it could
     /// reach is sitting there. Two, because one failure is a dropped connection and three would
     /// spend another interval on a node that has already stopped twice.
+    /// <para>
+    /// Counted are the failures of the named controller itself. The failures of a broker that started before any
+    /// other voter, and asked a quorum that was not up yet, were counted against the controller named afterwards:
+    /// it was abandoned before it was asked once, and with the remaining voter down it was never asked — the
+    /// broker never registered (#271). And an abandoned controller is asked again once the other voters have been
+    /// tried without an answer: it may have come back, and there is nobody else.
+    /// </para>
     /// </remarks>
     private const int FailuresBeforeRotating = 2;
 
@@ -48,6 +55,14 @@ public sealed class ControllerEndpointResolver
     private int _consecutiveFailures;
     private int _rotation;
     private bool _everSucceeded;
+
+    // The controller the failures below were counted against, how often it failed in a row when it was asked as the
+    // named controller, whether the endpoint resolved last was that one, and how many others failed since it was
+    // abandoned.
+    private int _countedController = -1;
+    private int _controllerFailures;
+    private bool _resolvedTheNamedController;
+    private int _failuresSinceAbandoned;
 
     public ControllerEndpointResolver(ClusteringConfig config, ClusterState clusterState)
     {
@@ -92,10 +107,20 @@ public sealed class ControllerEndpointResolver
         if (controllerId == _config.BrokerId)
             return null;
 
-        if (_consecutiveFailures < FailuresBeforeRotating
+        // Another controller is named: what the one before did not answer says nothing about it.
+        if (controllerId != _countedController)
+        {
+            _countedController = controllerId;
+            _controllerFailures = 0;
+            _failuresSinceAbandoned = 0;
+        }
+
+        _resolvedTheNamedController = false;
+        if (_controllerFailures < FailuresBeforeRotating
             && controllerId >= 0
             && _clusterState.GetBroker(controllerId) is { } controller)
         {
+            _resolvedTheNamedController = true;
             return (controller.Host, controller.ReplicationPort);
         }
 
@@ -107,7 +132,7 @@ public sealed class ControllerEndpointResolver
             // Having decided the named controller is not answering, do not hand it back
             // because the rotation happened to land on it — that is the wait this branch
             // exists to end.
-            var abandoned = _consecutiveFailures >= FailuresBeforeRotating ? controllerId : -1;
+            var abandoned = _controllerFailures >= FailuresBeforeRotating ? controllerId : -1;
 
             for (var offset = 0; offset < _quorum.Count; offset++)
             {
@@ -155,6 +180,8 @@ public sealed class ControllerEndpointResolver
     public void ReportSuccess()
     {
         _consecutiveFailures = 0;
+        _controllerFailures = 0;
+        _failuresSinceAbandoned = 0;
         _everSucceeded = true;
     }
 
@@ -163,5 +190,16 @@ public sealed class ControllerEndpointResolver
     {
         _consecutiveFailures++;
         _rotation++;
+
+        if (_resolvedTheNamedController)
+        {
+            _controllerFailures++;
+        }
+        else if (_controllerFailures >= FailuresBeforeRotating && ++_failuresSinceAbandoned >= Math.Max(1, _quorum.Count - 1))
+        {
+            // The others were tried and did not answer either: the named controller is asked again.
+            _controllerFailures = 0;
+            _failuresSinceAbandoned = 0;
+        }
     }
 }

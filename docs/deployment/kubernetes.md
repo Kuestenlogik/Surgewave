@@ -22,7 +22,8 @@ The manifests work in any namespace.
 ## What a broker cluster needs from Kubernetes
 
 A broker is ready — `/health/ready` answers 200, clients are answered — only once it has caught up
-with the metadata log. That takes a leader, and a leader takes a majority of the controller voters:
+with the metadata log and the controller has registered it. That takes a leader, and a leader takes a
+majority of the controller voters:
 of three brokers, the first one alone is live and not ready; as soon as a second one runs, both are
 ready; the third starts or rejoins at any time. Everything below follows from that.
 
@@ -128,7 +129,7 @@ readinessProbe:
 |-------|----------|---------|
 | startup | `/health/live` | The HTTP endpoint is bound. Holds the other two back until then. |
 | liveness | `/health/live` | The process answers. Never fails for want of a quorum, so a broker that waits for its peers is not restarted. |
-| readiness | `/health/ready` | The broker has caught up with the metadata log. A broker without a quorum is taken out of the client service. |
+| readiness | `/health/ready` | The broker has caught up with the metadata log and is registered with the controller. A broker without a quorum is taken out of the client service. |
 
 A broker binds the HTTP endpoint a few seconds after its process starts, whether or not another
 broker runs: it does not wait for a peer first. The startup probe's `periodSeconds × failureThreshold`

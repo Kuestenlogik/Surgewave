@@ -768,6 +768,8 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // interval (#162).
         var lifecycleLoop = _lifecycleLoop;
         _logManager!.LogDirectory.WentOffline += _ => lifecycleLoop.RequestHeartbeat();
+        // The registration this loop makes is this process's own: the startup handshake waits for it (#271).
+        _clusterController.SetLifecycleIncarnation(lifecycleLoop.IncarnationId);
 
         // Wire up the controller client (gated native/Kafka-wire, Inc5) so the controller can push
         // LeaderAndIsr to remote brokers when topology changes (topic create, reelection).

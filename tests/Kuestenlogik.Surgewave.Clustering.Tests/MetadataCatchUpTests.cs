@@ -113,6 +113,63 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ABrokerIsCaughtUpOnlyOnceTheRegistrationOfThisProcessIsApplied()
+    {
+        // A broker that had applied the log reported ready before the controller had registered it (#271). The
+        // controller places a new topic's replicas on the brokers that are registered: a topic a client created
+        // through the unregistered broker was placed without it.
+        var ct = TestContext.Current.CancellationToken;
+        var broker = NewBroker(
+            NewConfig(brokerId: 2, quorum: "1@localhost:19091,2@localhost:19092,3@localhost:19093"), new UnreachablePeersTransport(),
+            withMembership: true);
+        var thisProcess = Guid.NewGuid();
+        broker.Controller.SetLifecycleIncarnation(thisProcess);
+        await broker.Controller.StartAsync(ct);
+        var caughtUp = broker.Controller.WaitForMetadataCaughtUpAsync(ct);
+        var node = broker.Node.WaitForCaughtUpAsync(ct);
+
+        // Node 1 leads term 2. Its log holds what an earlier run of this broker registered, and the no-op of its term.
+        RaftLogEntry[] log =
+        [
+            Noop(index: 1, term: 1),
+            BrokerRegistered(index: 2, term: 1, brokerId: 2, incarnation: Guid.NewGuid()),
+            Noop(index: 3, term: 2),
+        ];
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(2, 1, 0, 0, log, LeaderCommit: 3), ct)).Success);
+        await node;
+        await broker.Transitions.WhenCarriedOutAsync(ct);
+
+        // The log is applied, and the broker is in it — as the process that ran before. Not this one.
+        Assert.NotNull(broker.State.GetBroker(2));
+        Assert.False(caughtUp.IsCompleted);
+        Assert.False(broker.Controller.IsMetadataCaughtUp);
+
+        // Another broker's registration is not this one's either.
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(
+            2, 1, 3, 2, [BrokerRegistered(index: 4, term: 2, brokerId: 3, incarnation: thisProcess)], LeaderCommit: 4), ct)).Success);
+        Assert.False(caughtUp.IsCompleted);
+
+        // The controller registered this process, and the entry is applied here.
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(
+            2, 1, 4, 2, [BrokerRegistered(index: 5, term: 2, brokerId: 2, incarnation: thisProcess)], LeaderCommit: 5), ct)).Success);
+        await caughtUp;
+        Assert.True(broker.Controller.IsMetadataCaughtUp);
+    }
+
+    [Fact]
+    public async Task ALoneBrokerIsCaughtUpWithItsOwnRegistrationWhenItTookOffice()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var broker = NewBroker(NewConfig(brokerId: 5), new SingleNodeRaftTransport(), withMembership: true);
+
+        await broker.Controller.StartAsync(ct);
+        await broker.Controller.WaitForMetadataCaughtUpAsync(ct);
+
+        Assert.True(broker.Controller.IsController);
+        Assert.NotNull(broker.State.GetBroker(5));
+    }
+
+    [Fact]
     public async Task ABrokerThatStopsBeforeItCaughtUpTellsWhoeverWaits()
     {
         // A voter of three that is alone: no quorum, no leader, nothing to catch up with.
@@ -181,18 +238,21 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
     }
 
     // A broker's metadata side as a host wires it: node, state machine, transition queue, replica manager, controller.
-    private Broker NewBroker(ClusteringConfig config, IRaftTransport transport)
+    private Broker NewBroker(ClusteringConfig config, IRaftTransport transport, bool withMembership = false)
     {
         var state = new ClusterState();
         var logs = new LogManager(Path.Combine(_root, "logs-" + Guid.NewGuid().ToString("N")), new MemoryLogSegmentFactory(), persistTopicsToFile: false);
         _logManagers.Add(logs);
         var replicas = new ReplicaManager(NullLogger<ReplicaManager>.Instance, state, logs, config, new TcpPeerTransport());
         var transitions = new ReplicationTransitionQueue(replicas, config.BrokerId, NullLogger<ReplicationTransitionQueue>.Instance);
+        var membership = TestRaftNode.NewMembership(config, state);
         var node = new RaftNode(
             NullLogger<RaftNode>.Instance, config, new RaftPersistence(NullLogger<RaftPersistence>.Instance, config), transport,
-            new MetadataStateMachine(NullLogger<MetadataStateMachine>.Instance, state, TestRaftNode.NewMembership(config, state), transitions));
+            new MetadataStateMachine(NullLogger<MetadataStateMachine>.Instance, state, membership, transitions));
         var controller = new ClusterController(NullLogger<ClusterController>.Instance, state, replicas, config);
         controller.SetRaftNode(node);
+        if (withMembership)
+            controller.SetMembership(membership);
         controller.SetReplicationTransitions(transitions);
 
         // The controller before the node it follows, the queue after both.
@@ -209,6 +269,16 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
     private static RaftLogEntry Noop(long index, int term) => new()
     {
         Term = term, Index = index, CommandType = MetadataCommandType.Noop, Data = [],
+    };
+
+    private static RaftLogEntry BrokerRegistered(long index, int term, int brokerId, Guid incarnation) => new()
+    {
+        Term = term,
+        Index = index,
+        CommandType = MetadataCommandType.BrokerRegistered,
+        Data = JsonSerializer.SerializeToUtf8Bytes(
+            new BrokerRegisteredCommand(brokerId, "localhost", 9092 + brokerId, null, incarnation),
+            ClusteringJsonContext.Default.BrokerRegisteredCommand),
     };
 
     private static RaftLogEntry TopicCreated(long index, int term, string topic, List<int> replicas) => new()

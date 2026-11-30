@@ -194,6 +194,26 @@ public sealed partial class ClusterMembershipService
                 existingReplicationPort: known.HasExplicitReplicationPort ? known.ReplicationPort : null));
 
         LogReplicatedRegistration(brokerId, recordedEpoch, host, port, interBrokerProtocol);
+        RegistrationApplied?.Invoke(brokerId, incarnationId);
+    }
+
+    /// <summary>
+    /// Raised when a broker's registration from the metadata log has been applied here, with the broker's id and the
+    /// incarnation that registered: the cluster state of this broker holds it from then on (#271).
+    /// </summary>
+    public event Action<int, Guid>? RegistrationApplied;
+
+    /// <summary>The incarnation <paramref name="brokerId"/> is registered with here, if it is registered.</summary>
+    public bool TryGetIncarnation(int brokerId, out Guid incarnationId)
+    {
+        if (_registrations.TryGetValue(brokerId, out var registration))
+        {
+            incarnationId = registration.IncarnationId;
+            return true;
+        }
+
+        incarnationId = default;
+        return false;
     }
 
     /// <summary>

@@ -34,8 +34,8 @@ helm install surgewave ./deployments/helm/surgewave
 
 ## A broker is ready only with a quorum
 
-A broker reports ready only once it has caught up with the metadata log, which takes a majority of
-the brokers. Whatever starts the brokers must start them together and must not wait for one to be
+A broker reports ready only once it has caught up with the metadata log and the controller has
+registered it, which takes a majority of the brokers. Whatever starts the brokers must start them together and must not wait for one to be
 ready before it starts the next; see [Kubernetes](kubernetes.md) and [Docker](docker.md).
 
 ## Production Checklist

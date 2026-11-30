@@ -115,6 +115,47 @@ public sealed class ControllerEndpointResolverTests
     }
 
     [Fact]
+    public void FailuresBeforeAControllerWasNamedAreNotCountedAgainstIt()
+    {
+        // A broker that started first asked a quorum that was not up yet. The controller named afterwards was held
+        // to have failed already and was never asked; with the third voter down, nobody was — the broker never
+        // registered (#271).
+        var state = NewClusterState([]);
+        var resolver = new ControllerEndpointResolver(
+            new ClusteringConfig { BrokerId = 1, ControllerQuorumVoters = "1@controller-1:9093,2@controller-2:9093,3@controller-3:9093" }, state);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            Assert.NotNull(resolver.Resolve());
+            resolver.ReportFailure();
+        }
+
+        state.AddBroker(new BrokerNode { BrokerId = 2, Host = "host-2", Port = 9092, ReplicationPort = 10_002 });
+        state.ControllerId = 2;
+
+        Assert.Equal(("host-2", 10_002), resolver.Resolve());
+    }
+
+    [Fact]
+    public void AnAbandonedControllerIsAskedAgainOnceTheOthersDidNotAnswerEither()
+    {
+        var state = NewClusterState([2]);
+        state.ControllerId = 2;
+        var resolver = new ControllerEndpointResolver(
+            new ClusteringConfig { BrokerId = 1, ControllerQuorumVoters = "1@controller-1:9093,2@controller-2:9093,3@controller-3:9093" }, state);
+
+        // The controller fails twice and is abandoned for the only other voter, which does not answer either.
+        Assert.Equal(("host-2", 10_002), resolver.Resolve());
+        resolver.ReportFailure();
+        Assert.Equal(("host-2", 10_002), resolver.Resolve());
+        resolver.ReportFailure();
+        Assert.Equal(("controller-3", 9093), resolver.Resolve());
+        resolver.ReportFailure();
+
+        // There is nobody else: the controller may be back.
+        Assert.Equal(("host-2", 10_002), resolver.Resolve());
+    }
+
+    [Fact]
     public void AnAnswerRestoresTrustInTheNamedController()
     {
         var state = NewClusterState([1, 2, 3]);

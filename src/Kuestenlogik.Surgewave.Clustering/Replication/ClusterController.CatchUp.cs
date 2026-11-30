@@ -16,6 +16,16 @@ public sealed partial class ClusterController
     /// </summary>
     public void SetReplicationTransitions(ReplicationTransitionQueue transitions) => _transitions = transitions;
 
+    // The incarnation the broker's lifecycle loop registers with at another broker's controller. This controller
+    // registers its own broker with _raftSelfIncarnation when it takes office.
+    private Guid _lifecycleIncarnation;
+
+    /// <summary>
+    /// Sets the incarnation this process registers with when another broker is the controller, so that
+    /// <see cref="WaitForMetadataCaughtUpAsync"/> knows that registration as this process's own (#271).
+    /// </summary>
+    public void SetLifecycleIncarnation(Guid incarnationId) => _lifecycleIncarnation = incarnationId;
+
     /// <summary>
     /// Whether this broker has caught up with the metadata log since it started; see
     /// <see cref="WaitForMetadataCaughtUpAsync"/>.
@@ -41,8 +51,17 @@ public sealed partial class ClusterController
     /// the broker also leads and follows the partitions the log gives it.
     /// </para>
     /// <para>
+    /// And registered (#271), with <see cref="SetMembership"/>: the registration of this process — the controller's
+    /// own when it takes office, any other broker's through its lifecycle loop — is in the metadata log and applied
+    /// here. The controller places the replicas of a new topic on the brokers that are registered, so a broker that
+    /// took a client's request to create one before it was registered itself was left out of that topic for good.
+    /// As a Kafka broker, which starts processing requests only once the controller has registered and unfenced it.
+    /// A registration an earlier run of this broker left in the log does not count: it names another incarnation.
+    /// </para>
+    /// <para>
     /// Not bounded. A broker that cannot reach a quorum has no metadata to answer from and stays not ready for as
-    /// long as that lasts; its Raft node logs every election it loses.
+    /// long as that lasts; its Raft node logs every election it loses. The same holds for a broker the controller
+    /// does not register — one of another cluster, say.
     /// </para>
     /// </remarks>
     public Task WaitForMetadataCaughtUpAsync(CancellationToken ct) => _metadataCaughtUp.Task.WaitAsync(ct);
@@ -55,6 +74,7 @@ public sealed partial class ClusterController
             await raftNode.WaitForCaughtUpAsync(ct).ConfigureAwait(false);
             if (_transitions is { } transitions)
                 await transitions.WhenCarriedOutAsync(ct).ConfigureAwait(false);
+            await WaitForOwnRegistrationAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -69,7 +89,44 @@ public sealed partial class ClusterController
         _metadataCaughtUp.TrySetResult();
     }
 
+    // Completes when the registration of this process is applied to this broker's own cluster state.
+    private async Task WaitForOwnRegistrationAsync(CancellationToken ct)
+    {
+        if (_membership is not { } membership)
+            return;
+
+        var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnRegistrationApplied(int brokerId, Guid incarnationId)
+        {
+            if (brokerId == _config.BrokerId
+                && (incarnationId == _raftSelfIncarnation || (_lifecycleIncarnation != Guid.Empty && incarnationId == _lifecycleIncarnation)))
+            {
+                registered.TrySetResult();
+            }
+        }
+
+        membership.RegistrationApplied += OnRegistrationApplied;
+        try
+        {
+            // Applied already, while the log was caught up with: the lone broker that took office at once.
+            if (membership.TryGetIncarnation(_config.BrokerId, out var incarnation))
+                OnRegistrationApplied(_config.BrokerId, incarnation);
+
+            if (!registered.Task.IsCompleted)
+                LogWaitingForRegistration(_config.BrokerId);
+            await registered.Task.WaitAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            membership.RegistrationApplied -= OnRegistrationApplied;
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "Broker {BrokerId} has caught up with the metadata log (commit index {CommitIndex})")]
+        Message = "Broker {BrokerId} has applied the metadata log and waits for its registration with the controller")]
+    private partial void LogWaitingForRegistration(int brokerId);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Broker {BrokerId} has caught up with the metadata log and is registered (commit index {CommitIndex})")]
     private partial void LogMetadataCaughtUp(int brokerId, long commitIndex);
 }

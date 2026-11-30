@@ -28,6 +28,9 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     private readonly SemaphoreSlim _heartbeatNow = new(0, 1);
 
     private readonly Guid _incarnationId = Guid.NewGuid();
+
+    /// <summary>The incarnation this process registers with at the controller.</summary>
+    public Guid IncarnationId => _incarnationId;
     private long _brokerEpoch = -1;
     private CancellationTokenSource? _cts;
     private Task? _loopTask;

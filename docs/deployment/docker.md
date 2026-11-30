@@ -117,8 +117,8 @@ REST over HTTPS, on the same host ports.
 ### Ready takes a quorum
 
 A broker is ready — `/health/ready` answers 200, the health check passes, clients are answered — only
-once it has caught up with the metadata log. That takes a leader, and a leader takes a majority of the
-voters:
+once it has caught up with the metadata log and the controller has registered it. That takes a leader,
+and a leader takes a majority of the voters:
 
 - one broker of three alone is live (`/health/live`) and not ready;
 - as soon as a second one runs, both are ready;
@@ -174,7 +174,7 @@ healthcheck:
 | Endpoint | Answers 200 when |
 |----------|------------------|
 | `/health/live` | the HTTP endpoint is bound; never fails for want of a quorum |
-| `/health/ready` | the broker has caught up with the metadata log |
+| `/health/ready` | the broker has caught up with the metadata log and is registered with the controller |
 | `/health` | as `/health/ready`, with the broker id, the Raft state and the leader as JSON |
 
 ## Environment variables
