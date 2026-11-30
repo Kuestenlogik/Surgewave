@@ -47,7 +47,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#242](https://github.com/Kuestenlogik/Surgewave/issues/242) **fix(client): blocking waits left in the Confluent compatibility builders and in ComputeAssignments** 
 - [#243](https://github.com/Kuestenlogik/Surgewave/issues/243) **test(clustering): waits that poll instead of waiting on a signal — leader election, replication, ISR** 
 - [#248](https://github.com/Kuestenlogik/Surgewave/issues/248) **bug(kafka): request encoders write the header's client id as a compact string** 
-- [#254](https://github.com/Kuestenlogik/Surgewave/issues/254) **test(integration): cluster fixtures overwrite the registered inter-broker protocol level** 
 - [#257](https://github.com/Kuestenlogik/Surgewave/issues/257) **bug(clustering): the heartbeat monitor awaits failure handlers one after another** 
 - [#258](https://github.com/Kuestenlogik/Surgewave/issues/258) **bug(clustering): __share_group_state is created again after a controller change** 
 - [#259](https://github.com/Kuestenlogik/Surgewave/issues/259) **test(integration): cluster tests poll, and kill the controller before a follower is in the ISR** 
