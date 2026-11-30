@@ -395,6 +395,24 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task ClusteredCreateTopics_RefusesMoreReplicasThanTheClusterHasBrokers()
+    {
+        // Two brokers, three replicas asked for: the topic was created with two and the client was told nothing
+        // (#315). Kafka answers INVALID_REPLICATION_FACTOR.
+        var topic = $"issue315-{Guid.NewGuid():N}";
+        using var admin = new AdminClientBuilder(
+            new AdminClientConfig { BootstrapServers = _leader!.BootstrapServers }).Build();
+
+        var refused = await Assert.ThrowsAsync<CreateTopicsException>(() => admin.CreateTopicsAsync(
+            [new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 3 }])
+            .WaitAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(Confluent.Kafka.ErrorCode.InvalidReplicationFactor, refused.Results.Single().Error.Code);
+        Assert.Null(_leader.ClusterState!.GetTopic(topic));
+        Assert.Null(_follower!.ClusterState!.GetTopic(topic));
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task ClusteredCreateTopics_KeepsTheClientsConfiguration()
     {
         // Not a transport gap at all: in cluster mode the config never reached the controller,

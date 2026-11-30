@@ -53,6 +53,25 @@ public sealed class TopicConfigNotChangedException(string topicName)
     public string TopicName { get; } = topicName;
 }
 
+/// <summary>
+/// A topic was asked for with more replicas than the cluster has brokers (#315). The message is Kafka's, but for
+/// "registered": the brokers counted are those the cluster knows.
+/// </summary>
+/// <remarks>
+/// The controller used to place as many replicas as there were brokers and say nothing: a topic asked for with three
+/// replicas while two brokers were known had two, for good.
+/// </remarks>
+public sealed class InvalidReplicationFactorException(short replicationFactor, int brokers)
+    : Exception($"Unable to replicate the partition {replicationFactor} time(s): the target replication factor of "
+        + $"{replicationFactor} cannot be reached because only {brokers} broker(s) are in the cluster.")
+{
+    /// <summary>The replication factor asked for.</summary>
+    public short ReplicationFactor { get; } = replicationFactor;
+
+    /// <summary>The brokers the cluster knows.</summary>
+    public int Brokers { get; } = brokers;
+}
+
 /// <summary>No controller took the topic now — it was changing hands or not reachable; asking again may.</summary>
 public sealed class TopicNotCreatedException(string topicName)
     : Exception($"The controller did not create topic '{topicName}' now; retry")

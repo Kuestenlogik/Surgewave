@@ -36,6 +36,12 @@ public sealed class MetadataLogTopics(
             && InvalidReplicaAssignmentException.ForUnknownBroker(replicaAssignment, id => clusterState.GetBroker(id) is not null) is { } unknown)
             throw unknown;
 
+        // Without a placement of the client's the controller places the replicas, one broker each: more replicas
+        // than brokers cannot be placed, and are refused as Kafka's controller refuses them (#315) instead of
+        // placing fewer. Looked at here as the assignment above is: once this broker knows the cluster.
+        if (replicaAssignment is null && replicationFactor > clusterState.Brokers.Count)
+            throw new InvalidReplicationFactorException(replicationFactor, clusterState.Brokers.Count);
+
         if (!await creator.CreateTopicAsync(topicName, partitionCount, replicationFactor, config, replicaAssignment, cancellationToken).ConfigureAwait(false))
             throw new TopicNotCreatedException(topicName);
 

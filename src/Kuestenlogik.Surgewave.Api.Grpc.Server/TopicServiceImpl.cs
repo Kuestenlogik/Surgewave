@@ -48,6 +48,18 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
                 }
             };
         }
+        catch (InvalidReplicationFactorException ex)
+        {
+            // In a cluster: more replicas than brokers (#315).
+            return new CreateTopicResponse
+            {
+                Status = new ResponseStatus
+                {
+                    ErrorCode = ErrorCode.InvalidReplicationFactor,
+                    ErrorMessage = ex.Message
+                }
+            };
+        }
         catch (TopicNotCreatedException ex)
         {
             // Retriable: the controller was changing hands or not reachable (#214).

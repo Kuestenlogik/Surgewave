@@ -447,6 +447,16 @@ public sealed class SurgewaveNativeHandler
                         cancellationToken);
                     continue;
                 }
+                catch (InvalidReplicationFactorException ex)
+                {
+                    // A topic asked for, or auto-created, with more replicas than the cluster has brokers (#315): the
+                    // request's own fault, not the broker's.
+                    _logger.LogInformation("Native request {RequestId} ({OpCode}) was answered {ErrorCode}: {Reason}",
+                        request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.InvalidRequest, ex.Message);
+                    await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
+                        SurgewaveErrorCode.InvalidRequest, ex.Message, cancellationToken);
+                    continue;
+                }
                 catch (TopicNotCreatedException ex)
                 {
                     _logger.LogInformation("Native request {RequestId} ({OpCode}) was answered {ErrorCode}: {Reason}",

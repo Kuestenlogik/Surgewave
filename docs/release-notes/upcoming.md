@@ -38,11 +38,9 @@ quorum now says who is waited for; the cluster nodes do only where no quorum is 
 
 ### A broker is ready only once the controller has registered it (#271)
 
-A broker reported ready, and answered clients, as soon as it had caught up with the metadata log. The controller
-places the replicas of a new topic on the brokers that are registered, and a broker registers a moment after it has
-caught up: a topic a client created through a broker in that moment was placed without that broker, with fewer
-replicas than asked for where no other broker made up for it. Registration is now part of the startup handshake, as
-a Kafka broker starts processing requests only once the controller has registered it: the broker accepts clients,
+A broker reported ready, and answered clients, as soon as it had caught up with the metadata log; its lifecycle
+loop registered it with the controller a moment later. Registration is now part of the startup handshake, as a
+Kafka broker starts processing requests only once the controller has registered it: the broker accepts clients,
 `/health/ready` answers 200 and the ready line is logged once its own registration is in the metadata log and applied
 on the broker itself. A registration an earlier run of the broker left in the log does not count.
 
@@ -50,6 +48,20 @@ A broker that started before the other voters also never registered where one vo
 had made before a controller existed were counted against the controller named afterwards, which was then never
 asked. A broker now counts against a controller only what that controller failed to answer, and asks it again once
 the other voters did not answer either.
+
+### A topic is not created with fewer replicas than asked for (#315)
+
+A topic asked for with more replicas than the cluster has brokers was created with as many replicas as there were
+brokers, and the client was told nothing: three replicas asked for on two brokers were two, for good. Such a request
+is now refused, as Kafka refuses it: `INVALID_REPLICATION_FACTOR` over the Kafka protocol and gRPC, also for a topic
+that would be auto-created with a default replication factor the cluster cannot carry, and `InvalidRequest` over the
+native protocol. A broker on its own, without a cluster, is unchanged.
+
+### A broker that joined is unfenced by the controller (#316)
+
+The shipped broker reported no metadata position with its heartbeats, so the controller never held a broker that
+had joined to be caught up and it stayed fenced; DescribeCluster on the controller reported it so. The broker now
+reports its Raft node's commit index, as the embedded runtime did.
 
 ### A stopping broker does not tell its leader that their logs differ (#266)
 

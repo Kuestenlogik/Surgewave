@@ -284,6 +284,21 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
                 {
                     _logger.LogWarning("Failed to auto-create topic {Topic} through cluster controller", topic);
                 }
+                catch (InvalidReplicationFactorException ex)
+                {
+                    // The default replication factor is more than the cluster has brokers (#315): answered as Kafka
+                    // answers a topic it cannot auto-create for that reason.
+                    _logger.LogWarning("Topic {Topic} is not auto-created: {Reason}", topic, ex.Message);
+                    topicMetadata.Add(new MetadataResponse.MetadataResponseTopic
+                    {
+                        ErrorCode = ErrorCode.InvalidReplicationFactor,
+                        Name = topic,
+                        TopicId = Guid.Empty,
+                        IsInternal = false,
+                        Partitions = [],
+                    });
+                    continue;
+                }
 
                 // Until the topic is here the client is told to ask again (LEADER_NOT_AVAILABLE, as Kafka answers a
                 // topic it is creating).

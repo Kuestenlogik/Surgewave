@@ -161,6 +161,22 @@ public sealed class MetadataLogTopicsTests : IDisposable
     }
 
     [Fact]
+    public async Task ATopicWithMoreReplicasThanTheClusterHasBrokersIsRefused()
+    {
+        // The controller placed as many replicas as there were brokers and said nothing (#315).
+        JoinTheCluster();
+        _clusterState.AddBroker(new BrokerNode { BrokerId = 2, Host = "localhost", Port = 9093 });
+
+        var refused = await Assert.ThrowsAsync<InvalidReplicationFactorException>(
+            () => _logManager.CreateTopicAsync("orders", 1, replicationFactor: 3, cancellationToken: _ct)
+                .WaitAsync(TimeSpan.FromSeconds(30), _ct));
+
+        Assert.Equal(3, refused.ReplicationFactor);
+        Assert.Equal(2, refused.Brokers);
+        Assert.False(_controller.FirstAsk.Task.IsCompleted);
+    }
+
+    [Fact]
     public async Task AConfigChangeGoesToTheControllerAndCompletesOnceThisBrokerHasIt()
     {
         JoinTheCluster();

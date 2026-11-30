@@ -22,6 +22,10 @@ public sealed partial class ClusterController
     [LoggerMessage(Level = LogLevel.Error, Message = "Error in controller loop")]
     private partial void LogControllerLoopError(Exception ex);
 
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Topic {Topic} is not created: replication factor {ReplicationFactor} asked for, {Brokers} broker(s) in the cluster")]
+    private partial void LogReplicationFactorExceedsBrokers(string topic, short replicationFactor, int brokers);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "No brokers available to assign topic {Topic}")]
     private partial void LogNoBrokersAvailable(string topic);
 

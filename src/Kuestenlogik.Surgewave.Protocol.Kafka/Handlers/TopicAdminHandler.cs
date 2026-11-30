@@ -156,6 +156,17 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                     });
                     continue;
                 }
+                catch (InvalidReplicationFactorException ex)
+                {
+                    // In a cluster: more replicas than brokers (#315).
+                    results.Add(new CreateTopicsResponse.TopicResult
+                    {
+                        Name = topic.Name,
+                        ErrorCode = ErrorCode.InvalidReplicationFactor,
+                        ErrorMessage = ex.Message
+                    });
+                    continue;
+                }
                 catch (TopicNotCreatedException)
                 {
                     // Retriable: the controller was changing hands or not reachable; the admin client asks again.

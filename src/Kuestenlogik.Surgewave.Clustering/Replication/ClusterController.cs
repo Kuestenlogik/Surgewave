@@ -951,6 +951,15 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             LogNoBrokersAvailable(topic);
             return false;
         }
+
+        // The broker that took the request refuses a replication factor the cluster cannot carry (#315). What gets
+        // here regardless — a broker that left between its look and this one — is not created with fewer replicas.
+        if (replicaAssignment is null && replicationFactor > brokerIds.Count)
+        {
+            LogReplicationFactorExceedsBrokers(topic, replicationFactor, brokerIds.Count);
+            return false;
+        }
+
         // The client's own placement as it is, in its order — its first replica is the preferred leader (#202); the
         // broker that took the request checked it. Without one the controller places the replicas.
         var assignments = Enumerable.Range(0, partitionCount)
