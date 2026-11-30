@@ -233,6 +233,12 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         {
             return false;
         }
+        catch (ObjectDisposedException)
+        {
+            // The Raft node behind this server has stopped and this server has not yet (#266): the request goes
+            // unanswered and the stream ends, which the peer takes for what it is — a broker that is not there.
+            return false;
+        }
         catch (Exception ex)
         {
             LogReplicaClientError("stream-rpc", ex);

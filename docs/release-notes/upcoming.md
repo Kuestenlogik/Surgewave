@@ -34,6 +34,15 @@ had made before a controller existed were counted against the controller named a
 asked. A broker now counts against a controller only what that controller failed to answer, and asks it again once
 the other voters did not answer either.
 
+### A stopping broker does not tell its leader that their logs differ (#266)
+
+A broker that stops ends its Raft node before the server that takes the other brokers' requests. For that moment
+the leader's requests were answered "not accepted", which is a follower's word for a log that does not match: the
+leader lowered that follower's position by one with every heartbeat and counted the answers as contact. A stopped
+node now leaves such a request unanswered, as a broker that is gone does. The controller's stop also waits for what
+it had started beside its loop — taking office, creating the internal topics, a rebalance — which used to run on
+after the stop had returned, and stopping the queue of replica transitions a second time no longer throws.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

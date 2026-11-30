@@ -210,6 +210,18 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => broker.Transitions.WhenCarriedOutAsync(ct));
     }
 
+    [Fact]
+    public async Task TheTransitionQueueStopsOnce()
+    {
+        // The shipped host stops it in its own cleanup and its service provider stops it again: the second call
+        // cancelled a token source the first had disposed (#266).
+        var broker = NewBroker(NewConfig(brokerId: 5), new SingleNodeRaftTransport());
+        _disposables.Remove(broker.Transitions);
+
+        await broker.Transitions.DisposeAsync();
+        await broker.Transitions.DisposeAsync();
+    }
+
     private ClusteringConfig NewConfig(int brokerId, string quorum = "") => new()
     {
         BrokerId = brokerId,

@@ -176,8 +176,14 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
         }
     }
 
+    private int _disposed;
+
+    /// <summary>Stops the worker. Once: a second call finds nothing to stop — it used to throw (#266).</summary>
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
         _channel.Writer.TryComplete();
         await _cts.CancelAsync().ConfigureAwait(false);
 

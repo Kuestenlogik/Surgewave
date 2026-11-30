@@ -593,9 +593,11 @@ public sealed partial class RaftNode : IAsyncDisposable
         await LoadAsync(ct).ConfigureAwait(false);
         NotePeerHeard(request.LeaderId);
 
-        // A disposed node takes no entry: it could not persist it.
-        if (!_writes.TryEnter())
-            return new AppendEntriesResponse(_currentTerm, false, 0);
+        // A disposed node takes no entry: it could not persist it. It does not answer either (#266): "not accepted"
+        // is what a follower says whose log does not match, and a leader that heard it from a stopping follower —
+        // whose replication server still passed its requests on — lowered that follower's next index with every
+        // heartbeat, and held it to be in contact.
+        ObjectDisposedException.ThrowIf(!_writes.TryEnter(), this);
 
         try
         {

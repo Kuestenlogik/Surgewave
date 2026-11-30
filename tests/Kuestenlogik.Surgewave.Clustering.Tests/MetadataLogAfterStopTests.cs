@@ -74,7 +74,7 @@ public sealed class MetadataLogAfterStopTests : IDisposable
     }
 
     [Fact]
-    public async Task ADisposedFollowerTakesNoEntryAndGrantsNoVote()
+    public async Task ADisposedFollowerTakesNoEntryDoesNotAnswerTheLeaderAndGrantsNoVote()
     {
         var ct = TestContext.Current.CancellationToken;
         // Never started, so it does not campaign: it knows what the leader's request tells it.
@@ -87,11 +87,12 @@ public sealed class MetadataLogAfterStopTests : IDisposable
         var state = await File.ReadAllTextAsync(StateFile, ct);
 
         // What a replication server still running passes on to the node it was given.
-        var appended = await node.HandleAppendEntriesAsync(
-            new AppendEntriesRequest(2, 7, 1, 2, [Noop(index: 2, term: 2)], LeaderCommit: 1), ct);
+        // No answer to the leader: "not accepted" is a follower's word for a log that does not match, and the
+        // leader lowered this follower's next index for each one it heard (#266).
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => node.HandleAppendEntriesAsync(
+            new AppendEntriesRequest(2, 7, 1, 2, [Noop(index: 2, term: 2)], LeaderCommit: 1), ct));
         var vote = await node.HandleRequestVoteAsync(new RequestVoteRequest(3, 7, 1, 2), ct);
 
-        Assert.False(appended.Success);
         Assert.False(vote.VoteGranted);
         Assert.Equal(1, node.LastLogIndex);
         Assert.Equal(2, node.CurrentTerm);

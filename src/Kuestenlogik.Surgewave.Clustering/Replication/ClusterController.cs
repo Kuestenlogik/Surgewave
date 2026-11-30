@@ -96,6 +96,10 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
 
     private CancellationTokenSource? _cts;
     private Task? _controllerTask;
+
+    // What this controller starts beside what it is doing — taking office, the internal topics, a rebalance — and
+    // waits for when it stops (#266).
+    private readonly BackgroundWork _background = new();
     private volatile bool _isController;
 
     // The Raft leadership this controller acted on last, and the lock under which it follows the node (#180).
@@ -219,7 +223,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     {
         _membership = membership;
         // Off the heartbeat: the heartbeat is answered at once, and the moves commit one by one behind it.
-        membership.LogDirsOffline += (brokerId, offlineDirs) => _ = Task.Run(() => HandleLogDirsOfflineAsync(brokerId));
+        membership.LogDirsOffline += (brokerId, offlineDirs) => _background.Start(() => HandleLogDirsOfflineAsync(brokerId));
     }
 
     /// <summary>
@@ -325,7 +329,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         FollowRaftLeadership();
 
         // The startup handshake a host waits on before it lets clients in; ends with this controller.
-        _ = CatchUpWithMetadataAsync(_raftNode, _lifetime);
+        var raftNode = _raftNode;
+        var lifetime = _lifetime;
+        _background.Start(() => CatchUpWithMetadataAsync(raftNode, lifetime));
 
         await _raftNode.LoadAsync(cancellationToken);
     }
@@ -392,13 +398,13 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                     // registration via Raft (carry incarnation + level + replication port so the committed
                     // entry rebuilds the membership store faithfully; #72 Inc5).
                     // Off this thread, as the controller loop: it is the node's, in the middle of its election.
-                    _ = Task.Run(() => TakeOfficeAsync(ct), ct);
+                    _background.Start(() => TakeOfficeAsync(ct));
 
                     // Start controller loop
                     _controllerTask = Task.Run(() => ControllerLoopAsync(ct), ct);
 
                     // The group coordinator topic, once the cluster can carry it (#204).
-                    _ = Task.Run(() => EnsureInternalTopicsAsync(ct), ct);
+                    _background.Start(() => EnsureInternalTopicsAsync(ct));
                     return;
                 }
 
@@ -661,6 +667,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         {
             try { await _controllerTask; } catch (OperationCanceledException) { }
         }
+
+        // And what it started beside that: it could no longer write, but still ran after the stop had returned (#266).
+        await _background.StopAsync().ConfigureAwait(false);
 
         if (_raftNode != null)
         {
@@ -1079,7 +1088,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             LogBrokerRegisteredViaRaft(brokerId, host, port);
 
             // One more broker may be what the group coordinator topic was waiting for (#204).
-            _ = EnsureInternalTopicsAsync(ct);
+            _background.Start(() => EnsureInternalTopicsAsync(ct));
         }
         return committed;
     }
@@ -1664,7 +1673,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         if (_config.AutoRebalanceEnabled && _clusterBalancer != null && _reassignmentManager != null)
         {
             LogTriggeringRebalanceAfterFailure(failedBrokerId);
-            _ = Task.Run(() => MaybeRebalanceClusterAsync(CancellationToken.None));
+            // Ends with the controller: it ran on under no token, past the controller's stop.
+            var lifetime = _lifetime;
+            _background.Start(() => MaybeRebalanceClusterAsync(lifetime));
         }
     }
 
