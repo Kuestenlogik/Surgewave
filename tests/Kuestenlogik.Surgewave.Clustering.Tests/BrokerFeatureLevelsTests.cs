@@ -68,7 +68,7 @@ public class BrokerFeatureLevelsTests
             HeartbeatIntervalMs = 30,
             RebalanceCheckIntervalSeconds = 5,
         };
-        await using var loop = new BrokerLifecycleLoop(rpc, config, NullLogger<BrokerLifecycleLoop>.Instance);
+        await using var loop = new BrokerLifecycleLoop(rpc, config, NullLogger<BrokerLifecycleLoop>.Instance, () => 0);
 
         await loop.StartAsync(TestContext.Current.CancellationToken);
         var input = await rpc.FirstRegistration.Task.WaitAsync(TestContext.Current.CancellationToken);

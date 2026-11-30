@@ -73,7 +73,7 @@ public class BrokerLifecycleLoopTests
     {
         // First two registration attempts see no controller, the third succeeds.
         var rpc = new FakeRpc([ClusterRpcStatus.NotController, ClusterRpcStatus.NotController, ClusterRpcStatus.None]);
-        await using var loop = new BrokerLifecycleLoop(rpc, Config(), NullLogger<BrokerLifecycleLoop>.Instance);
+        await using var loop = new BrokerLifecycleLoop(rpc, Config(), NullLogger<BrokerLifecycleLoop>.Instance, () => 0);
 
         await loop.StartAsync(CancellationToken.None);
 
@@ -97,7 +97,7 @@ public class BrokerLifecycleLoopTests
                 if (firstHeartbeat) { firstHeartbeat = false; return ClusterRpcStatus.StaleBrokerEpoch; }
                 return ClusterRpcStatus.None;
             });
-        await using var loop = new BrokerLifecycleLoop(rpc, Config(), NullLogger<BrokerLifecycleLoop>.Instance);
+        await using var loop = new BrokerLifecycleLoop(rpc, Config(), NullLogger<BrokerLifecycleLoop>.Instance, () => 0);
 
         await loop.StartAsync(CancellationToken.None);
 
@@ -111,7 +111,7 @@ public class BrokerLifecycleLoopTests
         var config = Config();
         config.ClusterNodes = "";
         var rpc = new FakeRpc([]);
-        await using var loop = new BrokerLifecycleLoop(rpc, config, NullLogger<BrokerLifecycleLoop>.Instance);
+        await using var loop = new BrokerLifecycleLoop(rpc, config, NullLogger<BrokerLifecycleLoop>.Instance, () => 0);
 
         await loop.StartAsync(CancellationToken.None);
         await Task.Delay(150);

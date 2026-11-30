@@ -259,7 +259,7 @@ public sealed class ClusterIdTests : IDisposable
             ClusterNodes = "1:localhost:9092", HeartbeatIntervalMs = 30,
         };
         await using var loop = new BrokerLifecycleLoop(
-            rpc, config, NullLogger<BrokerLifecycleLoop>.Instance, clusterIdentity: identity);
+            rpc, config, NullLogger<BrokerLifecycleLoop>.Instance, () => 0, clusterIdentity: identity);
 
         await loop.StartAsync(ct);
 

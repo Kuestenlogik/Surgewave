@@ -20,7 +20,7 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     private readonly IBrokerLifecycleRpc _rpc;
     private readonly ClusteringConfig _config;
     private readonly ILogger<BrokerLifecycleLoop> _logger;
-    private readonly Func<long>? _metadataPosition;
+    private readonly Func<long> _metadataPosition;
     private readonly Func<IReadOnlyList<Guid>>? _offlineLogDirs;
     private readonly ClusterIdManager? _clusterIdentity;
 
@@ -36,13 +36,12 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     private Task? _loopTask;
 
     /// <param name="metadataPosition">
-    /// This broker's consumed metadata position, or <c>null</c> when it has none.
+    /// The index up to which this broker has consumed the metadata log: its Raft node's commit index. Sent with
+    /// every heartbeat; the controller unfences the broker once it has reached its own registration entry.
     /// </param>
     /// <remarks>
-    /// Supplied only in Raft mode, where metadata is a replicated log and there is a
-    /// position to be behind. In push mode there is none by construction, and the
-    /// controller's caught-up check is correspondingly permissive — see the comment at
-    /// the call site below (#160).
+    /// Required (#316). It was optional, for a push mode of metadata that had no position and that is gone; the
+    /// shipped host did not pass it, reported 0 with every heartbeat and so stayed fenced for good.
     /// </remarks>
     /// <param name="offlineLogDirs">
     /// The ids of this broker's log directories that have failed (#162), sent with every heartbeat as Kafka's broker
@@ -55,7 +54,7 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
         IBrokerLifecycleRpc rpc,
         ClusteringConfig config,
         ILogger<BrokerLifecycleLoop> logger,
-        Func<long>? metadataPosition = null,
+        Func<long> metadataPosition,
         Func<IReadOnlyList<Guid>>? offlineLogDirs = null,
         ClusterIdManager? clusterIdentity = null)
     {
@@ -158,18 +157,7 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
                             // registration entry — Kafka's rule, and its words: "we will only
                             // unfence a broker when its high watermark has reached its broker
                             // registration record".
-                            //
-                            // In push mode it stays 0, and not as a stand-in for a number nobody
-                            // got round to sending: there is no position to send. Metadata arrives
-                            // as controller pushes ordered by controller epoch and per-partition
-                            // leader epoch — deliberately not by a per-push version, since a coarse
-                            // one would drop disjoint partial pushes. "Behind" is undefined there,
-                            // so the controller's check is permissive by construction (#160).
-                            //
-                            // Do not make push mode send -1 to give the check teeth: a fenced
-                            // broker is left out of metadata pushes (#123), so a value that never
-                            // satisfies the check would fence every broker permanently.
-                            CurrentMetadataOffset: _metadataPosition?.Invoke() ?? 0,
+                            CurrentMetadataOffset: _metadataPosition(),
                             WantFence: false,
                             WantShutDown: false,
                             OfflineLogDirs: _offlineLogDirs?.Invoke() ?? []),

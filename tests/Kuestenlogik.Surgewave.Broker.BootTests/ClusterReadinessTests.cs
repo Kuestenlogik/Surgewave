@@ -70,6 +70,25 @@ public sealed class ClusterReadinessTests
     }
 
     [Fact(Timeout = 240_000)]
+    public async Task ABrokerThatJoinedIsUnfencedByTheController()
+    {
+        // The shipped host reported no metadata position with its heartbeats, so the controller never held a broker
+        // that had joined to be caught up, and it stayed fenced for good (#316).
+        var ct = TestContext.Current.CancellationToken;
+        await using var cluster = new Cluster();
+
+        var first = cluster.Launch(1);
+        var second = cluster.Launch(2);
+        await cluster.ReadyAsync(first, ct);
+        await cluster.ReadyAsync(second, ct);
+
+        // Said by whichever of the two is the controller, of the other one, on a heartbeat after its registration.
+        await await Task.WhenAny(
+            first.WaitForLineAsync("Unfencing broker 2", ct),
+            second.WaitForLineAsync("Unfencing broker 1", ct));
+    }
+
+    [Fact(Timeout = 240_000)]
     public async Task ABrokerThatJoinsLaterIsReadyWithTheTopicsCreatedBeforeIt()
     {
         var ct = TestContext.Current.CancellationToken;
