@@ -1,21 +1,11 @@
 ---
-title: <what this delivery is about, as a sentence — it is the release's heading, not its version>
-version: <X.Y.Z, no leading v>
+title: A broker that stops when it is told to
+version: 0.7.2
 ---
 
-<One-sentence summary of what the release is about. Sets the frame
-before Highlights drops into specifics.>
-
-## Highlights
-
-### <Headline of the first major change> (#issue)
-
-<2-4 sentences. What changed, why it matters to the user, where to
-look in the docs / settings.>
-
-### <Headline of the second major change> (#issue)
-
-<...>
+0.7.2 is about the stop of a broker. A broker that is told to stop now stops at once and exits with 0, whatever
+is connected to it; before, it waited out its shutdown timeout for idle connections, and the shipped binary ended
+with an unhandled exception.
 
 ## Fixes
 
@@ -42,16 +32,9 @@ A broker that runs alone no longer reports a failed leadership transfer for each
 nobody else is in sync for stays with it. A leaving broker no longer hands a partition to a replica that is not
 in sync.
 
-## Breaking changes
+### A broker that stops no longer reports itself isolated (#313)
 
-<Only when real. Each change has been on a back-compat ramp through the
-prior minor and is removed in this release.>
-
-### <Title of the breaking change> (#issue)
-
-<What changed on the wire / API / package surface, what to do to migrate.>
-
-## Acknowledgements
-
-<Optional. Short. Names contributors who exercised the rc series or
-reported the bugs that landed as fixes.>
+A controller that gave up its office because it was told to — the last step of its stop — logged the warning
+"Controller detected network isolation". Every step-down raised the signal that is meant for a leader that lost
+its quorum. The warning now comes only for that, and says so: "The controller no longer reaches a majority of the
+voters and has stepped down".

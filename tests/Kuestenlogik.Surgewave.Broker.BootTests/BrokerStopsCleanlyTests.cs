@@ -43,6 +43,10 @@ public sealed class BrokerStopsCleanlyTests
             Assert.DoesNotContain("Unhandled exception", broker.Log, StringComparison.Ordinal);
             Assert.DoesNotContain("ObjectDisposedException", broker.Log, StringComparison.Ordinal);
             Assert.DoesNotContain("leadership transfers failed", broker.Log, StringComparison.Ordinal);
+
+            // It gave up the controller office itself; it did not lose its quorum (#313).
+            Assert.DoesNotContain("no longer reaches a majority", broker.Log, StringComparison.Ordinal);
+            Assert.DoesNotContain("network isolation", broker.Log, StringComparison.Ordinal);
             Assert.Contains("Surgewave broker stopped", broker.Log, StringComparison.Ordinal);
         }
         finally

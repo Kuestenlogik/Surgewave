@@ -102,7 +102,7 @@ public sealed partial class ClusterController
     [LoggerMessage(Level = LogLevel.Information, Message = "Broker {BrokerId} registered via Raft at {Host}:{Port}")]
     private partial void LogBrokerRegisteredViaRaft(int brokerId, string host, int port);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Controller detected network isolation - stepping down gracefully")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The controller no longer reaches a majority of the voters and has stepped down")]
     private partial void LogControllerIsolationDetected();
 
     // Graceful shutdown logging

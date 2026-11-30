@@ -87,8 +87,12 @@ public sealed partial class RaftNode : IAsyncDisposable
     private readonly WriteGate _writes = new();
 
     /// <summary>
-    /// Event raised when the leader detects it has lost quorum connectivity.
+    /// Event raised when the leader has stepped down because it no longer reaches a majority of the voters.
     /// </summary>
+    /// <remarks>
+    /// Not raised for a step-down the node was asked for — a shutdown, a request of an operator: every step-down
+    /// raised it, so a broker that was told to stop reported itself isolated (#313).
+    /// </remarks>
     public event EventHandler? OnQuorumLost;
 
     // Serialises the announcements, so that they reach the listeners in the order the changes happened. Taken before
@@ -1477,6 +1481,17 @@ public sealed partial class RaftNode : IAsyncDisposable
                 {
                     LogQuorumLost();
                     await StepDownAsync();
+
+                    // Notify listeners (e.g., ClusterController)
+                    try
+                    {
+                        OnQuorumLost?.Invoke(this, EventArgs.Empty);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogQuorumLostHandlerError(ex);
+                    }
+
                     break;
                 }
 
@@ -1496,8 +1511,12 @@ public sealed partial class RaftNode : IAsyncDisposable
 
     /// <summary>
     /// Gracefully steps down from leadership, becoming a follower.
-    /// Used when detecting network isolation or on controlled shutdown.
+    /// Used when detecting network isolation, on controlled shutdown and on request.
     /// </summary>
+    /// <remarks>
+    /// Says so through <see cref="LeadershipChanged"/> alone. <see cref="OnQuorumLost"/> is for the leader that lost
+    /// its quorum, and is raised where that is found.
+    /// </remarks>
     public Task StepDownAsync()
     {
         lock (_lock)
@@ -1514,16 +1533,6 @@ public sealed partial class RaftNode : IAsyncDisposable
         }
 
         AnnounceLeadership();
-
-        // Notify listeners (e.g., ClusterController)
-        try
-        {
-            OnQuorumLost?.Invoke(this, EventArgs.Empty);
-        }
-        catch (Exception ex)
-        {
-            LogQuorumLostHandlerError(ex);
-        }
 
         return Task.CompletedTask;
     }

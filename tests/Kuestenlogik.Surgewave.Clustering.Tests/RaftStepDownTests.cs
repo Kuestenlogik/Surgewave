@@ -71,6 +71,50 @@ public sealed class RaftStepDownTests : IAsyncDisposable
             $"the node asked for pre-votes {waited.TotalMilliseconds:F0} ms after it stepped down; its election timeout is at least {ElectionTimeoutMinMs} ms");
     }
 
+    [Fact]
+    public async Task ALeaderThatStepsDownBecauseItWasAskedTo_DoesNotReportALostQuorum()
+    {
+        // Every step-down raised OnQuorumLost, which the controller logs as a warning: a broker that was told to
+        // stop, and gave up its office as the last step of that, reported itself isolated (#313).
+        var ct = TestContext.Current.CancellationToken;
+        var config = new ClusteringConfig
+        {
+            BrokerId = 1,
+            RaftElectionTimeoutMinMs = ElectionTimeoutMinMs,
+            RaftElectionTimeoutMaxMs = ElectionTimeoutMaxMs,
+            RaftHeartbeatIntervalMs = HeartbeatIntervalMs,
+            RaftPeerDiscoveryTimeoutSeconds = 0,
+            RaftDataDirectory = _directory,
+        };
+        await using var node = new RaftNode(
+            NullLogger<RaftNode>.Instance,
+            config,
+            new RaftPersistence(NullLogger<RaftPersistence>.Instance, config),
+            new GrantingPeers(),
+            new NoOpStateMachine(),
+            new ConfiguredVoterSet([1]));
+
+        var leads = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var follows = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        node.LeadershipChanged += leadership =>
+        {
+            if (leadership.IsLeader)
+                leads.TrySetResult();
+            else if (leads.Task.IsCompleted)
+                follows.TrySetResult();
+        };
+        var quorumLost = 0;
+        node.OnQuorumLost += (_, _) => Interlocked.Increment(ref quorumLost);
+        await node.StartAsync(ct);
+        await leads.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        // As the shutdown of a broker that runs alone does.
+        Assert.True(await node.GracefulShutdownAsync(TimeSpan.FromMinutes(5), ct));
+
+        await follows.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        Assert.Equal(0, Volatile.Read(ref quorumLost));
+    }
+
     public ValueTask DisposeAsync()
     {
         try { if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true); }
