@@ -470,55 +470,6 @@ public static class TestWaitHelpers
     }
 
     /// <summary>
-    /// Waits for cluster to stabilize with all brokers registered.
-    /// Replaces: await Task.Delay(2000) after cluster initialization.
-    /// </summary>
-    public static async Task<bool> WaitForClusterStabilizationAsync(
-        IEnumerable<SurgewaveRuntime> brokers,
-        TimeSpan? timeout = null,
-        TimeSpan? pollInterval = null,
-        CancellationToken ct = default,
-        ITestOutputHelper? output = null)
-    {
-        var deadline = DateTime.UtcNow + (timeout ?? DefaultTimeout);
-        var interval = pollInterval ?? DefaultPollInterval;
-        var brokerList = brokers.ToList();
-
-        while (DateTime.UtcNow < deadline)
-        {
-            ct.ThrowIfCancellationRequested();
-
-            try
-            {
-                // Check all brokers are running and have cluster state
-                var allReady = brokerList.All(b =>
-                    b.IsClusterEnabled &&
-                    b.ClusterState != null);
-
-                // Check exactly one controller
-                var controllerCount = brokerList.Count(b => b.IsController);
-
-                if (allReady && controllerCount == 1)
-                {
-                    return true;
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                output?.WriteLine($"[WaitForClusterStabilizationAsync] Polling error: {ex.Message}");
-            }
-
-            await Task.Delay(interval, ct);
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// Waits for metadata to show expected broker count.
     /// Replaces: await Task.Delay(1000) waiting for broker discovery.
     /// </summary>

@@ -71,22 +71,15 @@ public sealed class ControllerFailoverTests : IAsyncLifetime
             .Select(i => $"{i + 1}:127.0.0.1:{clientPorts[i]}:{replicationPorts[i]}")
             .ToArray();
 
-        var brokers = new[]
-        {
-            await BuildBrokerAsync(1, clientPorts[0], replicationPorts[0], quorum, nodes[1], nodes[2]),
-            await BuildBrokerAsync(2, clientPorts[1], replicationPorts[1], quorum, nodes[0], nodes[2]),
-            await BuildBrokerAsync(3, clientPorts[2], replicationPorts[2], quorum, nodes[0], nodes[1]),
-        };
-
-        // The brokers know each other from their cluster nodes and their registrations, and nothing is added to that
-        // here. This fixture used to write each peer into each broker's cluster state once more, as a node without
-        // the inter-broker protocol level its registration had given it: whenever that came after the last
-        // registration, the cluster was finalized to the Kafka wire for the rest of the test — which a cluster of
-        // these brokers is only until the last of them has registered.
-
-        Assert.True(
-            await TestWaitHelpers.WaitForClusterStabilizationAsync(brokers, output: _output),
-            "the three-broker cluster did not stabilise");
+        // Started together and handed back ready (#264): each broker has caught up with the metadata log and is
+        // registered, so there is one controller and every broker knows it. The brokers know each other from their
+        // cluster nodes and their registrations; nothing is added to that here, and nothing is polled for (#259).
+        var brokers = await SurgewaveRuntime.StartClusterAsync(
+        [
+            BrokerOptions(1, clientPorts[0], replicationPorts[0], quorum, nodes[1], nodes[2]),
+            BrokerOptions(2, clientPorts[1], replicationPorts[1], quorum, nodes[0], nodes[2]),
+            BrokerOptions(3, clientPorts[2], replicationPorts[2], quorum, nodes[0], nodes[1]),
+        ]);
 
         // Whichever broker won the election is the one to kill. Raft does not promise the lowest
         // id wins, and asserting that it does would be testing an accident of timing.
@@ -336,9 +329,9 @@ public sealed class ControllerFailoverTests : IAsyncLifetime
         }
     }
 
-    private async Task<SurgewaveRuntime> BuildBrokerAsync(
+    private SurgewaveRuntimeOptions BrokerOptions(
         int brokerId, int clientPort, int replicationPort, string quorum, params string[] clusterNodes)
-        => await SurgewaveRuntime.CreateBuilder()
+        => SurgewaveRuntime.CreateBuilder()
             .WithBrokerId(brokerId)
             .WithPort(clientPort)
             .WithReplicationPort(replicationPort)
@@ -352,6 +345,5 @@ public sealed class ControllerFailoverTests : IAsyncLifetime
             .WithShutdownTimeout(20)
             .WithHeartbeatInterval(HeartbeatIntervalMs)
             .WithHeartbeatTimeout(HeartbeatTimeoutMs)
-            .Build()
-            .StartAsync();
+            .Build();
 }

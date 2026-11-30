@@ -42,40 +42,22 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
         var quorum = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@127.0.0.1:{ports[3 + i]}"));
         var nodes = Enumerable.Range(0, 3).Select(i => $"{i + 1}:127.0.0.1:{ports[i]}:{ports[3 + i]}").ToArray();
 
-        for (var i = 0; i < 3; i++)
-        {
-            var self = i;
-            _brokers.Add(await SurgewaveRuntime.CreateBuilder()
-                .WithBrokerId(i + 1)
-                .WithPort(ports[i])
-                .WithReplicationPort(ports[3 + i])
-                .WithCluster([.. nodes.Where((_, n) => n != self)])
-                .WithControllerQuorum(quorum)
-                .WithOffsetsTopicPartitions(OffsetsPartitions)
-                .WithStorageEngine(StorageEngines.Memory)
-                .WithLogging(_loggerFactory)
-                .WithShutdownTimeout(10)
-                .Build()
-                .StartAsync());
-        }
+        var options = Enumerable.Range(0, 3).Select(i => SurgewaveRuntime.CreateBuilder()
+            .WithBrokerId(i + 1)
+            .WithPort(ports[i])
+            .WithReplicationPort(ports[3 + i])
+            .WithCluster([.. nodes.Where((_, n) => n != i)])
+            .WithControllerQuorum(quorum)
+            .WithOffsetsTopicPartitions(OffsetsPartitions)
+            .WithStorageEngine(StorageEngines.Memory)
+            .WithLogging(_loggerFactory)
+            .WithShutdownTimeout(10)
+            .Build()).ToList();
 
-        foreach (var self in _brokers)
-        {
-            foreach (var peer in _brokers.Where(p => !ReferenceEquals(p, self)))
-            {
-                self.ClusterState!.AddBroker(new BrokerNode
-                {
-                    BrokerId = peer.BrokerId,
-                    Host = peer.Host,
-                    Port = peer.Port,
-                    ReplicationPort = peer.ReplicationPort,
-                });
-            }
-        }
-
-        Assert.True(
-            await TestWaitHelpers.WaitForClusterStabilizationAsync(_brokers, output: _output),
-            "the three-broker cluster did not stabilise");
+        // Started together and handed back ready (#264): each broker knows the controller and the others from the
+        // metadata log. Nothing is written into a broker's cluster state here — that replaced each peer's node by
+        // one without the protocol level it had registered with (#254) — and nothing is polled for (#259).
+        _brokers.AddRange(await SurgewaveRuntime.StartClusterAsync(options));
 
         // Every broker has to know __consumer_offsets and a leader for each partition before the group can meet.
         Assert.True(

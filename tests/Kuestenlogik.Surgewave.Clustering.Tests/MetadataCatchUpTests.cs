@@ -170,6 +170,23 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task TheOnlyVoterOfADeclaredQuorumElectsItselfThoughItKnowsOfOtherBrokers()
+    {
+        // One controller and brokers that do not vote. The voter waited for a peer because its cluster nodes named
+        // other brokers; none of them is a voter, so it was never told of one and never elected itself (#259).
+        var ct = TestContext.Current.CancellationToken;
+        var config = NewConfig(brokerId: 5, quorum: "5@localhost:19095");
+        config.ClusterNodes = "6:localhost:9093:10093,7:localhost:9094:10094";
+        var broker = NewBroker(config, new SingleNodeRaftTransport(), withMembership: true);
+
+        Assert.True(broker.Node.CatchesUpAlone);
+        await broker.Controller.StartAsync(ct);
+        await broker.Controller.WaitForMetadataCaughtUpAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        Assert.True(broker.Controller.IsController);
+    }
+
+    [Fact]
     public async Task ABrokerThatStopsBeforeItCaughtUpTellsWhoeverWaits()
     {
         // A voter of three that is alone: no quorum, no leader, nothing to catch up with.

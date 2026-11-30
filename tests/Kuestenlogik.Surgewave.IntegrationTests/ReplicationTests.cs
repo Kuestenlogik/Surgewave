@@ -2,6 +2,7 @@ using Confluent.Kafka;
 using Confluent.Kafka.Admin;
 using Kuestenlogik.Surgewave.Broker;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.IntegrationTests.Fixtures;
 using Kuestenlogik.Surgewave.Runtime;
 using Kuestenlogik.Surgewave.Testing;
 using Microsoft.Extensions.Logging;
@@ -42,110 +43,42 @@ public class ReplicationTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        // Start a 3-broker cluster with dynamic ports
-        var broker1 = await SurgewaveRuntime.CreateBuilder()
-            .WithBrokerId(1)
-            .WithPort(0)
-            .WithReplicationPort(0)
-            .WithCluster()
-            .WithPartitions(3)
-            .WithReplicationFactor(3)
-            .WithAutoCreateTopics()
-            .WithStorageEngine(StorageEngines.Memory)
-            .WithLogging(_loggerFactory)
-            .WithShutdownTimeout(3)
-            .WithHeartbeatInterval(HeartbeatIntervalMs)
-            .WithHeartbeatTimeout(HeartbeatTimeoutMs)
-            .Build()
-            .StartAsync();
-
-        _brokers.Add(broker1);
-
-        // Create broker 2, pointing to broker 1
-        // Format: brokerId:host:clientPort:replicationPort
-        var broker2 = await SurgewaveRuntime.CreateBuilder()
-            .WithBrokerId(2)
-            .WithPort(0)
-            .WithReplicationPort(0)
-            .WithCluster($"1:{broker1.Host}:{broker1.Port}:{broker1.ReplicationPort}")
-            // Broker 1 is the whole quorum; 2 and 3 are observers, which is a supported KRaft
-            // topology and the one a dynamic-port fixture can express — a declared quorum needs
-            // known addresses, and only broker 1's are known before the others start (#172).
-            .WithControllerQuorum($"1@{broker1.Host}:{broker1.ReplicationPort}")
-            .WithProcessRoles("broker")
-            .WithPartitions(3)
-            .WithReplicationFactor(3)
-            .WithAutoCreateTopics()
-            .WithStorageEngine(StorageEngines.Memory)
-            .WithLogging(_loggerFactory)
-            .WithShutdownTimeout(3)
-            .WithHeartbeatInterval(HeartbeatIntervalMs)
-            .WithHeartbeatTimeout(HeartbeatTimeoutMs)
-            .Build()
-            .StartAsync();
-
-        _brokers.Add(broker2);
-
-        // Create broker 3, pointing to brokers 1 and 2
-        var broker3 = await SurgewaveRuntime.CreateBuilder()
-            .WithBrokerId(3)
-            .WithPort(0)
-            .WithReplicationPort(0)
-            .WithCluster(
-                $"1:{broker1.Host}:{broker1.Port}:{broker1.ReplicationPort}",
-                $"2:{broker2.Host}:{broker2.Port}:{broker2.ReplicationPort}")
-            .WithControllerQuorum($"1@{broker1.Host}:{broker1.ReplicationPort}")
-            .WithProcessRoles("broker")
-            .WithPartitions(3)
-            .WithReplicationFactor(3)
-            .WithAutoCreateTopics()
-            .WithStorageEngine(StorageEngines.Memory)
-            .WithLogging(_loggerFactory)
-            .WithShutdownTimeout(3)
-            .WithHeartbeatInterval(HeartbeatIntervalMs)
-            .WithHeartbeatTimeout(HeartbeatTimeoutMs)
-            .Build()
-            .StartAsync();
-
-        _brokers.Add(broker3);
-
-        // Cross-register every broker into every other broker's ClusterState
-        // with its real replication port. This mirrors a production full-mesh
-        // config (each broker's cluster-nodes list names all peers with their
-        // replication ports). Dynamic-port tests can't express that statically
-        // — broker N starts before broker N+1 exists — so we stitch the mesh
-        // after all brokers are up. Without it a follower that only learns a
-        // peer via LeaderAndIsr's LiveLeaders (client host/port only) would
-        // fall back to the Port+1000 replication-port convention and dial the
-        // wrong port, so its fetch would fail and the ISR would never form (#69).
-        foreach (var self in _brokers)
+        // A three-broker cluster. Broker 1 is the whole quorum; 2 and 3 are observers, a supported KRaft topology
+        // (#172). Every address is known before any broker starts, so each broker is told about the others from
+        // the start and nothing is written into a broker's cluster state afterwards (#254).
+        var ports = TestPorts.Reserve(6);
+        var quorum = $"1@127.0.0.1:{ports[3]}";
+        var nodes = Enumerable.Range(0, 3).Select(i => $"{i + 1}:127.0.0.1:{ports[i]}:{ports[3 + i]}").ToArray();
+        var options = Enumerable.Range(0, 3).Select(i =>
         {
-            var state = self.ClusterState;
-            if (state is null) continue;
-            foreach (var peer in _brokers)
-            {
-                if (peer.BrokerId == self.BrokerId) continue;
-                state.AddBroker(new Kuestenlogik.Surgewave.Clustering.Cluster.BrokerNode
-                {
-                    BrokerId = peer.BrokerId,
-                    Host = peer.Host,
-                    Port = peer.Port,
-                    ReplicationPort = peer.ReplicationPort
-                });
-            }
-            _output.WriteLine($"Broker {self.BrokerId} knows {state.Brokers.Count} brokers");
-        }
+            var builder = SurgewaveRuntime.CreateBuilder()
+                .WithBrokerId(i + 1)
+                .WithPort(ports[i])
+                .WithReplicationPort(ports[3 + i])
+                .WithCluster([.. nodes.Where((_, n) => n != i)])
+                .WithControllerQuorum(quorum);
+            if (i > 0)
+                builder = builder.WithProcessRoles("broker");
+            return builder
+                .WithPartitions(3)
+                .WithReplicationFactor(3)
+                .WithAutoCreateTopics()
+                .WithStorageEngine(StorageEngines.Memory)
+                .WithLogging(_loggerFactory)
+                .WithShutdownTimeout(3)
+                .WithHeartbeatInterval(HeartbeatIntervalMs)
+                .WithHeartbeatTimeout(HeartbeatTimeoutMs)
+                .Build();
+        }).ToList();
+
+        // Started together and handed back ready (#264): each broker has caught up with the metadata log and is
+        // registered with the controller. Nothing is polled for (#259).
+        _brokers.AddRange(await SurgewaveRuntime.StartClusterAsync(options));
 
         // Build bootstrap servers string with all brokers
         _bootstrapServers = string.Join(",", _brokers.Select(b => b.BootstrapServers));
         _output.WriteLine($"Cluster started with bootstrap servers: {_bootstrapServers}");
 
-        // Wait for cluster to stabilize (controller election + all brokers ready)
-        // A cluster that did not stabilise fails here, not as a symptom in a test.
-        Assert.True(
-            await TestWaitHelpers.WaitForClusterStabilizationAsync(_brokers, output: _output),
-            "the three-broker cluster did not stabilise: " + string.Join("; ", _brokers.Select(b =>
-                $"broker {b.BrokerId}{(b.IsController ? " (controller)" : "")} knows {b.ClusterState?.Brokers.Count ?? 0} broker(s), controller {b.ClusterState?.ControllerId}")));
     }
 
     public async ValueTask DisposeAsync()
@@ -490,10 +423,6 @@ public class ReplicationTests : IAsyncLifetime
         cts.CancelAfter(TimeSpan.FromMinutes(2));
         // This test verifies ISR (In-Sync Replicas) management
         var topicName = $"isr-test-{Guid.NewGuid():N}";
-
-        // Wait for cluster state to stabilize
-        var stabilized = await TestWaitHelpers.WaitForClusterStabilizationAsync(_brokers, ct: cts.Token, output: _output);
-        Assert.True(stabilized, "Cluster should stabilize within timeout");
 
         // Check that all brokers have cluster state
         foreach (var broker in _brokers)

@@ -29,6 +29,13 @@ controller; if one does not start, those that did are stopped and the failure is
 `WaitForMetadataCaughtUpAsync` now reports a cluster component that failed to start instead of waiting it out.
 The client listener of a broker started on its own with `StartAsync` still opens before the broker has caught up.
 
+### One controller and brokers that do not vote: the controller elects itself (#259)
+
+A broker that is the only voter of the declared controller quorum, and is told of other brokers through its
+cluster nodes, waited for a peer before its first election. None of those brokers is a voter, so it was never told
+of one and never became the controller: a cluster of one controller and several brokers did not start. A declared
+quorum now says who is waited for; the cluster nodes do only where no quorum is declared.
+
 ### A broker is ready only once the controller has registered it (#271)
 
 A broker reported ready, and answered clients, as soon as it had caught up with the metadata log. The controller

@@ -5,6 +5,7 @@ using Confluent.Kafka.Admin;
 using Kuestenlogik.Surgewave.Broker;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.IntegrationTests.Fixtures;
 using Kuestenlogik.Surgewave.Runtime;
 using Kuestenlogik.Surgewave.Testing;
 using Microsoft.Extensions.Logging;
@@ -103,21 +104,18 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _leader = await BuildBrokerAsync(brokerId: 1);
-        // Broker 2 must know broker 1 from the start: with an empty cluster list it would compute
-        // itself as the lowest id and both brokers would claim the controller role.
-        _follower = await BuildBrokerAsync(brokerId: 2,
-            $"1:{_leader.Host}:{_leader.Port}:{_leader.ReplicationPort}");
-
-        // Full-mesh stitch, mandatory for dynamic ports: a peer learned only through LeaderAndIsr
-        // carries client host/port, and the follower would fall back to the Port+1000 replication
-        // port convention and never reach the leader (#69, same as ReplicationTests).
-        StitchMesh(_leader, _follower);
-        StitchMesh(_follower, _leader);
-
-        Assert.True(
-            await TestWaitHelpers.WaitForClusterStabilizationAsync([_leader, _follower], output: _output),
-            "the two-broker cluster did not stabilise");
+        // Both addresses are known before either broker starts, so each is told about the other from the start and
+        // nothing is written into a broker's cluster state afterwards (#254). Started together and handed back
+        // ready (#264): the follower is registered with the controller, and nothing is polled for (#259).
+        var ports = TestPorts.Reserve(4);
+        var quorum = $"1@127.0.0.1:{ports[2]}";
+        var brokers = await SurgewaveRuntime.StartClusterAsync(
+        [
+            BrokerOptions(brokerId: 1, ports[0], ports[2], quorum, $"2:127.0.0.1:{ports[1]}:{ports[3]}"),
+            BrokerOptions(brokerId: 2, ports[1], ports[3], quorum, $"1:127.0.0.1:{ports[0]}:{ports[2]}"),
+        ]);
+        _leader = brokers[0];
+        _follower = brokers[1];
     }
 
     public async ValueTask DisposeAsync()
@@ -441,27 +439,24 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
     /// Broker 1 is the whole controller quorum; anything joining it is an observer (#172).
     /// </summary>
     /// <remarks>
-    /// A declared quorum needs known addresses, and in a dynamic-port fixture only the first
-    /// broker's are known before the rest start — so the quorum is the one node that already
-    /// exists. That is a supported KRaft topology, and the partition replication these tests are
+    /// One voter and one observer: a supported KRaft topology, and the partition replication these tests are
     /// about does not depend on who votes.
     /// </remarks>
-    private async Task<SurgewaveRuntime> BuildBrokerAsync(int brokerId, params string[] clusterNodes)
+    private SurgewaveRuntimeOptions BrokerOptions(
+        int brokerId, int clientPort, int replicationPort, string quorum, params string[] clusterNodes)
     {
         var builder = SurgewaveRuntime.CreateBuilder()
             .WithBrokerId(brokerId)
-            .WithPort(0)
-            .WithReplicationPort(0)
-            .WithCluster(clusterNodes);
+            .WithPort(clientPort)
+            .WithReplicationPort(replicationPort)
+            .WithCluster(clusterNodes)
+            .WithControllerQuorum(quorum);
 
-        if (clusterNodes.Length > 0)
-        {
-            builder = builder
-                .WithControllerQuorum($"1@{_leader!.Host}:{_leader.ReplicationPort}")
-                .WithProcessRoles("broker");
-        }
+        // Whoever is not the quorum is an observer.
+        if (brokerId != 1)
+            builder = builder.WithProcessRoles("broker");
 
-        return await builder
+        return builder
             .WithPartitions(1)
             .WithReplicationFactor(2)
             .WithAutoCreateTopics()
@@ -472,19 +467,8 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
             .WithShutdownTimeout(20)
             .WithHeartbeatInterval(HeartbeatIntervalMs)
             .WithHeartbeatTimeout(HeartbeatTimeoutMs)
-            .Build()
-            .StartAsync();
+            .Build();
     }
-
-    private static void StitchMesh(SurgewaveRuntime self, SurgewaveRuntime peer)
-        => self.ClusterState!.AddBroker(new BrokerNode
-        {
-            BrokerId = peer.BrokerId,
-            Host = peer.Host,
-            Port = peer.Port,
-            ReplicationPort = peer.ReplicationPort
-        });
-
 
     private static async Task CreateReplicatedTopicAsync(SurgewaveRuntime controller, string topic)
     {

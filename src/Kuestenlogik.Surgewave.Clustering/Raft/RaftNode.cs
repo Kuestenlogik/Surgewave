@@ -1320,9 +1320,17 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// Returns true if this node is configured to be part of a multi-node cluster.
     /// Used to prevent self-election when peers are expected but not yet discovered.
     /// </summary>
+    /// <remarks>
+    /// A declared controller quorum says who votes. The brokers the cluster nodes name beside it are observers, and
+    /// a voter that is its whole quorum waits for none of them: it used to, as the one controller of a cluster of
+    /// brokers, and since no observer is a voter it was never told of a peer and never elected itself (#259).
+    /// Without a declared quorum the cluster nodes are the voters to come.
+    /// </remarks>
     private bool ExpectsClusterPeers()
     {
-        // If ClusterNodes is configured, we expect peers
+        if (!string.IsNullOrWhiteSpace(_config.ControllerQuorumVoters))
+            return PeerIds.Count > 0;
+
         return !string.IsNullOrWhiteSpace(_config.ClusterNodes);
     }
 
