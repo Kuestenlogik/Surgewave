@@ -62,18 +62,11 @@ public sealed partial class LeadershipTransfer
             return true;
         }
 
-        // Find best candidate from ISR (excluding ourselves)
-        var candidates = state.Isr
+        // The in-sync replicas other than this broker. A replica that is not in sync is no successor: handing the
+        // partition to it would be an unclean election, which a broker that leaves does not make (#253).
+        var candidates = _clusterState.GetIsrSnapshot(tp)
             .Where(b => b != _config.BrokerId)
             .ToList();
-
-        if (candidates.Count == 0)
-        {
-            // Fall back to any replica
-            candidates = state.Replicas
-                .Where(b => b != _config.BrokerId)
-                .ToList();
-        }
 
         if (candidates.Count == 0)
         {
@@ -96,24 +89,30 @@ public sealed partial class LeadershipTransfer
             return false;
         }
 
-        // Wait for the leadership change to take effect
+        // Wait for the leadership change to take effect: on the partitions' own signal, not a look every 50 ms.
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(effectiveTimeout);
 
-        while (!cts.IsCancellationRequested)
+        try
         {
-            var current = _clusterState.GetPartitionState(tp);
-            if (current is not null && current.LeaderBrokerId == targetBroker)
+            while (true)
             {
-                LogTransferCompleted(topic, partition, targetBroker);
-                return true;
+                var changed = _clusterState.PartitionsChanged;
+                var current = _clusterState.GetPartitionState(tp);
+                if (current is not null && current.LeaderBrokerId == targetBroker)
+                {
+                    LogTransferCompleted(topic, partition, targetBroker);
+                    return true;
+                }
+
+                await changed.WaitAsync(cts.Token).ConfigureAwait(false);
             }
-
-            await Task.Delay(50, cts.Token);
         }
-
-        LogTransferTimeout(topic, partition, targetBroker, effectiveTimeout);
-        return false;
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            LogTransferTimeout(topic, partition, targetBroker, effectiveTimeout);
+            return false;
+        }
     }
 
     /// <summary>
@@ -134,6 +133,17 @@ public sealed partial class LeadershipTransfer
             LogNoPartitionsToTransfer();
             return new TransferResult(0, 0, 0, []);
         }
+
+        // A partition nobody else is in sync for stays with this broker, and comes back with it: that is not a
+        // transfer that failed. A broker that runs alone leads every partition that way — it reported one failed
+        // transfer for each of them, wrote a warning for each, and its shutdown was "completed with warnings" (#304).
+        var withoutSuccessor = leaderPartitions.RemoveAll(
+            tp => !_clusterState.GetIsrSnapshot(tp).Exists(b => b != _config.BrokerId));
+        if (withoutSuccessor > 0)
+            LogNoSuccessor(withoutSuccessor);
+
+        if (leaderPartitions.Count == 0)
+            return new TransferResult(0, 0, 0, []);
 
         LogStartingBulkTransfer(leaderPartitions.Count);
 
@@ -195,6 +205,10 @@ public sealed partial class LeadershipTransfer
 
     [LoggerMessage(Level = LogLevel.Information, Message = "No partitions to transfer — this broker is not leading any partitions")]
     private partial void LogNoPartitionsToTransfer();
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "{Count} partition(s) this broker leads have no other in-sync replica: they stay with it and are not transferred")]
+    private partial void LogNoSuccessor(int count);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Starting bulk leadership transfer for {Count} partitions")]
     private partial void LogStartingBulkTransfer(int count);

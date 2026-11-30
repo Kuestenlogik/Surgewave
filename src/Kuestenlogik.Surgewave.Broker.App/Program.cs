@@ -1771,11 +1771,37 @@ surgewaveBroker.SetClusterView(clusterView);
 // the stream, so transports don't need to know which protocol is inside.
 Kuestenlogik.Surgewave.Protocol.SurgewaveStreamHandlerHolder.Instance = surgewaveBroker;
 
-// The client listener and its connections end while the host stops, not after it: the cleanup at the end of this
-// file runs when the host is disposed and its logging with it, and a connection handler that logged then — the end
-// of its connection — met a disposed event log, which ended the process with an unhandled exception (#304). The
-// later DisposeAsync finds the broker stopped.
-app.Lifetime.ApplicationStopping.Register(() => surgewaveBroker.DisposeAsync().AsTask().GetAwaiter().GetResult());
+// What the broker does when it is told to stop, in this order and while the host still runs (#304): it hands its
+// partitions to the brokers that stay, ends its client listener and has its connections answer what they have read,
+// and then gives up the controller's office — after the requests, since one of them may need it. The hand-over was
+// started by a handler of Ctrl+C alone, beside the host's own stop: a SIGTERM never ran it, and after a Ctrl+C the
+// host was stopped and disposed while it was still under way, so its last lines were logged to a disposed event log.
+app.Lifetime.ApplicationStopping.Register(() =>
+{
+    try
+    {
+        var result = shutdownOrchestrator.InitiateGracefulShutdownAsync(
+            drainRequests: () => surgewaveBroker.DisposeAsync().AsTask(), ct: CancellationToken.None).GetAwaiter().GetResult();
+        if (result.Success)
+        {
+            logger.LogInformation(
+                "Graceful shutdown completed: {Transferred} partitions transferred in {Duration:F1}s",
+                result.PartitionsTransferred, result.Duration.TotalSeconds);
+        }
+        else
+        {
+            logger.LogWarning(
+                "Graceful shutdown completed with warnings: {Warnings}",
+                string.Join("; ", result.Warnings));
+        }
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "Graceful shutdown failed, proceeding with hard shutdown");
+    }
+
+    surgewaveBroker.DisposeAsync().AsTask().GetAwaiter().GetResult();
+});
 
 // Register GraphQL broker service (needs LogManager, serializer, and group coordinator).
 // FeatureId literal matches the FeatureId the GraphQL plugin declares for itself.
@@ -2173,56 +2199,22 @@ async Task AnnounceReadyAsync()
     logger.LogInformation("Press Ctrl+C to shutdown");
 }
 
-// Handle shutdown gracefully --— use GracefulShutdownOrchestrator for rolling upgrade safety
-var cts = new CancellationTokenSource();
-Console.CancelKeyPress += (sender, eventArgs) =>
-{
-    logger.LogInformation("Shutting down broker (initiating graceful shutdown with leadership transfer)...");
-    eventArgs.Cancel = true;
-
-    // Initiate graceful shutdown in background before cancelling the main token
-    _ = Task.Run(async () =>
-    {
-        try
-        {
-            var result = await shutdownOrchestrator.InitiateGracefulShutdownAsync(ct: CancellationToken.None);
-            if (result.Success)
-            {
-                logger.LogInformation(
-                    "Graceful shutdown completed: {Transferred} partitions transferred in {Duration:F1}s",
-                    result.PartitionsTransferred, result.Duration.TotalSeconds);
-            }
-            else
-            {
-                logger.LogWarning(
-                    "Graceful shutdown completed with warnings: {Warnings}",
-                    string.Join("; ", result.Warnings));
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Graceful shutdown failed, proceeding with hard shutdown");
-        }
-        finally
-        {
-            cts.Cancel();
-        }
-    });
-};
-
+// The host is started, waited for and stopped here, and disposed at the very end of this file: RunAsync disposes
+// it as it returns, and everything below then ran — and logged — without the host's logging. On Windows the event
+// log refuses that with an ObjectDisposedException, which ended the process with 0xE0434352 instead of 0 (#304).
+// Ctrl+C and SIGTERM are the host's to take; what the broker does on them is registered on ApplicationStopping.
+var failed = false;
 try
 {
-    await app.RunAsync(cts.Token);
-}
-catch (OperationCanceledException)
-{
-    // Normal shutdown
+    await app.StartAsync();
+    await app.WaitForShutdownAsync();
     logger.LogInformation("Broker shutdown completed");
 }
 catch (Exception ex)
 {
+    // What was started is cleaned up below all the same.
     logger.LogCritical(ex, "Fatal error occurred");
-    return 1;
+    failed = true;
 }
 
 // Cleanup — dispose plugins first (they may hold connections/background services)
@@ -2253,12 +2245,14 @@ bandwidthQuotaManager.Dispose();
 metrics.Dispose();
 offsetStore.Dispose();
 logManager.Dispose();
-cts.Dispose();
 
 logger.LogInformation("Surgewave broker stopped");
 
-// 0, unless a part of the host that started beside it failed and stopped the broker for it: the embedded Connect
-// worker says so through the process's exit code (#268).
-return Environment.ExitCode;
+// Last: the host, its services and its logging.
+await app.DisposeAsync();
+
+// 0, unless the host failed, or a part of it that started beside the broker failed and stopped the broker for it:
+// the embedded Connect worker says so through the process's exit code (#268).
+return failed ? 1 : Environment.ExitCode;
 
 // ACL enum mapping functions moved to AclEnumMapper class in Startup folder

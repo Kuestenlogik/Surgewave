@@ -245,6 +245,53 @@ internal sealed class BrokerProcess : IAsyncDisposable
         if (line.Contains(AppStartedLine, StringComparison.Ordinal)) _appStarted.TrySetResult();
     }
 
+    /// <summary>
+    /// Tells the broker to stop as an operator does — SIGTERM, or Ctrl+Break on Windows — and gives its exit code.
+    /// </summary>
+    /// <remarks>
+    /// On Windows a console signal goes to the processes of a console, and the broker has one of its own (it is
+    /// started without a window, which is a console all the same). A helper process leaves its console, attaches
+    /// itself to the broker's and raises the signal there: the broker's host takes it as it takes one typed by an
+    /// operator. Ctrl+Break and not Ctrl+C: a process started by one that ignores Ctrl+C ignores it too, which a
+    /// test host started without a console of its own does, and Ctrl+Break cannot be ignored that way. The host
+    /// stops on either. The helper ends by the signal it raised, which is not a failure of it. Killing the process,
+    /// which <see cref="DisposeAsync"/> does on Windows, runs none of the broker's stop.
+    /// </remarks>
+    public async Task<int> StopAsync(CancellationToken cancellationToken)
+    {
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            const string script =
+                "$k = Add-Type -PassThru -Name K -Namespace CtrlC -MemberDefinition '" +
+                "[DllImport(\"kernel32.dll\")] public static extern bool FreeConsole();" +
+                "[DllImport(\"kernel32.dll\")] public static extern bool AttachConsole(uint pid);" +
+                "[DllImport(\"kernel32.dll\")] public static extern bool GenerateConsoleCtrlEvent(uint ctrlEvent, uint group);';" +
+                "[void]$k::FreeConsole();" +
+                "if (-not $k::AttachConsole({0})) {{ exit 3 }};" +
+                "if (-not $k::GenerateConsoleCtrlEvent(1, 0)) {{ exit 4 }};" +
+                "exit 0";
+            var psi = new ProcessStartInfo("powershell")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("-NoProfile");
+            psi.ArgumentList.Add("-NonInteractive");
+            psi.ArgumentList.Add("-Command");
+            psi.ArgumentList.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, script, _process.Id));
+            using var helper = Process.Start(psi)!;
+            await helper.WaitForExitAsync(cancellationToken);
+            Assert.True(helper.ExitCode is not (3 or 4), $"Could not send Ctrl+Break to the broker: the helper ended with {helper.ExitCode}. {Dump()}");
+        }
+        else
+        {
+            using var kill = Process.Start(new ProcessStartInfo("/bin/kill", $"-s TERM {_process.Id}") { UseShellExecute = false })!;
+            await kill.WaitForExitAsync(cancellationToken);
+        }
+
+        return await WaitForExitAsync(cancellationToken);
+    }
+
     /// <summary>Stops the broker: SIGTERM where there is one, the process tree killed on Windows.</summary>
     public async ValueTask DisposeAsync()
     {

@@ -235,8 +235,16 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
             PreviousBrokerEpoch: -1);
     }
 
+    // Set by the first DisposeAsync. The shipped host stops this in its own order and its service provider
+    // disposes it again; the second call cancelled a token source the first had disposed, and that
+    // ObjectDisposedException ended the broker process with an unhandled exception instead of 0 (#304).
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         if (_cts is null)
         {
             _heartbeatNow.Dispose();

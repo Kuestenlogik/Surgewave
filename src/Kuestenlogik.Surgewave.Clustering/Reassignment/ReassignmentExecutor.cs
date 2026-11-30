@@ -22,6 +22,7 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
 
     private readonly ConcurrentDictionary<string, OnlineReassignmentPlan> _plans = new();
     private CancellationTokenSource? _cts;
+    private int _disposed;
     private Task? _monitorTask;
 
     public ReassignmentExecutor(
@@ -285,13 +286,24 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Stops the monitor. Once: a second call finds nothing to stop.
+    /// </summary>
+    /// <remarks>
+    /// The shipped host resolves this from its services and disposes it in its own cleanup, and the host's service
+    /// provider disposes it again. The second call cancelled a token source the first had disposed, and that
+    /// ObjectDisposedException ended the broker process with an unhandled exception instead of 0 (#304).
+    /// </remarks>
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
         _cts?.Cancel();
 
         if (_monitorTask != null)
         {
-            try { await _monitorTask; } catch (OperationCanceledException) { }
+            try { await _monitorTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
         }
 
         _cts?.Dispose();

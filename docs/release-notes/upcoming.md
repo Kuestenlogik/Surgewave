@@ -32,10 +32,15 @@ A broker that runs alone also waited out half that timeout for another broker to
 office, which none could. A controller that is the only voter steps down and goes on; one that leaves a cluster
 hands its partitions only to brokers that are alive, and stops trying once a decision does not commit.
 
-And the shipped broker ended its connections after the host had taken its logging down, so that the end of each
-connection was logged to a disposed event log on Windows, and the process ended with an unhandled exception
-instead of exit code 0. The connections now end while the host stops, the stop returns when their handlers have,
-and the end of a connection by the broker's own stop is not logged as a client's error.
+And the shipped broker ended with an unhandled exception (exit code `0xE0434352`) instead of 0. Its cleanup ran
+after the host and its logging were disposed, so that whatever it logged then met a disposed event log on Windows;
+several of its services were disposed twice, by that cleanup and by the host, and the second time threw; and the
+hand-over of its partitions ran beside the host's own stop, on Ctrl+C only, never on a SIGTERM. A broker that is
+told to stop now hands its partitions over, has its connections answer what they have read, gives up the
+controller's office and cleans up, in that order and while the host still runs — on Ctrl+C and on SIGTERM alike.
+A broker that runs alone no longer reports a failed leadership transfer for each of its partitions: a partition
+nobody else is in sync for stays with it. A leaving broker no longer hands a partition to a replica that is not
+in sync.
 
 ## Breaking changes
 

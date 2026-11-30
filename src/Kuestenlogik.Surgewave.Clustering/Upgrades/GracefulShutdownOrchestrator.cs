@@ -60,8 +60,25 @@ public sealed partial class GracefulShutdownOrchestrator
     /// <param name="timeout">Maximum time for the entire shutdown. Defaults to config value.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A <see cref="ShutdownResult"/> summarizing the outcome.</returns>
-    public async Task<ShutdownResult> InitiateGracefulShutdownAsync(
+    public Task<ShutdownResult> InitiateGracefulShutdownAsync(
         TimeSpan? timeout = null, CancellationToken ct = default)
+        => InitiateGracefulShutdownAsync(drainRequests: null, timeout, ct);
+
+    /// <summary>
+    /// As <see cref="InitiateGracefulShutdownAsync(TimeSpan?, CancellationToken)"/>, with the host's way to end the
+    /// requests under way: called once the partitions are handed over and before this broker gives up the
+    /// controller's office.
+    /// </summary>
+    /// <param name="drainRequests">
+    /// Ends the client listener and has every connection answer what it has read; null where the caller does that
+    /// itself. In this place because a request under way may need the controller — a topic being created does —
+    /// and a controller that has stepped down first leaves it waiting for a successor: on a broker that runs alone
+    /// for as long as its shutdown timeout lets it (#304).
+    /// </param>
+    /// <param name="timeout">Maximum time for the entire shutdown. Defaults to config value.</param>
+    /// <param name="ct">Cancellation token.</param>
+    public async Task<ShutdownResult> InitiateGracefulShutdownAsync(
+        Func<Task>? drainRequests, TimeSpan? timeout = null, CancellationToken ct = default)
     {
         if (_isShuttingDown)
         {
@@ -94,13 +111,14 @@ public sealed partial class GracefulShutdownOrchestrator
                           string.Join(", ", transferResult.FailedPartitions));
         }
 
-        // Step 3: Wait for in-flight requests (brief delay)
+        // Step 3: the requests under way. They are the broker's to end: its stop has every connection answer what
+        // it has read and close (#256). This step used to sleep two seconds in their place, which drained nothing
+        // and cost every shutdown those two seconds.
         _progress = ShutdownProgress.DrainingRequests;
-        LogShutdownStep("Draining in-flight requests");
-        var drainTimeout = Math.Min(5000, Math.Max(0, (deadline - DateTimeOffset.UtcNow).TotalMilliseconds));
-        if (drainTimeout > 0)
+        if (drainRequests is not null)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(drainTimeout, 2000)), ct);
+            LogShutdownStep("Draining in-flight requests");
+            await drainRequests().ConfigureAwait(false);
         }
 
         // Step 4: Step down from Raft leadership if applicable

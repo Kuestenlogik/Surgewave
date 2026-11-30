@@ -142,8 +142,16 @@ public sealed partial class ReplicaManager : IAsyncDisposable
         LogReplicaManagerStarted(_config.BrokerId);
     }
 
+    // Set by the first DisposeAsync. The shipped host stops this in its own order and its service provider
+    // disposes it again; the second call cancelled a token source the first had disposed, and that
+    // ObjectDisposedException ended the broker process with an unhandled exception instead of 0 (#304).
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         _logManager.LogDirectory.WentOffline -= OnLogDirectoryOffline;
         _cts?.Cancel();
 
