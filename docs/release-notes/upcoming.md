@@ -19,6 +19,16 @@ look in the docs / settings.>
 
 ## Fixes
 
+### The brokers of an embedded cluster are started together and handed back ready (#264)
+
+`SurgewaveRuntime.StartAsync` hands back a broker caught up with its metadata log only where that broker is its
+whole quorum; a broker of several gets there once a majority runs, and whoever embedded a cluster started its
+brokers one after the other and found out for itself when the cluster could be used. `SurgewaveRuntime.StartClusterAsync`
+takes the options of all brokers, starts them and returns once each has caught up and is registered with the
+controller; if one does not start, those that did are stopped and the failure is the caller's.
+`WaitForMetadataCaughtUpAsync` now reports a cluster component that failed to start instead of waiting it out.
+The client listener of a broker started on its own with `StartAsync` still opens before the broker has caught up.
+
 ### A broker is ready only once the controller has registered it (#271)
 
 A broker reported ready, and answered clients, as soon as it had caught up with the metadata log. The controller

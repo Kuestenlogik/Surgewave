@@ -144,6 +144,7 @@ public sealed class CoordinatorCluster : IAsyncDisposable
         var quorum = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@{_host}:{ports[3 + i]}"));
         var nodes = Enumerable.Range(0, 3).Select(i => $"{i + 1}:{_host}:{ports[i]}:{ports[3 + i]}").ToArray();
 
+        var options = new List<SurgewaveRuntimeOptions>();
         for (var i = 0; i < 3; i++)
         {
             var self = i;
@@ -160,28 +161,13 @@ public sealed class CoordinatorCluster : IAsyncDisposable
                 .WithStorageEngine(StorageEngines.Memory)
                 .WithLogging(_loggerFactory)
                 .WithShutdownTimeout(10);
-            Brokers.Add(await (_configure?.Invoke(builder, i + 1) ?? builder)
-                .Build()
-                .StartAsync());
+            options.Add((_configure?.Invoke(builder, i + 1) ?? builder).Build());
         }
 
-        foreach (var self in Brokers)
-        {
-            foreach (var peer in Brokers.Where(p => !ReferenceEquals(p, self)))
-            {
-                self.ClusterState!.AddBroker(new BrokerNode
-                {
-                    BrokerId = peer.BrokerId,
-                    Host = peer.Host,
-                    Port = peer.Port,
-                    ReplicationPort = peer.ReplicationPort,
-                });
-            }
-        }
-
-        Assert.True(
-            await TestWaitHelpers.WaitForClusterStabilizationAsync(Brokers, output: _output),
-            "the three-broker cluster did not stabilise");
+        // Started together and handed back ready (#264): each broker has caught up with the metadata log and is
+        // registered, so each knows the controller and the others. This used to start them one after the other, tell
+        // each about the others by hand and look at the cluster every 100 ms until it had one controller.
+        Brokers.AddRange(await SurgewaveRuntime.StartClusterAsync(options));
 
         // Every broker has to know the coordinator topics and a leader for each partition.
         foreach (var topic in new[] { CoordinatorPartitioner.GroupTopic, CoordinatorPartitioner.TransactionTopic, CoordinatorPartitioner.ShareStateTopic })

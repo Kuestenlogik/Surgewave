@@ -187,10 +187,21 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     /// <remarks>
     /// <see cref="StartAsync"/> waits for it itself where the broker is its whole quorum. A broker of a larger quorum
     /// gets there only once a majority of the voters runs, which is after the host has started them; until then it
-    /// answers from metadata it has not applied, and a host that lets clients in waits for this first.
+    /// answers from metadata it has not applied, and a host that lets clients in waits for this first —
+    /// <see cref="StartClusterAsync"/> does, for the brokers it starts. A cluster component that failed to start is
+    /// reported here and not waited out (#264): the node behind it never leads, and its failure was logged only
+    /// when the broker was disposed.
     /// </remarks>
-    public Task WaitForMetadataCaughtUpAsync(CancellationToken cancellationToken = default) =>
-        _clusterController?.WaitForMetadataCaughtUpAsync(cancellationToken) ?? Task.CompletedTask;
+    public async Task WaitForMetadataCaughtUpAsync(CancellationToken cancellationToken = default)
+    {
+        if (_clusterController is not { } controller)
+            return;
+
+        var caughtUp = controller.WaitForMetadataCaughtUpAsync(cancellationToken);
+        if (_clusterTask is { } clusterTask && await Task.WhenAny(caughtUp, clusterTask).ConfigureAwait(false) == clusterTask)
+            await clusterTask.ConfigureAwait(false);
+        await caughtUp.ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Health of the peer brokers as seen by this broker's failure detector — the input to
@@ -258,6 +269,47 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             throw;
         }
         return instance;
+    }
+
+    /// <summary>
+    /// Starts the brokers of one cluster together and returns them ready: each has caught up with the metadata log
+    /// and is registered with the controller (#264).
+    /// </summary>
+    /// <remarks>
+    /// A broker of a quorum of several cannot be handed back ready by <see cref="StartAsync"/>: it gets there only
+    /// once a majority of the voters runs, and whoever started the brokers one after the other had to find out for
+    /// itself when the cluster could be used — by waiting, or by looking at it again and again. Here the brokers
+    /// are started one after the other, none waited for, and then all of them are: as the shipped host waits before
+    /// it reports ready. The options name the brokers as for <see cref="StartAsync"/>, each with the ports the
+    /// others know it by. If one of them does not start, or a cluster component of one fails, those that did start
+    /// are stopped and the failure is the caller's.
+    /// </remarks>
+    public static async Task<IReadOnlyList<SurgewaveRuntime>> StartClusterAsync(
+        IReadOnlyList<SurgewaveRuntimeOptions> brokers,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(brokers);
+
+        var instances = new List<SurgewaveRuntime>(brokers.Count);
+        try
+        {
+            foreach (var options in brokers)
+            {
+                var instance = new SurgewaveRuntime(options);
+                instances.Add(instance);
+                await instance.StartInternalAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await Task.WhenAll(instances.Select(i => i.WaitForMetadataCaughtUpAsync(cancellationToken))).ConfigureAwait(false);
+        }
+        catch
+        {
+            foreach (var instance in instances)
+                await instance.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        return instances;
     }
 
     private async Task StartInternalAsync(CancellationToken cancellationToken)
@@ -882,13 +934,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // only once a majority runs and knows them, and an embedding host starts its brokers one after the other; it
         // waits on WaitForMetadataCaughtUpAsync once it has started them.
         if (_raftNode.CatchesUpAlone)
-        {
-            // A cluster component that failed to start is reported, not waited out: the node behind it never leads.
-            var caughtUp = _clusterController.WaitForMetadataCaughtUpAsync(cancellationToken);
-            if (await Task.WhenAny(caughtUp, _clusterTask) == _clusterTask)
-                await _clusterTask;
-            await caughtUp;
-        }
+            await WaitForMetadataCaughtUpAsync(cancellationToken);
     }
 
     private string BuildClusterNodesString()
