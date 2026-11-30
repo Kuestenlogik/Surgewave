@@ -97,6 +97,18 @@ public sealed class Kip1240IncrementalAlterConfigsTests : IDisposable
     private string? ConfigOf(string groupId, string name) => _groupConfigs.ConfigsOf(groupId).GetValueOrDefault(name);
 
     [Fact]
+    public async Task AnOperationKafkaDoesNotHaveIsAnInvalidRequest()
+    {
+        // SET, DELETE, APPEND and SUBTRACT are 0 to 3. Anything else was reported as INVALID_CONFIG.
+        var response = await InvokeAsync(BuildRequest("orders-share", "share.renew.acknowledge.enable", op: 9, value: "false"));
+
+        var result = Assert.Single(response.Responses);
+        Assert.Equal(ErrorCode.InvalidRequest, result.ErrorCode);
+        Assert.Equal("Unknown operation type 9", result.ErrorMessage);
+        Assert.Null(ConfigOf("orders-share", "share.renew.acknowledge.enable"));
+    }
+
+    [Fact]
     public async Task SetRenewAcknowledgeEnableFalse_IsInTheGroupConfigStore()
     {
         var response = await InvokeAsync(BuildRequest("g1", "share.renew.acknowledge.enable", op: 0, value: "false"));

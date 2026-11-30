@@ -43,6 +43,12 @@ Kafka's trunk was read from 2026-10-20 to 2026-11-30 for what a compatible broke
   Kafka's controller does. Any positive count was taken, and a credential above 16384 is one no Java client can use.
 - **SASL/PLAIN** hashes and compares the password of a user that does not exist as of one that does; answering at
   once told by the time it took which user names exist.
+- **CreateTopics and CreatePartitions** refuse a topic whose last partition would have a log directory name longer
+  than 255 characters, with `INVALID_PARTITIONS`: no broker can create such a directory.
+- **IncrementalAlterConfigs** answers an operation Kafka does not have with `INVALID_REQUEST`; it was reported as
+  `INVALID_CONFIG`.
+- **A negative size in a request** — a varint that overflows into the sign bit, as the size of an unknown tagged
+  field — is an unreadable request like any other.
 
 
 ### The brokers of an embedded cluster are started together and handed back ready (#264)

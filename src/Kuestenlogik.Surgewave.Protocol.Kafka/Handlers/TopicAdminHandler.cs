@@ -119,6 +119,17 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
 
                 var numPartitions = replicaAssignment?.Count
                     ?? (topic.NumPartitions > 0 ? topic.NumPartitions : _config.DefaultNumPartitions);
+
+                if (LogDirNameTooLong(topic.Name, numPartitions) is { } tooLong)
+                {
+                    results.Add(new CreateTopicsResponse.TopicResult
+                    {
+                        Name = topic.Name,
+                        ErrorCode = ErrorCode.InvalidPartitions,
+                        ErrorMessage = tooLong
+                    });
+                    continue;
+                }
                 var replicationFactor = replicaAssignment is not null
                     ? (short)replicaAssignment[0].Count
                     : topic.ReplicationFactor > 0 ? topic.ReplicationFactor : _config.DefaultReplicationFactor;
@@ -341,6 +352,23 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
         return new DeleteTopicsResponse { CorrelationId = request.CorrelationId, ApiVersion = request.ApiVersion, Responses = results };
     }
 
+    // The file name limit on most file systems.
+    private const int MaxLogDirNameLength = 255;
+
+    /// <summary>
+    /// The refusal of a topic whose last partition would have a log directory name — "topic-partition" — longer than
+    /// a file name can be, null when it fits. No broker can create such a directory, so the topic is refused when it
+    /// is asked for, with INVALID_PARTITIONS and Kafka's message, and not when a broker fails on it.
+    /// </summary>
+    internal static string? LogDirNameTooLong(string topicName, int numPartitions)
+    {
+        var lastPartition = numPartitions - 1;
+        var length = topicName.Length + 1 + lastPartition.ToString(System.Globalization.CultureInfo.InvariantCulture).Length;
+        return length > MaxLogDirNameLength
+            ? $"The log directory name for partition {lastPartition} would be {length} characters, which is longer than the max allowed length {MaxLogDirNameLength}."
+            : null;
+    }
+
     private CreatePartitionsResponse HandleCreatePartitions(CreatePartitionsRequest request, RequestContext context)
     {
         var throttleTimeMs = _quotaManager.CheckProduceQuota(request.ClientId, 0);
@@ -358,6 +386,12 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
             if (topic.Count <= metadata.PartitionCount)
             {
                 results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.InvalidPartitions, ErrorMessage = $"Topic currently has {metadata.PartitionCount} partitions" });
+                continue;
+            }
+
+            if (LogDirNameTooLong(topic.Name, topic.Count) is { } tooLong)
+            {
+                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.InvalidPartitions, ErrorMessage = tooLong });
                 continue;
             }
 

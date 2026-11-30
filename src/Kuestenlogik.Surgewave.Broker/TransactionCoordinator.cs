@@ -233,7 +233,9 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
     public async Task<InitProducerIdResult> InitProducerIdAsync(InitProducerIdCommand request, CancellationToken cancellationToken)
     {
         // KIP-939 two-phase commit is not offered: answered as Kafka answers it with
-        // transaction.two.phase.commit.enable=false, and keeping a prepared transaction as Kafka does not yet.
+        // transaction.two.phase.commit.enable=false. Keeping a prepared transaction is refused as a version this
+        // broker does not have; Kafka implements it since November 2026 (KAFKA-15370), which this broker does not
+        // follow yet (#319).
         if (request.Enable2Pc)
             return new InitProducerIdResult(TxnErrorStatus.TransactionalIdAuthorizationFailed, -1, -1);
         if (request.KeepPreparedTxn)

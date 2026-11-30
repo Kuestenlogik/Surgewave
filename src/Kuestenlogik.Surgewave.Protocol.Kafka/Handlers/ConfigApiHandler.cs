@@ -400,6 +400,21 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
         {
             var resourceType = (ConfigResourceType)resource.ResourceType;
 
+            // An operation Kafka does not have — SET, DELETE, APPEND and SUBTRACT are 0 to 3 — is the request's
+            // fault, whatever the resource: INVALID_REQUEST for it, as Kafka's controller answers. It was reported
+            // as INVALID_CONFIG, among the errors of the configs themselves.
+            if (resource.Configs.FirstOrDefault(c => c.ConfigOperation is < 0 or > 3) is { } unknown)
+            {
+                responses.Add(new IncrementalAlterConfigsResponse.AlterConfigsResourceResponse
+                {
+                    ErrorCode = ErrorCode.InvalidRequest,
+                    ErrorMessage = $"Unknown operation type {unknown.ConfigOperation}",
+                    ResourceType = resource.ResourceType,
+                    ResourceName = resource.ResourceName
+                });
+                continue;
+            }
+
             if (resourceType == ConfigResourceType.Topic)
             {
                 var metadata = KnownTopic(resource.ResourceName);

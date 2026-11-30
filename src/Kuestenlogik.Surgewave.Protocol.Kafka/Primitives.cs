@@ -816,8 +816,10 @@ public sealed class KafkaProtocolReader
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Skip(int bytes)
     {
+        // A size from the wire: a varint that overflows into the sign bit decodes as negative, as the size of an
+        // unknown tagged field for one. That is the request's fault, and told as every other unreadable request is.
         if (bytes < 0)
-            throw new ArgumentOutOfRangeException(nameof(bytes), "Skip bytes cannot be negative");
+            throw new InvalidDataException($"Cannot skip {bytes} bytes: a size cannot be negative (at position {_position})");
         if (_position + bytes > _length)
             throw new InvalidDataException($"Cannot skip {bytes} bytes: only {_length - _position} bytes remaining at position {_position}");
         _position += bytes;
