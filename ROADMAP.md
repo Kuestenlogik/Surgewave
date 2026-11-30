@@ -53,7 +53,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#259](https://github.com/Kuestenlogik/Surgewave/issues/259) **test(integration): cluster tests poll, and kill the controller before a follower is in the ISR** 
 - [#263](https://github.com/Kuestenlogik/Surgewave/issues/263) **feat(broker): a broker that falls behind its metadata log, or never gets a quorum — decide the behaviour** 
 - [#264](https://github.com/Kuestenlogik/Surgewave/issues/264) **bug(runtime): the embedded runtime is not gated on the metadata log in a multi-broker quorum** 
-- [#266](https://github.com/Kuestenlogik/Surgewave/issues/266) **bug(clustering): shutdown order and leftovers of a stopping broker** 
 - [#267](https://github.com/Kuestenlogik/Surgewave/issues/267) **refactor(clustering): replace the remaining polls with signals** 
 - [#273](https://github.com/Kuestenlogik/Surgewave/issues/273) **feat(broker): separate advertised listeners for clients inside and outside the cluster network** 
 - [#274](https://github.com/Kuestenlogik/Surgewave/issues/274) **bug(deploy): Control UI liveness, scaling a live release, and what was rendered but not run** 
