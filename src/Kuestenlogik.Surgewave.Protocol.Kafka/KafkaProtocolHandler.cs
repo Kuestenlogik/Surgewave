@@ -200,7 +200,8 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
         // Check if this request uses a flexible header (v2+) which has tagged fields.
         // For ApiVersions v3+, the header IS flexible (has tagged fields), but ClientId is still a STRING
         // for backward compatibility.
-        bool usesFlexibleHeader = (apiKey == ApiKey.ApiVersions && apiVersion >= 3) ||
+        // An ApiVersions request of a version this broker does not know is read up to here: its four fixed fields.
+        bool usesFlexibleHeader = (apiKey == ApiKey.ApiVersions && apiVersion is >= 3 and <= ApiVersionsRequest.MaxSupportedVersion) ||
                                  (apiKey != ApiKey.ApiVersions && ProtocolVersions.IsFlexible(apiKey, apiVersion));
 
         if (usesFlexibleHeader && position < data.Length)

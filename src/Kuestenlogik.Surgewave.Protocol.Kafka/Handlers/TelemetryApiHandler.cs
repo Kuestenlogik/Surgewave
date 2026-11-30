@@ -85,8 +85,32 @@ public sealed partial class TelemetryApiHandler : IKafkaRequestHandler
         };
     }
 
+    // Kafka's reserved UUIDs: zero, which a client sends to be given an id, and one. No client instance has either.
+    private static readonly Guid ReservedOne = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+
+    private static bool IsReserved(Guid clientInstanceId) => clientInstanceId == Guid.Empty || clientInstanceId == ReservedOne;
+
     private GetTelemetrySubscriptionsResponse HandleGet(GetTelemetrySubscriptionsRequest request)
     {
+        // A reserved id other than the zero that asks for one is no client's: INVALID_REQUEST, as Kafka answers.
+        if (request.ClientInstanceId != Guid.Empty && IsReserved(request.ClientInstanceId))
+        {
+            return new GetTelemetrySubscriptionsResponse
+            {
+                CorrelationId = request.CorrelationId,
+                ApiVersion = request.ApiVersion,
+                ThrottleTimeMs = 0,
+                ErrorCode = ErrorCode.InvalidRequest,
+                ClientInstanceId = request.ClientInstanceId,
+                SubscriptionId = 0,
+                AcceptedCompressionTypes = [],
+                PushIntervalMs = 0,
+                TelemetryMaxBytes = 0,
+                DeltaTemporality = false,
+                RequestedMetrics = []
+            };
+        }
+
         // If the client sent an all-zero UUID it's the very first request — assign one.
         var instanceId = request.ClientInstanceId == Guid.Empty
             ? Guid.NewGuid()
@@ -137,6 +161,18 @@ public sealed partial class TelemetryApiHandler : IKafkaRequestHandler
         RequestContext context,
         CancellationToken cancellationToken)
     {
+        // A push names the instance the broker gave an id to; a reserved id is none (INVALID_REQUEST, as Kafka).
+        if (IsReserved(request.ClientInstanceId))
+        {
+            return new PushTelemetryResponse
+            {
+                CorrelationId = request.CorrelationId,
+                ApiVersion = request.ApiVersion,
+                ThrottleTimeMs = 0,
+                ErrorCode = ErrorCode.InvalidRequest,
+            };
+        }
+
         if (!_config.Enabled)
         {
             // Mirrors the disabled-path behaviour of GetTelemetry: accept the push,

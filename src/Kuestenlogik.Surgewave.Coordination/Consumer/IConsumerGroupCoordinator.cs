@@ -27,6 +27,12 @@ public interface IConsumerGroupCoordinator
 
     IReadOnlyList<GroupDescription> DescribeGroups(IReadOnlyList<string> groupIds);
 
+    /// <summary>
+    /// Whether the group has at least one committed offset on this broker (ListGroups v6, KIP-1388). The offsets of
+    /// classic and KIP-848 groups are in the one store.
+    /// </summary>
+    bool HasCommittedOffsets(string groupId);
+
     /// <summary>Lists groups, optionally filtered to the supplied set of states (case-insensitive).</summary>
     IReadOnlyList<GroupListing> ListGroups(IReadOnlyList<string>? statesFilter);
 

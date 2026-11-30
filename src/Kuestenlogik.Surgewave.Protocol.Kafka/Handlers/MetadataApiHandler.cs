@@ -83,6 +83,12 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
 
     private ApiVersionsResponse HandleApiVersions(ApiVersionsRequest request)
     {
+        // A client newer than this broker asks in a version the broker does not know. It is answered in version 0,
+        // which every client reads, with UNSUPPORTED_VERSION and the versions the broker takes: the client asks
+        // again in one of them. It was answered in the version asked for, as if the broker knew it.
+        if (request.ApiVersion > ApiVersionsRequest.MaxSupportedVersion)
+            return ApiVersionsResponse.CreateDefault(request.CorrelationId, apiVersion: 0, ErrorCode.UnsupportedVersion);
+
         // KIP-1242 — at v5+ a client may pin the cluster identity it expects
         // to be talking to (ClusterId + NodeId). If the broker the request
         // landed on doesn't match, return REBOOTSTRAP_REQUIRED so the client

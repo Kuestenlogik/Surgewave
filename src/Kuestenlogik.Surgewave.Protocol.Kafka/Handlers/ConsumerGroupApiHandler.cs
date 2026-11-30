@@ -443,13 +443,18 @@ public sealed partial class ConsumerGroupApiHandler : IKafkaRequestHandler
 
     // ── ListGroups ───────────────────────────────────────────────────────────
 
-    private static ListGroupsResponse ToListGroupsResponse(IReadOnlyList<GroupListing> listings, ListGroupsRequest r)
+    private ListGroupsResponse ToListGroupsResponse(IReadOnlyList<GroupListing> listings, ListGroupsRequest r)
     {
         // Classic and KIP-848 groups; a v5 type filter narrows them to the types it names.
         var groups = new List<ListGroupsResponse.ListedGroup>(listings.Count);
         foreach (var g in listings)
         {
             if (r.TypesFilter.Count > 0 && !r.TypesFilter.Contains(g.GroupType, StringComparer.OrdinalIgnoreCase))
+                continue;
+
+            // v6 (KIP-1388): after the state and type filters, as Kafka applies it. An offset in a transaction that
+            // has not ended is none yet.
+            if (r.RequireCommittedOffsets && !_coordinator.HasCommittedOffsets(g.GroupId))
                 continue;
 
             groups.Add(new ListGroupsResponse.ListedGroup

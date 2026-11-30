@@ -214,7 +214,45 @@ public sealed class ScramCredentialsAdminTests
             CancellationToken.None);
 
         var entry = Assert.Single(resp.Results);
-        Assert.Equal(ErrorCode.InvalidRequest, entry.ErrorCode);
+        Assert.Equal(ErrorCode.UnacceptableCredential, entry.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(4095, ErrorCode.UnacceptableCredential)]
+    [InlineData(4096, ErrorCode.None)]
+    [InlineData(16384, ErrorCode.None)]
+    [InlineData(16385, ErrorCode.UnacceptableCredential)]
+    public async Task AlterUserScramCredentials_TakesKafkasRangeOfIterations(int iterations, ErrorCode expected)
+    {
+        // Any positive count was taken. A credential above 16384 locks out Java clients: their SCRAM client refuses
+        // a server-first message that names more.
+        var sha256 = new ScramCredentialStore(hashAlgorithm: System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var handler = BuildHandler(sha256: sha256, sha512: null);
+
+        var resp = (AlterUserScramCredentialsResponse)await handler.HandleAsync(
+            new AlterUserScramCredentialsRequest
+            {
+                ApiKey = ApiKey.AlterUserScramCredentials,
+                ApiVersion = 0,
+                CorrelationId = 1,
+                ClientId = "admin",
+                Deletions = [],
+                Upsertions =
+                [
+                    new AlterUserScramCredentialsRequest.ScramCredentialUpsertion
+                    {
+                        Name = "carol",
+                        Mechanism = MechanismScramSha256,
+                        Iterations = iterations,
+                        Salt = new byte[16],
+                        SaltedPassword = new byte[32],
+                    },
+                ],
+            },
+            BuildContext(),
+            CancellationToken.None);
+
+        Assert.Equal(expected, Assert.Single(resp.Results).ErrorCode);
     }
 
     private static SecurityApiHandler BuildHandler(ScramCredentialStore? sha256, ScramCredentialStore? sha512) =>

@@ -69,6 +69,27 @@ public class ApiVersionsV3ParsingTests
     }
 
     [Fact]
+    public void AnApiVersionsRequestOfAnUnknownVersionIsReadUpToItsFixedHeaderFields()
+    {
+        // What follows the client id in a version this broker does not know is not its to read (KAFKA-21160): here
+        // bytes that are neither tagged fields nor compact strings.
+        byte[] requestBytes =
+        [
+            0x00, 0x12, // ApiKey = 18 (ApiVersions)
+            0x00, 0x63, // ApiVersion = 99
+            0x00, 0x00, 0x00, 0x07, // CorrelationId = 7
+            0x00, 0x02, 0x63, 0x31, // ClientId "c1"
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        ];
+
+        var request = new KafkaProtocolHandler().ParseRequest(requestBytes);
+
+        var apiVersions = Assert.IsType<Kuestenlogik.Surgewave.Protocol.Kafka.Requests.ApiVersionsRequest>(request);
+        Assert.Equal(99, apiVersions.ApiVersion);
+        Assert.Equal(7, apiVersions.CorrelationId);
+    }
+
+    [Fact]
     public void ParseApiVersionsV3Request_ManualTrace()
     {
         // Let's trace through the parsing step by step

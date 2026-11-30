@@ -125,10 +125,26 @@ public sealed partial class ConsumerGroupCoordinator
         }
     }
 
+    /// <summary>
+    /// What a SyncGroup is answered while this broker does not serve the group, null when it does.
+    /// </summary>
+    /// <remarks>
+    /// A coordinator that is still loading has lost the state of the rebalance, and the group starts over at
+    /// JoinGroup: REBALANCE_IN_PROGRESS makes the member rejoin. It was answered COORDINATOR_LOAD_IN_PROGRESS, which
+    /// the classic Java consumer does not expect in a SyncGroup response and raises as a non-retriable error — its
+    /// poll throws, and a Connect worker exits (KAFKA-21468).
+    /// </remarks>
+    internal static ConsumerGroupErrorStatus? SyncRefusalFor(CoordinatorOwnership ownership) => ownership switch
+    {
+        CoordinatorOwnership.Owned => null,
+        CoordinatorOwnership.Loading => ConsumerGroupErrorStatus.RebalanceInProgress,
+        _ => ConsumerGroupErrorStatus.NotCoordinator,
+    };
+
     public async Task<SyncGroupResult> SyncGroupAsync(SyncGroupCommand request, CancellationToken cancellationToken)
     {
-        if (_offsets.OwnershipOf(request.GroupId) != CoordinatorOwnership.Owned)
-            return new SyncGroupResult(ConsumerGroupErrorStatus.CoordinatorLoadInProgress, []);
+        if (SyncRefusalFor(_offsets.OwnershipOf(request.GroupId)) is { } refusal)
+            return new SyncGroupResult(refusal, []);
 
         TaskCompletionSource<SyncGroupResult> synced;
         ConsumerGroupState? group;

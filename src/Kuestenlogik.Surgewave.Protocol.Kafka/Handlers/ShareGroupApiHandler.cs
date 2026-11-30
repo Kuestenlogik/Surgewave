@@ -44,6 +44,17 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
         {
             ShareGroupHeartbeatRequest r => ToHeartbeatResponse(await _coordinator.HeartbeatAsync(ToHeartbeatCommand(r), cancellationToken), r),
             ShareGroupDescribeRequest r => ToDescribeResponse(_coordinator.Describe(r.GroupIds), r),
+            // MaxRecords is there from version 1 and cannot be negative; it was taken for "no limit given" and
+            // became 100. 0 stays valid: a request that carries acknowledgements only.
+            ShareFetchRequest { ApiVersion: >= 1, MaxRecords: < 0 } r => new ShareFetchResponse
+            {
+                CorrelationId = r.CorrelationId,
+                ApiVersion = r.ApiVersion,
+                ErrorCode = ErrorCode.InvalidRequest,
+                ErrorMessage = $"maxRecords must not be negative, but found {r.MaxRecords}.",
+                Responses = [],
+                NodeEndpoints = [],
+            },
             ShareFetchRequest r => ToShareFetchResponse(await _coordinator.ShareFetchAsync(ToShareFetchCommand(r), cancellationToken), r),
             ShareAcknowledgeRequest r => ToShareAcknowledgeResponse(await _coordinator.ShareAcknowledgeAsync(ToShareAcknowledgeCommand(r), cancellationToken), r),
             DescribeShareGroupOffsetsRequest r => ToDescribeOffsetsResponse(await _coordinator.DescribeOffsetsAsync(ToDescribeOffsetsCommand(r), cancellationToken), r),

@@ -153,6 +153,52 @@ public sealed class OffsetStoreTests : IDisposable
             Assert.Single(takeover.DescribeGroups(["never-seen"])).Status);
     }
 
+    [Fact]
+    public async Task ABrokerThatTakesThePartitionOverServesItOnceTheInSyncReplicasHoldWhatItFound()
+    {
+        // What the leader before wrote last may not be on the in-sync replicas yet: above the high watermark, and
+        // gone again if this broker fails too. A coordinator that served it had answered with an offset the next
+        // leader never saw (KAFKA-21349).
+        var previous = await LocalStoreAsync();
+        await previous.CommitOffsetAsync("orders-app", "orders", 0, 42, _ct);
+
+        var gate = new HeldCommitGate();
+        var takeover = new OffsetStore(_log, _serializer, Partitions, NullLogger<OffsetStore>.Instance);
+        takeover.UseCommitGate(gate);
+        takeover.OnLeadershipChanged(PartitionOf("orders-app"), isLeader: true);
+
+        // Read to its end, and waiting for the high watermark to get there.
+        var waitedFor = await gate.Asked.Task.WaitAsync(TimeSpan.FromSeconds(30), _ct);
+        Assert.True(waitedFor > 0);
+        Assert.Equal(CoordinatorOwnership.Loading, takeover.OwnershipOf("orders-app"));
+        Assert.Equal(StateWriteStatus.LoadInProgress, await takeover.CommitOffsetAsync("orders-app", "orders", 0, 43, _ct));
+
+        gate.Committed.TrySetResult();
+        await takeover.WhenLoadedAsync("orders-app").WaitAsync(TimeSpan.FromSeconds(30), _ct);
+
+        Assert.Equal(CoordinatorOwnership.Owned, takeover.OwnershipOf("orders-app"));
+        Assert.Equal(42, takeover.GetCommittedOffset("orders-app", "orders", 0));
+    }
+
+    // The in-sync replicas hold nothing until the test says they do.
+    private sealed class HeldCommitGate : Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate
+    {
+        public TaskCompletionSource<long> Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Committed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool CanAdmitDurableWrite(in Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) => true;
+
+        public async ValueTask<bool> WaitForDurableCommitAsync(
+            Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long committedThroughOffset, TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult(committedThroughOffset);
+            await Committed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+    }
+
     private async Task<OffsetStore> LocalStoreAsync()
     {
         var store = new OffsetStore(_log, _serializer, Partitions, NullLogger<OffsetStore>.Instance);

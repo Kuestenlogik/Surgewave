@@ -221,7 +221,7 @@ public sealed class CoordinatorStateLog
     /// </summary>
     public void FollowLeadershipOf(Kuestenlogik.Surgewave.Clustering.Replication.ReplicaManager replicas, IPartitionCommitGate commitGate)
     {
-        _commitGate = commitGate;
+        UseCommitGate(commitGate);
         replicas.LeadershipChanged += (tp, isLeader) =>
         {
             if (string.Equals(tp.Topic, Topic, StringComparison.Ordinal))
@@ -234,6 +234,9 @@ public sealed class CoordinatorStateLog
                 OnLeadershipChanged(p, isLeader: true);
         }
     }
+
+    /// <summary>Sets who says when the in-sync replicas hold what this broker wrote or, taking a partition over, found.</summary>
+    internal void UseCommitGate(IPartitionCommitGate commitGate) => _commitGate = commitGate;
 
     /// <summary>
     /// For a broker that is not part of a cluster: creates the topic, compacted, if it is missing and leads every
@@ -260,15 +263,17 @@ public sealed class CoordinatorStateLog
     }
 
     // Reads the partition from its start to its end; the owner gets every record in log order, and the partition is
-    // served once the end is reached — unless the leadership moved on in the meantime.
+    // served once the end is reached and the in-sync replicas hold what was read — unless the leadership moved on in
+    // the meantime.
     private async Task LoadAsync(int partition, int epoch)
     {
         var tp = new TopicPartition { Topic = Topic, Partition = partition };
         var records = new List<StateRecord>();
+        long end = 0;
         try
         {
             var log = _logManager!.GetOrCreateLog(tp);
-            var end = log.NextOffset;
+            end = log.NextOffset;
             var position = log.LogStartOffset;
             while (position < end)
             {
@@ -306,6 +311,31 @@ public sealed class CoordinatorStateLog
         catch (Exception ex)
         {
             Log.StatePartitionLoadFailed(_logger, Topic, partition, ex);
+        }
+
+        // What a broker finds at the end of a partition it takes over may be above the high watermark: written by
+        // the leader before, not yet on the in-sync replicas, and gone again if this broker fails before it is. A
+        // coordinator that acted on it — sent the markers of a transaction's outcome, answered with an offset — had
+        // acted on what the next leader never saw (KAFKA-21349). So the partition is served once the high watermark
+        // has reached the end that was read, however long that takes; until then its requests are answered
+        // COORDINATOR_LOAD_IN_PROGRESS, and asked again.
+        if (_commitGate is { } commitGate && end > 0)
+        {
+            var told = false;
+            while (!await commitGate.WaitForDurableCommitAsync(tp, end, _commitTimeout, CancellationToken.None).ConfigureAwait(false))
+            {
+                lock (SyncRoot)
+                {
+                    if (_partitions[partition].Epoch != epoch)
+                        return; // a newer change of leadership owns this partition now
+                }
+
+                if (!told)
+                {
+                    told = true;
+                    Log.StatePartitionWaitsForHighWatermark(_logger, Topic, partition, end);
+                }
+            }
         }
 
         lock (SyncRoot)

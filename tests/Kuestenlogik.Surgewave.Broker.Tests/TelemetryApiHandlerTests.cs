@@ -154,6 +154,36 @@ public sealed class TelemetryApiHandlerTests
         Assert.Equal(ErrorCode.None, resp.ErrorCode);
     }
 
+    [Fact]
+    public async Task AReservedClientInstanceIdIsRefused()
+    {
+        // Kafka's reserved UUIDs are zero — a client's way to ask for an id — and one. No client instance has either.
+        var (handler, ingestor) = Build(enabled: true);
+        var one = new Guid(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+
+        var subscriptions = (GetTelemetrySubscriptionsResponse)await handler.HandleAsync(
+            new GetTelemetrySubscriptionsRequest
+            {
+                ApiKey = ApiKey.GetTelemetrySubscriptions,
+                ApiVersion = 0,
+                CorrelationId = 1,
+                ClientId = "c1",
+                ClientInstanceId = one,
+            },
+            BuildContext(),
+            CancellationToken.None);
+        Assert.Equal(ErrorCode.InvalidRequest, subscriptions.ErrorCode);
+
+        foreach (var reserved in new[] { Guid.Empty, one })
+        {
+            var push = BuildPush(clientInstanceId: reserved);
+            var pushed = (PushTelemetryResponse)await handler.HandleAsync(push, BuildContext(), CancellationToken.None);
+            Assert.Equal(ErrorCode.InvalidRequest, pushed.ErrorCode);
+        }
+
+        Assert.Equal(0, ingestor.Calls);
+    }
+
     private static (TelemetryApiHandler handler, RecordingIngestor ingestor) Build(
         bool enabled,
         int pushIntervalMs = 30_000,
@@ -178,13 +208,13 @@ public sealed class TelemetryApiHandlerTests
         ClientId = "c1",
     };
 
-    private static PushTelemetryRequest BuildPush(byte[]? metrics = null) => new()
+    private static PushTelemetryRequest BuildPush(byte[]? metrics = null, Guid? clientInstanceId = null) => new()
     {
         ApiKey = ApiKey.PushTelemetry,
         ApiVersion = 0,
         CorrelationId = 7,
         ClientId = "c1",
-        ClientInstanceId = Guid.NewGuid(),
+        ClientInstanceId = clientInstanceId ?? Guid.NewGuid(),
         SubscriptionId = 0,
         Terminating = false,
         CompressionType = 0,

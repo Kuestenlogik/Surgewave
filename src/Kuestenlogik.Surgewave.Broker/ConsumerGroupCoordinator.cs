@@ -233,6 +233,9 @@ public sealed partial class ConsumerGroupCoordinator(
         return new OffsetCommitResult(errorTopics);
     }
 
+    /// <inheritdoc />
+    public bool HasCommittedOffsets(string groupId) => _offsets.HasCommittedOffsets(groupId);
+
     public IReadOnlyList<GroupDescription> DescribeGroups(IReadOnlyList<string> groupIds)
     {
         var known = KnownWithoutMembers();
@@ -271,6 +274,10 @@ public sealed partial class ConsumerGroupCoordinator(
                     continue;
                 }
 
+                // A group that is rebalancing has no assignment to show: what its members hold is the generation's
+                // before, which the round under way replaces. Kafka describes such members without one (KAFKA-21648).
+                var stable = group.Phase == ClassicGroupPhase.Stable;
+
                 // Inline loop avoids LINQ closure allocations
                 var members = new List<GroupDescriptionMember>(group.Members.Count);
                 foreach (var m in group.Members.Values)
@@ -282,7 +289,7 @@ public sealed partial class ConsumerGroupCoordinator(
                         ClientId = m.ClientId,
                         ClientHost = "/", // We don't track client host
                         MemberMetadata = m.Metadata,
-                        MemberAssignment = m.Assignment
+                        MemberAssignment = stable ? m.Assignment : []
                     });
                 }
 

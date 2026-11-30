@@ -163,6 +163,10 @@ internal static partial class Log
     [LoggerMessage(Level = LogLevel.Information, Message = "Loaded {Topic}-{Partition}: {Records} record(s)")]
     public static partial void StatePartitionLoaded(ILogger logger, string topic, int partition, int records);
 
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "{Topic}-{Partition} is read up to offset {End} and is served once the in-sync replicas hold it: the high watermark has not reached it yet")]
+    public static partial void StatePartitionWaitsForHighWatermark(ILogger logger, string topic, int partition, long end);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Reading {Topic}-{Partition} failed; it is served from what was read")]
     public static partial void StatePartitionLoadFailed(ILogger logger, string topic, int partition, Exception ex);
 

@@ -19,6 +19,32 @@ look in the docs / settings.>
 
 ## Fixes
 
+### Following Apache Kafka: what changed there between October and November 2026 (#319)
+
+Kafka's trunk was read from 2026-10-20 to 2026-11-30 for what a compatible broker has to follow. Taken over so far:
+
+- **SyncGroup while the coordinator loads** is answered `REBALANCE_IN_PROGRESS`, which makes the member rejoin. It
+  was answered `COORDINATOR_LOAD_IN_PROGRESS`, which the classic Java consumer does not expect there: its `poll`
+  throws, and a Connect worker exits (KAFKA-21468).
+- **A coordinator that takes a partition over** serves it once the in-sync replicas hold what it found at the
+  partition's end. What the leader before wrote last may be above the high watermark, and a coordinator that acted on
+  it had acted on what the next leader never saw (KAFKA-21349). Until then its requests are answered
+  `COORDINATOR_LOAD_IN_PROGRESS`.
+- **An ApiVersions request newer than the broker** is answered in version 0 with `UNSUPPORTED_VERSION` and the
+  versions the broker takes, and is read no further than the four fixed fields of its header. It was answered in the
+  version asked for, as if the broker knew it (KAFKA-21160).
+- **ListGroups v6** (KIP-1388): `RequireCommittedOffsets` lists only groups with at least one committed offset. The
+  Java admin client sends v6 when that option is set.
+- **DescribeGroups** describes the members of a classic group that is rebalancing without an assignment
+  (KAFKA-21648).
+- **ShareFetch** with a negative `MaxRecords` is `INVALID_REQUEST`; it was taken for 100.
+- **GetTelemetrySubscriptions and PushTelemetry** refuse Kafka's reserved client instance ids with `INVALID_REQUEST`.
+- **AlterUserScramCredentials** takes 4096 to 16384 iterations and answers `UNACCEPTABLE_CREDENTIAL` outside, as
+  Kafka's controller does. Any positive count was taken, and a credential above 16384 is one no Java client can use.
+- **SASL/PLAIN** hashes and compares the password of a user that does not exist as of one that does; answering at
+  once told by the time it took which user names exist.
+
+
 ### The brokers of an embedded cluster are started together and handed back ready (#264)
 
 `SurgewaveRuntime.StartAsync` hands back a broker caught up with its metadata log only where that broker is its

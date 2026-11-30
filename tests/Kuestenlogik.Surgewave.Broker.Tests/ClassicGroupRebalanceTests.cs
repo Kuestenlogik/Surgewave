@@ -169,6 +169,40 @@ public sealed class ClassicGroupRebalanceTests
         Assert.Single((await rejoin).Members);
     }
 
+    [Fact]
+    public void ASyncGroupThatMeetsACoordinatorStillLoadingIsToldToRejoin()
+    {
+        // COORDINATOR_LOAD_IN_PROGRESS is not among what the classic Java consumer expects of a SyncGroup response:
+        // it raises it as a non-retriable error, its poll throws, a Connect worker exits (KAFKA-21468).
+        Assert.Equal(ConsumerGroupErrorStatus.RebalanceInProgress,
+            ConsumerGroupCoordinator.SyncRefusalFor(Coordination.CoordinatorOwnership.Loading));
+        Assert.Equal(ConsumerGroupErrorStatus.NotCoordinator,
+            ConsumerGroupCoordinator.SyncRefusalFor(Coordination.CoordinatorOwnership.NotOwned));
+        Assert.Null(ConsumerGroupCoordinator.SyncRefusalFor(Coordination.CoordinatorOwnership.Owned));
+    }
+
+    [Fact]
+    public async Task AGroupThatRebalancesIsDescribedWithoutTheAssignmentsOfTheGenerationBefore()
+    {
+        var first = await JoinAsync(string.Empty);
+        await SyncAsync(first.MemberId, first.GenerationId, (first.MemberId, [1]));
+        Assert.Equal([1], Assert.Single(_coordinator.DescribeGroups([Group])[0].Members).MemberAssignment);
+
+        // A newcomer starts a round: what the first member holds is the generation's before (KAFKA-21648).
+        var secondJoin = JoinAsync(string.Empty);
+        var rebalancing = _coordinator.DescribeGroups([Group])[0];
+        Assert.Equal("PreparingRebalance", rebalancing.GroupState);
+        Assert.All(rebalancing.Members, m => Assert.Empty(m.MemberAssignment));
+
+        // The round completes and the leader assigns: the description has the new assignments.
+        var leader = await JoinAsync(first.MemberId);
+        var second = await secondJoin;
+        await SyncAsync(leader.MemberId, leader.GenerationId, (leader.MemberId, [1]), (second.MemberId, [2]));
+        var stable = _coordinator.DescribeGroups([Group])[0];
+        Assert.Equal("Stable", stable.GroupState);
+        Assert.Equal([2], stable.Members.Single(m => m.MemberId == second.MemberId).MemberAssignment);
+    }
+
     private async Task<(JoinGroupResult Leader, JoinGroupResult Follower)> TwoMembersAsync()
     {
         var first = await JoinAsync(string.Empty);

@@ -45,16 +45,19 @@ public sealed class CredentialStore
     /// </summary>
     public bool ValidateCredentials(string username, string password)
     {
-        if (!_users.TryGetValue(username, out var credential))
-        {
-            return false;
-        }
-
-        var hash = HashPassword(password, credential.Salt);
-        return CryptographicOperations.FixedTimeEquals(
+        // The password is hashed and compared for a user that does not exist as for one that does, against a
+        // credential nobody has: answering at once told a caller, by the time it took, which user names exist.
+        var known = _users.TryGetValue(username, out var credential);
+        var hash = HashPassword(password, known ? credential!.Salt : UnknownUserSalt);
+        var matches = CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(hash),
-            Encoding.UTF8.GetBytes(credential.PasswordHash));
+            Encoding.UTF8.GetBytes(known ? credential!.PasswordHash : UnknownUserHash));
+        return matches && known;
     }
+
+    // What an unknown user's password is compared with: a hash of the right length that no password has.
+    private static readonly byte[] UnknownUserSalt = new byte[16];
+    private static readonly string UnknownUserHash = Convert.ToBase64String(new byte[32]);
 
     /// <summary>
     /// Check if a user exists

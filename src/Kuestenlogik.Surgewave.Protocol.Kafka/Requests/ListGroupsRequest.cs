@@ -11,6 +11,9 @@ public sealed class ListGroupsRequest : KafkaRequest
     /// <summary>v5+: the group types to list (classic, consumer, share, streams); empty means all.</summary>
     public List<string> TypesFilter { get; init; } = [];
 
+    /// <summary>v6+ (KIP-1388): only groups with at least one committed offset are listed.</summary>
+    public bool RequireCommittedOffsets { get; init; }
+
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt16((short)ApiKey);
@@ -23,6 +26,7 @@ public sealed class ListGroupsRequest : KafkaRequest
     public static ListGroupsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         var typesFilter = new List<string>();
+        var requireCommittedOffsets = false;
         bool isFlexible = apiVersion >= 3;
         List<string>? statesFilter = null;
 
@@ -65,6 +69,10 @@ public sealed class ListGroupsRequest : KafkaRequest
                 }
             }
 
+            // v6+ has RequireCommittedOffsets (KIP-1388).
+            if (apiVersion >= 6)
+                requireCommittedOffsets = protocolReader.ReadBoolean();
+
             protocolReader.SkipTaggedFields();
         }
         // v0-v2 have no body
@@ -77,6 +85,7 @@ public sealed class ListGroupsRequest : KafkaRequest
             ClientId = clientId,
             StatesFilter = statesFilter,
             TypesFilter = typesFilter,
+            RequireCommittedOffsets = requireCommittedOffsets,
         };
     }
 }

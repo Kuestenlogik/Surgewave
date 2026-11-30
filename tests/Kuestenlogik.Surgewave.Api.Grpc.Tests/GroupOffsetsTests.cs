@@ -146,6 +146,7 @@ public sealed class GroupOffsetsTests : IDisposable
         public Group.GroupHeartbeatResult Heartbeat(Group.GroupHeartbeatCommand request) => throw new NotSupportedException();
         public Group.LeaveGroupResult LeaveGroup(Group.LeaveGroupCommand request) => throw new NotSupportedException();
         public IReadOnlyList<Group.GroupDescription> DescribeGroups(IReadOnlyList<string> groupIds) => throw new NotSupportedException();
+        public bool HasCommittedOffsets(string groupId) => throw new NotSupportedException();
         public IReadOnlyList<Group.GroupListing> ListGroups(IReadOnlyList<string>? statesFilter) => throw new NotSupportedException();
         public Task<IReadOnlyList<Group.DeleteGroupResult>> DeleteGroupsAsync(IReadOnlyList<string> groupIds, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Group.OffsetDeleteResult> DeleteOffsetsAsync(Group.OffsetDeleteCommand request, CancellationToken cancellationToken) => throw new NotSupportedException();

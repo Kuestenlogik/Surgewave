@@ -189,12 +189,19 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
         return (ErrorCode.ResourceNotFound, "No credential exists for this (user, mechanism)");
     }
 
+    // What Kafka's controller takes for SCRAM-SHA-256 and SCRAM-SHA-512 alike.
+    private const int MinScramIterations = 4096;
+    private const int MaxScramIterations = 16384;
+
     private (ErrorCode error, string? message) TryUpsertScramUser(AlterUserScramCredentialsRequest.ScramCredentialUpsertion upsert)
     {
         var store = ResolveScramStore(upsert.Mechanism);
         if (store is null) return UnknownMechanism(upsert.Mechanism);
         if (string.IsNullOrEmpty(upsert.Name)) return (ErrorCode.InvalidRequest, "User name must not be empty");
-        if (upsert.Iterations <= 0) return (ErrorCode.InvalidRequest, "Iterations must be positive");
+        // Kafka's bounds, and its answers. A credential above the maximum is one no Java client can use: its SCRAM
+        // client refuses a server-first message that names more than 16384 iterations.
+        if (upsert.Iterations < MinScramIterations) return (ErrorCode.UnacceptableCredential, "Too few iterations");
+        if (upsert.Iterations > MaxScramIterations) return (ErrorCode.UnacceptableCredential, "Too many iterations");
         if (upsert.Salt is null || upsert.Salt.Length == 0) return (ErrorCode.InvalidRequest, "Salt must be supplied");
         if (upsert.SaltedPassword is null || upsert.SaltedPassword.Length == 0) return (ErrorCode.InvalidRequest, "SaltedPassword must be supplied");
 

@@ -7,6 +7,14 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class ApiVersionsRequest : KafkaRequest
 {
+    /// <summary>
+    /// The newest version of ApiVersions this broker reads. A request of a later one is not read past the four
+    /// fixed fields of its header — they keep their order and encoding for ever, which is what lets a broker answer
+    /// a client newer than itself — and is answered in version 0 with UNSUPPORTED_VERSION and the versions the
+    /// broker does take, from which the client picks one (KAFKA-21160).
+    /// </summary>
+    public const short MaxSupportedVersion = 5;
+
     public string? ClientSoftwareName { get; init; }
     public string? ClientSoftwareVersion { get; init; }
 
@@ -52,7 +60,8 @@ public sealed class ApiVersionsRequest : KafkaRequest
         string? clusterId = null;
         var nodeId = -1;
 
-        if (apiVersion >= 3)
+        // A version this broker does not know has a body it cannot read: left alone, and refused by the handler.
+        if (apiVersion is >= 3 and <= MaxSupportedVersion)
         {
             clientSoftwareName = reader.ReadCompactString();
             clientSoftwareVersion = reader.ReadCompactString();
@@ -274,13 +283,13 @@ public sealed class ApiVersionsResponse : KafkaResponse
     /// These ranges match Kafka 4.2 (trunk) for drop-in compatibility.
     /// Source: apache/kafka clients/src/main/resources/common/message/*Request.json
     /// </summary>
-    public static ApiVersionsResponse CreateDefault(int correlationId, short apiVersion)
+    public static ApiVersionsResponse CreateDefault(int correlationId, short apiVersion, ErrorCode errorCode = ErrorCode.None)
     {
         return new ApiVersionsResponse
         {
             CorrelationId = correlationId,
             ApiVersion = apiVersion,
-            ErrorCode = ErrorCode.None,
+            ErrorCode = errorCode,
             ThrottleTimeMs = 0,
             ApiVersions =
             [
@@ -300,12 +309,12 @@ public sealed class ApiVersionsResponse : KafkaResponse
                 new SupportedApiVersion { ApiKey = (short)ApiKey.LeaveGroup, MinVersion = 0, MaxVersion = 5 },             // Kafka: 0-5
                 new SupportedApiVersion { ApiKey = (short)ApiKey.SyncGroup, MinVersion = 0, MaxVersion = 5 },              // Kafka: 0-5
                 new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeGroups, MinVersion = 0, MaxVersion = 6 },         // Kafka: 0-6
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ListGroups, MinVersion = 0, MaxVersion = 5 },             // Kafka: 0-5
+                new SupportedApiVersion { ApiKey = (short)ApiKey.ListGroups, MinVersion = 0, MaxVersion = 6 },             // Kafka: 0-6
                 new SupportedApiVersion { ApiKey = (short)ApiKey.DeleteGroups, MinVersion = 0, MaxVersion = 3 },           // Kafka: 0-3
 
                 // Auth APIs
                 new SupportedApiVersion { ApiKey = (short)ApiKey.SaslHandshake, MinVersion = 0, MaxVersion = 1 },          // Kafka: 0-1
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ApiVersions, MinVersion = 0, MaxVersion = 5 },            // Kafka: 0-5 (was 0-4)
+                new SupportedApiVersion { ApiKey = (short)ApiKey.ApiVersions, MinVersion = 0, MaxVersion = ApiVersionsRequest.MaxSupportedVersion },            // Kafka: 0-5 (was 0-4)
                 new SupportedApiVersion { ApiKey = (short)ApiKey.SaslAuthenticate, MinVersion = 0, MaxVersion = 2 },       // Kafka: 0-2
 
                 // Topic & Partition Admin APIs

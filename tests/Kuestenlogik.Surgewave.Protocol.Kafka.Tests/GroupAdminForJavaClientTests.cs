@@ -62,11 +62,35 @@ public sealed class GroupAdminForJavaClientTests
         Assert.Equal(ErrorCode.GroupIdNotFound, group.ErrorCode);
     }
 
-    private static async Task<ListGroupsResponse> ListGroups(List<string> typesFilter)
+    [Fact]
+    public async Task ListGroupsVersion6ListsOnlyGroupsWithACommittedOffsetWhenAskedTo()
+    {
+        // KIP-1388: the Java admin client sends v6 when its option is set, and failed against a broker without it.
+        var all = await ListGroups(typesFilter: [], version: 6);
+        Assert.Equal(2, all.Groups.Count);
+
+        var committed = await ListGroups(typesFilter: [], version: 6, requireCommittedOffsets: true);
+        Assert.Equal("g-consumer", Assert.Single(committed.Groups).GroupId);
+    }
+
+    [Fact]
+    public void ListGroupsVersion6ReadsItsNewField()
+    {
+        // StatesFilter and TypesFilter empty, RequireCommittedOffsets true, no tagged fields.
+        using var reader = new BinaryReader(new MemoryStream([1, 1, 1, 0]));
+
+        var request = ListGroupsRequest.ReadFrom(reader, apiVersion: 6, correlationId: 1, clientId: "c");
+
+        Assert.True(request.RequireCommittedOffsets);
+        Assert.Empty(request.TypesFilter);
+    }
+
+    private static async Task<ListGroupsResponse> ListGroups(List<string> typesFilter, short version = 5, bool requireCommittedOffsets = false)
     {
         var classic = Substitute.For<IConsumerGroupCoordinator>();
         classic.ListGroups(Arg.Any<IReadOnlyList<string>?>()).Returns(
             [new GroupListing("g-classic", "consumer", "Empty", "classic")]);
+        classic.HasCommittedOffsets("g-consumer").Returns(true);
         var consumerGroups = Substitute.For<IConsumerGroupV2Coordinator>();
         consumerGroups.ListGroups(Arg.Any<IReadOnlyList<string>?>()).Returns(
             [new GroupListing("g-consumer", "consumer", "Stable", "consumer")]);
@@ -75,10 +99,11 @@ public sealed class GroupAdminForJavaClientTests
         return Assert.IsType<ListGroupsResponse>(await handler.HandleAsync(new ListGroupsRequest
         {
             ApiKey = ApiKey.ListGroups,
-            ApiVersion = 5,
+            ApiVersion = version,
             CorrelationId = 3,
             ClientId = "adminclient-1",
             TypesFilter = typesFilter,
+            RequireCommittedOffsets = requireCommittedOffsets,
         }, Context, CancellationToken.None));
     }
 }

@@ -113,6 +113,25 @@ public sealed class DescribeClusterTests : IDisposable
         return (described, metadata);
     }
 
+    [Fact]
+    public async Task AnApiVersionsRequestNewerThanTheBrokerIsAnsweredInVersionZeroWithWhatTheBrokerTakes()
+    {
+        // The way a client newer than the broker finds a version both speak (KAFKA-21160).
+        var response = Assert.IsType<ApiVersionsResponse>(await _handler.HandleAsync(new ApiVersionsRequest
+        {
+            ApiKey = ApiKey.ApiVersions,
+            ApiVersion = (short)(ApiVersionsRequest.MaxSupportedVersion + 2),
+            CorrelationId = 9,
+            ClientId = "client-of-tomorrow",
+        }, Context(), CancellationToken.None));
+
+        Assert.Equal(ErrorCode.UnsupportedVersion, response.ErrorCode);
+        Assert.Equal(0, response.ApiVersion);
+        Assert.Equal(9, response.CorrelationId);
+        var own = Assert.Single(response.ApiVersions, v => v.ApiKey == (short)ApiKey.ApiVersions);
+        Assert.Equal(ApiVersionsRequest.MaxSupportedVersion, own.MaxVersion);
+    }
+
     private async Task<ApiVersionsResponse> ApiVersionsV5Async(string pinnedClusterId) =>
         Assert.IsType<ApiVersionsResponse>(await _handler.HandleAsync(new ApiVersionsRequest
         {
