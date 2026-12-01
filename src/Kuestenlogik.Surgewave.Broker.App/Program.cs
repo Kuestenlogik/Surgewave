@@ -437,7 +437,12 @@ builder.Services.AddSingleton(sp => new ClusterIdManager(
 
 // #60 Inc6b — the shared cluster-membership authority (broker registration epochs + fencing),
 // driven by the native inter-broker receive server and the native lifecycle loop.
-builder.Services.AddSingleton<ClusterMembershipService>();
+// With the configured dwell: left to the container, a fenced broker was unfenced by its next heartbeat whatever
+// the configuration said (#325).
+builder.Services.AddSingleton(sp => new ClusterMembershipService(
+    sp.GetRequiredService<ClusterIdManager>(), sp.GetRequiredService<ClusterState>(),
+    sp.GetRequiredService<ILogger<ClusterMembershipService>>(),
+    minFencedDwell: TimeSpan.FromMilliseconds(sp.GetRequiredService<ClusteringConfig>().NativeMinFencedDwellMs)));
 
 // Broker-side observability — a single channel-multiplexer that
 // lets in-process consumers (Bowire's surgewave://embedded tap is the
@@ -493,7 +498,9 @@ builder.Services.AddSingleton(sp =>
         transactionStateLogReplicationFactor: c.TransactionStateLogReplicationFactor,
         shareStateTopicNumPartitions: c.ShareStateTopicNumPartitions,
         shareStateTopicReplicationFactor: c.ShareStateTopicReplicationFactor,
-        replicationBindAddress: c.ReplicationBindAddress);
+        replicationBindAddress: c.ReplicationBindAddress,
+        brokerSessionTimeoutMs: c.BrokerSessionTimeoutMs,
+        brokerMinFencedDwellMs: c.BrokerMinFencedDwellMs);
 });
 // Inter-broker transport (TCP by default, QUIC when Surgewave:InterBrokerTransport=quic).
 // Explicitly invoke both registrations so the module initializers run even if no
@@ -1846,6 +1853,18 @@ await heartbeatManager.StartAsync(CancellationToken.None);
 await lifecycleLoop.StartAsync(app.Lifetime.ApplicationStopping);
 app.Lifetime.ApplicationStopping.Register(() => lifecycleLoop.DisposeAsync().AsTask().GetAwaiter().GetResult());
 app.Lifetime.ApplicationStopping.Register(() => heartbeatManager.DisposeAsync().AsTask().GetAwaiter().GetResult());
+
+// What asks whether a broker has gone silent (#325): the embedded runtime started it and this host did not, so a
+// broker that crashed stayed unfenced here for good. It decides only while this broker is the controller.
+// Disposed via the ApplicationStopping registration, as the loop above.
+#pragma warning disable CA2000
+var sessionSweeper = new BrokerSessionSweeper(
+    membershipService,
+    TimeSpan.FromMilliseconds(clusteringConfig.NativeSessionTimeoutMs),
+    app.Services.GetRequiredService<ILogger<BrokerSessionSweeper>>());
+#pragma warning restore CA2000
+sessionSweeper.Start();
+app.Lifetime.ApplicationStopping.Register(() => sessionSweeper.DisposeAsync().AsTask().GetAwaiter().GetResult());
 
 logger.LogInformation("Replication components started (Controller: {IsController})", clusterController.IsController);
 

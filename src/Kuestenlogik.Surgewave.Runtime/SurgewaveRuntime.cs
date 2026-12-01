@@ -581,7 +581,9 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             transactionStateLogReplicationFactor: config.TransactionStateLogReplicationFactor,
             shareStateTopicNumPartitions: config.ShareStateTopicNumPartitions,
             shareStateTopicReplicationFactor: config.ShareStateTopicReplicationFactor,
-            replicationBindAddress: config.ReplicationBindAddress
+            replicationBindAddress: config.ReplicationBindAddress,
+            brokerSessionTimeoutMs: config.BrokerSessionTimeoutMs,
+            brokerMinFencedDwellMs: config.BrokerMinFencedDwellMs
         );
 
         // #170 — an invalid configuration stops the runtime here rather than surfacing later as a

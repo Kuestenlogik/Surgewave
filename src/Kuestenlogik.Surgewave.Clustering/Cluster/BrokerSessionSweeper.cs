@@ -19,10 +19,10 @@ namespace Kuestenlogik.Surgewave.Clustering.Cluster;
 /// a pure function of a clock reading.
 /// </para>
 /// <para>
-/// Runs on every node rather than only on the controller. On a follower
-/// <c>_registrations</c> is empty — the native heartbeat is follower-to-controller only —
-/// so the sweep finds nothing and costs a dictionary walk over zero entries. Gating it on
-/// leadership would mean tracking leadership changes here for no benefit.
+/// Runs on every node rather than only on the controller: who is the controller changes, and
+/// the membership service knows (<see cref="ClusterMembershipService.SetAuthority"/>). On any
+/// other broker the sweep decides nothing — it hears no heartbeat and would fence every broker
+/// it knows (#320).
 /// </para>
 /// </remarks>
 public sealed class BrokerSessionSweeper : IAsyncDisposable

@@ -166,6 +166,8 @@ Ephemeral topics store messages in a fixed-size ring buffer. When full, oldest m
 | `HeartbeatIntervalMs` | int | 3000 | Heartbeat interval |
 | `HeartbeatTimeoutMs` | int | 10000 | Heartbeat timeout |
 | `MaxHeartbeatFailures` | int | 3 | Max failures before disconnect |
+| `BrokerSessionTimeoutMs` | int | 20000 | Time without a broker's heartbeat before the controller fences it |
+| `BrokerMinFencedDwellMs` | int | 6000 | Shortest time a fenced broker stays fenced |
 
 ## Partition Reassignment
 

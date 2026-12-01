@@ -329,6 +329,21 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     [Range(1, int.MaxValue)]
     public int MaxHeartbeatFailures { get; set; } = 3;
 
+    /// <summary>
+    /// How long the controller goes without a broker's heartbeat before it fences the broker — Kafka's
+    /// <c>broker.session.timeout.ms</c>. At least <see cref="HeartbeatIntervalMs"/> plus the ten seconds a
+    /// heartbeat's request is given: below that a broker is fenced for a heartbeat that was merely slow.
+    /// </summary>
+    [Range(1, int.MaxValue)]
+    public int BrokerSessionTimeoutMs { get; set; } = 20000;
+
+    /// <summary>
+    /// The shortest time a fenced broker stays fenced before a heartbeat unfences it, so a broker on a marginal
+    /// link does not cross the line with every heartbeat. Less than <see cref="BrokerSessionTimeoutMs"/>.
+    /// </summary>
+    [Range(0, int.MaxValue)]
+    public int BrokerMinFencedDwellMs { get; set; } = 6000;
+
     // Raft consensus settings (Phase 2: Controller Election)
     /// <summary>
     /// The directory of the Raft metadata log. Unset, it is <c>&lt;DataDirectory&gt;/raft</c>: a broker started
@@ -518,6 +533,12 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
             errors.Add($"{nameof(GrpcCertificatePath)} '{GrpcCertificatePath}' does not exist.");
         if (!GrpcUseTls && !string.IsNullOrEmpty(GrpcCertificatePath))
             errors.Add($"{nameof(GrpcCertificatePath)} is set but {nameof(GrpcUseTls)} is false; either enable TLS or unset the cert path.");
+
+        if (BrokerMinFencedDwellMs >= BrokerSessionTimeoutMs)
+        {
+            errors.Add($"{nameof(BrokerMinFencedDwellMs)} ({BrokerMinFencedDwellMs}ms) must be less than " +
+                       $"{nameof(BrokerSessionTimeoutMs)} ({BrokerSessionTimeoutMs}ms).");
+        }
 
         // Heartbeat timeout must leave room for at least one heartbeat interval
         if (HeartbeatTimeoutMs <= HeartbeatIntervalMs)

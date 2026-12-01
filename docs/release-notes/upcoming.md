@@ -19,6 +19,15 @@ look in the docs / settings.>
 
 ## Fixes
 
+### The shipped broker fences a broker that has gone silent (#325)
+
+The embedded runtime asked on a timer whether a broker's session had run out; the host of the shipped binary never
+did, so a broker that crashed stayed unfenced there for good. It asks now, and a broker the controller has not heard
+from for the session timeout is fenced in the metadata log. The timeout and the shortest time a broker stays fenced
+were fixed at 20 and 6 seconds in both hosts, and the shipped broker ignored the second; they are the settings
+`BrokerSessionTimeoutMs` and `BrokerMinFencedDwellMs` now. DescribeCluster names a fenced broker only to a client
+that asks for them (`IncludeFencedBrokers`, KIP-1073), as Kafka's broker does; it named them to every client.
+
 ### Which brokers are fenced is in the metadata log (#320)
 
 A broker's fence state was known to the controller alone, and there only for brokers that had sent it a heartbeat.

@@ -35,6 +35,22 @@ Broker marked failed after:
 - `HeartbeatTimeoutMs` without heartbeat, OR
 - `MaxHeartbeatFailures` consecutive failures
 
+### Broker Session
+
+Each broker sends the controller a heartbeat every `HeartbeatIntervalMs`. A broker the controller has not heard from
+for `BrokerSessionTimeoutMs` is fenced: the controller writes that to the metadata log, every broker learns it from
+there, and DescribeCluster names the broker only to a client that asks for fenced brokers. Its next heartbeat
+unfences it, once it has been fenced for `BrokerMinFencedDwellMs`.
+
+```json
+{
+  "Surgewave": {
+    "BrokerSessionTimeoutMs": 20000,
+    "BrokerMinFencedDwellMs": 6000
+  }
+}
+```
+
 ### Session Timeout
 
 Consumer groups use session timeout:

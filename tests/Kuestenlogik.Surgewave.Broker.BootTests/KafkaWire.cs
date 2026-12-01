@@ -106,6 +106,51 @@ internal static class KafkaWire
         return $"(no {config} among the {configs} configs described)";
     }
 
+    /// <summary>
+    /// One DescribeCluster v2 request to <paramref name="port"/>: the brokers it names, and for each whether it is
+    /// fenced. A fenced broker is named only to a client that asks for them (KIP-1073).
+    /// </summary>
+    public static async Task<SortedDictionary<int, bool>> DescribeClusterAsync(int port, bool includeFenced, CancellationToken ct)
+    {
+        var body = new List<byte>();
+        Int16(body, 60); // api key: DescribeCluster
+        Int16(body, 2); // version
+        Int32(body, 1); // correlation id
+        String(body, ClientId);
+        body.Add(0); // header tagged fields
+        body.Add(0); // include cluster authorized operations
+        body.Add(1); // endpoint type: brokers
+        body.Add((byte)(includeFenced ? 1 : 0));
+        body.Add(0); // tagged fields
+        var response = await ExchangeAsync(port, body, ct);
+
+        var at = 4 + 1 + 4; // correlation id, header tagged fields, throttle time
+        Assert.Equal(0, ReadInt16(response, ref at));
+        SkipCompactString(response, ref at); // error message
+        at += 1; // endpoint type
+        SkipCompactString(response, ref at); // cluster id
+        at += 4; // controller id
+        var brokers = new SortedDictionary<int, bool>();
+        var count = response[at++] - 1;
+        for (var b = 0; b < count; b++)
+        {
+            var id = ReadInt32(response, ref at);
+            SkipCompactString(response, ref at); // host
+            at += 4; // port
+            SkipCompactString(response, ref at); // rack
+            brokers[id] = response[at++] != 0;
+            Assert.Equal(0, response[at++]); // tagged fields
+        }
+        return brokers;
+    }
+
+    // A compact string of under 127 bytes, or null: its length plus one in one byte.
+    private static void SkipCompactString(byte[] from, ref int at)
+    {
+        Assert.True(from[at] < 0x80, "a compact string longer than one length byte holds");
+        at += Math.Max(1, (int)from[at]);
+    }
+
     /// <summary>Sends one request to <paramref name="port"/> on a connection of its own and reads the response.</summary>
     public static async Task<byte[]> ExchangeAsync(int port, List<byte> body, CancellationToken ct)
     {

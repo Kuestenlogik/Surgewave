@@ -66,6 +66,8 @@ Section: `Surgewave`
 | `HeartbeatIntervalMs` | int | `3000` | Heartbeat interval |
 | `HeartbeatTimeoutMs` | int | `10000` | Heartbeat timeout |
 | `MaxHeartbeatFailures` | int | `3` | Failures before broker marked dead |
+| `BrokerSessionTimeoutMs` | int | `20000` | How long the controller goes without a broker's heartbeat before it fences the broker. At least `HeartbeatIntervalMs` plus 10000. |
+| `BrokerMinFencedDwellMs` | int | `6000` | Shortest time a fenced broker stays fenced before a heartbeat unfences it. Less than `BrokerSessionTimeoutMs`. |
 | `ProcessRoles` | string | `broker,controller` | What this node does. Both is combined mode. |
 | `ControllerQuorumVoters` | string | *(empty)* | Nodes that vote on metadata, as `id@host:port`. Empty means every broker votes. |
 | `RaftDataDirectory` | string | `<DataDirectory>/raft` | Raft log directory; unset, it follows `DataDirectory` |

@@ -46,13 +46,29 @@ public sealed class DescribeClusterTests : IDisposable
         _handler.SetClusterState(cluster);
         _handler.SetBrokerFencing(id => id == 3);
 
-        var response = await DescribeClusterAsync();
+        var response = await DescribeClusterAsync(includeFencedBrokers: true);
 
         Assert.Equal(2, response.ControllerId);
         Assert.Collection(response.Brokers,
             b => { Assert.Equal(1, b.BrokerId); Assert.False(b.IsFenced); },
             b => { Assert.Equal(2, b.BrokerId); Assert.Equal("10.0.0.2", b.Host); Assert.Equal("r2", b.Rack); Assert.False(b.IsFenced); },
             b => { Assert.Equal(3, b.BrokerId); Assert.True(b.IsFenced); });
+    }
+
+    [Fact]
+    public async Task AFencedBrokerIsNamedOnlyToAClientThatAsksForThem()
+    {
+        // It was named to every client (#325), and one that does not know the field took it for a live broker.
+        // Kafka's broker leaves it out unless the request says IncludeFencedBrokers (KIP-1073).
+        var cluster = new ClusterState { ControllerId = 1 };
+        cluster.AddBroker(new BrokerNode { BrokerId = 1, Host = "10.0.0.1", Port = 9092 });
+        cluster.AddBroker(new BrokerNode { BrokerId = 2, Host = "10.0.0.2", Port = 9092 });
+        _handler.SetClusterState(cluster);
+        _handler.SetBrokerFencing(id => id == 2);
+
+        var response = await DescribeClusterAsync();
+
+        Assert.Equal([1], response.Brokers.Select(b => b.BrokerId));
     }
 
     [Fact]
@@ -190,13 +206,14 @@ public sealed class DescribeClusterTests : IDisposable
             CoordinatorKeys = keys,
         }, Context(), CancellationToken.None));
 
-    private async Task<DescribeClusterResponse> DescribeClusterAsync() =>
+    private async Task<DescribeClusterResponse> DescribeClusterAsync(bool includeFencedBrokers = false) =>
         Assert.IsType<DescribeClusterResponse>(await _handler.HandleAsync(new DescribeClusterRequest
         {
             ApiKey = ApiKey.DescribeCluster,
-            ApiVersion = 1,
+            ApiVersion = 2,
             CorrelationId = 1,
             ClientId = "admin",
+            IncludeFencedBrokers = includeFencedBrokers,
         }, Context(), CancellationToken.None));
 
     private static RequestContext Context() => new()

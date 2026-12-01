@@ -505,6 +505,8 @@ public sealed partial class ClusterMembershipService
                 registration.FencedSinceUtc = fenced ? now : null;
             }
 
+            LogFenceApplied(brokerId, fenced ? "fenced" : "unfenced");
+
             // A broker this one learns to be unfenced has a session from now: the time it was last heard from is
             // the controller's to know, and a broker that becomes the controller later starts from here.
             if (!fenced)
@@ -608,6 +610,9 @@ public sealed partial class ClusterMembershipService
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "Fencing broker {BrokerId}: no native heartbeat for {SilentForMs} ms")]
     private partial void LogSessionExpired(int brokerId, long silentForMs);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Broker {BrokerId} is {State}, as the metadata log says")]
+    private partial void LogFenceApplied(int brokerId, string state);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Heartbeat from unregistered broker {BrokerId}")]
     private partial void LogUnregisteredHeartbeat(int brokerId);

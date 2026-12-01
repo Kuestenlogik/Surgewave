@@ -292,6 +292,16 @@ internal sealed class BrokerProcess : IAsyncDisposable
         return await WaitForExitAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Ends the broker process without a word to it, as a crash or a pulled plug does: none of its stop runs, and
+    /// the cluster has to notice by itself that it is gone.
+    /// </summary>
+    public async Task KillAsync(CancellationToken cancellationToken)
+    {
+        _process.Kill(entireProcessTree: true);
+        await _process.WaitForExitAsync(cancellationToken);
+    }
+
     /// <summary>Stops the broker: SIGTERM where there is one, the process tree killed on Windows.</summary>
     public async ValueTask DisposeAsync()
     {

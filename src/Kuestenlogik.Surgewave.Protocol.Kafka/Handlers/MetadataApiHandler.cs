@@ -567,6 +567,8 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
         int controllerId;
         if (_clusterState is { Brokers.Count: > 0 } cluster)
         {
+            // A fenced broker is named only to a client that asks for them (KIP-1073), as Kafka's broker does it: a
+            // client that does not know the field would take a broker the controller has given up for a live one.
             brokers = [.. cluster.Brokers.Values
                 .OrderBy(b => b.BrokerId)
                 .Select(b => new DescribeClusterResponse.DescribeClusterBroker
@@ -576,7 +578,8 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
                     Port = b.Port,
                     Rack = b.Rack,
                     IsFenced = _isKnownFenced(b.BrokerId),
-                })];
+                })
+                .Where(b => !b.IsFenced || request.IncludeFencedBrokers)];
             controllerId = ControllerToName(cluster.ControllerId);
         }
         else

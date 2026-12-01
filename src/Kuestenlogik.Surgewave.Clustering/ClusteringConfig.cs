@@ -386,10 +386,14 @@ public sealed class ClusteringConfig : IValidatableConfig
         short transactionStateLogReplicationFactor = 3,
         int shareStateTopicNumPartitions = 50,
         short shareStateTopicReplicationFactor = 3,
-        string? replicationBindAddress = null)
+        string? replicationBindAddress = null,
+        int brokerSessionTimeoutMs = 20000,
+        int brokerMinFencedDwellMs = 6000)
     {
         return new ClusteringConfig
         {
+            NativeSessionTimeoutMs = brokerSessionTimeoutMs,
+            NativeMinFencedDwellMs = brokerMinFencedDwellMs,
             ReplicationBindAddress = replicationBindAddress,
             OffsetsTopicNumPartitions = offsetsTopicNumPartitions,
             OffsetsTopicReplicationFactor = offsetsTopicReplicationFactor,
