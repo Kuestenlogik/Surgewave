@@ -19,6 +19,15 @@ look in the docs / settings.>
 
 ## Fixes
 
+### Which brokers are fenced is in the metadata log (#320)
+
+A broker's fence state was known to the controller alone, and there only for brokers that had sent it a heartbeat.
+Every other broker held every registered broker to be fenced, the controller held itself to be — it registers itself
+and sends itself no heartbeat — and a new controller started with everyone fenced: DescribeCluster reported it so.
+The controller now writes each fencing and unfencing to the metadata log, as Kafka's does, and every broker applies
+it; the controller unfences itself when it takes office. Only the controller lets a broker's session run out, and a
+broker that becomes the controller gives the brokers it knows a session from then.
+
 ### CreatePartitions adds the partitions to the cluster, not to the broker asked (#321)
 
 In a cluster, CreatePartitions added the new partitions to the log manager of the broker that took the request and

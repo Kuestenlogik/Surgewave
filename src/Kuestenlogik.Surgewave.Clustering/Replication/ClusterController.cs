@@ -235,6 +235,23 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         _membership = membership;
         // Off the heartbeat: the heartbeat is answered at once, and the moves commit one by one behind it.
         membership.LogDirsOffline += (brokerId, offlineDirs) => _background.Start(() => HandleLogDirsOfflineAsync(brokerId));
+
+        // Who is fenced is the controller's to decide and the metadata log's to tell (#320): off the heartbeat, as
+        // above. A decision made by a broker that has lost the office since is not written.
+        membership.SetAuthority(_config.BrokerId, () => _isController);
+        membership.FenceChanged += (brokerId, brokerEpoch, fenced) =>
+            _background.Start(() => WriteFenceAsync(brokerId, brokerEpoch, fenced, _lifetime));
+    }
+
+    private async Task WriteFenceAsync(int brokerId, long brokerEpoch, bool fenced, CancellationToken ct)
+    {
+        if (!_isController)
+            return;
+
+        var data = JsonSerializer.SerializeToUtf8Bytes(
+            new BrokerFenceChangedCommand(brokerId, brokerEpoch, fenced), ClusteringJsonContext.Default.BrokerFenceChangedCommand);
+        if (await ProposeAsync(MetadataCommandType.BrokerFenceChanged, data, ct).ConfigureAwait(false) < 0)
+            LogNotController("BrokerFenceChanged (Raft propose failed)");
     }
 
     /// <summary>

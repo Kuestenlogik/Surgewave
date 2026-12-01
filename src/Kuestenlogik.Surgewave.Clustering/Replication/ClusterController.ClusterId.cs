@@ -26,6 +26,17 @@ public sealed partial class ClusterController
         await RegisterBrokerViaRaftAsync(
             _config.BrokerId, _config.Host, _config.Port, _config.Rack,
             _raftSelfIncarnation, InterBrokerProtocolFeature.LocalMaxSupported, _config.ReplicationPort, ct).ConfigureAwait(false);
+
+        // The controller is no broker's follower: it has applied the log up to its own registration, which is what
+        // unfences any other broker, and it sends itself no heartbeat to say so (#320). And the brokers it knows to
+        // be unfenced get a session from now, not from when it happened to learn of them.
+        if (_membership is { } membership)
+        {
+            membership.RestartSessions();
+            if (membership.TryGetBrokerEpoch(_config.BrokerId, out var ownEpoch))
+                await WriteFenceAsync(_config.BrokerId, ownEpoch, fenced: false, ct).ConfigureAwait(false);
+        }
+
         await HandleFailuresFoundOnTakingOfficeAsync(ct).ConfigureAwait(false);
 
         // And at the partitions the controller before left without a leader, whose in-sync replica may be back.

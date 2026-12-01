@@ -279,6 +279,11 @@ public sealed partial class ClusterMembershipService
     /// </remarks>
     public IReadOnlyList<int> ExpireStaleSessions(TimeSpan timeout)
     {
+        // Only the controller hears from the brokers, so only it can say that one has gone silent (#320): any
+        // other broker hears no heartbeat at all and would fence every broker it knows.
+        if (_decides is { } decides && !decides())
+            return [];
+
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
         List<int>? expired = null;
@@ -287,6 +292,8 @@ public sealed partial class ClusterMembershipService
         {
             var registration = kvp.Value;
             if (registration.IsFenced) continue;
+            // The controller sends itself no heartbeat: its own session does not run out while it is in office.
+            if (_decides is not null && registration.BrokerId == _localBrokerId) continue;
             if (nowUtc - registration.LastContactUtc <= timeout) continue;
 
             // Re-check under the lock the registration paths use, so a heartbeat landing
@@ -302,6 +309,7 @@ public sealed partial class ClusterMembershipService
 
             (expired ??= []).Add(registration.BrokerId);
             LogSessionExpired(registration.BrokerId, (long)(nowUtc - registration.LastContactUtc).TotalMilliseconds);
+            FenceChanged?.Invoke(registration.BrokerId, registration.BrokerEpoch, true);
         }
 
         return expired ?? (IReadOnlyList<int>)[];
@@ -353,6 +361,7 @@ public sealed partial class ClusterMembershipService
         {
             registration.IsFenced = true;
             registration.FencedSinceUtc = now;
+            FenceChanged?.Invoke(input.BrokerId, registration.BrokerEpoch, true);
         }
         else if (!input.WantFence && registration.IsFenced && isCaughtUp)
         {
@@ -380,6 +389,7 @@ public sealed partial class ClusterMembershipService
                 LogUnfenced(input.BrokerId, input.CurrentMetadataOffset);
                 registration.IsFenced = false;
                 registration.FencedSinceUtc = null;
+                FenceChanged?.Invoke(input.BrokerId, registration.BrokerEpoch, false);
             }
         }
 
@@ -445,6 +455,81 @@ public sealed partial class ClusterMembershipService
         }
 
         return added;
+    }
+
+    // Who decides about fences here, and for which broker it does not decide by a session: set where the membership
+    // is part of a cluster, see SetAuthority.
+    private Func<bool>? _decides;
+    private int _localBrokerId = -1;
+
+    /// <summary>
+    /// Says when this broker decides who is fenced — while it is the controller — and which broker it is itself
+    /// (#320). Without it every broker decides, as a membership service on its own does.
+    /// </summary>
+    public void SetAuthority(int localBrokerId, Func<bool> isController)
+    {
+        _localBrokerId = localBrokerId;
+        _decides = isController;
+    }
+
+    /// <summary>
+    /// Raised when this broker has decided to fence or unfence a broker: its id, the epoch of the registration the
+    /// decision is about, and whether it is fenced now. The controller writes the decision to the metadata log, from
+    /// which every broker applies it (<see cref="ApplyReplicatedFence"/>).
+    /// </summary>
+    public event Action<int, long, bool>? FenceChanged;
+
+    /// <summary>Raised when a fence change from the metadata log has been applied here: the broker and its state.</summary>
+    public event Action<int, bool>? FenceApplied;
+
+    /// <summary>
+    /// Applies a controller's decision about a broker's fence from the metadata log (#320).
+    /// </summary>
+    /// <remarks>
+    /// The fence state was known to the controller alone, and only for the brokers that had sent it a heartbeat:
+    /// every other broker held every registered broker to be fenced, the controller held itself to be, and a new
+    /// controller started with everyone fenced. A decision about a registration that has been replaced since — the
+    /// broker re-registered, with a new epoch, and starts fenced — is left alone.
+    /// </remarks>
+    public void ApplyReplicatedFence(int brokerId, long brokerEpoch, bool fenced)
+    {
+        lock (_epochLock)
+        {
+            if (!_registrations.TryGetValue(brokerId, out var registration) || registration.BrokerEpoch != brokerEpoch)
+                return;
+
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            if (registration.IsFenced != fenced)
+            {
+                registration.IsFenced = fenced;
+                registration.FencedSinceUtc = fenced ? now : null;
+            }
+
+            // A broker this one learns to be unfenced has a session from now: the time it was last heard from is
+            // the controller's to know, and a broker that becomes the controller later starts from here.
+            if (!fenced)
+                registration.LastContactUtc = now;
+        }
+
+        FenceApplied?.Invoke(brokerId, fenced);
+    }
+
+    /// <summary>
+    /// Gives every unfenced broker a session from now: for a broker that has just become the controller (#320). What
+    /// it knows of them is when it applied their fence state, which may be long ago; measured from there, its first
+    /// sweep would fence every broker of the cluster.
+    /// </summary>
+    public void RestartSessions()
+    {
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        lock (_epochLock)
+        {
+            foreach (var registration in _registrations.Values)
+            {
+                if (!registration.IsFenced)
+                    registration.LastContactUtc = now;
+            }
+        }
     }
 
     /// <summary>Whether a broker is currently fenced (unknown brokers read as fenced).</summary>

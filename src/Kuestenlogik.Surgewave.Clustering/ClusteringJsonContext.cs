@@ -26,6 +26,7 @@ namespace Kuestenlogik.Surgewave.Clustering;
 [JsonSerializable(typeof(ConfigChangedCommand))]
 [JsonSerializable(typeof(GroupConfigChangedCommand))]
 [JsonSerializable(typeof(ClusterIdSetCommand))]
+[JsonSerializable(typeof(BrokerFenceChangedCommand))]
 [JsonSerializable(typeof(Dictionary<string, Dictionary<string, string>>))]
 // Raft State/Snapshots
 [JsonSerializable(typeof(MetadataSnapshot))]

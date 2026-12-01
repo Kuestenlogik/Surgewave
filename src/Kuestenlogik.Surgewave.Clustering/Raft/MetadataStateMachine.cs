@@ -87,6 +87,10 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
                     ApplyPartitionsAdded(entry.Data);
                     break;
 
+                case MetadataCommandType.BrokerFenceChanged:
+                    ApplyBrokerFenceChanged(entry.Data);
+                    break;
+
                 default:
                     LogUnknownCommandType(entry.CommandType, entry.Index);
                     break;
@@ -329,6 +333,14 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         LogGroupConfigChanged(cmd.GroupId, cmd.Name, cmd.Value);
     }
 
+    private void ApplyBrokerFenceChanged(byte[] data)
+    {
+        var cmd = JsonSerializer.Deserialize(data, ClusteringJsonContext.Default.BrokerFenceChangedCommand);
+        if (cmd == null) return;
+
+        _membership.ApplyReplicatedFence(cmd.BrokerId, cmd.BrokerEpoch, cmd.Fenced);
+    }
+
     private void ApplyClusterIdSet(byte[] data)
     {
         var cmd = JsonSerializer.Deserialize(data, ClusteringJsonContext.Default.ClusterIdSetCommand);
@@ -484,6 +496,12 @@ public sealed record GroupConfigChangedCommand(
 /// Command to set the cluster's id (#203), written once by the first controller of a cluster.
 /// </summary>
 public sealed record ClusterIdSetCommand(string ClusterId);
+
+/// <summary>
+/// Command that fences or unfences a broker (#320). <paramref name="BrokerEpoch"/> names the registration it is
+/// about: a change decided for an incarnation that has re-registered since does not touch the new one.
+/// </summary>
+public sealed record BrokerFenceChangedCommand(int BrokerId, long BrokerEpoch, bool Fenced);
 
 #endregion
 

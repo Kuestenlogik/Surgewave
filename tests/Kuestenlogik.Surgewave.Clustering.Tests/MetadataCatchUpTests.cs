@@ -157,6 +157,27 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task TheControllerUnfencesItselfThroughTheMetadataLog()
+    {
+        // It registers itself when it takes office and sends itself no heartbeat, so its own registration stayed
+        // fenced (#320). It has applied the log up to that registration, which is what unfences any broker.
+        var ct = TestContext.Current.CancellationToken;
+        var broker = NewBroker(NewConfig(brokerId: 5), new SingleNodeRaftTransport(), withMembership: true);
+        var unfenced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        broker.Membership.FenceApplied += (brokerId, fenced) =>
+        {
+            if (brokerId == 5 && !fenced)
+                unfenced.TrySetResult();
+        };
+
+        await broker.Controller.StartAsync(ct);
+        await unfenced.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        Assert.True(broker.Controller.IsController);
+        Assert.False(broker.Membership.IsKnownFenced(5));
+    }
+
+    [Fact]
     public async Task ALoneBrokerIsCaughtUpWithItsOwnRegistrationWhenItTookOffice()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -320,12 +341,12 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
         _disposables.Add(controller);
         _disposables.Add(node);
         _disposables.Add(transitions);
-        return new Broker(node, controller, state, logs, replicas, transitions);
+        return new Broker(node, controller, state, logs, replicas, transitions, membership);
     }
 
     private sealed record Broker(
         RaftNode Node, ClusterController Controller, ClusterState State, LogManager Logs, ReplicaManager Replicas,
-        ReplicationTransitionQueue Transitions);
+        ReplicationTransitionQueue Transitions, ClusterMembershipService Membership);
 
     private static RaftLogEntry Noop(long index, int term) => new()
     {

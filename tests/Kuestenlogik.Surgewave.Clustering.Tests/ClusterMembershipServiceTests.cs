@@ -290,6 +290,81 @@ public class ClusterMembershipServiceTests
         WantFence: false, WantShutDown: false, OfflineLogDirs: []);
 
     [Fact]
+    public void TheFenceStateOfABrokerIsWhatTheMetadataLogSays()
+    {
+        // Known to the controller alone, and there only for brokers that had sent it a heartbeat (#320): every
+        // other broker held every registered broker to be fenced.
+        var (service, _) = NewService();
+        var epoch = Register(service, Registration(1, Guid.NewGuid())).BrokerEpoch;
+        Assert.True(service.IsKnownFenced(1));
+
+        service.ApplyReplicatedFence(1, epoch, fenced: false);
+        Assert.False(service.IsKnownFenced(1));
+
+        service.ApplyReplicatedFence(1, epoch, fenced: true);
+        Assert.True(service.IsKnownFenced(1));
+
+        // A decision about the registration before: the broker has re-registered since, and starts fenced.
+        var next = Register(service, Registration(1, Guid.NewGuid())).BrokerEpoch;
+        service.ApplyReplicatedFence(1, epoch, fenced: false);
+        Assert.True(service.IsKnownFenced(1));
+        service.ApplyReplicatedFence(1, next, fenced: false);
+        Assert.False(service.IsKnownFenced(1));
+    }
+
+    [Fact]
+    public void WhatABrokerDecidesAboutAFenceIsToldWithTheRegistrationsEpoch()
+    {
+        var (service, _) = NewService();
+        var decided = new List<(int BrokerId, long Epoch, bool Fenced)>();
+        service.FenceChanged += (brokerId, epoch, fenced) => decided.Add((brokerId, epoch, fenced));
+        var epoch = Register(service, Registration(1, Guid.NewGuid())).BrokerEpoch;
+
+        service.Heartbeat(Beat(1, epoch));
+        ExpireAfter(service, TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(20));
+
+        Assert.Equal([(1, epoch, false), (1, epoch, true)], decided);
+
+        // What comes from the log is no decision of this broker's, and is not told again.
+        service.ApplyReplicatedFence(1, epoch, fenced: false);
+        Assert.Equal(2, decided.Count);
+    }
+
+    [Fact]
+    public void OnlyTheControllerLetsASessionRunOut_AndNotItsOwn()
+    {
+        // A broker that is not the controller hears no heartbeat and would fence every broker it knows; the
+        // controller sends itself none.
+        var (service, _) = NewService();
+        var isController = false;
+        service.SetAuthority(localBrokerId: 1, () => isController);
+        foreach (var brokerId in new[] { 1, 2 })
+            service.ApplyReplicatedFence(brokerId, Register(service, Registration(brokerId, Guid.NewGuid())).BrokerEpoch, fenced: false);
+
+        Assert.Empty(ExpireAfter(service, TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(20)));
+        Assert.False(service.IsKnownFenced(2));
+
+        isController = true;
+        Assert.Equal([2], ExpireAfter(service, TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(20)));
+        Assert.False(service.IsKnownFenced(1));
+    }
+
+    [Fact]
+    public void ABrokerThatBecomesTheControllerGivesTheBrokersItKnowsASessionFromThen()
+    {
+        // It learned long ago that they are unfenced. Measured from then, its first sweep fenced the whole cluster.
+        var (service, _) = NewService();
+        service.SetAuthority(localBrokerId: 1, () => true);
+        service.ApplyReplicatedFence(2, Register(service, Registration(2, Guid.NewGuid())).BrokerEpoch, fenced: false);
+        _clock.Advance(TimeSpan.FromHours(1));
+
+        service.RestartSessions();
+
+        Assert.Empty(ExpireAfter(service, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20)));
+        Assert.Equal([2], ExpireAfter(service, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(20)));
+    }
+
+    [Fact]
     public void ExpireStaleSessions_FencesABrokerThatWentSilent()
     {
         // #123: the native path was purely request-driven. It learned that a broker exists

@@ -77,5 +77,11 @@ public enum MetadataCommandType
     /// More partitions for a topic (#321): its new partition count and the replicas of every new partition, in one
     /// entry, so that no broker knows the count without the assignments.
     /// </summary>
-    PartitionsAdded = 12
+    PartitionsAdded = 12,
+
+    /// <summary>
+    /// A broker was fenced or unfenced by the controller (#320) — Kafka's BrokerRegistrationChangeRecord — so every
+    /// broker, and every later controller, knows which brokers are fenced.
+    /// </summary>
+    BrokerFenceChanged = 13
 }
