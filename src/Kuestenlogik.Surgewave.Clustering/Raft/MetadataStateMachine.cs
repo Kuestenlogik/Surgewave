@@ -83,6 +83,10 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
                     ApplyClusterIdSet(entry.Data);
                     break;
 
+                case MetadataCommandType.PartitionsAdded:
+                    ApplyPartitionsAdded(entry.Data);
+                    break;
+
                 default:
                     LogUnknownCommandType(entry.CommandType, entry.Index);
                     break;
@@ -220,6 +224,21 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         _clusterState.RemoveTopic(cmd.Name);
         LogTopicDeleted(cmd.Name);
     }
+
+    private void ApplyPartitionsAdded(byte[] data)
+    {
+        var cmd = JsonSerializer.Deserialize(data, ClusteringJsonContext.Default.PartitionsAddedCommand);
+        if (cmd == null) return;
+
+        // The assignments first: whoever sees the topic's new count finds every partition up to it assigned.
+        foreach (var assignment in cmd.Assignments)
+            Assign(cmd.Topic, assignment.Partition, assignment.Replicas, assignment.MinIsr, assignment.Isr);
+        _clusterState.ExtendTopic(cmd.Topic, cmd.PartitionCount);
+        LogPartitionsAdded(cmd.Topic, cmd.PartitionCount);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Topic {Topic} has {PartitionCount} partitions now")]
+    private partial void LogPartitionsAdded(string topic, int partitionCount);
 
     private void ApplyPartitionAssigned(byte[] data)
     {
@@ -405,6 +424,12 @@ public sealed record PartitionAssignment(int Partition, List<int> Replicas, int 
 /// Command to delete a topic.
 /// </summary>
 public sealed record TopicDeletedCommand(string Name);
+
+/// <summary>
+/// Command to give a topic more partitions (#321): the topic's new partition count and the replicas of each new
+/// partition.
+/// </summary>
+public sealed record PartitionsAddedCommand(string Topic, int PartitionCount, List<PartitionAssignment> Assignments);
 
 /// <summary>
 /// Command to assign replicas to a partition.

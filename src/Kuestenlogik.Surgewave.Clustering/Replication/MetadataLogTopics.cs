@@ -58,6 +58,64 @@ public sealed class MetadataLogTopics(
     }
 
     /// <inheritdoc />
+    public TopicMetadata? KnownTopic(string topicName) => clusterState.GetTopic(topicName) ?? logManager.GetTopicMetadata(topicName);
+
+    /// <inheritdoc />
+    public async Task AddPartitionsAsync(
+        string topicName, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
+    {
+        await WaitForTheClusterAsync(cancellationToken).ConfigureAwait(false);
+
+        if (clusterState.GetTopic(topicName) is not { } known)
+            throw new InvalidPartitionsException($"The topic {topicName} does not exist.");
+        if (totalPartitions <= known.PartitionCount)
+        {
+            throw new InvalidPartitionsException(
+                $"The topic {topicName} currently has {known.PartitionCount} partition(s); {totalPartitions} would not be an increase.");
+        }
+
+        // The new partitions have the replication factor of partition 0, as Kafka's controller gives them
+        // (KAFKA-21252), and a client's own placement is checked against it.
+        var replicationFactor = (short)clusterState.ReplicasOf(new TopicPartition { Topic = topicName, Partition = 0 }).Count;
+        if (replicaAssignment is not null)
+        {
+            var added = totalPartitions - known.PartitionCount;
+            if (replicaAssignment.Count != added)
+            {
+                throw new InvalidReplicaAssignmentException(
+                    $"Attempted to add {added} additional partition(s), but only {replicaAssignment.Count} assignment(s) were specified.");
+            }
+
+            if (replicaAssignment.FirstOrDefault(replicas => replicas.Count != replicationFactor) is { } wrong)
+            {
+                throw new InvalidReplicaAssignmentException(
+                    $"The manual partition assignment includes a partition with {wrong.Count} replica(s), but this is not "
+                    + $"consistent with previous partitions, which have {replicationFactor} replica(s).");
+            }
+
+            if (InvalidReplicaAssignmentException.ForUnknownBroker(replicaAssignment, id => clusterState.GetBroker(id) is not null) is { } unknown)
+                throw unknown;
+        }
+        else if (replicationFactor > clusterState.Brokers.Count)
+        {
+            throw new InvalidReplicationFactorException(replicationFactor, clusterState.Brokers.Count);
+        }
+
+        if (!await creator.AddPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken).ConfigureAwait(false))
+            throw new TopicNotCreatedException(topicName);
+
+        // The controller committed it; this broker applies the metadata log on its own time.
+        while (true)
+        {
+            var clusterChanged = clusterState.TopicsChanged;
+            var localChanged = logManager.TopicsChanged;
+            if (clusterState.GetTopic(topicName) is { } grown && grown.PartitionCount >= totalPartitions && Arrived(topicName) is not null)
+                return;
+            await Task.WhenAny(clusterChanged, localChanged).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<bool> ChangeTopicConfigAsync(
         string topicName, IReadOnlyDictionary<string, string> set, IReadOnlyList<string> removed, CancellationToken cancellationToken)
     {

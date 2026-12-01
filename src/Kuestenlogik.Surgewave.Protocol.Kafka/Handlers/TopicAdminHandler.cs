@@ -51,7 +51,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
         {
             CreateTopicsRequest createTopicsRequest => await HandleCreateTopicsAsync(createTopicsRequest, context, cancellationToken),
             DeleteTopicsRequest deleteTopicsRequest => await HandleDeleteTopicsAsync(deleteTopicsRequest, context, cancellationToken),
-            CreatePartitionsRequest createPartitionsRequest => HandleCreatePartitions(createPartitionsRequest, context),
+            CreatePartitionsRequest createPartitionsRequest => await HandleCreatePartitionsAsync(createPartitionsRequest, context, cancellationToken),
             DeleteRecordsRequest deleteRecordsRequest => HandleDeleteRecords(deleteRecordsRequest, context),
             DescribeLogDirsRequest describeLogDirsRequest => HandleDescribeLogDirs(describeLogDirsRequest),
             AlterReplicaLogDirsRequest alterReplicaLogDirsRequest => HandleAlterReplicaLogDirs(alterReplicaLogDirsRequest),
@@ -369,14 +369,16 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
             : null;
     }
 
-    private CreatePartitionsResponse HandleCreatePartitions(CreatePartitionsRequest request, RequestContext context)
+    private async Task<CreatePartitionsResponse> HandleCreatePartitionsAsync(
+        CreatePartitionsRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         var throttleTimeMs = _quotaManager.CheckProduceQuota(request.ClientId, 0);
         var results = new List<CreatePartitionsResponse.TopicResult>();
 
         foreach (var topic in request.Topics)
         {
-            var metadata = _logManager.GetTopicMetadata(topic.Name);
+            // As the cluster knows the topic (#321): a broker that hosts no replica of it has no metadata of its own.
+            var metadata = _logManager.KnownTopic(topic.Name);
             if (metadata == null)
             {
                 results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.UnknownTopicOrPartition, ErrorMessage = $"Topic '{topic.Name}' does not exist" });
@@ -385,7 +387,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
 
             if (topic.Count <= metadata.PartitionCount)
             {
-                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.InvalidPartitions, ErrorMessage = $"Topic currently has {metadata.PartitionCount} partitions" });
+                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.InvalidPartitions, ErrorMessage = $"Topic currently has {metadata.PartitionCount} partitions. New count must be greater." });
                 continue;
             }
 
@@ -401,8 +403,34 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                 continue;
             }
 
-            var success = _logManager.AddPartitions(topic.Name, topic.Count);
-            results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = success ? ErrorCode.None : ErrorCode.Unknown, ErrorMessage = success ? null : "Failed to add partitions" });
+            // In a cluster the controller adds the partitions, asked by this broker when it is another one, and the
+            // change completes once the partitions have reached this broker (#321). They used to be added to this
+            // broker's log manager alone.
+            IReadOnlyList<IReadOnlyList<int>>? assignment = topic.Assignments is { Count: > 0 } requested
+                ? [.. requested.Select(replicas => (IReadOnlyList<int>)replicas)]
+                : null;
+            try
+            {
+                await _logManager.AddPartitionsAsync(topic.Name, topic.Count, assignment, cancellationToken);
+                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.None });
+            }
+            catch (InvalidPartitionsException ex)
+            {
+                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.InvalidPartitions, ErrorMessage = ex.Message });
+            }
+            catch (InvalidReplicaAssignmentException ex)
+            {
+                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.InvalidReplicaAssignment, ErrorMessage = ex.Message });
+            }
+            catch (InvalidReplicationFactorException ex)
+            {
+                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.InvalidReplicationFactor, ErrorMessage = ex.Message });
+            }
+            catch (TopicNotCreatedException)
+            {
+                // Retriable: the controller was changing hands or not reachable; the admin client asks again.
+                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.NotController, ErrorMessage = "The controller did not add the partitions; retry" });
+            }
         }
 
         return new CreatePartitionsResponse { CorrelationId = request.CorrelationId, ApiVersion = request.ApiVersion, ThrottleTimeMs = throttleTimeMs, Results = results };

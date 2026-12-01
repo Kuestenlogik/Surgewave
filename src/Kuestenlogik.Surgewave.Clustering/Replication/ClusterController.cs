@@ -34,6 +34,17 @@ public interface IClusterTopicCreator
         CancellationToken ct);
 
     /// <summary>
+    /// Gives a topic more partitions (#321), up to <paramref name="totalPartitions"/>, with the replication factor
+    /// of its partition 0. False when no controller did it now; asking again may.
+    /// </summary>
+    /// <param name="replicaAssignment">
+    /// The replicas of each new partition as the client chose them, the preferred leader first; null to have the
+    /// controller place them.
+    /// </param>
+    Task<bool> AddPartitionsAsync(
+        string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct);
+
+    /// <summary>
     /// Whether this broker is currently the controller and can create topics.
     /// </summary>
     bool IsController { get; }

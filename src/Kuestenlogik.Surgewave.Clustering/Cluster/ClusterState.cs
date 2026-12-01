@@ -346,6 +346,21 @@ public sealed class ClusterState
     }
 
     /// <summary>
+    /// Gives a topic more partitions, as the metadata log's PartitionsAdded says (#321). A count that is not above
+    /// the topic's own changes nothing, and neither does a topic that is unknown.
+    /// </summary>
+    public void ExtendTopic(string topicName, int partitionCount)
+    {
+        lock (_stateLock)
+        {
+            if (!_topics.TryGetValue(topicName, out var topic) || partitionCount <= topic.PartitionCount)
+                return;
+            _topics[topicName] = topic with { PartitionCount = partitionCount };
+        }
+        _topicsChanged.Notify();
+    }
+
+    /// <summary>
     /// Resolve a topic by its unique ID. Used by the controller to map the
     /// TopicId carried in flexible inter-broker requests (e.g. AlterPartition
     /// v2+) back to a topic name. Returns <c>null</c> if unknown.

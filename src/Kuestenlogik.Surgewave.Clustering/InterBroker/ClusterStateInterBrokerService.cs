@@ -138,6 +138,18 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return created ? ClusterRpcStatus.None : ClusterRpcStatus.Unknown;
     }
 
+    public async ValueTask<ClusterRpcStatus> ApplyCreatePartitionsAsync(CreatePartitionsPayload payload, CancellationToken ct = default)
+    {
+        // As ApplyCreateTopicAsync: only the controller writes to the metadata log.
+        if (_topicCreator is null || !_topicCreator.IsController)
+            return ClusterRpcStatus.NotController;
+
+        var added = await _topicCreator.AddPartitionsAsync(
+            payload.Topic, payload.TotalPartitions,
+            payload.ReplicaAssignment.Count > 0 ? payload.ReplicaAssignment : null, ct).ConfigureAwait(false);
+        return added ? ClusterRpcStatus.None : ClusterRpcStatus.Unknown;
+    }
+
     public async ValueTask<ControlledShutdownResponsePayload> ApplyControlledShutdownAsync(
         ControlledShutdownPayload payload, CancellationToken ct = default)
     {

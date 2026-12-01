@@ -20,6 +20,7 @@ namespace Kuestenlogik.Surgewave.Clustering;
 [JsonSerializable(typeof(PartitionAssignment))]
 [JsonSerializable(typeof(TopicDeletedCommand))]
 [JsonSerializable(typeof(PartitionAssignedCommand))]
+[JsonSerializable(typeof(PartitionsAddedCommand))]
 [JsonSerializable(typeof(IsrChangedCommand))]
 [JsonSerializable(typeof(LeaderChangedCommand))]
 [JsonSerializable(typeof(ConfigChangedCommand))]

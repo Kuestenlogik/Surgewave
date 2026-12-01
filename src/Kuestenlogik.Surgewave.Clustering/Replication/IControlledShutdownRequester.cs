@@ -63,6 +63,12 @@ public interface ITopicCreationRequester
     Task<TopicCreationAnswer> RequestCreateTopicAsync(
         string topic, int partitions, short replicationFactor, IReadOnlyDictionary<string, string>? config,
         IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct = default);
+
+    /// <summary>
+    /// Asks the controller to give the topic more partitions (#321), and says what it answered.
+    /// </summary>
+    Task<TopicCreationAnswer> RequestCreatePartitionsAsync(
+        string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct = default);
 }
 
 /// <summary>What the broker asked for a topic as the controller answered (#268).</summary>

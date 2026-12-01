@@ -27,7 +27,37 @@ public interface ITopicCreator
         Dictionary<string, string>? config,
         IReadOnlyList<IReadOnlyList<int>>? replicaAssignment,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives the topic more partitions, up to <paramref name="totalPartitions"/>, and completes once this broker
+    /// knows them (#321). The new partitions have the replication factor of the topic's partition 0.
+    /// </summary>
+    /// <param name="replicaAssignment">
+    /// The replicas of each new partition, the preferred leader first, as a client chose them;
+    /// <see langword="null"/> to have the controller place them.
+    /// </param>
+    /// <exception cref="InvalidPartitionsException">The topic is unknown, or has that many partitions already.</exception>
+    /// <exception cref="InvalidReplicationFactorException">The cluster has fewer brokers than the topic's replication factor.</exception>
+    /// <exception cref="InvalidReplicaAssignmentException">The assignment does not fit the new partitions, or names a broker the cluster does not have.</exception>
+    /// <exception cref="TopicNotCreatedException">No controller took the change now; asking again may.</exception>
+    Task AddPartitionsAsync(
+        string topicName,
+        int totalPartitions,
+        IReadOnlyList<IReadOnlyList<int>>? replicaAssignment,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The topic as the cluster knows it, null when it does not: a broker that hosts no replica of a topic has no
+    /// metadata of its own for it.
+    /// </summary>
+    TopicMetadata? KnownTopic(string topicName);
 }
+
+/// <summary>
+/// More partitions were asked for than a topic can be given: the topic is unknown, or the count asked for is not
+/// above the one it has (#321). The message is Kafka's.
+/// </summary>
+public sealed class InvalidPartitionsException(string message) : Exception(message);
 
 /// <summary>
 /// Where a broker in a cluster changes its topics' configs (#119): through the controller into the metadata log, from

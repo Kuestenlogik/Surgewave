@@ -59,6 +59,12 @@ public interface INativeInterBrokerService
     ValueTask<ClusterRpcStatus> ApplyCreateTopicAsync(CreateTopicPayload payload, CancellationToken ct = default);
 
     /// <summary>
+    /// Give a topic the partitions another broker was asked for (#321). <see cref="ClusterRpcStatus.NotController"/>
+    /// when this broker is not the controller, so the caller asks the real one.
+    /// </summary>
+    ValueTask<ClusterRpcStatus> ApplyCreatePartitionsAsync(CreatePartitionsPayload payload, CancellationToken ct = default);
+
+    /// <summary>
     /// Answer a partition leader's question about a partition of a transaction this broker coordinates (#197).
     /// <c>NotCoordinator</c> when it coordinates the transactional id no longer, so the leader asks the real one.
     /// </summary>

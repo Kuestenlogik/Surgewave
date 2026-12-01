@@ -215,6 +215,9 @@ public enum SurgewaveOpCode : ushort
     // #119 — a broker asks the controller to change a topic's config in the metadata log.
     InterBrokerTopicConfig = 0x150D,
 
+    // #321 — a broker that is not the controller hands a request for more partitions to the controller.
+    InterBrokerCreatePartitions = 0x150E,
+
     // #60 — inter-broker Raft/KRaft consensus (0x16xx). The real consensus already rides a
     // hand-rolled framing on the ReplicationPort (Family B); these opcodes are for unifying it
     // onto the SRWV frame later (Inc8, optional).

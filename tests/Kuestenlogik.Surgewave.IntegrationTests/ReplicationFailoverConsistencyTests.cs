@@ -413,6 +413,47 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task ClusteredCreatePartitions_AreKnownToEveryBrokerAndCanBeProducedTo()
+    {
+        // CreatePartitions added the partitions to the log manager of the broker asked and to nothing else (#321):
+        // the other broker never learned of them, and they had no replicas and no leader.
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var topic = $"issue321-{Guid.NewGuid():N}";
+        // Asked of the broker that is not the controller: it hands the request on.
+        using var admin = new AdminClientBuilder(
+            new AdminClientConfig { BootstrapServers = _follower!.BootstrapServers }).Build();
+        await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 2 }])
+            .WaitAsync(cancellationToken);
+
+        await admin.CreatePartitionsAsync([new PartitionsSpecification { Topic = topic, IncreaseTo = 3 }])
+            .WaitAsync(cancellationToken);
+
+        // On the line after the answer: both brokers know three partitions, each with both replicas and a leader.
+        foreach (var broker in new[] { _leader!, _follower })
+        {
+            Assert.Equal(3, broker.ClusterState!.GetTopic(topic)!.PartitionCount);
+            for (var p = 0; p < 3; p++)
+            {
+                var state = broker.ClusterState.GetPartitionState(new SwTopicPartition { Topic = topic, Partition = p });
+                Assert.NotNull(state);
+                Assert.Equal(2, state.Replicas.Count);
+                Assert.True(state.LeaderBrokerId > 0, $"partition {p} has no leader on broker {broker.BrokerId}");
+            }
+        }
+
+        using var producer = new ProducerBuilder<Null, string>(
+            new ProducerConfig { BootstrapServers = _leader!.BootstrapServers, Acks = Acks.All }).Build();
+        var delivered = await producer.ProduceAsync(
+            new Confluent.Kafka.TopicPartition(topic, new Partition(2)), new Message<Null, string> { Value = "to the new partition" }, cancellationToken);
+        Assert.Equal(PersistenceStatus.Persisted, delivered.Status);
+
+        // Not an increase, and asked again: refused as Kafka refuses it.
+        var refused = await Assert.ThrowsAsync<CreatePartitionsException>(() => admin.CreatePartitionsAsync(
+            [new PartitionsSpecification { Topic = topic, IncreaseTo = 3 }]).WaitAsync(cancellationToken));
+        Assert.Equal(Confluent.Kafka.ErrorCode.InvalidPartitions, refused.Results.Single().Error.Code);
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task ClusteredCreateTopics_KeepsTheClientsConfiguration()
     {
         // Not a transport gap at all: in cluster mode the config never reached the controller,

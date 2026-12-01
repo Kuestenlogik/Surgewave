@@ -110,6 +110,34 @@ public class NativeControllerClientTests : IAsyncLifetime
         Assert.Null(request.Replicas);
     }
 
+    // #321 — more partitions for a topic are the controller's to add: a broker asked for them hands the request on,
+    // with the client's own placement of the new partitions when there is one.
+    [Fact]
+    public async Task RequestCreatePartitions_TheControllerIsAskedForTheTopicsNewCountAndTheClientsPlacement()
+    {
+        _senderState.ControllerId = 2;
+        _receiverTopicCreator.IsController = true;
+
+        Assert.Equal(TopicCreationAnswer.Created, await _client.RequestCreatePartitionsAsync("orders", 5, replicaAssignment: null, _cts.Token));
+        Assert.Equal(TopicCreationAnswer.Created, await _client.RequestCreatePartitionsAsync("orders", 7, [[2, 1], [1, 2]], _cts.Token));
+
+        Assert.Equal(2, _receiverTopicCreator.Grown.Count);
+        Assert.Equal(("orders", 5), (_receiverTopicCreator.Grown[0].Topic, _receiverTopicCreator.Grown[0].TotalPartitions));
+        Assert.Null(_receiverTopicCreator.Grown[0].ReplicaAssignment);
+        Assert.Equal(7, _receiverTopicCreator.Grown[1].TotalPartitions);
+        Assert.Equal([[2, 1], [1, 2]], _receiverTopicCreator.Grown[1].ReplicaAssignment!.Select(r => r.ToArray()).ToArray());
+    }
+
+    [Fact]
+    public async Task RequestCreatePartitions_ABrokerThatIsNoLongerTheControllerRefuses()
+    {
+        _senderState.ControllerId = 2;
+        _receiverTopicCreator.IsController = false;
+
+        Assert.Equal(TopicCreationAnswer.NotController, await _client.RequestCreatePartitionsAsync("orders", 5, replicaAssignment: null, _cts.Token));
+        Assert.Empty(_receiverTopicCreator.Grown);
+    }
+
     // #202 — a client's own placement reaches the controller as the client chose it, in its order: the first replica is
     // the preferred leader.
     [Fact]
@@ -152,6 +180,15 @@ public class NativeControllerClientTests : IAsyncLifetime
             IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)
         {
             Created.Add((topic, partitionCount, replicationFactor, config, replicaAssignment));
+            return Task.FromResult(true);
+        }
+
+        public List<(string Topic, int TotalPartitions, IReadOnlyList<IReadOnlyList<int>>? ReplicaAssignment)> Grown { get; } = [];
+
+        public Task<bool> AddPartitionsAsync(
+            string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)
+        {
+            Grown.Add((topic, totalPartitions, replicaAssignment));
             return Task.FromResult(true);
         }
     }

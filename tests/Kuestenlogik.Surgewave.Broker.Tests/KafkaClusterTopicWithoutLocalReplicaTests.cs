@@ -173,5 +173,11 @@ public sealed class KafkaClusterTopicWithoutLocalReplicaTests : IDisposable
             Asked.Add(topicName);
             return Task.FromException<TopicMetadata>(new InvalidOperationException($"Topic '{topicName}' already exists"));
         }
+
+        public Task AddPartitionsAsync(
+            string topicName, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public TopicMetadata? KnownTopic(string topicName) => null;
     }
 }

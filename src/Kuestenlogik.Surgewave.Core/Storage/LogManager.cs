@@ -776,7 +776,45 @@ public sealed class LogManager : IDisposable
     }
 
     /// <summary>
-    /// Add partitions to an existing topic.
+    /// The topic as it is known where topics are created: by the cluster, for a broker in one — which may host no
+    /// replica of the topic and so have no metadata of its own for it — and here otherwise (#321).
+    /// </summary>
+    public TopicMetadata? KnownTopic(string topicName)
+        => _topicCreator?.KnownTopic(topicName) ?? GetTopicMetadata(topicName);
+
+    /// <summary>
+    /// Gives a topic more partitions — the one way to, whatever the entry point (#321). In a cluster it goes through
+    /// the controller into the metadata log (<see cref="RouteTopicCreation"/>) and completes once this broker knows
+    /// the partitions: added to this broker's log manager alone, no other broker learned of them and they had no
+    /// replicas. Without a cluster they are added here.
+    /// </summary>
+    /// <exception cref="InvalidPartitionsException">The topic is unknown, or has that many partitions already.</exception>
+    /// <exception cref="InvalidReplicationFactorException">In a cluster: fewer brokers than the topic's replication factor.</exception>
+    /// <exception cref="InvalidReplicaAssignmentException">In a cluster: the assignment does not fit, or names a broker it does not have.</exception>
+    /// <exception cref="TopicNotCreatedException">In a cluster: no controller took the change now; asking again may.</exception>
+    public Task AddPartitionsAsync(
+        string topicName,
+        int totalPartitions,
+        IReadOnlyList<IReadOnlyList<int>>? replicaAssignment = null,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_topicCreator is { } creator)
+            return creator.AddPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken);
+
+        if (!AddPartitions(topicName, totalPartitions))
+        {
+            throw new InvalidPartitionsException(GetTopicMetadata(topicName) is { } known
+                ? $"The topic {topicName} currently has {known.PartitionCount} partition(s); {totalPartitions} would not be an increase."
+                : $"The topic {topicName} does not exist.");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Add partitions to an existing topic, in this broker's log manager alone: for a broker without a cluster, which
+    /// <see cref="AddPartitionsAsync"/> decides.
     /// Returns true if partitions were added, false if the topic doesn't exist.
     /// </summary>
     /// <param name="topicName">The topic to add partitions to</param>

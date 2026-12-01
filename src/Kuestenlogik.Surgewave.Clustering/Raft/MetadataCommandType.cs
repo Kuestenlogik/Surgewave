@@ -71,5 +71,11 @@ public enum MetadataCommandType
     /// The cluster's id (#203), written once by the first controller of a cluster — Kafka keeps it in the metadata
     /// log's storage too. The first such entry in the log is the cluster's id; every broker adopts it.
     /// </summary>
-    ClusterIdSet = 11
+    ClusterIdSet = 11,
+
+    /// <summary>
+    /// More partitions for a topic (#321): its new partition count and the replicas of every new partition, in one
+    /// entry, so that no broker knows the count without the assignments.
+    /// </summary>
+    PartitionsAdded = 12
 }

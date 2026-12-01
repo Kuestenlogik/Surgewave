@@ -169,6 +169,10 @@ public sealed class NonControllerTopicCreationTests : IDisposable
 
         public bool IsController => false;
 
+        public Task<bool> AddPartitionsAsync(
+            string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)
+            => throw new NotSupportedException();
+
         public Task<bool> CreateTopicAsync(
             string topic, int partitionCount, short replicationFactor, Dictionary<string, string>? config,
             IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)

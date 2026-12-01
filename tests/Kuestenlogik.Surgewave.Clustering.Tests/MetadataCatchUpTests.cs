@@ -228,6 +228,38 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task PartitionsAddedGivesTheTopicItsNewPartitionsWithTheirReplicas()
+    {
+        // One entry carries the new count and the replicas of each new partition (#321): a broker that applies it
+        // knows the partitions, leads those it is given, and no partition up to the count is left unassigned.
+        var ct = TestContext.Current.CancellationToken;
+        var broker = NewBroker(NewConfig(brokerId: 5), new SingleNodeRaftTransport());
+        broker.State.AddBroker(new BrokerNode { BrokerId = 5, Host = "localhost", Port = 9092 });
+        var machine = new MetadataStateMachine(
+            NullLogger<MetadataStateMachine>.Instance, broker.State, TestRaftNode.NewMembership(NewConfig(5), broker.State), broker.Transitions);
+        machine.Apply(TopicCreated(index: 1, term: 1, "orders", replicas: [5]));
+
+        machine.Apply(new RaftLogEntry
+        {
+            Term = 1,
+            Index = 2,
+            CommandType = MetadataCommandType.PartitionsAdded,
+            Data = JsonSerializer.SerializeToUtf8Bytes(
+                new PartitionsAddedCommand("orders", 3, [new PartitionAssignment(1, [5], 1), new PartitionAssignment(2, [6], 1)]),
+                ClusteringJsonContext.Default.PartitionsAddedCommand),
+        });
+        await broker.Transitions.WhenCarriedOutAsync(ct);
+
+        Assert.Equal(3, broker.State.GetTopic("orders")!.PartitionCount);
+        Assert.Equal([5], broker.State.ReplicasOf(new() { Topic = "orders", Partition = 1 }));
+        Assert.Equal([6], broker.State.ReplicasOf(new() { Topic = "orders", Partition = 2 }));
+        Assert.True(broker.Replicas.IsLeader(new() { Topic = "orders", Partition = 1 }));
+        Assert.False(broker.Replicas.IsLeader(new() { Topic = "orders", Partition = 2 }));
+        // The topic as this broker keeps it for itself has the new count too.
+        Assert.Equal(3, broker.Logs.GetTopicMetadata("orders")!.PartitionCount);
+    }
+
+    [Fact]
     public async Task TheTransitionQueueStopsOnce()
     {
         // The shipped host stops it in its own cleanup and its service provider stops it again: the second call

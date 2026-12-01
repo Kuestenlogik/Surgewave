@@ -184,9 +184,29 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
     /// controller any more, or that the creation failed or it could not be reached. Only the controller writes topics
     /// to the metadata log, so a broker asked for a topic hands it on rather than creating it for itself alone.
     /// </summary>
-    public async Task<TopicCreationAnswer> RequestCreateTopicAsync(
+    public Task<TopicCreationAnswer> RequestCreateTopicAsync(
         string topic, int partitions, short replicationFactor, IReadOnlyDictionary<string, string>? config,
         IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct = default)
+        => AskControllerAsync(
+            SurgewaveOpCode.InterBrokerCreateTopic,
+            new CreateTopicPayload(topic, partitions, replicationFactor, config ?? new Dictionary<string, string>(), replicaAssignment ?? []),
+            ct);
+
+    /// <summary>
+    /// Ask the controller to give a topic more partitions (#321), and say what it answered, as
+    /// <see cref="RequestCreateTopicAsync"/> does for a topic.
+    /// </summary>
+    public Task<TopicCreationAnswer> RequestCreatePartitionsAsync(
+        string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct = default)
+        => AskControllerAsync(
+            SurgewaveOpCode.InterBrokerCreatePartitions,
+            new CreatePartitionsPayload(topic, totalPartitions, replicaAssignment ?? []),
+            ct);
+
+    // One request to the controller that is answered with the status frame: it did, it is not the controller any
+    // more, or it did not or could not be reached.
+    private async Task<TopicCreationAnswer> AskControllerAsync<TPayload>(SurgewaveOpCode opcode, TPayload payload, CancellationToken ct)
+        where TPayload : ISerializablePayload<TPayload>
     {
         var controllerId = _clusterState.ControllerId;
         if (controllerId < 0 || controllerId == _config.BrokerId)
@@ -205,9 +225,7 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
             timeoutCts.CancelAfter(RequestTimeout);
             var token = timeoutCts.Token;
 
-            var frame = InterBrokerFrameCodec.EncodeFrame(
-                SurgewaveOpCode.InterBrokerCreateTopic,
-                new CreateTopicPayload(topic, partitions, replicationFactor, config ?? new Dictionary<string, string>(), replicaAssignment ?? []));
+            var frame = InterBrokerFrameCodec.EncodeFrame(opcode, payload);
 
             var connection = await _connectionPool
                 .GetConnectionAsync(broker.Host, broker.ReplicationPort, token).ConfigureAwait(false);
@@ -219,15 +237,15 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
                 await connection.Stream.FlushAsync(token).ConfigureAwait(false);
 
                 var response = await InterBrokerFrameCodec.ReadFrameAsync(connection.Stream, token).ConfigureAwait(false)
-                    ?? throw new EndOfStreamException("Connection closed while reading create-topic response");
+                    ?? throw new EndOfStreamException($"Connection closed while reading the response to {opcode}");
                 exchangeComplete = true;
 
                 var reader = new SurgewavePayloadReader(response.Payload.Span);
                 var status = InterBrokerStatusPayload.Read(ref reader).Status;
-                if (response.Opcode != SurgewaveOpCode.InterBrokerCreateTopic || status != ClusterRpcStatus.None)
+                if (response.Opcode != opcode || status != ClusterRpcStatus.None)
                 {
-                    LogRejected(SurgewaveOpCode.InterBrokerCreateTopic, controllerId, status);
-                    return response.Opcode == SurgewaveOpCode.InterBrokerCreateTopic && status == ClusterRpcStatus.NotController
+                    LogRejected(opcode, controllerId, status);
+                    return response.Opcode == opcode && status == ClusterRpcStatus.NotController
                         ? TopicCreationAnswer.NotController
                         : TopicCreationAnswer.NotCreated;
                 }
@@ -240,7 +258,7 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
         }
         catch (Exception ex)
         {
-            LogSendFailed(SurgewaveOpCode.InterBrokerCreateTopic, controllerId, ex);
+            LogSendFailed(opcode, controllerId, ex);
             return TopicCreationAnswer.NotCreated;
         }
     }

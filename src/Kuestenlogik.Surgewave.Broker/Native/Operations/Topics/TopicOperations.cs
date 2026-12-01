@@ -363,9 +363,10 @@ public sealed class CreatePartitionsOperation : IVoidOperationHandler<CreatePart
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "Total partitions must be positive");
     }
 
-    public Task ExecuteAsync(CreatePartitionsRequestPayload request, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(CreatePartitionsRequestPayload request, CancellationToken cancellationToken)
     {
-        var metadata = _logManager.GetTopicMetadata(request.TopicName);
+        // As the cluster knows the topic (#321): a broker that hosts no replica of it has no metadata of its own.
+        var metadata = _logManager.KnownTopic(request.TopicName);
         if (metadata == null)
             throw new SurgewaveOperationException(SurgewaveErrorCode.TopicNotFound, $"Topic '{request.TopicName}' not found");
 
@@ -373,11 +374,16 @@ public sealed class CreatePartitionsOperation : IVoidOperationHandler<CreatePart
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest,
                 $"Topic currently has {metadata.PartitionCount} partitions. New count must be greater.");
 
-        var success = _logManager.AddPartitions(request.TopicName, request.TotalPartitions);
-        if (!success)
-            throw new SurgewaveOperationException(SurgewaveErrorCode.UnknownError, "Failed to add partitions");
-
-        return Task.CompletedTask;
+        // Through the controller in a cluster; a replication factor the cluster cannot carry and a controller that
+        // did not take the change are answered where every operation's are.
+        try
+        {
+            await _logManager.AddPartitionsAsync(request.TopicName, request.TotalPartitions, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidPartitionsException ex)
+        {
+            throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, ex.Message);
+        }
     }
 }
 

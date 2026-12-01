@@ -177,6 +177,64 @@ public sealed class MetadataLogTopicsTests : IDisposable
     }
 
     [Fact]
+    public async Task MorePartitionsGoToTheControllerAndCompleteOnceThisBrokerKnowsThem()
+    {
+        // CreatePartitions added them to this broker's log manager alone (#321): no other broker learned of them,
+        // and they had no replicas.
+        JoinTheCluster();
+        Apply("orders", 1, replicas: [BrokerId]);
+
+        var growing = _logManager.AddPartitionsAsync("orders", 3, cancellationToken: _ct);
+        await _controller.FirstGrowth.Task.WaitAsync(TimeSpan.FromSeconds(10), _ct);
+        Assert.Equal(("orders", 3, null), _controller.Grown.Single());
+        Assert.False(growing.IsCompleted);
+        Assert.Equal(1, _logManager.GetTopicMetadata("orders")!.PartitionCount);
+
+        // The metadata log brings the assignments and the count; this broker hosts a replica of each new partition.
+        _clusterState.AssignReplicas(Partition("orders", 1), [BrokerId]);
+        _clusterState.AssignReplicas(Partition("orders", 2), [BrokerId]);
+        _clusterState.ExtendTopic("orders", 3);
+        Assert.False(growing.IsCompleted);
+        _logManager.EnsureTopicMetadata("orders", _clusterState.GetTopic("orders")!.TopicId, 3, 1);
+
+        await growing.WaitAsync(TimeSpan.FromSeconds(10), _ct);
+        Assert.Equal(3, _logManager.KnownTopic("orders")!.PartitionCount);
+    }
+
+    [Fact]
+    public async Task MorePartitionsAreRefusedWhereTheTopicCannotBeGivenThem()
+    {
+        JoinTheCluster();
+        _clusterState.AddBroker(new BrokerNode { BrokerId = 2, Host = "localhost", Port = 9093 });
+        Apply("orders", 2, replicas: [BrokerId, 2]);
+
+        // Unknown, and not an increase.
+        await Assert.ThrowsAsync<InvalidPartitionsException>(() => _logManager.AddPartitionsAsync("nothing", 3, cancellationToken: _ct));
+        await Assert.ThrowsAsync<InvalidPartitionsException>(() => _logManager.AddPartitionsAsync("orders", 2, cancellationToken: _ct));
+
+        // A client's own placement: one entry for each new partition, each with partition 0's replication factor,
+        // each of brokers the cluster has.
+        await Assert.ThrowsAsync<InvalidReplicaAssignmentException>(
+            () => _logManager.AddPartitionsAsync("orders", 4, [[BrokerId, 2]], _ct));
+        await Assert.ThrowsAsync<InvalidReplicaAssignmentException>(
+            () => _logManager.AddPartitionsAsync("orders", 3, [[BrokerId]], _ct));
+        await Assert.ThrowsAsync<InvalidReplicaAssignmentException>(
+            () => _logManager.AddPartitionsAsync("orders", 3, [[BrokerId, 9]], _ct));
+
+        Assert.Empty(_controller.Grown);
+    }
+
+    [Fact]
+    public async Task MorePartitionsNoControllerTookAreRetriable()
+    {
+        JoinTheCluster();
+        Apply("orders", 1, replicas: [BrokerId]);
+        _controller.Takes = false;
+
+        await Assert.ThrowsAsync<TopicNotCreatedException>(() => _logManager.AddPartitionsAsync("orders", 2, cancellationToken: _ct));
+    }
+
+    [Fact]
     public async Task AConfigChangeGoesToTheControllerAndCompletesOnceThisBrokerHasIt()
     {
         JoinTheCluster();
@@ -275,6 +333,19 @@ public sealed class MetadataLogTopicsTests : IDisposable
         public TaskCompletionSource FirstAsk { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public bool IsController => true;
+
+        public List<(string Topic, int TotalPartitions, IReadOnlyList<IReadOnlyList<int>>? ReplicaAssignment)> Grown { get; } = [];
+
+        /// <summary>Completes at the first time the controller is asked for more partitions.</summary>
+        public TaskCompletionSource FirstGrowth { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<bool> AddPartitionsAsync(
+            string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)
+        {
+            Grown.Add((topic, totalPartitions, replicaAssignment));
+            FirstGrowth.TrySetResult();
+            return Task.FromResult(Takes);
+        }
 
         public Task<bool> CreateTopicAsync(
             string topic, int partitionCount, short replicationFactor, Dictionary<string, string>? config,

@@ -19,6 +19,17 @@ look in the docs / settings.>
 
 ## Fixes
 
+### CreatePartitions adds the partitions to the cluster, not to the broker asked (#321)
+
+In a cluster, CreatePartitions added the new partitions to the log manager of the broker that took the request and
+to nothing else: no other broker learned of them, and they had no replicas, no leader and no in-sync set. A request
+for more partitions now goes through the controller into the metadata log, as a topic's creation does, from whichever
+broker is asked, and is answered once that broker knows the partitions. The new partitions have the replication
+factor of the topic's partition 0, as Kafka's controller gives them (KAFKA-21252); a client's own placement of them
+is honoured and checked against it. Refused, as Kafka refuses them: a count that is not an increase
+(`INVALID_PARTITIONS`), a placement that does not fit (`INVALID_REPLICA_ASSIGNMENT`), a replication factor the
+cluster has too few brokers for (`INVALID_REPLICATION_FACTOR`). A broker without a cluster is unchanged.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
