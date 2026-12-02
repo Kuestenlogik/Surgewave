@@ -20,7 +20,7 @@ RPC; this page is the higher-level KIP view.
 | KIP-664 | DescribeProducers                        | Done | `TransactionCoordinator.HandleDescribeProducers` projects `ProducerStateManager` state per (topic, partition). |
 | KIP-714 | Client Telemetry Reporting               | Done (wire + log/meter ingestor + topic sink) | `TelemetryApiHandler` + `ITelemetryIngestor`. Default `LoggingTelemetryIngestor` logs and meters every push. Optional `TelemetryTopicSink` mirrors raw OTLP MetricsData blobs to an internal topic. Server-side decode of the OTLP proto into per-metric Meter instruments remains a future enhancement. |
 | KIP-848 | Consumer Group v2                        | Done    | `ConsumerGroupV2*`, `Kip848WireTests`, `Kip848ConsumerProtocolTests` |
-| KIP-853 | Dynamic Raft Voter Changes               | Wire bound + foundation in place — semantics not implemented | RPCs 80/81/82 advertise and bind to a polite-rejection handler. Pre-validation rejects malformed requests with `InvalidRequest (42)`. Foundation building blocks: `RaftConfiguration` immutable record + monotonic `ConfigurationSequence`, reserved `MetadataCommandType.VoterChange` enum slot. Implementation plan: internal voter-changes design doc. |
+| KIP-853 | Dynamic Raft Voter Changes               | Implemented on Surgewave's own Raft | `AddRaftVoter` (0–1) and `RemoveRaftVoter` (0) change the voters of the metadata log one at a time; the voter set is an entry of the log. `UpdateRaftVoter` is wired and not advertised. No directory ids of the nodes' own, no `kraft.version`, and not Kafka's `VotersRecord`: [voter changes](../raft/voter-changes.md). |
 | KIP-892 | Transaction Coordinator Schemas          | Done    | `Kip892TransactionDefenseTests` |
 | KIP-894 | Tiered Storage (Remote Log)              | Partial | `RemoteLogSegmentState`, `IRemoteStorageProvider` plug-points exist; remote fetch path is fenced behind config |
 | KIP-895 | KRaft broker registration v2             | Done    | `ClusterMembershipHandler` (62, 63, 64) |
@@ -82,14 +82,11 @@ RPC; this page is the higher-level KIP view.
    `ListConfigResources` as missing — those are now bound to either a
    real handler (most of the list) or a polite-reject handler
    (`AlterReplicaLogDirs` rejects every partition with `LogDirNotFound`
-   because Surgewave has no JBOD; KIP-853 voter-change RPCs reject with
-   `UnsupportedVersion` because Surgewave's Raft has no online
-   reconfiguration yet).
-3. **KIP-853 online voter changes** are not implemented. RPCs 80/81/82 are
-   wire-bound but reject with a documented `UnsupportedVersion`. Operators
-   reconfigure the static voter set and restart. Implementing the
-   joint-consensus / single-server-change protocol is tracked separately —
-   see the internal voter-changes design doc.
+   because Surgewave has no JBOD).
+3. **KIP-853 online voter changes** are made by Surgewave's own Raft, not
+   by KRaft: the requests and their errors are Kafka's, the voter set in
+   the log is not Kafka's `VotersRecord`, and a Kafka controller cannot
+   join the quorum. See [voter changes](../raft/voter-changes.md).
 4. **Cross-client conformance matrix** currently covers only the
    librdkafka / Confluent.Kafka path. Java, Go, and Python client e2e
    suites are scheduled.

@@ -89,6 +89,9 @@ public sealed partial class NativeInterBrokerServer
                 return await HandleAsync<GroupConfigPayload>(
                     opcode, payload, static (s, p, ct) => s.ApplyGroupConfigAsync(p, ct), ct).ConfigureAwait(false);
 
+            case SurgewaveOpCode.InterBrokerChangeVoter:
+                return await HandleChangeVoterAsync(payload, ct).ConfigureAwait(false);
+
             case SurgewaveOpCode.InterBrokerDescribeQuorum:
                 return InterBrokerFrameCodec.EncodeFrame(
                     SurgewaveOpCode.InterBrokerDescribeQuorum,
@@ -203,6 +206,29 @@ public sealed partial class NativeInterBrokerServer
     }
 
     // #228 — the answer is a share-state status and maybe a state: its own response payload.
+    // #341 — the answer says how the change ended and who leads: its own response payload.
+    private async ValueTask<byte[]> HandleChangeVoterAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
+    {
+        if (_service is null)
+            return InterBrokerFrameCodec.EncodeFrame(SurgewaveOpCode.InterBrokerChangeVoter, new VoterChangeResponsePayload(
+                new Raft.VoterChangeResult(Raft.VoterChangeOutcome.NotLeader, "This broker has no metadata log.", -1, -1)));
+
+        VoterChangePayload request;
+        try
+        {
+            var reader = new SurgewavePayloadReader(payload.Span);
+            request = VoterChangePayload.Read(ref reader);
+        }
+        catch (Exception ex)
+        {
+            LogDecodeError(SurgewaveOpCode.InterBrokerChangeVoter, ex);
+            return ErrorFrame(ClusterRpcStatus.Unknown);
+        }
+
+        var response = await _service.ChangeVoterAsync(request, ct).ConfigureAwait(false);
+        return InterBrokerFrameCodec.EncodeFrame(SurgewaveOpCode.InterBrokerChangeVoter, response);
+    }
+
     private async ValueTask<byte[]> HandleShareStateAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         if (_service is null)

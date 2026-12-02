@@ -16,7 +16,7 @@ side of the matrix — without having to read source.
 - **Wired with full handler logic**: 72 RPCs (admin surface complete)
 - **Advertised but not wired**: 0 — every advertised admin RPC has a handler
 - **Major KIPs implemented**: 15 (KIP-98, KIP-516, KIP-595, KIP-714, KIP-848,
-  KIP-853 (wire-only), KIP-892, KIP-894 (partial), KIP-903, KIP-932, KIP-936,
+  KIP-853, KIP-892, KIP-894 (partial), KIP-903, KIP-932, KIP-936,
   KIP-985, KIP-994, KIP-1071, KIP-895)
 - **Confluent Schema Registry**: wire format + REST API audited compatible
   ([details](schema-registry.md))

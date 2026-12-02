@@ -199,6 +199,13 @@ public sealed class ClusteringConfig : IValidatableConfig
     public int RaftIsolationTimeoutMs { get; set; } = 10000; // 10 seconds - step down if isolated
 
     /// <summary>
+    /// How long a change of the metadata log's voters may take where the request names no time of its own (#341):
+    /// Kafka's RemoveRaftVoter and UpdateRaftVoter carry none.
+    /// </summary>
+    [Range(1, int.MaxValue)]
+    public int RaftVoterChangeTimeoutMs { get; set; } = 30000;
+
+    /// <summary>
     /// Timeout in seconds to wait for peer discovery before starting elections.
     /// This prevents split-brain during sequential broker startup.
     /// Default: 30 seconds. Set to 0 to disable waiting.

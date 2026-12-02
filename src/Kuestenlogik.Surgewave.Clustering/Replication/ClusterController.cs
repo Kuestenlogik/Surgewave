@@ -400,6 +400,25 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             : null;
     }
 
+    /// <inheritdoc />
+    public Raft.RaftConfiguration? VotersOfLog => _raftNode?.VotersOfLog;
+
+    /// <inheritdoc />
+    public Task<Raft.VoterChangeResult> ChangeVoterAsLeaderAsync(Raft.VoterChange change, CancellationToken ct)
+        => _raftNode is { } node
+            ? node.ChangeVoterAsync(change, ct)
+            : Task.FromResult(new Raft.VoterChangeResult(Raft.VoterChangeOutcome.NotLeader, "This broker has no metadata log.", -1, -1));
+
+    /// <inheritdoc />
+    public async Task<Raft.VoterChangeResult> ChangeVoterAsync(Raft.VoterChange change, CancellationToken ct)
+    {
+        var own = await ChangeVoterAsLeaderAsync(change, ct).ConfigureAwait(false);
+        if (own.Outcome != Raft.VoterChangeOutcome.NotLeader || _quorumRequester is not { } requester)
+            return own;
+
+        return await requester.RequestVoterChangeAsync(change, ct).ConfigureAwait(false) ?? own;
+    }
+
     /// <summary>How this broker has a topic's config changed while another broker is the controller (#119).</summary>
     public void SetTopicConfigRequester(ITopicConfigRequester requester)
         => _topicConfigRequester = requester;

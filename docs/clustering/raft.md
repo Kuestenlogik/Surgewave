@@ -143,8 +143,11 @@ fourth adds a node that can fail without adding a failure the quorum survives; S
 a warning for an even count rather than refusing it, since it is a legitimate intermediate
 state during a rolling change.
 
-Changing the voter set on a running cluster (KIP-853 online reconfiguration) is not
-implemented — the list is read at startup.
+The voters are changed on a running cluster with Kafka's `AddRaftVoter` and `RemoveRaftVoter`
+(KIP-853), one voter at a time — `kafka-metadata-quorum.sh add-controller` and
+`remove-controller`. The new voter set is an entry of the metadata log; once the log names the
+voters it wins over the configured list on every node. See
+[Changing the voters of the metadata log](../raft/voter-changes.md).
 
 ## Raft Log
 

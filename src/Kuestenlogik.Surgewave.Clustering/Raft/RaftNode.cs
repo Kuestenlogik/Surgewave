@@ -15,7 +15,8 @@ public sealed partial class RaftNode : IAsyncDisposable
     private readonly RaftPersistence _persistence;
     private readonly IRaftTransport _transport;
     private readonly IRaftStateMachine _stateMachine;
-    private readonly IRaftVoterSet _voterSet;
+    // The voters in force: those of the newest voter set in the log, else those of the configuration (#341).
+    private volatile IRaftVoterSet _voterSet;
     private readonly object _lock = new();
     private readonly Random _random = new();
 
@@ -265,6 +266,7 @@ public sealed partial class RaftNode : IAsyncDisposable
         // configured quorum wins; without one the set is every broker the transport knows,
         // which is what this cluster did before the setting existed (#168).
         _voterSet = voterSet ?? BuildVoterSet(config, transport);
+        _configuredVoterSet = _voterSet;
 
         RestartElectionTimer();
     }
@@ -351,6 +353,7 @@ public sealed partial class RaftNode : IAsyncDisposable
             _votedFor = state.VotedFor;
             _log.AddRange(entries);
             _persistedIndex = LastLogIndex;
+            AdoptVotersOfLog();
         }
     }
 
@@ -424,6 +427,7 @@ public sealed partial class RaftNode : IAsyncDisposable
         _cts.Dispose();
         _cts = null;
         _replicateNow.Dispose();
+        _voterChanges.Dispose();
     }
 
     /// <summary>
@@ -568,6 +572,10 @@ public sealed partial class RaftNode : IAsyncDisposable
             //    would let a minority of real voters elect a leader (#167). The term above is
             //    still adopted: an observer that has seen a newer term must not keep serving
             //    the old one, it simply does not get a say in who wins it.
+            // Whether the candidate is a voter is not asked (#341, as KIP-853 has it): this node's voter set may be
+            // the older one, and refusing a voter it has not heard of yet would hold up an election. A node that was
+            // removed and campaigns on lacks the entry that removed it, which a majority of the voters holds, so its
+            // log is behind theirs and rule 2 refuses it.
             var canVote = IsVoter &&
                           (_votedFor == null || _votedFor == request.CandidateId) &&
                           IsLogUpToDate(request.LastLogIndex, request.LastLogTerm);
@@ -704,6 +712,7 @@ public sealed partial class RaftNode : IAsyncDisposable
                     if (GetLogEntry(entry.Index) == null)
                     {
                         _log.Add(entry);
+                        NoteAppended(entry);
                         entriesToPersist.Add(entry);
                         logChanged = true;
                     }
@@ -786,6 +795,7 @@ public sealed partial class RaftNode : IAsyncDisposable
             };
 
             _log.Add(entry);
+            NoteAppended(entry);
             entryToSave = entry;
             resultIndex = entry.Index;
             LogEntryProposed(entry.Index, commandType);
@@ -1767,11 +1777,18 @@ public sealed partial class RaftNode : IAsyncDisposable
 
             // The leader's own part is what it has on disk, not what it holds: an entry in its memory and on one
             // follower's disk is on one disk, and a majority of two does not have it (#260).
-            var matchIndices = new List<long>(voters.Count + 1) { _persistedIndex };
+            // A leader that has removed itself from the voters has no part in it (#341): the others commit its last
+            // entry, the new voter set, and it steps down.
+            var matchIndices = new List<long>(voters.Count + 1);
+            if (IsVoter)
+                matchIndices.Add(_persistedIndex);
             foreach (var voterId in voters)
             {
                 matchIndices.Add(_matchIndex.TryGetValue(voterId, out var match) ? match : 0);
             }
+
+            if (matchIndices.Count == 0)
+                return;
 
             matchIndices.Sort();
             matchIndices.Reverse();
@@ -1942,6 +1959,10 @@ public sealed partial class RaftNode : IAsyncDisposable
     {
         _log.RemoveAll(e => e.Index >= index);
         _persistedIndex = Math.Min(_persistedIndex, index - 1);
+
+        // A voter set that is cut off is not in force any more: the one before it is (#341).
+        if (_voterChangeIndex >= index)
+            AdoptVotersOfLog();
     }
 
     /// <summary>

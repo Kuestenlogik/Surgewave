@@ -81,6 +81,11 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             : ClusterRpcStatus.Unknown;
     }
 
+    public async ValueTask<VoterChangeResponsePayload> ChangeVoterAsync(VoterChangePayload payload, CancellationToken ct = default)
+        => new(_quorum is null
+            ? new Raft.VoterChangeResult(Raft.VoterChangeOutcome.NotLeader, "This broker has no metadata log.", -1, -1)
+            : await _quorum.ChangeVoterAsLeaderAsync(payload.Change, ct).ConfigureAwait(false));
+
     public ValueTask<DescribeQuorumResponsePayload> DescribeQuorumAsync(CancellationToken ct = default)
         => ValueTask.FromResult(_quorum?.DescribeQuorumAsLeader() is { } quorum
             ? new DescribeQuorumResponsePayload(ClusterRpcStatus.None, quorum)

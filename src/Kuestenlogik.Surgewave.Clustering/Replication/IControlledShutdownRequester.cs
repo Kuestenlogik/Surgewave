@@ -100,9 +100,16 @@ public interface IQuorumRequester
     /// it could not be reached, or it does not lead.
     /// </summary>
     Task<Kuestenlogik.Surgewave.Clustering.Raft.QuorumDescription?> RequestDescribeQuorumAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Hands a change of the voters to the controller, which leads the metadata log (#341). Null when no controller
+    /// is known or it could not be reached; the change may have been made all the same where the answer was lost.
+    /// </summary>
+    Task<Kuestenlogik.Surgewave.Clustering.Raft.VoterChangeResult?> RequestVoterChangeAsync(
+        Kuestenlogik.Surgewave.Clustering.Raft.VoterChange change, CancellationToken ct = default);
 }
 
-/// <summary>The quorum of the metadata log as its leader knows it (#340).</summary>
+/// <summary>The quorum of the metadata log as its leader knows it (#340), and the changes of its voters (#341).</summary>
 public interface IQuorumDescriber
 {
     /// <summary>The quorum as this node knows it, null unless it leads the metadata log.</summary>
@@ -113,4 +120,18 @@ public interface IQuorumDescriber
     /// otherwise. Null when there is no leader to ask.
     /// </summary>
     Task<Kuestenlogik.Surgewave.Clustering.Raft.QuorumDescription?> DescribeQuorumAsync(CancellationToken ct);
+
+    /// <summary>The voters of the metadata log with their endpoints, where a change has named them (#341).</summary>
+    Kuestenlogik.Surgewave.Clustering.Raft.RaftConfiguration? VotersOfLog { get; }
+
+    /// <summary>Makes a change of the voters where this node leads the metadata log (#341).</summary>
+    Task<Kuestenlogik.Surgewave.Clustering.Raft.VoterChangeResult> ChangeVoterAsLeaderAsync(
+        Kuestenlogik.Surgewave.Clustering.Raft.VoterChange change, CancellationToken ct);
+
+    /// <summary>
+    /// Has a change of the voters made by the leader of the metadata log (#341): by this node where it leads, by the
+    /// leader it is handed to otherwise.
+    /// </summary>
+    Task<Kuestenlogik.Surgewave.Clustering.Raft.VoterChangeResult> ChangeVoterAsync(
+        Kuestenlogik.Surgewave.Clustering.Raft.VoterChange change, CancellationToken ct);
 }

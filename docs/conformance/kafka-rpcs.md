@@ -156,15 +156,15 @@ in the repository root.
 | 52 | Vote                | 0–1 | Wired | `RaftApiHandler` | |
 | 53 | BeginQuorumEpoch    | 0–1 | Wired | `RaftApiHandler` | |
 | 54 | EndQuorumEpoch      | 0–1 | Wired | `RaftApiHandler` | |
-| 55 | DescribeQuorum      | 0–2 | Wired, advertised | `RaftApiHandler` | Answered with the view of the metadata log's leader from every broker; held by `kafka-metadata-quorum.sh describe`. Directory ids are the zero id. |
+| 55 | DescribeQuorum      | 0–2 | Wired, advertised | `RaftApiHandler` | Answered with the view of the metadata log's leader from every broker; held by `kafka-metadata-quorum.sh describe`. A voter's directory id is the one it was added with, the zero id otherwise. |
 | 59 | FetchSnapshot       | 0   | Wired | `RaftApiHandler` | |
 | 62 | BrokerRegistration  | 0–4 | Wired | `ClusterMembershipHandler` | |
 | 63 | BrokerHeartbeat     | 0–4 | Wired | `ClusterMembershipHandler` | |
 | 70 | ControllerRegistration | — | Not implemented | — | |
 | 73 | AssignReplicasToDirs   | — | Not implemented | — | |
-| 80 | AddRaftVoter        | 0   | Wired (rejects) | `RaftApiHandler` | KIP-853 online voter reconfiguration is **not implemented** in this Surgewave release; the handler returns `UnsupportedVersion (35)` with a stable message pointing operators at static config + restart. The wire is bound (rather than left to the dispatcher's generic no-handler fallback) so admin tools see a precise error code instead of "version mismatch". |
-| 81 | RemoveRaftVoter     | 0   | Wired (rejects) | `RaftApiHandler` | Same as above. |
-| 82 | UpdateRaftVoter     | 0   | Wired (rejects) | `RaftApiHandler` | Same as above. |
+| 80 | AddRaftVoter        | 0–1 | Wired, advertised | `RaftApiHandler` | Made by the leader of the metadata log, to which every broker hands the request; the node is added once it has caught up as an observer. Held by `kafka-metadata-quorum.sh add-controller`. See [voter changes](../raft/voter-changes.md). |
+| 81 | RemoveRaftVoter     | 0   | Wired, advertised | `RaftApiHandler` | As above; a leader that removes itself steps down. Held by `kafka-metadata-quorum.sh remove-controller`. |
+| 82 | UpdateRaftVoter     | 0   | Wired, not advertised | `RaftApiHandler` | Changes a voter's endpoints in the voter set. A controller's request to the leader, on Kafka's controller listener alone; not named to clients. |
 
 ## Telemetry (KIP-714)
 

@@ -221,6 +221,9 @@ public enum SurgewaveOpCode : ushort
     // #340 — a broker asks the leader of the metadata log for the quorum as the leader knows it.
     InterBrokerDescribeQuorum = 0x150F,
 
+    // #341 — a broker hands a change of the metadata log's voters to the log's leader.
+    InterBrokerChangeVoter = 0x1510,
+
     // #60 — inter-broker Raft/KRaft consensus (0x16xx). The real consensus already rides a
     // hand-rolled framing on the ReplicationPort (Family B); these opcodes are for unifying it
     // onto the SRWV frame later (Inc8, optional).

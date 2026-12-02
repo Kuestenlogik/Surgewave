@@ -1,179 +1,85 @@
-# KIP-853 Online Raft Voter Changes — Design Plan
+# Changing the voters of the metadata log
 
-## Status
+The voters of the metadata log are changed in the running cluster, one at a time, with Kafka's requests
+`AddRaftVoter` (80), `RemoveRaftVoter` (81) and `UpdateRaftVoter` (82) from KIP-853 — and so with Kafka's tool:
 
-**Not implemented.** The Kafka wire RPCs (`AddRaftVoter` API 80,
-`RemoveRaftVoter` 81, `UpdateRaftVoter` 82) are bound to a
-polite-rejection handler in `RaftApiHandler` that returns
-`UnsupportedVersion (35)` with a stable, machine-readable message:
-*"Online Raft voter reconfiguration (KIP-853) is not implemented in this
-Surgewave release. Update the broker's voter configuration and restart
-instead."* Pre-validation rejects malformed requests (negative voter id,
-empty listener list) with `InvalidRequest (42)` ahead of the
-not-supported reply so admin tools see a precise error instead of a
-misleading "feature off" message.
+```bash
+# on the controller to add: the tool reads its node id, listener and directory id from its properties
+kafka-metadata-quorum.sh --bootstrap-server broker:9092 --command-config controller.properties add-controller
 
-This document captures the implementation plan for a future session and
-records the building blocks already in place.
+kafka-metadata-quorum.sh --bootstrap-server broker:9092 remove-controller \
+  --controller-id 3 --controller-directory-id AAAAAAAAAAAAAAAAAAAAAA
 
-## Why we have not shipped this yet
-
-Voter-change protocols are research-grade-correctness exercises. The
-canonical references are Diego Ongaro's PhD dissertation (2014) §4.2
-single-server changes, and §4.3 joint consensus. Both have shipped with
-subtle bugs in production systems despite reviews by Raft specialists:
-
-- **etcd** carried a joint-consensus bug from 2014 to 2018 that allowed
-  a split-brain during membership change overlapping with leader change
-  (etcd-io/etcd#10165).
-- **CockroachDB** found a single-server-change bug in 2019 that admitted
-  divergent commits when the new voter was added concurrently with
-  partition healing (cockroachdb/cockroach#42686).
-- **MongoDB** v4.4 shipped a config-change bug that re-introduced a
-  removed voter on the wrong half of a partition (SERVER-49526).
-
-The lesson is that a "first cut" implementation that passes the obvious
-tests is not enough — voter changes interact with leader election,
-log replication, persistence, and partition-healing in subtle ways
-that need a dedicated linearizability suite (Surgewave has
-`Kuestenlogik.Surgewave.Testing.Chaos.Linearizability` for exactly this kind of
-problem) plus a chaos run.
-
-The polite-rejection shape is the right shipping behaviour until that
-work lands. Operators reconfigure the static voter set and restart —
-this is the standard ZooKeeper-era operational model and has been
-proven safe for a decade.
-
-## Building blocks already in place
-
-### `RaftConfiguration` — `src/Kuestenlogik.Surgewave.Clustering/Raft/RaftConfiguration.cs`
-
-Immutable record capturing the voter set as first-class state:
-
-```csharp
-public sealed record RaftConfiguration
-{
-    public required ImmutableArray<RaftVoter> Voters { get; init; }
-    public required long ConfigurationSequence { get; init; }
-    public int Majority => (Voters.Length / 2) + 1;
-
-    public RaftConfiguration AddVoter(RaftVoter voter);
-    public RaftConfiguration RemoveVoter(int nodeId);
-    public RaftConfiguration UpdateVoter(RaftVoter voter);
-    public bool ContainsVoter(int nodeId);
-}
+kafka-metadata-quorum.sh --bootstrap-server broker:9092 describe --status
 ```
 
-Pinned by `RaftConfigurationTests` (13 tests) covering majority math,
-add/remove/update, duplicate-detection, and chained-mutation sequence
-monotonicity. The implementation is the rules of single-server-change
-in their simplest form — every mutation produces a fresh configuration
-with `ConfigurationSequence + 1`. This is the ground truth for the
-"only one diff in flight" invariant the leader will eventually enforce.
+Any broker takes the request; it hands it to the leader of the log, which makes the change and answers when the new
+voter set is committed.
 
-### `MetadataCommandType.VoterChange` — enum entry reserved at value 9
+## What a change is
 
-So a future implementation can replay history through the existing
-`RaftNode.ProposeAsync` log machinery without a schema migration.
+The voter set is an entry of the metadata log (`MetadataCommandType.VoterChange`) that names every voter with its
+directory id and endpoints. A node goes by the newest voter set in its log from the moment it holds the entry,
+committed or not, and falls back to the one before when the entry is cut off — the single-server change of the Raft
+dissertation (Ongaro 2014, §4.1), which is also how KRaft does it. Until the log names voters they are those of
+`ControllerQuorumVoters`; from then on the log wins, on every node and across restarts, and the setting is only how a
+node finds the quorum the first time.
 
-### Pre-validation in `RaftApiHandler`
+The rules the leader keeps:
 
-Negative voter ids and empty listener lists are rejected with
-`InvalidRequest` before the not-supported reply, so the same checks
-keep applying once the underlying implementation lands.
+- **One voter per change.** Two voter sets that differ by one node always share a voter in every majority, so there
+  is no moment with two leaders.
+- **One change at a time.** A change is refused while the one before is not committed.
+- **Not before the leader has committed in its term.** A new leader may hold a voter set of an earlier term that it
+  cannot know to be committed; only once an entry of its own term is committed does it know which voters it is
+  changing. Every leader writes such an entry when it takes office.
+- **A node is added once it has caught up.** The node to add follows the log as an observer first — started with
+  `ControllerQuorumVoters` naming the existing voters, not itself. It gets its vote when it holds all the leader
+  had when the request came, so a voter that is far behind never holds up commits.
+- **A leader that removes itself** commits the new voter set without counting itself and then steps down; one of the
+  others takes over.
+- **A node that was removed** follows the log as an observer. Until it has heard of its removal it may campaign:
+  it lacks the entry that removed it, which a majority of the voters holds, so its log is behind theirs and it gets
+  no vote. Whether a candidate is a voter is not asked, as in KRaft — the node asked may hold the older voter set.
 
-## Implementation plan
+## What a client is answered
 
-### Phase 1: persist the voter set (1 day)
+| Outcome | Kafka's error |
+|---------|---------------|
+| The new voter set is committed | none |
+| The node to add votes already | `DUPLICATE_VOTER` (126) |
+| The node to remove or update does not vote, or votes with another directory id | `VOTER_NOT_FOUND` (127) |
+| The leader has not committed in its term yet, another change is not committed, the node to add did not catch up or does not follow the log, or the new voter set was not committed in time | `REQUEST_TIMED_OUT` (7) |
+| No leader took the request | `NOT_LEADER_OR_FOLLOWER` (6) |
+| The request is for another cluster | `INCONSISTENT_CLUSTER_ID` (104) |
+| A negative node id, no listener, or the removal of the last voter | `INVALID_REQUEST` (42) |
 
-1. Add a `_currentConfiguration : RaftConfiguration` field to `RaftNode`,
-   initialised from broker startup config.
-2. Replace `_transport.GetPeerIds()` callsites with
-   `_currentConfiguration.Voters.Select(v => v.NodeId)` so the dynamic
-   voter set is the single source of truth at runtime.
-3. Persist `_currentConfiguration` to disk (JSON, atomic write) every
-   time it changes. Reload on startup. The static config becomes the
-   bootstrap value when no on-disk configuration is found.
-4. Add a `RaftConfigurationPersistenceTests` suite that round-trips a
-   configuration, asserts the on-disk representation is forward-
-   compatible (older brokers must be able to read a newer
-   configuration), and verifies recovery from a torn write.
+A change that timed out after the leader wrote it may still commit; `describe --status` says what the voters are.
+`AddRaftVoter` carries its own timeout. `RemoveRaftVoter` and `UpdateRaftVoter` carry none and get
+`RaftVoterChangeTimeoutMs` (30 s). `AddRaftVoter` version 1 with `AckWhenCommitted = false` is answered once the
+leader has written the new voter set.
 
-### Phase 2: log-replicate voter changes (2 days)
+`AddRaftVoter` is advertised in versions 0 to 1 and `RemoveRaftVoter` in version 0, as Kafka 4.2. `UpdateRaftVoter`
+is a controller's request to the leader and is on Kafka's controller listener alone; Surgewave does not advertise it
+to clients either.
 
-5. New `RaftConfigurationCommand` payload type (Protobuf or JSON,
-   following the `MetadataCommandType.TopicCreated` precedent) carrying
-   the new `RaftConfiguration`.
-6. `RaftNode.ProposeVoterChangeAsync(RaftConfiguration newConfig)`:
-   - Validates leader status; returns `NOT_LEADER_FOR_PARTITION` otherwise.
-   - Validates the change is single-diff against `_currentConfiguration`
-     — this is the safety property that matters most.
-   - Validates `newConfig.ConfigurationSequence == _currentConfiguration.ConfigurationSequence + 1`.
-   - Calls `ProposeAsync(MetadataCommandType.VoterChange, payload)`
-     and waits for commit.
-   - On commit, atomically swaps `_currentConfiguration`.
-7. Apply on every replica: when `MetadataCommandType.VoterChange` reaches
-   the state machine, deserialise the payload and swap the voter set.
-8. The crucial single-server-change rule: while a voter-change log entry
-   has been proposed but not yet committed, NO new voter-change may be
-   proposed. Track this with an `_inFlightConfiguration` field;
-   `ProposeVoterChangeAsync` rejects with `CONCURRENT_TRANSACTIONS`
-   (or a new `RECONFIGURATION_IN_PROGRESS` error code) until commit.
+## Where Surgewave differs from KRaft
 
-### Phase 3: catch-up phase for new voters (1 day)
+- **Directory ids.** A Surgewave node has no directory id. The voters of the configuration have the zero id
+  (`AAAAAAAAAAAAAAAAAAAAAA`), which is what `describe` reports and what `remove-controller` is given for them. A voter
+  that was added with a directory id keeps it; a removal that names another one is refused. A removal with the zero
+  id means the node whatever its directory.
+- **Endpoints.** The listeners a change names are kept in the voter set, but the log is replicated over the
+  replication endpoint the cluster knows for the node, and that is the endpoint `DescribeQuorum` names.
+- **The log's format.** The voter set is Surgewave's own entry, not Kafka's `VotersRecord`, and the log is pushed to
+  the nodes, not fetched by them. A Kafka controller cannot join this quorum; that is the mixed cluster of #339.
+- **`kraft.version`.** There is no feature level to raise before voters can be changed.
 
-9. KIP-853 says a new voter must catch up to the leader's commit index
-   before being added to the voting set, otherwise the new voter could
-   prevent quorum until it has replayed the log. Surgewave's path: an
-   AddVoter request adds the voter as a non-voting **observer** first,
-   the leader replicates log entries as normal, and once the observer's
-   match-index reaches the leader's commit-index minus a small buffer,
-   a follow-up `VoterChange` log entry promotes the observer to voter.
-10. Need a new `RaftRole.Observer` and the matching message-handling
-    path so observers participate in `AppendEntries` but not in `Vote`.
+## How it is held
 
-### Phase 4: handler wiring (½ day)
-
-11. `RaftApiHandler.HandleAddRaftVoter` calls `RaftNode.ProposeVoterChangeAsync(_currentConfiguration.AddVoter(...))`.
-12. Same for Remove / Update.
-13. Replace the polite-rejection responses with the real outcomes;
-    update `RaftVoterChangeRejectionTests` to be the real
-    success-path tests instead of the no-op-pinning tests they are now.
-
-### Phase 5: correctness validation (1-2 days)
-
-14. New `Kuestenlogik.Surgewave.Testing.Chaos` test that:
-    - Stands up a 3-node cluster.
-    - Issues an AddVoter while a network partition is healing.
-    - Asserts via `Linearizability` that no committed entry is lost
-      and no two leaders coexist.
-15. Same with leader failure during voter-change.
-16. Same with split-brain partition.
-
-## Operational migration path
-
-Once Phase 4 lands, the `KIP853NotSupportedMessage` text gets removed
-and the wire surface starts succeeding. Existing operators are
-unaffected — no broker config changes, no client changes. The CLI
-gains a `surgewave raft add-voter / remove-voter / update-voter` command
-group.
-
-## Out of scope for KIP-853
-
-- **Joint consensus** (Ongaro §4.3): adds tolerance for changing more
-  than one voter at a time, at the cost of a much more complex state
-  machine. Single-server change is sufficient for almost every
-  operational scenario; joint consensus is a follow-up if real
-  customer use-cases demand it.
-- **Auto-rebalancing partitions** when a new voter joins: that is a
-  partition-assignment concern, not a Raft-membership concern, and is
-  tracked separately under the cluster-rebalance work.
-
-## References
-
-- Ongaro, D. (2014). *Consensus: Bridging Theory and Practice* — PhD
-  dissertation. §4 covers cluster-membership changes in detail.
-- KIP-853: KRaft Reconfiguration —
-  https://cwiki.apache.org/confluence/display/KAFKA/KIP-853%3A+KRaft+Reconfiguration
-- etcd post-mortem on the 2018 joint-consensus bug: see
-  etcd-io/etcd#10165 and the linked design discussion.
+`RaftVoterChangeTests` runs four nodes that reach each other in memory: an observer is added and votes on every node;
+a voter is removed and the rest decide without it; a leader removes itself; a change that is not committed holds up
+the next one and is cut off by a new leader on the other side of a broken link; a restarted node has the voters of
+its log. `JavaClientClusterTests.KafkaMetadataQuorumRemovesAControllerAndAddsItAgain` runs Kafka's
+`kafka-metadata-quorum.sh` against three brokers. Not run yet: the linearizability and chaos suites over changes of
+the voters under partitions and leader failures.

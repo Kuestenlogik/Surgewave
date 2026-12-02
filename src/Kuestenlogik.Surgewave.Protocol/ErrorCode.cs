@@ -161,6 +161,12 @@ public enum ErrorCode : short
     /// </summary>
     RebootstrapRequired = 129,
 
+    /// <summary>The node to add to the voters of the metadata log votes already (KIP-853).</summary>
+    DuplicateVoter = 126,
+
+    /// <summary>The node to remove from the voters of the metadata log, or to update, does not vote (KIP-853).</summary>
+    VoterNotFound = 127,
+
     /// <summary>The transaction cannot continue and the client must abort it, e.g. a partition that was not added to it.</summary>
     TransactionAbortable = 120,
 

@@ -107,6 +107,11 @@ public static class ProtocolVersions
         // Cluster & Log APIs
         new(ApiKey.DescribeCluster, 0, 2),  // Kafka: 0-2
         new(ApiKey.DescribeQuorum, 0, 2),  // Kafka: 0-2
+
+        // The voters of the metadata log (KIP-853, #341). UpdateRaftVoter is a controller's request to the leader
+        // and is on Kafka's controller listener alone: not advertised to clients here either.
+        new(ApiKey.AddRaftVoter, 0, 1),  // Kafka: 0-1
+        new(ApiKey.RemoveRaftVoter, 0, 0),  // Kafka: 0
         new(ApiKey.DescribeProducers, 0, 0),  // Kafka: 0
         new(ApiKey.DescribeLogDirs, 1, 5),  // Kafka: 1-5
         new(ApiKey.AlterReplicaLogDirs, 1, 2),  // Kafka: 1-2

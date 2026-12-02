@@ -158,6 +158,73 @@ public sealed class JavaClientClusterTests(JavaClusterFixture fixture, ITestOutp
         Assert.Equal(voters.Count - 1, rows.Count(c => c[^1] == "Follower"));
     }
 
+    // #341 — Kafka's own tool takes a voter out of the quorum of the metadata log and puts it back, asked at a broker
+    // that does not lead the log: the change is the leader's to make, and the broker hands it on.
+    [Fact(Timeout = 240_000)]
+    public async Task KafkaMetadataQuorumRemovesAControllerAndAddsItAgain()
+    {
+        const string NoDirectory = "AAAAAAAAAAAAAAAAAAAAAA"; // Kafka's zero id: the voters of the configuration have none
+        const string Directory = "JgxuGe9URy-E-ceaL04lTw";
+        var cluster = fixture.ClusterOrSkip();
+        var asked = cluster.Running.First(b => !b.IsController);
+        var leader = cluster.Running.Single(b => b.IsController).BrokerId;
+        var changed = cluster.Running.First(b => !b.IsController && b.BrokerId != asked.BrokerId).BrokerId;
+        var id = changed.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        // The broker hands the change to the controller it knows; the signal is taken before each look.
+        while (true)
+        {
+            var membership = asked.ClusterState!.MembershipChanged;
+            if (asked.ClusterState.ControllerId == leader)
+                break;
+            await membership.WaitAsync(TestContext.Current.CancellationToken);
+        }
+
+        var removal = await RunOkAsync(
+            $"kafka-metadata-quorum.sh --bootstrap-server $BOOTSTRAP remove-controller --controller-id {id} --controller-directory-id {NoDirectory}", asked);
+        output.WriteLine(removal.Stdout);
+        var without = await QuorumStatusAsync(asked);
+        Assert.False(NamesNode(without["CurrentVoters"], id), "the removed node is still among the voters");
+        Assert.True(NamesNode(without["CurrentObservers"], id), "the removed node does not follow the log as an observer");
+
+        // add-controller is run on the controller to add: it reads the node's id and listener from its properties and
+        // its directory id from the meta.properties of its log directory, and names them to the cluster.
+        var addition = await RunOkAsync(
+            $"mkdir -p /tmp/voter-{id} && "
+            + $"printf 'version=1\\ncluster.id=4L6g3nShT-eMCtK--X86sw\\nnode.id={id}\\ndirectory.id={Directory}\\n' > /tmp/voter-{id}/meta.properties && "
+            + $"printf 'process.roles=controller\\nnode.id={id}\\ncontroller.quorum.bootstrap.servers=localhost:9093\\ncontroller.listener.names=CONTROLLER\\n"
+            + $"listeners=CONTROLLER://voter-{id}.test:9093\\nlog.dirs=/tmp/voter-{id}\\n' > /tmp/voter-{id}.properties && "
+            + $"kafka-metadata-quorum.sh --bootstrap-server $BOOTSTRAP --command-config /tmp/voter-{id}.properties add-controller", asked);
+        output.WriteLine(addition.Stdout);
+        var with = await QuorumStatusAsync(asked);
+        Assert.True(NamesNode(with["CurrentVoters"], id), "the added node is not among the voters");
+        Assert.Contains(Directory, with["CurrentVoters"], StringComparison.Ordinal);
+        Assert.False(NamesNode(with["CurrentObservers"], id), "the added node is still among the observers");
+
+        // A second addition of the same node is refused with Kafka's error.
+        var again = await fixture.RunAsync(
+            $"kafka-metadata-quorum.sh --bootstrap-server $BOOTSTRAP --command-config /tmp/voter-{id}.properties add-controller",
+            asked, TestContext.Current.CancellationToken);
+        output.WriteLine(again.Stdout + again.Stderr);
+        Assert.NotEqual(0, again.ExitCode);
+        Assert.Contains("DuplicateVoterException", again.Stdout + again.Stderr, StringComparison.Ordinal);
+    }
+
+    // Whether a list of `describe --status` names the node: {"id": 3} or {"id": 3, "directoryId": ..., ...}.
+    private static bool NamesNode(string list, string id) =>
+        System.Text.RegularExpressions.Regex.IsMatch(list, $"\"id\": {id}[,}}]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    // The fields of `kafka-metadata-quorum.sh describe --status`, by their labels.
+    private async Task<Dictionary<string, string>> QuorumStatusAsync(SurgewaveRuntime bootstrap)
+    {
+        var status = await RunOkAsync("kafka-metadata-quorum.sh --bootstrap-server $BOOTSTRAP describe --status", bootstrap);
+        output.WriteLine(status.Stdout);
+        return status.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Split(':', 2, StringSplitOptions.TrimEntries))
+            .Where(parts => parts.Length == 2)
+            .ToDictionary(parts => parts[0], parts => parts[1], StringComparer.Ordinal);
+    }
+
     /// <summary>The value that follows a label in a row of <c>kafka-topics --describe</c>.</summary>
     private static string After(string[] row, string label) => row[Array.IndexOf(row, label) + 1];
 

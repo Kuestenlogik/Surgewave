@@ -8,6 +8,25 @@ before Highlights drops into specifics.>
 
 ## Highlights
 
+### The voters of the metadata log are changed in the running cluster (#341)
+
+A voter of the metadata log is added or removed without a restart, with Kafka's `AddRaftVoter` and `RemoveRaftVoter`
+(KIP-853) — `kafka-metadata-quorum.sh add-controller` and `remove-controller` work against a Surgewave cluster. The
+requests were answered `UNSUPPORTED_VERSION`; the voters were those of `ControllerQuorumVoters`, read at startup.
+
+The voter set is now an entry of the metadata log. One voter changes at a time; a node goes by the newest voter set
+in its log, and once the log names the voters it wins over the configured list on every node and across restarts.
+Any broker takes the request and hands it to the leader. A node is added once it has caught up as an observer; a
+leader that removes itself steps down when the others have committed the change. The answers are Kafka's: `DUPLICATE_VOTER`, `VOTER_NOT_FOUND`, `REQUEST_TIMED_OUT` while
+the leader has not committed in its term or another change is open, `NOT_LEADER_OR_FOLLOWER` where no leader took
+the request. `AddRaftVoter` is advertised in versions 0 to 1, `RemoveRaftVoter` in version 0. `DescribeQuorum` names
+a voter with the directory id it was added with.
+
+It is Surgewave's own Raft that makes the change, not KRaft: a node has no directory id of its own (the configured
+voters have the zero id), the voter set is not Kafka's `VotersRecord`, and a Kafka controller cannot join the
+quorum. New setting `RaftVoterChangeTimeoutMs` (30000) for the requests that carry no timeout. See
+`docs/raft/voter-changes.md`.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to

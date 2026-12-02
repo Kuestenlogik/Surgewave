@@ -11,20 +11,16 @@ using Xunit;
 namespace Kuestenlogik.Surgewave.Broker.Tests;
 
 /// <summary>
-/// KIP-853 wire surface — Surgewave advertises AddRaftVoter (80), RemoveRaftVoter
-/// (81), and UpdateRaftVoter (82) so admin tools can probe the API but the
-/// underlying online-reconfiguration state machine is not implemented yet.
-/// The handler must return <see cref="ErrorCode.UnsupportedVersion"/> with
-/// a stable, machine-readable message documenting the limitation. Without
-/// these tests a future "let's just remove the stub handler" refactor would
-/// silently fall back to the dispatcher's generic UNSUPPORTED_VERSION
-/// (functionally identical, but admin tools would lose the precise reason).
+/// AddRaftVoter (80), RemoveRaftVoter (81) and UpdateRaftVoter (82) at the handler (#341): a request is checked for
+/// its shape and handed to the leader of the metadata log. A broker without a metadata log has no leader to hand it
+/// to and says so with Kafka's error; what the leader does with a change is in <c>RaftVoterChangeTests</c>, and
+/// Kafka's own tool against a cluster in <c>JavaClientClusterTests</c>.
 /// </summary>
 [Trait("Category", TestCategories.Unit)]
-public sealed class RaftVoterChangeRejectionTests
+public sealed class RaftVoterChangeHandlerTests
 {
     [Fact]
-    public async Task AddRaftVoter_ReturnsUnsupportedWithDocumentedReason()
+    public async Task AddRaftVoter_WithoutAMetadataLog_IsAnsweredNotLeader()
     {
         var handler = BuildHandler();
         var response = await handler.HandleAsync(
@@ -45,13 +41,12 @@ public sealed class RaftVoterChangeRejectionTests
 
         Assert.NotNull(response);
         Assert.Equal(7, response!.CorrelationId);
-        Assert.Equal(ErrorCode.UnsupportedVersion, response.ErrorCode);
-        Assert.NotNull(response.ErrorMessage);
-        Assert.Contains("KIP-853", response.ErrorMessage);
+        Assert.Equal(ErrorCode.NotLeaderForPartition, response.ErrorCode);
+        Assert.Equal("This broker has no metadata log.", response.ErrorMessage);
     }
 
     [Fact]
-    public async Task RemoveRaftVoter_ReturnsUnsupportedWithDocumentedReason()
+    public async Task RemoveRaftVoter_WithoutAMetadataLog_IsAnsweredNotLeader()
     {
         var handler = BuildHandler();
         var response = await handler.HandleAsync(
@@ -70,12 +65,12 @@ public sealed class RaftVoterChangeRejectionTests
 
         Assert.NotNull(response);
         Assert.Equal(11, response!.CorrelationId);
-        Assert.Equal(ErrorCode.UnsupportedVersion, response.ErrorCode);
-        Assert.Contains("KIP-853", response.ErrorMessage);
+        Assert.Equal(ErrorCode.NotLeaderForPartition, response.ErrorCode);
+        Assert.Equal("This broker has no metadata log.", response.ErrorMessage);
     }
 
     [Fact]
-    public async Task UpdateRaftVoter_ReturnsUnsupportedAndDoesNotThrow()
+    public async Task UpdateRaftVoter_WithoutAMetadataLog_IsAnsweredNotLeader()
     {
         var handler = BuildHandler();
         var response = await handler.HandleAsync(
@@ -101,7 +96,40 @@ public sealed class RaftVoterChangeRejectionTests
 
         Assert.NotNull(response);
         Assert.Equal(13, response!.CorrelationId);
-        Assert.Equal(ErrorCode.UnsupportedVersion, response.ErrorCode);
+        Assert.Equal(ErrorCode.NotLeaderForPartition, response.ErrorCode);
+        Assert.Null(response.CurrentLeader);
+    }
+
+    [Fact]
+    public async Task ARequestForAnotherClusterIsRefused()
+    {
+        var handler = BuildHandler(clusterId: "this-cluster");
+        var response = await handler.HandleAsync(
+            new RemoveRaftVoterRequest
+            {
+                ApiKey = ApiKey.RemoveRaftVoter,
+                ApiVersion = 0,
+                CorrelationId = 5,
+                ClientId = "admin",
+                ClusterId = "another-cluster",
+                VoterId = 2,
+                VoterDirectoryId = Guid.Empty,
+            },
+            new RequestContext { ConnectionState = new ConnectionState("test-host"), ClientId = "admin" },
+            CancellationToken.None) as RemoveRaftVoterResponse;
+
+        Assert.Equal(ErrorCode.InconsistentClusterId, response!.ErrorCode);
+    }
+
+    [Fact]
+    public void TheChangesAClientMakesAreAdvertisedInKafkasVersions()
+    {
+        // AddRaftVoter 0-1 and RemoveRaftVoter 0, as Kafka 4.2. UpdateRaftVoter is a controller's request to the
+        // leader, on Kafka's controller listener alone, and is not named to clients.
+        var advertised = ProtocolVersions.Advertised.ToDictionary(v => v.ApiKey);
+        Assert.Equal((0, 1), (advertised[ApiKey.AddRaftVoter].Min, advertised[ApiKey.AddRaftVoter].Max));
+        Assert.Equal((0, 0), (advertised[ApiKey.RemoveRaftVoter].Min, advertised[ApiKey.RemoveRaftVoter].Max));
+        Assert.DoesNotContain(ApiKey.UpdateRaftVoter, advertised.Keys);
     }
 
     [Fact]
@@ -117,9 +145,7 @@ public sealed class RaftVoterChangeRejectionTests
     [Fact]
     public async Task AddRaftVoter_NegativeVoterId_RejectedWithInvalidRequest()
     {
-        // Shape pre-validation runs before the not-supported reply. A
-        // malformed request gets the precise protocol error instead of a
-        // misleading "feature off" message.
+        // A request is checked for its shape before it is handed on.
         var handler = BuildHandler();
         var resp = await handler.HandleAsync(
             new AddRaftVoterRequest
@@ -165,12 +191,10 @@ public sealed class RaftVoterChangeRejectionTests
         Assert.Contains("listener", resp.ErrorMessage);
     }
 
-    private static RaftApiHandler BuildHandler()
+    private static RaftApiHandler BuildHandler(string? clusterId = null)
     {
-        // raftNode and raftPersistence are deliberately null — the KIP-853
-        // path runs before the null-check so the handler can answer voter
-        // queries even when consensus is disabled.
-        var config = new BrokerConfig { BrokerId = 1 };
+        // No Raft node: a broker without a metadata log.
+        var config = new BrokerConfig { BrokerId = 1, ClusterId = clusterId };
         var clusterState = new ClusterState();
         return new RaftApiHandler(
             config,

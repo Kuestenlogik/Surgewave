@@ -264,6 +264,64 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
     }
 
     /// <inheritdoc />
+    public async Task<Raft.VoterChangeResult?> RequestVoterChangeAsync(Raft.VoterChange change, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var controllerId = _clusterState.ControllerId;
+        if (controllerId < 0 || controllerId == _config.BrokerId)
+            return null; // no controller known yet, or this broker is taken for it and does not lead
+
+        var broker = _clusterState.GetBroker(controllerId);
+        if (broker is null)
+        {
+            LogBrokerNotFound(controllerId);
+            return null;
+        }
+
+        try
+        {
+            // The leader answers when the change is committed or its time has run out: this side waits that long,
+            // and the time an exchange takes on top.
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(change.Timeout + RequestTimeout);
+            var token = timeoutCts.Token;
+
+            var frame = InterBrokerFrameCodec.EncodeFrame(SurgewaveOpCode.InterBrokerChangeVoter, new VoterChangePayload(change));
+            var connection = await _connectionPool
+                .GetConnectionAsync(broker.Host, broker.ReplicationPort, token).ConfigureAwait(false);
+
+            var exchangeComplete = false;
+            try
+            {
+                await connection.Stream.WriteAsync(frame, token).ConfigureAwait(false);
+                await connection.Stream.FlushAsync(token).ConfigureAwait(false);
+
+                var response = await InterBrokerFrameCodec.ReadFrameAsync(connection.Stream, token).ConfigureAwait(false)
+                    ?? throw new EndOfStreamException("Connection closed while reading the answer to a change of the voters");
+                exchangeComplete = true;
+
+                if (response.Opcode != SurgewaveOpCode.InterBrokerChangeVoter)
+                {
+                    LogResponseMismatch(SurgewaveOpCode.InterBrokerChangeVoter, response.Opcode, controllerId);
+                    return null;
+                }
+
+                var reader = new SurgewavePayloadReader(response.Payload.Span);
+                return VoterChangeResponsePayload.Read(ref reader).Result;
+            }
+            finally
+            {
+                if (exchangeComplete) connection.Return(); else connection.Discard();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogSendFailed(SurgewaveOpCode.InterBrokerChangeVoter, controllerId, ex);
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<Raft.QuorumDescription?> RequestDescribeQuorumAsync(CancellationToken ct = default)
     {
         var controllerId = _clusterState.ControllerId;

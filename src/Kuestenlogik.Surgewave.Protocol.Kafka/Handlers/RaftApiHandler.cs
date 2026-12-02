@@ -81,17 +81,13 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
 
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
-        // KIP-853 voter-change RPCs always return the not-supported response,
-        // regardless of whether the broker has a RaftNode. The cluster's
-        // voter set is configured at startup and not changeable online — the
-        // RaftNode being absent means consensus is disabled, so voter changes
-        // are even less applicable. Either way the operator must reconfigure
-        // and restart, which is the message the handler returns.
+        // The changes of the voters (KIP-853, #341) are the leader's to make: handed to it from whichever broker is
+        // asked, as Kafka's brokers forward them to the active controller.
         switch (request)
         {
-            case AddRaftVoterRequest addRaftVoterRequest: return HandleAddRaftVoter(addRaftVoterRequest);
-            case RemoveRaftVoterRequest removeRaftVoterRequest: return HandleRemoveRaftVoter(removeRaftVoterRequest);
-            case UpdateRaftVoterRequest updateRaftVoterRequest: return HandleUpdateRaftVoter(updateRaftVoterRequest);
+            case AddRaftVoterRequest addRaftVoterRequest: return await HandleAddRaftVoterAsync(addRaftVoterRequest, cancellationToken).ConfigureAwait(false);
+            case RemoveRaftVoterRequest removeRaftVoterRequest: return await HandleRemoveRaftVoterAsync(removeRaftVoterRequest, cancellationToken).ConfigureAwait(false);
+            case UpdateRaftVoterRequest updateRaftVoterRequest: return await HandleUpdateRaftVoterAsync(updateRaftVoterRequest, cancellationToken).ConfigureAwait(false);
         }
 
         // Raft consensus APIs require consensus to be enabled
@@ -111,113 +107,123 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
         };
     }
 
-    // KIP-853 dynamic Raft voter changes. Surgewave's RaftNode does not yet
-    // implement the online-reconfiguration state machine (joint-consensus or
-    // single-server-changes), so these handlers respond with
-    // UnsupportedVersion plus a stable machine-readable reason. The wire
-    // surface is intentionally bound (rather than left to the dispatcher's
-    // generic "no handler" response) so admin tools that probe the API see
-    // a precise error code instead of `UNSUPPORTED_VERSION (35)` from the
-    // generic dispatcher fallback, which they otherwise interpret as a
-    // protocol-version mismatch and retry against. The static voter set
-    // (broker startup config) continues to work through the existing
-    // Vote / BeginQuorumEpoch / DescribeQuorum / FetchSnapshot handlers.
+    // The changes of the metadata log's voters (KIP-853, #341). A request is checked for its shape here and handed
+    // to the leader of the log, which answers when the new voter set is committed.
 
-    private const string KIP853NotSupportedMessage =
-        "Online Raft voter reconfiguration (KIP-853) is not implemented in this Surgewave release. " +
-        "Update the broker's voter configuration and restart instead.";
-
-    private AddRaftVoterResponse HandleAddRaftVoter(AddRaftVoterRequest request)
+    private async Task<AddRaftVoterResponse> HandleAddRaftVoterAsync(AddRaftVoterRequest request, CancellationToken ct)
     {
-        // Shape validation runs before the not-supported reply so that an
-        // operator who supplies a malformed request gets the precise
-        // protocol error rather than a misleading "feature off" message.
-        // The same pre-check will keep applying once the underlying
-        // implementation lands.
-        if (request.VoterId < 0)
+        AddRaftVoterResponse Answer(ErrorCode error, string? message) => new()
         {
-            return new AddRaftVoterResponse
-            {
-                CorrelationId = request.CorrelationId,
-                ApiVersion = request.ApiVersion,
-                ThrottleTimeMs = 0,
-                ErrorCode = ErrorCode.InvalidRequest,
-                ErrorMessage = "VoterId must be non-negative.",
-            };
-        }
+            CorrelationId = request.CorrelationId,
+            ApiVersion = request.ApiVersion,
+            ThrottleTimeMs = 0,
+            ErrorCode = error,
+            ErrorMessage = message,
+        };
+
+        if (OtherCluster(request.ClusterId))
+            return Answer(ErrorCode.InconsistentClusterId, $"The request is for cluster {request.ClusterId}.");
+        if (request.VoterId < 0)
+            return Answer(ErrorCode.InvalidRequest, "VoterId must be non-negative.");
         if (request.Listeners.Count == 0)
-        {
-            return new AddRaftVoterResponse
-            {
-                CorrelationId = request.CorrelationId,
-                ApiVersion = request.ApiVersion,
-                ThrottleTimeMs = 0,
-                ErrorCode = ErrorCode.InvalidRequest,
-                ErrorMessage = "AddRaftVoter requires at least one listener.",
-            };
-        }
+            return Answer(ErrorCode.InvalidRequest, "AddRaftVoter requires at least one listener.");
 
-        LogKip853Rejected(nameof(ApiKey.AddRaftVoter), request.VoterId);
-        return new AddRaftVoterResponse
+        var result = await ChangeVoterAsync(new VoterChange(
+            VoterChangeKind.Add,
+            request.VoterId,
+            request.VoterDirectoryId,
+            [.. request.Listeners.Select(l => new RaftListener { Name = l.Name, Host = l.Host, Port = l.Port })],
+            TimeSpan.FromMilliseconds(Math.Max(0, request.TimeoutMs)),
+            request.AckWhenCommitted), ct).ConfigureAwait(false);
+
+        LogVoterChange(nameof(ApiKey.AddRaftVoter), request.VoterId, result.Outcome);
+        return Answer(ErrorOf(result.Outcome), result.Message);
+    }
+
+    private async Task<RemoveRaftVoterResponse> HandleRemoveRaftVoterAsync(RemoveRaftVoterRequest request, CancellationToken ct)
+    {
+        RemoveRaftVoterResponse Answer(ErrorCode error, string? message) => new()
         {
             CorrelationId = request.CorrelationId,
             ApiVersion = request.ApiVersion,
             ThrottleTimeMs = 0,
-            ErrorCode = ErrorCode.UnsupportedVersion,
-            ErrorMessage = KIP853NotSupportedMessage,
+            ErrorCode = error,
+            ErrorMessage = message,
         };
-    }
 
-    private RemoveRaftVoterResponse HandleRemoveRaftVoter(RemoveRaftVoterRequest request)
-    {
+        if (OtherCluster(request.ClusterId))
+            return Answer(ErrorCode.InconsistentClusterId, $"The request is for cluster {request.ClusterId}.");
         if (request.VoterId < 0)
-        {
-            return new RemoveRaftVoterResponse
-            {
-                CorrelationId = request.CorrelationId,
-                ApiVersion = request.ApiVersion,
-                ThrottleTimeMs = 0,
-                ErrorCode = ErrorCode.InvalidRequest,
-                ErrorMessage = "VoterId must be non-negative.",
-            };
-        }
+            return Answer(ErrorCode.InvalidRequest, "VoterId must be non-negative.");
 
-        LogKip853Rejected(nameof(ApiKey.RemoveRaftVoter), request.VoterId);
-        return new RemoveRaftVoterResponse
-        {
-            CorrelationId = request.CorrelationId,
-            ApiVersion = request.ApiVersion,
-            ThrottleTimeMs = 0,
-            ErrorCode = ErrorCode.UnsupportedVersion,
-            ErrorMessage = KIP853NotSupportedMessage,
-        };
+        // The request names no time: the leader's configured one.
+        var result = await ChangeVoterAsync(
+            new VoterChange(VoterChangeKind.Remove, request.VoterId, request.VoterDirectoryId, [], TimeSpan.Zero), ct).ConfigureAwait(false);
+
+        LogVoterChange(nameof(ApiKey.RemoveRaftVoter), request.VoterId, result.Outcome);
+        return Answer(ErrorOf(result.Outcome), result.Message);
     }
 
-    private UpdateRaftVoterResponse HandleUpdateRaftVoter(UpdateRaftVoterRequest request)
+    private async Task<UpdateRaftVoterResponse> HandleUpdateRaftVoterAsync(UpdateRaftVoterRequest request, CancellationToken ct)
     {
-        if (request.VoterId < 0 || request.Listeners.Count == 0)
-        {
-            return new UpdateRaftVoterResponse
-            {
-                CorrelationId = request.CorrelationId,
-                ApiVersion = request.ApiVersion,
-                ThrottleTimeMs = 0,
-                ErrorCode = ErrorCode.InvalidRequest,
-            };
-        }
-
-        LogKip853Rejected(nameof(ApiKey.UpdateRaftVoter), request.VoterId);
-        return new UpdateRaftVoterResponse
+        UpdateRaftVoterResponse Answer(ErrorCode error, VoterChangeResult? result = null) => new()
         {
             CorrelationId = request.CorrelationId,
             ApiVersion = request.ApiVersion,
             ThrottleTimeMs = 0,
-            ErrorCode = ErrorCode.UnsupportedVersion,
+            ErrorCode = error,
+            CurrentLeader = result is { LeaderId: >= 0 } known
+                ? new UpdateRaftVoterResponse.CurrentLeaderInfo
+                {
+                    LeaderId = known.LeaderId,
+                    LeaderEpoch = known.LeaderEpoch,
+                    Host = _clusterState.GetBroker(known.LeaderId)?.Host ?? string.Empty,
+                    Port = _clusterState.GetBroker(known.LeaderId)?.ReplicationPort ?? -1,
+                }
+                : null,
         };
+
+        if (OtherCluster(request.ClusterId))
+            return Answer(ErrorCode.InconsistentClusterId);
+        if (request.VoterId < 0 || request.Listeners.Count == 0)
+            return Answer(ErrorCode.InvalidRequest);
+
+        var result = await ChangeVoterAsync(new VoterChange(
+            VoterChangeKind.Update,
+            request.VoterId,
+            request.VoterDirectoryId,
+            [.. request.Listeners.Select(l => new RaftListener { Name = l.Name, Host = l.Host, Port = l.Port })],
+            TimeSpan.Zero), ct).ConfigureAwait(false);
+
+        LogVoterChange(nameof(ApiKey.UpdateRaftVoter), request.VoterId, result.Outcome);
+        return Answer(ErrorOf(result.Outcome), result);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "KIP-853 {Api} rejected for voterId={VoterId}: online voter changes not implemented")]
-    private partial void LogKip853Rejected(string api, int voterId);
+    // By the cluster controller, which hands the change to the leader where this broker is none; by this node
+    // alone in a host that has set none.
+    private Task<VoterChangeResult> ChangeVoterAsync(VoterChange change, CancellationToken ct)
+        => _quorum is not null
+            ? _quorum.ChangeVoterAsync(change, ct)
+            : _raftNode is not null
+                ? _raftNode.ChangeVoterAsync(change, ct)
+                : Task.FromResult(new VoterChangeResult(VoterChangeOutcome.NotLeader, "This broker has no metadata log.", -1, -1));
+
+    private bool OtherCluster(string? clusterId)
+        => !string.IsNullOrEmpty(clusterId) && !string.IsNullOrEmpty(_config.ClusterId) && clusterId != _config.ClusterId;
+
+    // Kafka's error for each way a change ends (KafkaRaftClient's answers to the three requests).
+    private static ErrorCode ErrorOf(VoterChangeOutcome outcome) => outcome switch
+    {
+        VoterChangeOutcome.Done => ErrorCode.None,
+        VoterChangeOutcome.NotLeader => ErrorCode.NotLeaderForPartition,
+        VoterChangeOutcome.TimedOut => ErrorCode.RequestTimedOut,
+        VoterChangeOutcome.DuplicateVoter => ErrorCode.DuplicateVoter,
+        VoterChangeOutcome.VoterNotFound => ErrorCode.VoterNotFound,
+        _ => ErrorCode.InvalidRequest,
+    };
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Api} for node {VoterId}: {Outcome}")]
+    private partial void LogVoterChange(string api, int voterId, VoterChangeOutcome outcome);
 
     /// <summary>
     /// Handle Vote request - candidate requests votes for leader election.
@@ -512,9 +518,12 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
         Observers = [],
     };
 
-    private static DescribeQuorumResponse.ReplicaState Replica(QuorumReplica replica) => new()
+    // With the directory id a change of the voters named for it (#341); the zero id for a node that has none.
+    private DescribeQuorumResponse.ReplicaState Replica(QuorumReplica replica) => new()
     {
         ReplicaId = replica.NodeId,
+        ReplicaDirectoryId = (_quorum?.VotersOfLog ?? _raftNode?.VotersOfLog)?.Voters
+            .FirstOrDefault(v => v.NodeId == replica.NodeId)?.DirectoryId ?? Guid.Empty,
         LogEndOffset = replica.LogEndOffset,
         LastFetchTimestamp = replica.LastFetchTimestamp,
         LastCaughtUpTimestamp = replica.LastCaughtUpTimestamp,

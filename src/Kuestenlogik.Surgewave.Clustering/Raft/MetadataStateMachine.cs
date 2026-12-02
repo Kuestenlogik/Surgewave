@@ -91,6 +91,11 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
                     ApplyBrokerFenceChanged(entry.Data);
                     break;
 
+                case MetadataCommandType.VoterChange:
+                    // The voters of the log are the Raft node's to take, from the moment the entry is in its log
+                    // (#341); nothing of the cluster's metadata changes with it.
+                    break;
+
                 default:
                     LogUnknownCommandType(entry.CommandType, entry.Index);
                     break;

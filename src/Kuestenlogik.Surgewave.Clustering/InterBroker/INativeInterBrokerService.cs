@@ -90,6 +90,11 @@ public interface INativeInterBrokerService
     ValueTask<DescribeQuorumResponsePayload> DescribeQuorumAsync(CancellationToken ct = default);
 
     /// <summary>
+    /// Makes a change of the metadata log's voters where this node leads the log (#341); a node that does not says so.
+    /// </summary>
+    ValueTask<VoterChangeResponsePayload> ChangeVoterAsync(VoterChangePayload payload, CancellationToken ct = default);
+
+    /// <summary>
     /// Change a topic's config in the metadata log (#119); only the controller can. NotController when this broker is
     /// not it, so the caller asks the real one.
     /// </summary>
