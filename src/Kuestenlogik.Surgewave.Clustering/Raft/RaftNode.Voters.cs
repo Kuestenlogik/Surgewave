@@ -266,22 +266,16 @@ public sealed partial class RaftNode
     /// The voter's directory id, which Kafka's RemoveRaftVoter names with the node: where both it and the voter's
     /// are known and differ, the voter meant is not this one. The zero id says nothing.
     /// </param>
-    public async Task<VoterChangeResult> RemoveVoterAsync(int nodeId, TimeSpan timeout, CancellationToken ct, Guid directoryId = default)
+    public Task<VoterChangeResult> RemoveVoterAsync(int nodeId, TimeSpan timeout, CancellationToken ct, Guid directoryId = default)
     {
-        var result = await ChangeVotersAsync(
+        return ChangeVotersAsync(
             current => current.Voters.FirstOrDefault(v => v.NodeId == nodeId) is not { } voter
                     || (directoryId != Guid.Empty && voter.DirectoryId != Guid.Empty && voter.DirectoryId != directoryId)
                 ? (null, Refused(VoterChangeOutcome.VoterNotFound, $"Node {nodeId} with directory {directoryId} is no voter."))
                 : current.Voters.Length == 1
                     ? (null, Refused(VoterChangeOutcome.Invalid, $"Node {nodeId} is the last voter."))
                     : (current.RemoveVoter(nodeId), default),
-            catchUp: null, timeout, ct).ConfigureAwait(false);
-
-        // Committed by the others: this node has no say any more, and one of them takes over.
-        if (result.IsDone && nodeId == NodeId)
-            await StepDownAsync().ConfigureAwait(false);
-
-        return result;
+            catchUp: null, timeout, ct);
     }
 
     /// <summary>

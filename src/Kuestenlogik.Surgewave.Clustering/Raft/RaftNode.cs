@@ -462,14 +462,8 @@ public sealed partial class RaftNode : IAsyncDisposable
 
         lock (_lock)
         {
-            // An observer is not part of the quorum, so its answer must not be counted
-            // towards one (#167). A candidate does not ask it; refusing is the guard for a
-            // stale voter list on the other side, where granting would let a minority of
-            // real voters plus observers elect a leader.
-            if (!IsVoter)
-            {
-                return new PreVoteResponse(_currentTerm, false);
-            }
+            // Whether this node is a voter by its own log is not asked (#343), as it is not for the vote below: a
+            // node that was added may not hold the entry that added it yet.
 
             // If proposed term is less than our current term, reject
             if (request.ProposedTerm < _currentTerm)
@@ -568,16 +562,18 @@ public sealed partial class RaftNode : IAsyncDisposable
             // Grant vote if:
             // 1. We haven't voted for anyone else in this term
             // 2. Candidate's log is at least as up-to-date as ours
-            // 3. We are a voter — an observer is outside the quorum, so counting its answer
-            //    would let a minority of real voters elect a leader (#167). The term above is
-            //    still adopted: an observer that has seen a newer term must not keep serving
-            //    the old one, it simply does not get a say in who wins it.
             // Whether the candidate is a voter is not asked (#341, as KIP-853 has it): this node's voter set may be
             // the older one, and refusing a voter it has not heard of yet would hold up an election. A node that was
             // removed and campaigns on lacks the entry that removed it, which a majority of the voters holds, so its
             // log is behind theirs and rule 2 refuses it.
-            var canVote = IsVoter &&
-                          (_votedFor == null || _votedFor == request.CandidateId) &&
+            // Nor is it asked whether this node is a voter (#343; §4.1 of the Raft dissertation, and KRaft since
+            // KIP-853). A node that was added while it was cut off goes by the voters before its addition, and where
+            // it refused for that, the voters that were left with it elected nobody: the node learns that it votes
+            // from a leader's entries, and there was no leader to send them. A candidate asks the voters of its own
+            // log and counts no other answer, so the vote of a node that is no voter decides nothing — it used to be
+            // refused here as the guard against a candidate with another configured voter list (#167), which the
+            // voters in the log have taken the place of.
+            var canVote = (_votedFor == null || _votedFor == request.CandidateId) &&
                           IsLogUpToDate(request.LastLogIndex, request.LastLogTerm);
 
             if (canVote)
@@ -1770,15 +1766,22 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// </remarks>
     private void TryAdvanceCommitIndex(IReadOnlyList<int> voters)
     {
+        if (AdvanceCommitIndex(voters))
+            AnnounceLeadership();
+    }
+
+    // True where the commit ended this node's leadership, which the listeners are told outside the lock.
+    private bool AdvanceCommitIndex(IReadOnlyList<int> voters)
+    {
         lock (_lock)
         {
             if (_state != RaftState.Leader)
-                return;
+                return false;
 
             // The leader's own part is what it has on disk, not what it holds: an entry in its memory and on one
             // follower's disk is on one disk, and a majority of two does not have it (#260).
-            // A leader that has removed itself from the voters has no part in it (#341): the others commit its last
-            // entry, the new voter set, and it steps down.
+            // A leader that has removed itself from the voters has no part in it (#341): the others commit the new
+            // voter set, and it steps down below.
             var matchIndices = new List<long>(voters.Count + 1);
             if (IsVoter)
                 matchIndices.Add(_persistedIndex);
@@ -1788,7 +1791,7 @@ public sealed partial class RaftNode : IAsyncDisposable
             }
 
             if (matchIndices.Count == 0)
-                return;
+                return false;
 
             matchIndices.Sort();
             matchIndices.Reverse();
@@ -1796,19 +1799,30 @@ public sealed partial class RaftNode : IAsyncDisposable
             var newCommitIndex = matchIndices[majorityIndex];
 
             if (newCommitIndex <= _commitIndex)
-                return;
+                return false;
 
             // Raft only commits an entry from the CURRENT term on the strength of a majority;
             // an older one follows once a current-term entry does.
             var entry = GetLogEntry(newCommitIndex);
             if (entry is null || entry.Term != _currentTerm)
-                return;
+                return false;
 
             _commitIndex = newCommitIndex;
             LogCommitIndexAdvanced(_commitIndex);
             ApplyCommittedEntries();
             _committed.Advance(_commitIndex);
             NoteCommitIndexMoved();
+
+            // The voter set that leaves this node out is committed: it has no say any more, and one of the voters
+            // takes over. Here, where the commit is found, and not where the removal was asked for (#343): a request
+            // whose time was over before the commit left a leader that was no voter for as long as it ran.
+            if (IsVoter || _commitIndex < _voterChangeIndex)
+                return false;
+
+            LogSteppingDown(_currentTerm);
+            BecomeFollower(_currentTerm);
+            RestartElectionTimer();
+            return true;
         }
     }
 
@@ -2017,7 +2031,8 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// </summary>
     /// <remarks>
     /// False makes this node an observer: it receives and applies the metadata log, but never
-    /// campaigns, never votes, and never counts towards a commit. With the transport-derived
+    /// campaigns and never counts towards a commit. It answers a candidate that asks for its vote as a voter does
+    /// (#343): the candidate may know of an addition this node has not heard of. With the transport-derived
     /// voter set this is always true — that set contains this node by construction — so an
     /// observer exists only where a quorum was stated explicitly and left this node out.
     /// </remarks>

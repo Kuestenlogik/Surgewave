@@ -34,7 +34,7 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
 
         var added = await leader.AddVoterAsync(4, Guid.Empty, [new RaftListener { Name = "REPLICATION", Host = "node-4", Port = 9004 }], Bound, ct);
 
-        Assert.Equal(VoterChangeOutcome.Done, added.Outcome);
+        Assert.True(added.Outcome == VoterChangeOutcome.Done, $"{added.Outcome} in term {added.LeaderEpoch} from {added.LeaderId}: {added.Message}");
         await _network.UntilAsync(() => _network.Nodes.Values.All(n => VotersOf(n) is [1, 2, 3, 4]), ct);
         var quorum = leader.DescribeQuorum(DateTimeOffset.UtcNow);
         Assert.NotNull(quorum);
@@ -163,6 +163,66 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
         await _network.UntilAsync(
             () => leader.LeaderId == next.NodeId && _network.Nodes.Values.All(n => n.VotersOfLog is null), ct);
         Assert.Equal(VoterChangeOutcome.Done, (await next.AddVoterAsync(4, Guid.Empty, [], Bound, ct)).Outcome);
+    }
+
+    [Fact]
+    public async Task ANodeThatHasNotHeardThatItIsAVoterGivesItsVote()
+    {
+        // Found by the chaos run of #343. Node 4 holds all the leader has and is cut off; the three voters add it
+        // without it, and remove one of them: the voters are the leader, one follower and node 4, which goes by the
+        // configured three. When the leader falls silent the follower needs node 4's vote, and a node that refused
+        // because it was no voter by its own log left the quorum without a leader for good.
+        var ct = TestContext.Current.CancellationToken;
+        var leader = await StartedAsync(ct);
+        var followers = new[] { 1, 2, 3 }.Where(id => id != leader.NodeId).ToArray();
+        Assert.True(await leader.WaitForReplicationAsync(leader.LastLogIndex, [4], Bound, ct));
+        _network.Cut(4);
+        Assert.Equal(VoterChangeOutcome.Done, (await leader.AddVoterAsync(4, Guid.Empty, [], Bound, ct)).Outcome);
+        Assert.Equal(VoterChangeOutcome.Done, (await leader.RemoveVoterAsync(followers[0], Bound, ct)).Outcome);
+        Assert.Null(_network.Nodes[4].VotersOfLog);
+
+        _network.Cut(leader.NodeId);
+        _network.Mend(4);
+
+        var next = await _network.WaitForLeaderAsync(ct, among: [followers[1], 4]);
+        Assert.Equal(followers[1], next.NodeId);
+        var voters = new[] { leader.NodeId, followers[1], 4 }.Order().ToArray();
+        await _network.UntilAsync(() => VotersOf(_network.Nodes[4])?.SequenceEqual(voters) == true, ct);
+    }
+
+    [Fact]
+    public async Task ALeaderWhoseRemovalCommitsAfterItsRequesterGaveUpStepsDown()
+    {
+        // Found with the chaos run of #343. The step down was the requester's, after its wait for the commit: a
+        // removal that committed after the requester's time was over left a leader that was no voter, for as long as
+        // it ran. The peers elect node 1 and answer its entries until the test has them wait.
+        var ct = TestContext.Current.CancellationToken;
+        var peers = new AnswersWhenLet();
+        await using var leader = NewNode(1, peers);
+        var stoodDown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var led = false;
+        leader.LeadershipChanged += now =>
+        {
+            if (now.IsLeader)
+                led = true;
+            else if (led)
+                stoodDown.TrySetResult();
+        };
+        await leader.StartAsync(ct);
+        Assert.True(await leader.WaitForLeadershipAsync(Bound), "the node never led");
+        var index = await leader.ProposeAsync(MetadataCommandType.Noop, [1], ct);
+        Assert.True(await leader.WaitForCommitAsync(index, Bound, ct));
+
+        peers.Wait();
+        var gaveUp = await leader.RemoveVoterAsync(1, Short, ct);
+        Assert.Equal(VoterChangeOutcome.TimedOut, gaveUp.Outcome);
+        Assert.True(leader.IsLeader);
+
+        peers.Let();
+
+        await stoodDown.Task.WaitAsync(Bound, ct);
+        Assert.False(leader.IsLeader);
+        Assert.Equal([2, 3], VotersOf(leader)!);
     }
 
     [Fact]
@@ -368,6 +428,34 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
         }
     }
 
+    // Peers that grant every pre-vote and vote and hold every entry they are sent, answering at once or, while the
+    // test has them wait, when it lets them.
+    private sealed class AnswersWhenLet : IRaftTransport
+    {
+        private volatile TaskCompletionSource? _waiting;
+
+        public void Wait() => _waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Let() => Interlocked.Exchange(ref _waiting, null)?.TrySetResult();
+
+        public IReadOnlyList<int> GetPeerIds() => [2, 3];
+
+        public Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<PreVoteResponse> SendPreVoteAsync(int peerId, PreVoteRequest request, CancellationToken ct)
+            => Task.FromResult(new PreVoteResponse(request.ProposedTerm - 1, true));
+
+        public Task<RequestVoteResponse> SendRequestVoteAsync(int peerId, RequestVoteRequest request, CancellationToken ct)
+            => Task.FromResult(new RequestVoteResponse(request.Term, true));
+
+        public async Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct)
+        {
+            if (_waiting is { } waiting)
+                await waiting.Task.WaitAsync(ct).ConfigureAwait(false);
+            return new AppendEntriesResponse(request.Term, true, request.PrevLogIndex + request.Entries.Length);
+        }
+    }
+
     // A node that is only loaded reaches nobody.
     private sealed class Idle : IRaftTransport
     {
@@ -415,12 +503,31 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
                 held.TrySetResult();
         }
 
-        public void Cut(int id) => _cut[id] = true;
+        public void Cut(int id)
+        {
+            lock (_cut)
+                _cut[id] = true;
+        }
 
         public void Mend(int id)
         {
-            _cut.TryRemove(id, out _);
+            lock (_cut)
+                _cut.TryRemove(id, out _);
             Changed();
+        }
+
+        // Whether a message gets from one node to the other, asked of both ends at one moment: asked of the sender
+        // first and of the receiver later, a message of a leader that was cut off in between, to a follower that
+        // was mended in between, went over a link that was open at no time (#348).
+        private void ThrowIfCut(int from, int to)
+        {
+            lock (_cut)
+            {
+                if (_cut.ContainsKey(from))
+                    throw new RaftTransportException($"node {from} is cut off");
+                if (_cut.ContainsKey(to))
+                    throw new RaftTransportException($"node {to} is cut off");
+            }
         }
 
         public async Task UntilAsync(Func<bool> reached, CancellationToken ct)
@@ -464,8 +571,6 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
 
         private async Task<T> CallAsync<T>(int to, Func<RaftNode, Task<T>> call, CancellationToken ct)
         {
-            if (_cut.ContainsKey(to))
-                throw new RaftTransportException($"node {to} is cut off");
             if (_held.TryGetValue(to, out var held))
                 await held.Task.WaitAsync(ct);
             try
@@ -493,19 +598,18 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
             public Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct) => Task.FromResult(true);
 
             public Task<PreVoteResponse> SendPreVoteAsync(int peerId, PreVoteRequest request, CancellationToken ct) =>
-                FromSelf(() => network.CallAsync(peerId, n => n.HandlePreVoteAsync(request, ct), ct), ct);
+                FromSelf(peerId, () => network.CallAsync(peerId, n => n.HandlePreVoteAsync(request, ct), ct), ct);
 
             public Task<RequestVoteResponse> SendRequestVoteAsync(int peerId, RequestVoteRequest request, CancellationToken ct) =>
-                FromSelf(() => network.CallAsync(peerId, n => n.HandleRequestVoteAsync(request, ct), ct), ct);
+                FromSelf(peerId, () => network.CallAsync(peerId, n => n.HandleRequestVoteAsync(request, ct), ct), ct);
 
             public Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct) =>
-                FromSelf(() => network.CallAsync(peerId, n => n.HandleAppendEntriesAsync(request, ct), ct), ct);
+                FromSelf(peerId, () => network.CallAsync(peerId, n => n.HandleAppendEntriesAsync(request, ct), ct), ct);
 
             // A held node sends nothing until it is released, a node that is cut off nothing at all.
-            private async Task<T> FromSelf<T>(Func<Task<T>> send, CancellationToken ct)
+            private async Task<T> FromSelf<T>(int to, Func<Task<T>> send, CancellationToken ct)
             {
-                if (network._cut.ContainsKey(self))
-                    throw new RaftTransportException($"node {self} is cut off");
+                network.ThrowIfCut(self, to);
                 if (network._held.TryGetValue(self, out var held))
                     await held.Task.WaitAsync(ct);
                 return await send();

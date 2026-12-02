@@ -34,48 +34,54 @@ public sealed class RaftObserverTests : IAsyncDisposable
     private readonly List<string> _dataDirectories = [];
 
     [Fact]
-    public async Task AnObserverDoesNotGrantAPreVote()
+    public async Task ANodeThatIsNoVoterByItsOwnLogAnswersAPreVoteAsAVoterDoes()
     {
-        // The candidate does not ask an observer. Refusing is the guard for the other side
-        // being wrong: a node with a stale voter list that still counts this answer would
-        // reach a "majority" that no quorum agreed to.
+        // A candidate asks the voters of its own log and counts no other answer. A node it asks may not have heard
+        // that it votes — it was added while it was cut off — and used to refuse for that, which left the voters
+        // without a leader when they needed its vote (#343).
         await using var observer = NewNode(nodeId: 3, voters: [1, 2], reachable: [1, 2]);
 
         var response = await observer.HandlePreVoteAsync(
             new PreVoteRequest(ProposedTerm: 5, CandidateId: 1, LastLogIndex: 0, LastLogTerm: 0),
             CancellationToken.None);
 
-        Assert.False(response.VoteGranted);
+        Assert.True(response.VoteGranted);
     }
 
     [Fact]
-    public async Task AnObserverDoesNotVoteButStillAdoptsTheNewerTerm()
+    public async Task ANodeThatIsNoVoterByItsOwnLogGivesItsVoteAndAdoptsTheNewerTerm()
     {
-        // Both halves matter. No vote, because it is outside the quorum — but the term still
-        // moves, because an observer that keeps serving an abandoned term would answer with
-        // metadata the cluster has already replaced.
         await using var observer = NewNode(nodeId: 3, voters: [1, 2], reachable: [1, 2]);
 
         var response = await observer.HandleRequestVoteAsync(
             new RequestVoteRequest(Term: 7, CandidateId: 1, LastLogIndex: 0, LastLogTerm: 0),
             CancellationToken.None);
 
-        Assert.False(response.VoteGranted);
+        Assert.True(response.VoteGranted);
         Assert.Equal(7, observer.CurrentTerm);
+
+        // Once in a term, as a voter: the next candidate of the term is refused.
+        var second = await observer.HandleRequestVoteAsync(
+            new RequestVoteRequest(Term: 7, CandidateId: 2, LastLogIndex: 0, LastLogTerm: 0),
+            CancellationToken.None);
+        Assert.False(second.VoteGranted);
     }
 
     [Fact]
-    public async Task AVoterInTheSamePositionDoesGrantTheVote()
+    public async Task ACandidateDoesNotAskANodeThatIsNoVoterByItsLog()
     {
-        // The contrast that shows the refusals above come from being an observer and not from
-        // the request being malformed.
-        await using var voter = NewNode(nodeId: 3, voters: [1, 2, 3], reachable: [1, 2]);
+        // The other half of the rule above: what such a node answers decides nothing, because it is not asked. Node 1
+        // is the one of its two voters that is there; nodes 3 and 4 would grant, and it does not lead.
+        var transport = new RecordingTransport(reachable: [3, 4], voters: [3, 4]);
+        await using var candidate = NewNode(nodeId: 1, voters: [1, 2], transport: transport);
+        await candidate.StartAsync(CancellationToken.None);
 
-        var response = await voter.HandleRequestVoteAsync(
-            new RequestVoteRequest(Term: 7, CandidateId: 1, LastLogIndex: 0, LastLogTerm: 0),
-            CancellationToken.None);
+        // Nothing is waited for here: the two seconds are the time, several election timeouts, in which it does not
+        // happen.
+        var led = await candidate.WaitForLeadershipAsync(TimeSpan.FromSeconds(2));
 
-        Assert.True(response.VoteGranted);
+        Assert.False(led, "votes of nodes outside the candidate's voters elected it");
+        Assert.All(transport.AskedForAVote, asked => Assert.Equal(2, asked));
     }
 
     [Fact]
@@ -265,16 +271,25 @@ public sealed class RaftObserverTests : IAsyncDisposable
 
         public int AppendedTo(int nodeId) => _appends.TryGetValue(nodeId, out var count) ? count : 0;
 
+        /// <summary>The nodes that were asked for a pre-vote or a vote.</summary>
+        public ConcurrentQueue<int> AskedForAVote { get; } = new();
+
         public IReadOnlyList<int> GetPeerIds() => reachable;
 
         public Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct)
             => Task.FromResult(reachable.Contains(peerId));
 
         public Task<PreVoteResponse> SendPreVoteAsync(int peerId, PreVoteRequest request, CancellationToken ct)
-            => Task.FromResult(new PreVoteResponse(request.ProposedTerm - 1, voters.Contains(peerId)));
+        {
+            AskedForAVote.Enqueue(peerId);
+            return Task.FromResult(new PreVoteResponse(request.ProposedTerm - 1, voters.Contains(peerId)));
+        }
 
         public Task<RequestVoteResponse> SendRequestVoteAsync(int peerId, RequestVoteRequest request, CancellationToken ct)
-            => Task.FromResult(new RequestVoteResponse(request.Term, voters.Contains(peerId)));
+        {
+            AskedForAVote.Enqueue(peerId);
+            return Task.FromResult(new RequestVoteResponse(request.Term, voters.Contains(peerId)));
+        }
 
         public Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct)
         {
