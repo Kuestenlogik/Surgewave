@@ -64,9 +64,7 @@ public sealed class IsrRemovalThroughTheLogTests : IAsyncLifetime
         await _controller.StartAsync(CancellationToken.None);
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
-                () => _raftNode.IsLeader && _controller.IsController,
-                timeout: TimeSpan.FromSeconds(10), pollInterval: TimeSpan.FromMilliseconds(50)),
+            await _controller.WaitForOfficeAsync(TimeSpan.FromSeconds(10)),
             "the single-node Raft never became leader, so the controller path was never reached");
     }
 
@@ -94,9 +92,9 @@ public sealed class IsrRemovalThroughTheLogTests : IAsyncLifetime
         Assert.True(_raftNode.LastLogIndex > indexBefore,
             "no metadata log entry was written: the ISR change stayed on this controller and no other broker learns it");
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await _state.WaitForAsync(
                 () => !_state.GetIsrSnapshot(tp).Contains(LeavingBrokerId),
-                timeout: TimeSpan.FromSeconds(10), pollInterval: TimeSpan.FromMilliseconds(20)),
+                TimeSpan.FromSeconds(10)),
             "the committed ISR change was not applied");
         Assert.Equal([SelfBrokerId], _state.GetIsrSnapshot(tp));
     }

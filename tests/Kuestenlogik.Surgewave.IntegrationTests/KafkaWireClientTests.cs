@@ -18,7 +18,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// implementation, so the two cannot agree on a mistake.
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class KafkaWireClientTests
 {
     private static async Task<SurgewaveRuntime> StartBrokerAsync(CancellationToken cancellationToken)

@@ -15,7 +15,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// keeps Kafka working, proving the toggle.
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class KafkaGatingTests
 {
     private readonly ITestOutputHelper _output;

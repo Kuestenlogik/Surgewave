@@ -19,7 +19,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// name both brokers.
 /// </remarks>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class ClusterAnswersDescribeTheClusterTests
 {
     [Fact(Timeout = 240_000)]

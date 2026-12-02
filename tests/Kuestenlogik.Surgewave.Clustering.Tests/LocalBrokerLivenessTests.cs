@@ -194,8 +194,7 @@ public class LocalBrokerLivenessTests
     /// </remarks>
     private static async Task BecomesControllerAsync(ClusterController controller)
     {
-        var elected = await TestUtilities.WaitForCondition(
-            () => controller.IsController, TimeSpan.FromSeconds(30));
+        var elected = await controller.WaitForOfficeAsync(TimeSpan.FromSeconds(30));
 
         Assert.True(elected, "this broker never won the metadata-log election");
     }

@@ -69,9 +69,7 @@ public sealed class OffsetsTopicCreationTests : IAsyncLifetime
         await _controller.StartAsync(CancellationToken.None);
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
-                () => _raftNode.IsLeader && _controller.IsController,
-                timeout: TimeSpan.FromSeconds(10), pollInterval: TimeSpan.FromMilliseconds(50)),
+            await _controller.WaitForOfficeAsync(TimeSpan.FromSeconds(10)),
             "the single-node Raft never became leader, so the controller path was never reached");
     }
 
@@ -90,9 +88,9 @@ public sealed class OffsetsTopicCreationTests : IAsyncLifetime
         await StartControllerAsync();
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await _state.WaitForAsync(
                 () => _state.GetTopic(CoordinatorPartitioner.GroupTopic) is not null,
-                timeout: TimeSpan.FromSeconds(10), pollInterval: TimeSpan.FromMilliseconds(20)),
+                TimeSpan.FromSeconds(10)),
             "the controller never created __consumer_offsets");
 
         var topic = _state.GetTopic(CoordinatorPartitioner.GroupTopic)!;
@@ -102,11 +100,11 @@ public sealed class OffsetsTopicCreationTests : IAsyncLifetime
 
         var locator = new ClusterCoordinatorLocator(_state);
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await _state.WaitForAsync(
                 () => Enumerable.Range(0, 4).All(p =>
                     _state.GetPartitionState(new TopicPartition { Topic = CoordinatorPartitioner.GroupTopic, Partition = p })
                         ?.LeaderBrokerId == SelfBrokerId),
-                timeout: TimeSpan.FromSeconds(10), pollInterval: TimeSpan.FromMilliseconds(20)),
+                TimeSpan.FromSeconds(10)),
             "not every __consumer_offsets partition has this broker as leader");
         Assert.True(locator.IsLocal(CoordinatorKind.Group, "any-group"));
     }
@@ -128,11 +126,11 @@ public sealed class OffsetsTopicCreationTests : IAsyncLifetime
         await StartControllerAsync();
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await _state.WaitForAsync(
                 () => Enumerable.Range(0, 4).All(p =>
                     _state.GetPartitionState(new TopicPartition { Topic = CoordinatorPartitioner.GroupTopic, Partition = p })
                         ?.LeaderBrokerId == SelfBrokerId),
-                timeout: TimeSpan.FromSeconds(10), pollInterval: TimeSpan.FromMilliseconds(20)),
+                TimeSpan.FromSeconds(10)),
             "the controller left __consumer_offsets without partition assignments");
     }
 }

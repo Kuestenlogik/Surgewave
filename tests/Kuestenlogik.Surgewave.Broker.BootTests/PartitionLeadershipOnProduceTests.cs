@@ -19,7 +19,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// consumer asks the same broker again with no end.
 /// </remarks>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class PartitionLeadershipOnProduceTests
 {
     private const short NotLeaderOrFollower = 6;
@@ -46,7 +45,7 @@ public sealed class PartitionLeadershipOnProduceTests
             // Two partitions, one replica each: the assignment puts one on each broker.
             using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = first.BootstrapServers }).Build();
             await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 2, ReplicationFactor = 1 }]);
-            var ledBySecond = await PartitionLedByAsync(first.KafkaPort, topic, leader: 2, ct);
+            var ledBySecond = await PartitionLedByAsync(first, topic, leader: 2, ct);
 
             var error = await ProduceAsync(first.KafkaPort, topic, ledBySecond, ct);
 
@@ -77,19 +76,17 @@ public sealed class PartitionLeadershipOnProduceTests
 
     // The partition the given broker leads, once broker 1 itself names leaders for the topic: a broker that does not
     // know the partition yet has no opinion on who leads it (#164), so asking any other broker would race it.
-    private static async Task<int> PartitionLedByAsync(int port, string topic, int leader, CancellationToken ct)
+    private static async Task<int> PartitionLedByAsync(BrokerProcess broker, string topic, int leader, CancellationToken ct)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(60));
-        while (true)
-        {
-            var leaders = (await MetadataAsync(port, topic, timeout.Token)).Leaders;
-            if (leaders.Count == 2 && leaders.Values.All(l => l > 0))
-                return Assert.Single(leaders, kv => kv.Value == leader).Key;
-            // The metadata log reaches the broker in its own time, and nothing tells a client when; the next request
-            // asks again.
-            await Task.Delay(TimeSpan.FromMilliseconds(200), timeout.Token);
-        }
+        // The metadata log reaches the broker in its own time. Nothing tells a client when, but the broker says in
+        // its log when it has applied the topic's creation, which carries the replicas and the leader of every
+        // partition, and that is waited for: Metadata was asked every 200 ms until it named both leaders (#267).
+        await broker.WaitForLineAsync($"Topic {topic} created with", ct);
+
+        var leaders = (await MetadataAsync(broker.KafkaPort, topic, ct)).Leaders;
+        Assert.True(leaders.Count == 2 && leaders.Values.All(l => l > 0),
+            $"broker 1 applied the topic's creation and names [{string.Join(",", leaders.Select(kv => $"{kv.Key}->{kv.Value}"))}]\n{broker.Dump()}");
+        return Assert.Single(leaders, kv => kv.Value == leader).Key;
     }
 
     /// <summary>One Produce v3 request with one record batch, sent to <paramref name="port"/>; its partition's error.</summary>

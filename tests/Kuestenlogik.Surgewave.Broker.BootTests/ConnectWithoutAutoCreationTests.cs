@@ -10,7 +10,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// own line says when it has.
 /// </summary>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class ConnectWithoutAutoCreationTests
 {
     [Fact(Timeout = 240_000)]

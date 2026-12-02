@@ -37,6 +37,11 @@ public sealed partial class RaftNode : IAsyncDisposable
     // Volatile state on leaders (reinitialized after election)
     private readonly ConcurrentDictionary<int, long> _nextIndex = new();
     private readonly ConcurrentDictionary<int, long> _matchIndex = new();
+
+    // What each node has been found to hold in this node's current term of office, to wait on (#267). Emptied with
+    // the match indexes when the node takes office: a wait begun before that is for a term that is over, and ends
+    // with its timeout.
+    private readonly ConcurrentDictionary<int, IndexWatermark> _replicated = new();
     private readonly ConcurrentDictionary<int, DateTimeOffset> _lastPeerContact = new();
 
     // The AppendEntries send each peer has under way. A peer gets its next one only when the last one landed, so a
@@ -64,6 +69,15 @@ public sealed partial class RaftNode : IAsyncDisposable
     // with a newly drawn timeout every time: the draw is what keeps two voters from campaigning in step.
     private long _electionTimerStarted;
     private int _electionTimeoutMs;
+
+    // The election loop sleeps until the election timer runs out, and is woken where that is no longer what it should
+    // sleep to: the timer was restarted to run out earlier, or the node stopped leading (#267). It looked every 50 ms.
+    // Under _lock. What the sleeping loop is woken through; null while it does not sleep or has been woken.
+    private TaskCompletionSource? _electionWoken;
+
+    // Under _lock. The Stopwatch timestamp the election loop sleeps to: long.MaxValue while it sleeps without an end,
+    // long.MinValue while it does not sleep or has been woken.
+    private long _electionSleepsUntil = long.MinValue;
 
     // The pre-vote and the vote request a peer still has under way from an earlier round. A round ends with its
     // election timeout and leaves the requests nobody answered behind; the next one does not ask those peers again,
@@ -947,31 +961,26 @@ public sealed partial class RaftNode : IAsyncDisposable
         if (nodeIds.Count == 0)
             return true;
 
-        var deadline = DateTimeOffset.UtcNow + timeout;
+        // Told by the answer that says a node holds the index, where the match indexes were looked at every 10 ms.
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var waits = new Task[nodeIds.Count];
+        for (var i = 0; i < waits.Length; i++)
+            waits[i] = _replicated.GetOrAdd(nodeIds[i], static _ => new IndexWatermark()).WaitAsync(index, bounded.Token);
 
-        while (!ct.IsCancellationRequested)
+        try
         {
-            if (AllHold(index, nodeIds))
-                return true;
-
-            if (DateTimeOffset.UtcNow >= deadline)
-                break;
-
-            await Task.Delay(10, ct);
+            await Task.WhenAll(waits).WaitAsync(timeout, ct).ConfigureAwait(false);
+            return true;
         }
-
-        return AllHold(index, nodeIds);
-    }
-
-    private bool AllHold(long index, IReadOnlyList<int> nodeIds)
-    {
-        foreach (var nodeId in nodeIds)
+        catch (TimeoutException)
         {
-            if (GetPeerMatchIndex(nodeId) < index)
-                return false;
+            return false;
         }
-
-        return true;
+        finally
+        {
+            // Takes the waits that are still open out of their watermarks.
+            await bounded.CancelAsync().ConfigureAwait(false);
+        }
     }
 
     private async Task ElectionTimeoutLoopAsync(CancellationToken ct)
@@ -992,25 +1001,18 @@ public sealed partial class RaftNode : IAsyncDisposable
         {
             try
             {
-                await Task.Delay(50, ct); // Check every 50ms
-
-                // Don't start elections during graceful shutdown
-                if (_isShuttingDown)
-                    continue;
-
-                if (_state == RaftState.Leader)
-                    continue;
-
-                // An observer has no vote, so it cannot win and its campaign would only
-                // disrupt a healthy term (#167). It stays a follower for as long as it is
-                // outside the quorum.
-                if (!IsVoter)
-                    continue;
-
-                if (ElectionTimeoutElapsed())
+                if (NextElectionWait(out var woken) is { } wait)
                 {
-                    await StartElectionAsync(ct);
+                    // Until the timer runs out, or until it is restarted to run out earlier. Restarted to run out
+                    // later, as every heartbeat restarts it, the loop finds time left when it wakes and sleeps on.
+                    using var sleep = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    await Task.WhenAny(woken, Task.Delay(wait, sleep.Token)).ConfigureAwait(false);
+                    await sleep.CancelAsync().ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                    continue;
                 }
+
+                await StartElectionAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -1020,6 +1022,47 @@ public sealed partial class RaftNode : IAsyncDisposable
             {
                 LogElectionLoopError(ex);
             }
+        }
+    }
+
+    // How long the election loop sleeps before it looks again, or null where the election timer has run out and this
+    // node is to campaign.
+    private TimeSpan? NextElectionWait(out Task woken)
+    {
+        lock (_lock)
+        {
+            var wake = _electionWoken ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            woken = wake.Task;
+
+            // No election while this node leads, and none during a graceful shutdown. Nothing runs out for either:
+            // the loop sleeps until the node stops leading or its timer is restarted.
+            if (_isShuttingDown || _state == RaftState.Leader)
+            {
+                _electionSleepsUntil = long.MaxValue;
+                return Timeout.InfiniteTimeSpan;
+            }
+
+            var remaining = ElectionTimerRunsOutAt() - Stopwatch.GetTimestamp();
+            if (remaining <= 0)
+            {
+                if (IsVoter)
+                {
+                    _electionSleepsUntil = long.MinValue;
+                    _electionWoken = null;
+                    return null;
+                }
+
+                // An observer has no vote, so it cannot win and its campaign would only disrupt a healthy term
+                // (#167). It stays a follower for as long as it is outside the quorum: who votes is asked, not
+                // told, so its timer runs again and it is asked again when that has run out.
+                RestartElectionTimer();
+                remaining = ElectionTimerRunsOutAt() - Stopwatch.GetTimestamp();
+            }
+
+            _electionSleepsUntil = ElectionTimerRunsOutAt();
+
+            // Rounded up to the millisecond: woken a moment early, the loop would turn once more for the rest.
+            return TimeSpan.FromMilliseconds(Math.Ceiling(remaining * 1000.0 / Stopwatch.Frequency));
         }
     }
 
@@ -1433,7 +1476,9 @@ public sealed partial class RaftNode : IAsyncDisposable
         }
         _leaderId = null;
 
-        // Cancel heartbeat task if running
+        // A leader's election loop sleeps without an end; a follower's sleeps to its election timeout.
+        WakeElectionLoop();
+
         LogBecameFollower(NodeId, term);
     }
 
@@ -1445,6 +1490,7 @@ public sealed partial class RaftNode : IAsyncDisposable
         // Initialize leader state
         _nextIndex.Clear();
         _matchIndex.Clear();
+        _replicated.Clear();
 
         var tookOffice = DateTimeOffset.UtcNow;
         foreach (var peerId in PeerIds)
@@ -1825,6 +1871,7 @@ public sealed partial class RaftNode : IAsyncDisposable
                 {
                     _nextIndex[peerId] = response.MatchIndex + 1;
                     _matchIndex[peerId] = response.MatchIndex;
+                    _replicated.GetOrAdd(peerId, static _ => new IndexWatermark()).Advance(response.MatchIndex);
                 }
                 else
                 {
@@ -1970,15 +2017,24 @@ public sealed partial class RaftNode : IAsyncDisposable
             _config.RaftElectionTimeoutMinMs,
             _config.RaftElectionTimeoutMaxMs
         );
+
+        // The timeout is drawn anew each time, so a restart can run out before the one the loop sleeps to.
+        if (ElectionTimerRunsOutAt() < _electionSleepsUntil)
+            WakeElectionLoop();
+
         return TimeSpan.FromMilliseconds(_electionTimeoutMs);
     }
 
-    private bool ElectionTimeoutElapsed()
+    // Under _lock. The Stopwatch timestamp at which the election timer runs out.
+    private long ElectionTimerRunsOutAt() =>
+        _electionTimerStarted + (_electionTimeoutMs * Stopwatch.Frequency / 1000);
+
+    // Under _lock, or before the node is started.
+    private void WakeElectionLoop()
     {
-        lock (_lock)
-        {
-            return Stopwatch.GetElapsedTime(_electionTimerStarted).TotalMilliseconds >= _electionTimeoutMs;
-        }
+        _electionSleepsUntil = long.MinValue;
+        _electionWoken?.TrySetResult();
+        _electionWoken = null;
     }
 
     [LoggerMessage(Level = LogLevel.Warning,

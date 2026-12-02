@@ -16,7 +16,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// and data consistency across replicas.
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public class ReplicationTests : IAsyncLifetime
 {
     // Defaults (3s / 10s) trip on loaded Linux CI runners: heartbeats arrive
@@ -107,10 +106,10 @@ public class ReplicationTests : IAsyncLifetime
         {
             await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 3, ReplicationFactor = 3 }]);
         }
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
+        Assert.True(await _brokers.WaitForAsync(
                 () => _brokers.All(b => Enumerable.Range(0, 3).All(p =>
                     b.ClusterState!.GetPartitionState(new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = topic, Partition = p })?.LeaderBrokerId > 0)),
-                timeout: TimeSpan.FromSeconds(60), ct: TestContext.Current.CancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken),
             $"{topic} did not get a leader for every partition on every broker: " + string.Join("; ", _brokers.Select(b =>
                 $"broker {b.BrokerId}{(b.IsController ? " (controller)" : "")}: " + string.Join(",", Enumerable.Range(0, 3).Select(p =>
                     $"{p}->{b.ClusterState!.GetPartitionState(new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = topic, Partition = p })?.LeaderBrokerId.ToString() ?? "unknown"}")))));
@@ -353,9 +352,9 @@ public class ReplicationTests : IAsyncLifetime
             .Select(p => new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = topicName, Partition = p })
             .ToArray();
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await controller.WaitForAsync(
                 () => partitions.All(tp => controller.ClusterState!.GetIsrSnapshot(tp).Count == 3),
-                timeout: TimeSpan.FromSeconds(60), ct: cts.Token, output: _output),
+                TimeSpan.FromSeconds(60), cts.Token),
             "not every partition's ISR held all three replicas, so a shutdown could not hand every partition over");
 
         // Shutdown broker 3

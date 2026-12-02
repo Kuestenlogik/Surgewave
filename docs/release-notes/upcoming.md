@@ -19,6 +19,26 @@ look in the docs / settings.>
 
 ## Fixes
 
+### The last waits of the metadata log that looked instead of being told (#267, #243)
+
+A leader that hands its partitions over before it leaves waits until its successors hold the entry. It looked at
+their progress every 10 ms; it is now told by the answer that says a node holds it. A node's election loop woke
+every 50 ms to see whether its election timeout had run out; it now sleeps until the timeout does, and is woken
+where a restart of the timer makes it run out earlier or the node stops leading. Nothing changes in when an
+election starts. `ClusterController.OfficeChanged` and `SurgewaveRuntime.ControllerChanged` complete the next time
+a broker may have gained or lost the controller role.
+
+### Tests wait on the broker's word, and run next to each other (#243, #259, #277)
+
+**Breaking for users of `Kuestenlogik.Surgewave.Testing`:** `TestWaitHelpers.WaitForConditionAsync`,
+`TestWaitHelpers.WaitForAsync<T>`, `TestUtilities.WaitForCondition` and `TestUtilities.WaitForConditionAsync` are
+gone. They looked at a condition every 100 ms. `TestSignals.WaitForAsync` waits for a state of a broker, a cluster
+state, a controller or a Raft node on that object's own signal of a change; `ClientDrive.Until` drives a Kafka
+client, whose `Consume` is itself the wait, until it has reached a state. `TestPorts.Reserve` hands out ports for
+brokers that have to know each other's addresses before they start: from below the range the system gives out by
+itself, and each once per process. Ports picked by binding port 0 and closing it again were handed to the next one
+that asked, which is why the cluster tests ran one collection after another; they run in parallel again.
+
 ### A produced batch's records are checked before they are appended (#323)
 
 The Kafka produce path took a batch for its frame, its codec and its checksum, and appended it. What the header

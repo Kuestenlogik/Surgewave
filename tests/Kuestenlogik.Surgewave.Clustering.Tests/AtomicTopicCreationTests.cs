@@ -70,13 +70,13 @@ public sealed class AtomicTopicCreationTests : IAsyncDisposable
         controller.SetRaftNode(_raftNode);
         state.AddBroker(new BrokerNode { BrokerId = 0, Host = "localhost", Port = 9092, ReplicationPort = 10092 });
         await controller.StartAsync(ct);
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(() => controller.IsController, timeout: TimeSpan.FromSeconds(10), ct: ct));
+        Assert.True(await controller.WaitForOfficeAsync(TimeSpan.FromSeconds(10), ct));
         // The new controller creates the coordinators' topics first; only what follows is the creation under test.
         string[] internalTopics = [CoordinatorPartitioner.GroupTopic, CoordinatorPartitioner.TransactionTopic, CoordinatorPartitioner.ShareStateTopic];
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
+        Assert.True(await state.WaitForAsync(
             () => internalTopics.All(t => state.GetTopic(t) is { } topic
                 && state.GetPartitionState(new TopicPartition { Topic = t, Partition = 0 }) is { Replicas.Count: > 0 }),
-            timeout: TimeSpan.FromSeconds(10), ct: ct));
+            TimeSpan.FromSeconds(10), ct));
 
         var before = machine.Applied.Count;
         Assert.True(await controller.CreateTopicAsync("orders", 3, 1, null, replicaAssignment: null, ct));

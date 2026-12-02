@@ -16,7 +16,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// which is what the fixture's ordinary stop is careful not to do.
 /// </remarks>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class NewTopicSurvivesItsLeaderClusterTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(120);

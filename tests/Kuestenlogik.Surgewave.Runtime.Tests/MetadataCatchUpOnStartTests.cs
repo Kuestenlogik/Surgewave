@@ -30,7 +30,7 @@ public sealed class MetadataCatchUpOnStartTests
         // the caller found out for itself when it could be used (#264).
         var ct = TestContext.Current.CancellationToken;
         var root = Path.Combine(Path.GetTempPath(), "surgewave-runtime-cluster-" + Guid.NewGuid().ToString("N"));
-        var ports = ReservePorts(6);
+        var ports = TestPorts.Reserve(6);
         var quorum = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@127.0.0.1:{ports[3 + i]}"));
         var nodes = Enumerable.Range(0, 3).Select(i => $"{i + 1}:127.0.0.1:{ports[i]}:{ports[3 + i]}").ToArray();
         var options = Enumerable.Range(0, 3).Select(i => SurgewaveRuntime.CreateBuilder()
@@ -73,7 +73,7 @@ public sealed class MetadataCatchUpOnStartTests
     {
         var ct = TestContext.Current.CancellationToken;
         var root = Path.Combine(Path.GetTempPath(), "surgewave-runtime-cluster-" + Guid.NewGuid().ToString("N"));
-        var ports = ReservePorts(4);
+        var ports = TestPorts.Reserve(4);
         var quorum = $"1@127.0.0.1:{ports[2]},2@127.0.0.1:{ports[3]}";
 
         // The second broker is given the first one's client port, which is taken by then.
@@ -101,27 +101,6 @@ public sealed class MetadataCatchUpOnStartTests
         {
             try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
             catch (IOException) { /* a file still held is not a failure */ }
-        }
-    }
-
-    private static int[] ReservePorts(int count)
-    {
-        var listeners = new List<System.Net.Sockets.TcpListener>(count);
-        try
-        {
-            for (var i = 0; i < count; i++)
-            {
-                var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-                listener.Start();
-                listeners.Add(listener);
-            }
-
-            return [.. listeners.Select(l => ((System.Net.IPEndPoint)l.LocalEndpoint).Port)];
-        }
-        finally
-        {
-            foreach (var listener in listeners)
-                listener.Stop();
         }
     }
 

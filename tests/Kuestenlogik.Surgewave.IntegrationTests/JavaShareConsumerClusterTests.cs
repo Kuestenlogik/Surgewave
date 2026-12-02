@@ -13,7 +13,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// where the last one stopped. The test that stops a broker is in <see cref="JavaShareConsumerFailoverTests"/>, with a
 /// cluster of its own.
 /// </summary>
-[Collection(nameof(BrokerSpawningCollection))]
 [Trait("Category", TestCategories.Integration)]
 public sealed class JavaShareConsumerClusterTests(JavaClusterFixture fixture, ITestOutputHelper output) : IClassFixture<JavaClusterFixture>
 {
@@ -23,7 +22,7 @@ public sealed class JavaShareConsumerClusterTests(JavaClusterFixture fixture, IT
     public async Task ShareConsumersBootstrappedAtDifferentBrokersGetEachRecordOnce()
     {
         var cluster = fixture.ClusterOrSkip();
-        var share = new ShareClient(fixture, output, TestContext.Current.CancellationToken);
+        var share = new ShareClient(fixture, TestContext.Current.CancellationToken);
         var (topic, group) = ShareClient.Names("spread");
         var running = cluster.Running.ToList();
         var (first, second) = (running[0], running[1]);
@@ -53,7 +52,6 @@ public sealed class JavaShareConsumerClusterTests(JavaClusterFixture fixture, IT
 /// The share-group slice of <see cref="JavaShareConsumerClusterTests"/> that stops a partition's leader (#228): a
 /// cluster of its own, so no other test meets a stopped broker.
 /// </summary>
-[Collection(nameof(BrokerSpawningCollection))]
 [Trait("Category", TestCategories.Integration)]
 public sealed class JavaShareConsumerFailoverTests(JavaClusterFixture fixture, ITestOutputHelper output) : IClassFixture<JavaClusterFixture>
 {
@@ -63,12 +61,12 @@ public sealed class JavaShareConsumerFailoverTests(JavaClusterFixture fixture, I
     public async Task AShareGroupGoesOnWhereItStoppedWhenItsPartitionsLeaderIsStopped()
     {
         var cluster = fixture.ClusterOrSkip();
-        var share = new ShareClient(fixture, output, TestContext.Current.CancellationToken);
+        var share = new ShareClient(fixture, TestContext.Current.CancellationToken);
         var (topic, group) = ShareClient.Names("failover");
         var bootstrap = cluster.Running.First();
         await share.RunOkAsync($"kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --topic {topic} --partitions 1 --replication-factor 3", bootstrap);
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
-            () => CoordinatorCluster.LeaderOf(bootstrap, topic, 0) > 0, timeout: TimeSpan.FromSeconds(30), output: output));
+        Assert.True(await bootstrap.WaitForAsync(
+            () => CoordinatorCluster.LeaderOf(bootstrap, topic, 0) > 0, TimeSpan.FromSeconds(30)));
         var leader = cluster.Brokers.Single(b => b.BrokerId == CoordinatorCluster.LeaderOf(bootstrap, topic, 0));
         var survivor = cluster.Running.First(b => b != leader);
         output.WriteLine($"{topic} is led by broker {leader.BrokerId}; the client uses broker {survivor.BrokerId}");
@@ -80,9 +78,9 @@ public sealed class JavaShareConsumerFailoverTests(JavaClusterFixture fixture, I
         Assert.Equal(Enumerable.Range(1, Records), ShareClient.Values(await before).Order());
 
         await cluster.StopAsync(leader);
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
+        Assert.True(await survivor.WaitForAsync(
                 () => CoordinatorCluster.LeaderOf(survivor, topic, 0) is { } now && now > 0 && now != leader.BrokerId,
-                timeout: TimeSpan.FromSeconds(120), output: output),
+                TimeSpan.FromSeconds(120)),
             "the partition got no new leader");
 
         // The new leader reads the share partition from __share_group_state: the acknowledged records are done, and only
@@ -97,7 +95,7 @@ public sealed class JavaShareConsumerFailoverTests(JavaClusterFixture fixture, I
 }
 
 // The Kafka tools a share-group test uses.
-internal sealed class ShareClient(JavaClusterFixture fixture, ITestOutputHelper output, CancellationToken cancellationToken)
+internal sealed class ShareClient(JavaClusterFixture fixture, CancellationToken cancellationToken)
 {
     public static (string Topic, string Group) Names(string scenario)
     {
@@ -111,8 +109,8 @@ internal sealed class ShareClient(JavaClusterFixture fixture, ITestOutputHelper 
         bootstrap, cancellationToken);
 
     public async Task WaitForMembersAsync(string group, int members, SurgewaveRuntime bootstrap) =>
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
-                async () => (await MembersAsync(group, bootstrap)) == members, timeout: TimeSpan.FromSeconds(90), output: output, ct: cancellationToken),
+        Assert.True(await ClientDrive.UntilAsync(
+                async () => (await MembersAsync(group, bootstrap)) == members, TimeSpan.FromSeconds(90), cancellationToken),
             $"the share group did not get {members} member(s)");
 
     public async Task<ExecResult> RunOkAsync(string command, SurgewaveRuntime bootstrap)

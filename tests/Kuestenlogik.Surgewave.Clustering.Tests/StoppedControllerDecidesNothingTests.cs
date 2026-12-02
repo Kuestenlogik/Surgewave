@@ -76,9 +76,7 @@ public sealed class StoppedControllerDecidesNothingTests : IAsyncLifetime
         await _controller.StartAsync(CancellationToken.None);
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
-                () => _raftNode.IsLeader && _controller.IsController,
-                timeout: TimeSpan.FromSeconds(10), pollInterval: TimeSpan.FromMilliseconds(50)),
+            await _controller.WaitForOfficeAsync(TimeSpan.FromSeconds(10)),
             "the single-node Raft never became leader, so the controller path was never reached");
     }
 

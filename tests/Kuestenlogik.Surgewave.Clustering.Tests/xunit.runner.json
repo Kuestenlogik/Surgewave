@@ -1,6 +1,6 @@
 {
   "$schema": "https://xunit.net/schema/current/xunit.runner.schema.json",
 
-  "// parallelizeTestCollections": "RaftIntegrationTests + RollingUpgradeTests start multi-broker clusters in the test body. Running in parallel means several clusters at once on random ports → Linux runner port/process exhaustion (see IntegrationTests/xunit.runner.json for the background).",
-  "parallelizeTestCollections": false
+  "// parallelizeTestCollections": "On, as everywhere (#277). It was off because several clusters at once found their ports taken: a test picked a port by binding port 0 and closing it again, and the system handed the same port to the next one that asked. Ports come from TestPorts now, each handed out once. The one class that has to run alone, FetchAllocationTests, says so itself.",
+  "parallelizeTestCollections": true
 }

@@ -14,7 +14,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// after a failover knew nothing of the id: the producer that had used it before was not fenced.
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class TransactionCoordinatorClusterTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private CoordinatorCluster _cluster = null!;
@@ -46,8 +45,8 @@ public sealed class TransactionCoordinatorClusterTests(ITestOutputHelper output)
         {
             await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 3 }]);
         }
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
-            () => CoordinatorCluster.LeaderOf(controller, topic, 0) > 0, timeout: TimeSpan.FromSeconds(30), ct: ct, output: output));
+        Assert.True(await controller.WaitForAsync(
+            () => CoordinatorCluster.LeaderOf(controller, topic, 0) > 0, TimeSpan.FromSeconds(30), ct));
         var leader = _cluster.Brokers.Single(b => b.BrokerId == CoordinatorCluster.LeaderOf(controller, topic, 0));
 
         // A transactional id the topic's leader coordinates, so stopping that one broker takes both away.
@@ -100,9 +99,9 @@ public sealed class TransactionCoordinatorClusterTests(ITestOutputHelper output)
         {
             await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = partitions, ReplicationFactor = 3 }]);
         }
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
+        Assert.True(await _cluster.Brokers.WaitForAsync(
             () => _cluster.Brokers.All(b => Enumerable.Range(0, partitions).All(p => CoordinatorCluster.LeaderOf(b, topic, p) > 0)),
-            timeout: TimeSpan.FromSeconds(30), ct: ct, output: output));
+            TimeSpan.FromSeconds(30), ct));
 
         var leaders = Enumerable.Range(0, partitions).Select(p => CoordinatorCluster.LeaderOf(controller, topic, p)!.Value).ToList();
         var coordinator = _cluster.CoordinatorOf(CoordinatorKind.Transaction, "orders-tx");
@@ -162,8 +161,8 @@ public sealed class TransactionCoordinatorClusterTests(ITestOutputHelper output)
         {
             await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 3 }]);
         }
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
-            () => _cluster.Brokers.All(b => CoordinatorCluster.LeaderOf(b, topic, 0) > 0), timeout: TimeSpan.FromSeconds(30), ct: ct, output: output));
+        Assert.True(await _cluster.Brokers.WaitForAsync(
+            () => _cluster.Brokers.All(b => CoordinatorCluster.LeaderOf(b, topic, 0) > 0), TimeSpan.FromSeconds(30), ct));
 
         var txnCoordinator = _cluster.CoordinatorOf(CoordinatorKind.Transaction, "orders-tx");
         var group = Enumerable.Range(0, 1000).Select(i => $"billing-{i}")

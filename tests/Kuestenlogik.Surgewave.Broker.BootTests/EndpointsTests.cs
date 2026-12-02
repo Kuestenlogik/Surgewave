@@ -13,7 +13,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// ("Unable to configure HTTPS endpoint").
 /// </summary>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class EndpointsTests
 {
     // TopicService.ListTopics of surgewave.proto, with an empty request: five bytes of gRPC framing and no message.

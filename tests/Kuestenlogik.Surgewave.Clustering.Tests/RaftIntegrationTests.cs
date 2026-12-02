@@ -78,9 +78,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         await raftNode.StartAsync(CancellationToken.None);
 
         // Wait for single node to become leader (election timeout)
-        var becameLeader = await TestUtilities.WaitForCondition(
-            () => raftNode.IsLeader,
-            TimeSpan.FromSeconds(5));
+        var becameLeader = await raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(5));
         Assert.True(becameLeader, "Single node should become leader within timeout");
 
         // Assert
@@ -154,9 +152,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         await raftNode.StartAsync(CancellationToken.None);
 
         // Wait for single node to become leader
-        var becameLeader = await TestUtilities.WaitForCondition(
-            () => raftNode.IsLeader,
-            TimeSpan.FromSeconds(5));
+        var becameLeader = await raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(5));
 
         // Assert
         Assert.True(becameLeader, "Single node without cluster peers should become leader");
@@ -221,9 +217,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         await raftNode.StartAsync(CancellationToken.None);
 
         // Wait to become leader (establishes term)
-        var becameLeader = await TestUtilities.WaitForCondition(
-            () => raftNode.IsLeader,
-            TimeSpan.FromSeconds(5));
+        var becameLeader = await raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(5));
         Assert.True(becameLeader, "Node should become leader within timeout");
         var currentTerm = raftNode.CurrentTerm;
 
@@ -302,9 +296,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         await raftNode.StartAsync(CancellationToken.None);
 
         // Wait to become leader
-        var becameLeader = await TestUtilities.WaitForCondition(
-            () => raftNode.IsLeader,
-            TimeSpan.FromSeconds(5));
+        var becameLeader = await raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(5));
         Assert.True(becameLeader, "Node should become leader within timeout");
         Assert.True(raftNode.IsLeader);
 
@@ -602,9 +594,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         await raftNode.StartAsync(CancellationToken.None);
 
         // Wait for election
-        var becameLeader = await TestUtilities.WaitForCondition(
-            () => raftNode.IsLeader,
-            TimeSpan.FromSeconds(5));
+        var becameLeader = await raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(5));
         Assert.True(becameLeader, "Node should become leader within timeout");
 
         var clusterState = new ClusterState();
@@ -790,7 +780,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         }
 
         // Wait for at least one leader to be elected
-        var hasLeader = await TestUtilities.WaitForCondition(
+        var hasLeader = await _brokers.WaitForAsync(
             () => _brokers.Any(b => b.RaftNode?.IsLeader == true),
             TimeSpan.FromSeconds(10));
 
@@ -867,7 +857,7 @@ public class RaftIntegrationTests : IAsyncLifetime
 
         // Wait for leader election - with Pre-Vote, this ensures Raft messages
         // (pre-vote, vote) have been exchanged
-        var hasLeader = await TestUtilities.WaitForCondition(
+        var hasLeader = await _brokers.WaitForAsync(
             () => _brokers.Any(b => b.RaftNode?.IsLeader == true),
             TimeSpan.FromSeconds(15));
 
@@ -952,7 +942,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         _output.WriteLine($"3-broker Raft cluster started");
 
         // Wait for leader election
-        var hasLeader = await TestUtilities.WaitForCondition(
+        var hasLeader = await _brokers.WaitForAsync(
             () => _brokers.Any(b => b.RaftNode?.IsLeader == true),
             TimeSpan.FromSeconds(10));
         Assert.True(hasLeader, "A Raft leader should be elected");
@@ -1021,9 +1011,7 @@ public class RaftIntegrationTests : IAsyncLifetime
             await using var raftNode = new RaftNode(logger, config, persistence, transport, stateMachine);
             await raftNode.StartAsync(CancellationToken.None);
 
-            var becameLeader = await TestUtilities.WaitForCondition(
-                () => raftNode.IsLeader,
-                TimeSpan.FromSeconds(5));
+            var becameLeader = await raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(5));
             Assert.True(becameLeader, "Node should become leader");
 
             var data = System.Text.Encoding.UTF8.GetBytes("persistent-entry");
@@ -1073,9 +1061,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         await raftNode.StartAsync(CancellationToken.None);
 
         // Wait to become leader
-        var becameLeader = await TestUtilities.WaitForCondition(
-            () => raftNode.IsLeader,
-            TimeSpan.FromSeconds(5));
+        var becameLeader = await raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(5));
         Assert.True(becameLeader, "Node should become leader");
         Assert.Equal(RaftState.Leader, raftNode.State);
 
@@ -1163,9 +1149,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         await raftNode.StartAsync(CancellationToken.None);
 
         // Wait to become leader
-        var becameLeader = await TestUtilities.WaitForCondition(
-            () => raftNode.IsLeader,
-            TimeSpan.FromSeconds(5));
+        var becameLeader = await raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(5));
         Assert.True(becameLeader, "Node should become leader");
         Assert.Equal(RaftState.Leader, raftNode.State);
 
@@ -1391,9 +1375,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         await using var raftNode = new RaftNode(logger, config, persistence, transport, stateMachine);
         await raftNode.StartAsync(CancellationToken.None);
 
-        var becameLeader = await TestUtilities.WaitForCondition(
-            () => raftNode.IsLeader,
-            TimeSpan.FromSeconds(5));
+        var becameLeader = await raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(5));
         Assert.True(becameLeader, "Node should become leader");
 
         var initialCommitIndex = raftNode.CommitIndex;

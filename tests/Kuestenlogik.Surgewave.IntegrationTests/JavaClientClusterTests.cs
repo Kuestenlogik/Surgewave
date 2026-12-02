@@ -14,7 +14,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// <c>GroupCoordinatorClusterTests</c> and <c>TransactionCoordinatorClusterTests</c>. A test that stops a broker is in
 /// <see cref="JavaClientClusterFailoverTests"/>, with a cluster of its own.
 /// </summary>
-[Collection(nameof(BrokerSpawningCollection))]
 [Trait("Category", TestCategories.Integration)]
 public sealed class JavaClientClusterTests(JavaClusterFixture fixture, ITestOutputHelper output) : IClassFixture<JavaClusterFixture>
 {
@@ -36,9 +35,9 @@ public sealed class JavaClientClusterTests(JavaClusterFixture fixture, ITestOutp
         var consumers = new[] { first, second }.Select(b => fixture.RunAsync(
             $"kafka-console-consumer.sh --bootstrap-server $BOOTSTRAP --topic {topic} --group {group} --from-beginning --timeout-ms 20000",
             b, TestContext.Current.CancellationToken)).ToArray();
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
+        Assert.True(await ClientDrive.UntilAsync(
                 async () => (await MemberPartitionsAsync(group, first)) is { Count: 2 } held && held.All(partitions => partitions > 0),
-                timeout: TimeSpan.FromSeconds(90), output: output),
+                TimeSpan.FromSeconds(90)),
             "the two consumers did not share the partitions in one group");
 
         // Keyed, so the records spread over the partitions: without keys the producer puts them all into one.
@@ -60,8 +59,8 @@ public sealed class JavaClientClusterTests(JavaClusterFixture fixture, ITestOutp
         var transactionalId = $"{topic}-tx";
         var bootstrap = cluster.Running.First();
         await RunOkAsync($"kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --topic {topic} --partitions 3 --replication-factor 3", bootstrap);
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
-            () => Enumerable.Range(0, 3).All(p => CoordinatorCluster.LeaderOf(bootstrap, topic, p) > 0), timeout: TimeSpan.FromSeconds(30), output: output));
+        Assert.True(await bootstrap.WaitForAsync(
+            () => Enumerable.Range(0, 3).All(p => CoordinatorCluster.LeaderOf(bootstrap, topic, p) > 0), TimeSpan.FromSeconds(30)));
         var leaders = Enumerable.Range(0, 3).Select(p => CoordinatorCluster.LeaderOf(bootstrap, topic, p)!.Value).Distinct().ToList();
         output.WriteLine($"{transactionalId} is coordinated by broker {cluster.CoordinatorOf(CoordinatorKind.Transaction, transactionalId).BrokerId}; {topic} is led by {string.Join(",", leaders)}");
         Assert.True(leaders.Count > 1, "the topic's partitions are all led by one broker");
@@ -169,7 +168,6 @@ public sealed class JavaClientClusterTests(JavaClusterFixture fixture, ITestOutp
 /// The group slice of <see cref="JavaClientClusterTests"/> that stops the group's coordinator (#205, #224): a cluster of
 /// its own, so no other test meets a stopped broker.
 /// </summary>
-[Collection(nameof(BrokerSpawningCollection))]
 [Trait("Category", TestCategories.Integration)]
 public sealed class JavaClientClusterFailoverTests(JavaClusterFixture fixture, ITestOutputHelper output) : IClassFixture<JavaClusterFixture>
 {
@@ -196,8 +194,8 @@ public sealed class JavaClientClusterFailoverTests(JavaClusterFixture fixture, I
 
         // Another broker coordinates the group now, read from __consumer_offsets: the same offsets, and the rest of the
         // records after them.
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
-                async () => await CommittedAsync(group, survivor) == committed, timeout: TimeSpan.FromSeconds(120), output: output),
+        Assert.True(await ClientDrive.UntilAsync(
+                async () => await CommittedAsync(group, survivor) == committed, TimeSpan.FromSeconds(120)),
             "the group's committed offsets did not survive its coordinator");
         var rest = await fixture.RunAsync(
             $"kafka-console-consumer.sh --bootstrap-server $BOOTSTRAP --topic {topic} --group {group} --timeout-ms 20000",

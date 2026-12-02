@@ -17,7 +17,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// and <c>NativeControllerClientTests</c> pin the path through a broker that is not the controller.
 /// </remarks>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class TopicCreationClusterTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private CoordinatorCluster _cluster = null!;
@@ -157,9 +156,9 @@ public sealed class TopicCreationClusterTests(ITestOutputHelper output) : IAsync
     private async Task AssertEveryBrokerLeadsOrFollowsAsync(string topic, int partitions, CancellationToken ct)
     {
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await _cluster.Brokers.WaitForAsync(
                 () => _cluster.Brokers.All(b => Enumerable.Range(0, partitions).All(p => CoordinatorCluster.LeaderOf(b, topic, p) > 0)),
-                timeout: TimeSpan.FromSeconds(60), ct: ct, output: output),
+                TimeSpan.FromSeconds(60), ct),
             $"{topic} is not a topic of the cluster: " + string.Join("; ", _cluster.Brokers.Select(b =>
                 $"broker {b.BrokerId}{(b.IsController ? " (controller)" : "")}: " + string.Join(",",
                     Enumerable.Range(0, partitions).Select(p => $"{p}->{CoordinatorCluster.LeaderOf(b, topic, p)?.ToString() ?? "unknown"}")))));

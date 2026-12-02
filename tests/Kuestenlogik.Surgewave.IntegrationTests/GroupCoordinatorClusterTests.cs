@@ -16,7 +16,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// separate copies of it.
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
 {
     private const int OffsetsPartitions = 3;
@@ -38,7 +37,7 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         // A declared quorum needs every address before any broker starts, so the ports are reserved up front.
-        var ports = ReservePorts(6);
+        var ports = TestPorts.Reserve(6);
         var quorum = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@127.0.0.1:{ports[3 + i]}"));
         var nodes = Enumerable.Range(0, 3).Select(i => $"{i + 1}:127.0.0.1:{ports[i]}:{ports[3 + i]}").ToArray();
 
@@ -61,9 +60,9 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
 
         // Every broker has to know __consumer_offsets and a leader for each partition before the group can meet.
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await _brokers.WaitForAsync(
                 () => _brokers.All(b => Enumerable.Range(0, OffsetsPartitions).All(p => LeaderOf(b, p) > 0)),
-                timeout: TimeSpan.FromSeconds(60), output: _output),
+                TimeSpan.FromSeconds(60)),
             "__consumer_offsets did not get a leader for every partition on every broker: " + string.Join("; ",
                 _brokers.Select(b => $"broker {b.BrokerId}{(b.IsController ? " (controller)" : "")}: " + string.Join(",",
                     Enumerable.Range(0, OffsetsPartitions).Select(p => $"{p}->{LeaderOf(b, p)?.ToString() ?? "unknown"}")))));
@@ -134,7 +133,7 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
         {
             first.Subscribe(topic);
             var consumed = 0;
-            Assert.True(await TestWaitHelpers.WaitForConditionAsync(
+            Assert.True(ClientDrive.Until(
                 () =>
                 {
                     if (first.Consume(TimeSpan.FromMilliseconds(100)) is { } result)
@@ -145,7 +144,7 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
                     }
                     return consumed >= consumedBefore;
                 },
-                timeout: TimeSpan.FromSeconds(90), pollInterval: TimeSpan.FromMilliseconds(10), ct: ct, output: _output),
+                TimeSpan.FromSeconds(90), ct),
                 $"the first consumer read {consumed} of {consumedBefore} records");
             first.CloseWithinBound();
         }
@@ -158,14 +157,14 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
         using var second = NewConsumer(survivor.BootstrapServers, group, autoCommit: false);
         second.Subscribe(topic);
         ConsumeResult<Ignore, string>? resumed = null;
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(
+        Assert.True(ClientDrive.Until(
             () =>
             {
                 try { resumed = second.Consume(TimeSpan.FromMilliseconds(200)); }
                 catch (ConsumeException ex) { _output.WriteLine($"consume: {ex.Error}"); }
                 return resumed is not null;
             },
-            timeout: TimeSpan.FromSeconds(150), pollInterval: TimeSpan.FromMilliseconds(10), ct: ct, output: _output),
+            TimeSpan.FromSeconds(150), ct),
             "the group did not resume on its new coordinator");
 
         Assert.Equal(consumedBefore, resumed!.Offset.Value);
@@ -196,7 +195,7 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
         // copy with nobody in it; two copies would also each have handed out both partitions.
         using var observer = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = _brokers[0].BootstrapServers }).Build();
         var members = 0;
-        var oneGroup = await TestWaitHelpers.WaitForConditionAsync(
+        var oneGroup = ClientDrive.Until(
             () =>
             {
                 first.Consume(TimeSpan.FromMilliseconds(100));
@@ -207,7 +206,7 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
                     && first.Assignment.Count == 1 && second.Assignment.Count == 1
                     && first.Assignment[0].Partition != second.Assignment[0].Partition;
             },
-            timeout: TimeSpan.FromSeconds(90), pollInterval: TimeSpan.FromMilliseconds(50), ct: ct, output: _output);
+            TimeSpan.FromSeconds(90), ct);
 
         Assert.True(oneGroup,
             $"the group had {members} member(s); first [{string.Join(",", first.Assignment)}], second [{string.Join(",", second.Assignment)}]");
@@ -222,23 +221,4 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
             SessionTimeoutMs = 10_000,
             EnableAutoCommit = autoCommit,
         }).Build();
-
-    private static int[] ReservePorts(int count)
-    {
-        var listeners = new List<System.Net.Sockets.TcpListener>(count);
-        try
-        {
-            for (var i = 0; i < count; i++)
-            {
-                var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-                listener.Start();
-                listeners.Add(listener);
-            }
-            return [.. listeners.Select(l => ((System.Net.IPEndPoint)l.LocalEndpoint).Port)];
-        }
-        finally
-        {
-            foreach (var listener in listeners) listener.Stop();
-        }
-    }
 }

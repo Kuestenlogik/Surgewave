@@ -21,7 +21,7 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// only once it has caught up: its HTTP port was not bound and no liveness probe was answered meanwhile.
 /// </para>
 /// <para>
-/// Each broker is asked on its own HTTP port. Not in the BrokerBoot collection: every broker is on ports reserved for
+/// Each broker is asked on its own HTTP port; every broker is on ports reserved for
 /// it and in a directory of its own.
 /// </para>
 /// </remarks>

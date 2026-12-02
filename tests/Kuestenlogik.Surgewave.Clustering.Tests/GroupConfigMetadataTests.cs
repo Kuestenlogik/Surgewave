@@ -130,7 +130,7 @@ public sealed class GroupConfigMetadataTests : IAsyncDisposable
         controller.SetRaftNode(_raftNode);
         state.AddBroker(new BrokerNode { BrokerId = 0, Host = "localhost", Port = 9092, ReplicationPort = 10092 });
         await controller.StartAsync(ct);
-        Assert.True(await TestWaitHelpers.WaitForConditionAsync(() => controller.IsController, timeout: TimeSpan.FromSeconds(10), ct: ct));
+        Assert.True(await controller.WaitForOfficeAsync(TimeSpan.FromSeconds(10), ct));
         return (controller, state);
     }
 

@@ -179,6 +179,13 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     public bool IsController => _clusterController?.IsController ?? false;
 
     /// <summary>
+    /// Completes the next time <see cref="IsController"/> may have changed: this broker has followed a change of the
+    /// metadata log's leadership (#243). Take it before looking, then await it. Never completes on a broker without
+    /// a cluster.
+    /// </summary>
+    public Task ControllerChanged => _clusterController?.OfficeChanged ?? Task.Delay(Timeout.Infinite);
+
+    /// <summary>
     /// The startup handshake of a broker in a cluster (#250): completes when it has caught up with the metadata log —
     /// applied what the leader of the current term had committed, and taken up the partitions that gives it — at once
     /// if it already has, and at once without a cluster, where there is no such log. Cancelled with

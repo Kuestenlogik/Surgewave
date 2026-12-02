@@ -10,7 +10,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// broker.
 /// </summary>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class LoopbackListenersTests
 {
     [Fact(Timeout = 180_000)]

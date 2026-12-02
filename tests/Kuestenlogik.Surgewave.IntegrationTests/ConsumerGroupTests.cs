@@ -99,7 +99,7 @@ public class ConsumerGroupTests
         consumer2.Subscribe(topic);
 
         // Both are driven: consumer 1 rejoins from inside its own poll, and consumer 2 gets nothing before it has.
-        var split = await TestWaitHelpers.WaitForConditionAsync(
+        var split = ClientDrive.Until(
             () =>
             {
                 consumer1.Consume(TimeSpan.FromMilliseconds(50));
@@ -108,7 +108,7 @@ public class ConsumerGroupTests
                     && consumer1.Assignment.Union(consumer2.Assignment).Count() == partitionCount
                     && !consumer1.Assignment.Intersect(consumer2.Assignment).Any();
             },
-            timeout: TimeSpan.FromSeconds(60), pollInterval: TimeSpan.FromMilliseconds(10), ct: ct, output: _output);
+            TimeSpan.FromSeconds(60), ct);
         Assert.True(split,
             $"the consumers did not split the {partitionCount} partitions: consumer 1 [{string.Join(",", consumer1.Assignment)}], consumer 2 [{string.Join(",", consumer2.Assignment)}]");
         Assert.True(consumer2Assigned.Count > 0, "Consumer 2 should have been assigned partitions");
@@ -148,7 +148,7 @@ public class ConsumerGroupTests
         second.Subscribe(topic);
 
         // Both are driven: a member rejoins from inside its own poll.
-        var split = await TestWaitHelpers.WaitForConditionAsync(
+        var split = ClientDrive.Until(
             () =>
             {
                 first.Consume(TimeSpan.FromMilliseconds(50));
@@ -156,7 +156,7 @@ public class ConsumerGroupTests
                 return first.Assignment.Count == 1 && second.Assignment.Count == 1
                     && first.Assignment[0].Partition != second.Assignment[0].Partition;
             },
-            timeout: TimeSpan.FromSeconds(60), pollInterval: TimeSpan.FromMilliseconds(10), ct: ct, output: _output);
+            TimeSpan.FromSeconds(60), ct);
         Assert.True(split,
             $"the consumers did not split the partitions: first [{string.Join(",", first.Assignment)}], second [{string.Join(",", second.Assignment)}]");
 

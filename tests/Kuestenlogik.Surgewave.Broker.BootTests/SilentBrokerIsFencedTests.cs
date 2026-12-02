@@ -15,7 +15,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// cluster — and the two that are left have to name it fenced.
 /// </remarks>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class SilentBrokerIsFencedTests
 {
     // The shortest session the configuration takes with a heartbeat every second: the interval plus the time a

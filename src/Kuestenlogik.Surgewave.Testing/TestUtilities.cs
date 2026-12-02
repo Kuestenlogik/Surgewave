@@ -56,48 +56,4 @@ public static class TestUtilities
     {
         return $"{prefix}-{Guid.NewGuid():N}";
     }
-
-    /// <summary>
-    /// Waits for a condition to become true with timeout.
-    /// </summary>
-    public static async Task<bool> WaitForCondition(
-        Func<bool> condition,
-        TimeSpan timeout,
-        TimeSpan? pollInterval = null)
-    {
-        var interval = pollInterval ?? TimeSpan.FromMilliseconds(100);
-        var deadline = DateTime.UtcNow + timeout;
-
-        while (DateTime.UtcNow < deadline)
-        {
-            if (condition())
-                return true;
-
-            await Task.Delay(interval);
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Waits for an async condition to become true with timeout.
-    /// </summary>
-    public static async Task<bool> WaitForConditionAsync(
-        Func<Task<bool>> condition,
-        TimeSpan timeout,
-        TimeSpan? pollInterval = null)
-    {
-        var interval = pollInterval ?? TimeSpan.FromMilliseconds(100);
-        var deadline = DateTime.UtcNow + timeout;
-
-        while (DateTime.UtcNow < deadline)
-        {
-            if (await condition())
-                return true;
-
-            await Task.Delay(interval);
-        }
-
-        return false;
-    }
 }

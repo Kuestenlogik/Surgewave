@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Kuestenlogik.Surgewave.Clustering.Raft;
+using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -86,9 +87,9 @@ public sealed class RaftObserverTests : IAsyncDisposable
         await using var observer = NewNode(nodeId: 3, voters: [1, 2], reachable: []);
         await observer.StartAsync(CancellationToken.None);
 
-        var campaigned = await TestUtilities.WaitForCondition(
-            () => observer.State != RaftState.Follower,
-            TimeSpan.FromSeconds(2));
+        // Nothing is waited for here: the two seconds are the time, several election timeouts, in which it does not
+        // happen.
+        var campaigned = await observer.WaitForAsync(() => observer.State != RaftState.Follower, TimeSpan.FromSeconds(2));
 
         Assert.False(campaigned, "an observer must not start an election");
         Assert.Equal(0, observer.CurrentTerm);
@@ -104,9 +105,7 @@ public sealed class RaftObserverTests : IAsyncDisposable
         await using var leader = NewNode(nodeId: 1, voters: [1, 2], transport: transport);
         await leader.StartAsync(CancellationToken.None);
 
-        var replicated = await TestUtilities.WaitForCondition(
-            () => transport.AppendedTo(3) > 0,
-            LeadershipTimeout);
+        var replicated = await transport.WaitForAsync(() => transport.AppendedTo(3) > 0, LeadershipTimeout);
 
         Assert.True(leader.IsLeader, "the node under test has to reach leadership first");
         Assert.True(replicated, "observer 3 received no AppendEntries");
@@ -124,9 +123,7 @@ public sealed class RaftObserverTests : IAsyncDisposable
         await using var leader = NewNode(nodeId: 1, voters: [1, 2, 3], transport: transport);
         await leader.StartAsync(CancellationToken.None);
 
-        await TestUtilities.WaitForCondition(
-            () => transport.AppendedTo(4) >= 2 && transport.AppendedTo(5) >= 2,
-            LeadershipTimeout);
+        await transport.WaitForAsync(() => transport.AppendedTo(4) >= 2 && transport.AppendedTo(5) >= 2, LeadershipTimeout);
 
         Assert.True(leader.IsLeader, "the node under test has to reach leadership first");
         Assert.Equal(0, leader.CommitIndex);
@@ -143,9 +140,7 @@ public sealed class RaftObserverTests : IAsyncDisposable
         await using var leader = NewNode(nodeId: 1, voters: [1, 2, 3], transport: transport);
         await leader.StartAsync(CancellationToken.None);
 
-        var committed = await TestUtilities.WaitForCondition(
-            () => leader.CommitIndex > 0,
-            LeadershipTimeout);
+        var committed = await leader.WaitForCommitAsync(1, LeadershipTimeout, CancellationToken.None);
 
         Assert.True(committed, "a voter majority acknowledged but nothing committed");
     }
@@ -160,9 +155,9 @@ public sealed class RaftObserverTests : IAsyncDisposable
             nodeId: 3, voters: [], reachable: [1, 2], controllerQuorumVoters: "1@localhost:9093,2@localhost:9193");
         await observer.StartAsync(CancellationToken.None);
 
-        var campaigned = await TestUtilities.WaitForCondition(
-            () => observer.State != RaftState.Follower,
-            TimeSpan.FromSeconds(2));
+        // Nothing is waited for here: the two seconds are the time, several election timeouts, in which it does not
+        // happen.
+        var campaigned = await observer.WaitForAsync(() => observer.State != RaftState.Follower, TimeSpan.FromSeconds(2));
 
         Assert.False(campaigned, "a node outside the configured quorum must not campaign");
         Assert.False(observer.IsVoterNode);
@@ -189,7 +184,7 @@ public sealed class RaftObserverTests : IAsyncDisposable
         await using var leader = NewNode(nodeId: 1, voters: [1], transport: transport);
         await leader.StartAsync(CancellationToken.None);
 
-        var elected = await TestUtilities.WaitForCondition(() => leader.IsLeader, LeadershipTimeout);
+        var elected = await leader.WaitForLeadershipAsync(LeadershipTimeout);
         Assert.True(elected, "the node under test has to reach leadership first");
 
         var response = await leader.HandlePreVoteAsync(
@@ -259,6 +254,11 @@ public sealed class RaftObserverTests : IAsyncDisposable
     private sealed class RecordingTransport(IReadOnlyList<int> reachable, IReadOnlyList<int> voters) : IRaftTransport
     {
         private readonly ConcurrentDictionary<int, int> _appends = new();
+        private readonly ChangeSignal _appended = new();
+
+        /// <summary>Waits for a state of what was sent, on each AppendEntries sent.</summary>
+        public Task<bool> WaitForAsync(Func<bool> condition, TimeSpan timeout) =>
+            TestSignals.WaitForAsync(condition, () => [_appended.Next], timeout);
 
         /// <summary>Which nodes accept AppendEntries; all of them unless a test says otherwise.</summary>
         public Func<int, bool> AppendSucceedsFor { get; set; } = _ => true;
@@ -279,6 +279,7 @@ public sealed class RaftObserverTests : IAsyncDisposable
         public Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct)
         {
             _appends.AddOrUpdate(peerId, 1, (_, count) => count + 1);
+            _appended.Notify();
 
             var success = AppendSucceedsFor(peerId);
             var matchIndex = success ? request.PrevLogIndex + request.Entries.Length : 0;

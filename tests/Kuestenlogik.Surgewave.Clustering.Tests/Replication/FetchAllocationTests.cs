@@ -21,13 +21,13 @@ namespace Kuestenlogik.Surgewave.Clustering.Tests.Replication;
 /// (S3), and the follower's per-partition record slice into the pooled body (S4). A reintroduced
 /// <c>ToArray</c>/copy would allocate ~2&#160;MB per RPC and fail these ceilings.
 ///
-/// Deterministic because the pooled path makes allocation byte-stable and the test project runs
-/// non-parallel (<c>xunit.runner.json: parallelizeTestCollections=false</c>), so the process-wide
-/// allocation delta over the measured window is attributable only to the leader-serve + follower-fetch
-/// work. Ceilings are deliberately loose so the assertion never flakes while still catching an MB-scale
-/// regression.
+/// Deterministic because the pooled path makes allocation byte-stable and this class runs alone
+/// (<see cref="ProcessWideMeasurementCollection"/>), so the process-wide allocation delta over the measured
+/// window is attributable only to the leader-serve + follower-fetch work. Ceilings are deliberately loose so
+/// the assertion never flakes while still catching an MB-scale regression.
 /// </summary>
 [Trait("Category", TestCategories.Unit)]
+[Collection(nameof(ProcessWideMeasurementCollection))]
 public sealed class FetchAllocationTests
 {
     private const int BatchBytes = 64 * 1024;
@@ -128,3 +128,11 @@ public sealed class FetchAllocationTests
         return batch;
     }
 }
+
+/// <summary>
+/// For a test that measures the whole process — allocated bytes, garbage collections — and so cannot share it:
+/// what another test allocates meanwhile is counted too (#277). Such a class runs while no other does. This is not
+/// for a test that fails next to others for a reason nobody has found.
+/// </summary>
+[CollectionDefinition(nameof(ProcessWideMeasurementCollection), DisableParallelization = true)]
+public sealed class ProcessWideMeasurementCollection;

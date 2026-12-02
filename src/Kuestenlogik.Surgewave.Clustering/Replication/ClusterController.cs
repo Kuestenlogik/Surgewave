@@ -150,6 +150,12 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     public bool IsController => _isController;
 
     /// <summary>
+    /// Completes the next time this controller has followed a change of its node's leadership, which is when
+    /// <see cref="IsController"/> may have changed (#243). Take it before looking, then await it.
+    /// </summary>
+    public Task OfficeChanged => _leadershipFollowed.Next;
+
+    /// <summary>
     /// The loop of the reign this controller is in or was in last — test-only (via InternalsVisibleTo), so a test
     /// can wait for it to end with the reign.
     /// </summary>

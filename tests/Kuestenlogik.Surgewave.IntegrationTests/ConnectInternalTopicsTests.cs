@@ -14,7 +14,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// Connect in-process never became ready.
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class ConnectInternalTopicsTests
 {
     [Fact(Timeout = 60000)]

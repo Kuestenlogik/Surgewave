@@ -1,5 +1,6 @@
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
+using Kuestenlogik.Surgewave.Coordination.Coordinators;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Runtime;
 using Kuestenlogik.Surgewave.Testing;
@@ -22,9 +23,12 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 ///
 /// <para>The timings here are deliberately short — failure detection has to fire inside the test —
 /// which is also why this class runs its own brokers instead of sharing the replication fixture.</para>
+///
+/// <para>A test's <c>Timeout</c> covers more than its body: xunit counts <see cref="DisposeAsync"/> into it, which
+/// here stops two or three brokers. "Timed out" therefore does not say that the body failed — it may have passed and
+/// the brokers taken too long to stop. The log tells which: the body's last line, then the shutdown.</para>
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class ControllerFailoverTests : IAsyncLifetime
 {
     // Short enough that a dead peer is noticed within the test, long enough to survive a loaded
@@ -62,7 +66,7 @@ public sealed class ControllerFailoverTests : IAsyncLifetime
         // OS for one per broker as it starts.
         // Client ports as well as replication ports: a ClusterNodes entry names both, and a peer
         // told "port 0" can never be dialled.
-        var reserved = ReservePorts(6);
+        var reserved = TestPorts.Reserve(6);
         var clientPorts = reserved[..3];
         var replicationPorts = reserved[3..];
 
@@ -88,6 +92,17 @@ public sealed class ControllerFailoverTests : IAsyncLifetime
         _survivor = survivors[0];
         _secondSurvivor = survivors[1];
         _output.WriteLine($"broker {_controller.BrokerId} holds the controller role");
+
+        // The coordinators' topics are there and every replica of theirs is in sync, on every broker, before a test
+        // lets the controller die (#259). The new controller creates them when it takes office and leads their
+        // partitions; until its followers have fetched, their ISR is the controller alone. Killed then, it left with
+        // no successor in sync ("No eligible leader in ISR", 51 times in one run), and whether a test met a cluster
+        // whose partitions could move or one whose partitions could not was a matter of timing.
+        Assert.True(
+            await brokers.WaitForAsync(() => brokers.All(CoordinatorTopicsAreInSync), TimeSpan.FromSeconds(60)),
+            "the coordinators' topics did not get every replica in sync on every broker: " + string.Join("; ",
+                brokers.Select(b => $"broker {b.BrokerId}: " + string.Join(",", CoordinatorTopics.Select(t =>
+                    $"{t}={(b.ClusterState!.GetTopic(t) is { } topic ? $"{topic.PartitionCount} partitions" : "missing")}")))));
 
         // No wait for the survivors to have heard from the controller: a broker watches every peer it sends
         // heartbeats to, from the first one on. This fixture used to wait until ONE survivor had a health record of
@@ -154,9 +169,9 @@ public sealed class ControllerFailoverTests : IAsyncLifetime
         ]);
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await survivor.WaitForAsync(
                 () => survivor.ClusterState!.GetTopic(topic) is not null,
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the new controller did not register the topic it was asked to create");
     }
 
@@ -231,6 +246,34 @@ public sealed class ControllerFailoverTests : IAsyncLifetime
             $"({string.Join(",", otherSurvivor.ClusterState!.GetIsrSnapshot(tp))}) — the removal never reached the log");
     }
 
+    private static readonly string[] CoordinatorTopics =
+    [
+        CoordinatorPartitioner.GroupTopic, CoordinatorPartitioner.TransactionTopic, CoordinatorPartitioner.ShareStateTopic,
+    ];
+
+    // Whether this broker knows each of the coordinators' topics with every replica of every partition in the ISR.
+    private static bool CoordinatorTopicsAreInSync(SurgewaveRuntime broker)
+    {
+        var state = broker.ClusterState!;
+        foreach (var name in CoordinatorTopics)
+        {
+            if (state.GetTopic(name) is not { } topic)
+                return false;
+
+            for (var partition = 0; partition < topic.PartitionCount; partition++)
+            {
+                var tp = new SwTopicPartition { Topic = name, Partition = partition };
+                if (state.GetPartitionState(tp) is not { Replicas.Count: > 0 } assigned
+                    || state.GetIsrSnapshot(tp).Count != assigned.Replicas.Count)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// The survivor that won the election — either of them may, and which one is not the point.
     /// </summary>
@@ -239,10 +282,9 @@ public sealed class ControllerFailoverTests : IAsyncLifetime
         var survivors = new[] { _survivor!, _secondSurvivor! };
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await survivors.WaitForAsync(
                 () => survivors.Any(b => b.IsController),
-                timeout: TimeSpan.FromSeconds(90), pollInterval: TimeSpan.FromMilliseconds(250),
-                ct: ct, output: _output),
+                TimeSpan.FromSeconds(90), ct),
             "no surviving broker became controller, so nothing in this cluster can elect a partition leader again");
 
         return survivors.First(b => b.IsController);
@@ -300,32 +342,6 @@ public sealed class ControllerFailoverTests : IAsyncLifetime
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return false;
-        }
-    }
-
-    /// <summary>Ports nothing is listening on yet, so a quorum can name them before they exist.</summary>
-    /// <remarks>
-    /// Reserved by binding and releasing, which races with anything else on the machine grabbing
-    /// the same port in between. Accepted: the alternative is a quorum that cannot be declared,
-    /// and a declared quorum is the whole point of this fixture.
-    /// </remarks>
-    private static int[] ReservePorts(int count)
-    {
-        var listeners = new List<System.Net.Sockets.TcpListener>(count);
-        try
-        {
-            for (var i = 0; i < count; i++)
-            {
-                var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-                listener.Start();
-                listeners.Add(listener);
-            }
-
-            return [.. listeners.Select(l => ((System.Net.IPEndPoint)l.LocalEndpoint).Port)];
-        }
-        finally
-        {
-            foreach (var listener in listeners) listener.Stop();
         }
     }
 

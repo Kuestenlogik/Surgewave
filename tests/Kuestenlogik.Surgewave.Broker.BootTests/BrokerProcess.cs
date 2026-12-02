@@ -331,13 +331,8 @@ internal sealed class BrokerProcess : IAsyncDisposable
         }
     }
 
-    internal static int FreeTcpPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        try { return ((IPEndPoint)listener.LocalEndpoint).Port; }
-        finally { listener.Stop(); }
-    }
+    // A port nobody else is handed, from below the range the system gives out by itself (#277).
+    internal static int FreeTcpPort() => Kuestenlogik.Surgewave.Testing.TestPorts.Reserve();
 
     internal static string ResolveBrokerDll()
     {

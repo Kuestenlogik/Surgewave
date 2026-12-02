@@ -47,7 +47,7 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
         var transport = new ScriptedTransport();
         await using var node = NewNode(transport);
         await node.StartAsync(ct);
-        Assert.True(await TestUtilities.WaitForCondition(() => node.IsLeader, TimeSpan.FromSeconds(30)), "the node never led");
+        Assert.True(await node.WaitForLeadershipAsync(TimeSpan.FromSeconds(30)), "the node never led");
         var term = node.CurrentTerm;
 
         await node.StepDownAsync();
@@ -63,7 +63,7 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
         var transport = new ScriptedTransport();
         await using var node = NewNode(transport);
         await node.StartAsync(ct);
-        Assert.True(await TestUtilities.WaitForCondition(() => node.IsLeader, TimeSpan.FromSeconds(30)), "the node never led");
+        Assert.True(await node.WaitForLeadershipAsync(TimeSpan.FromSeconds(30)), "the node never led");
         var term = node.CurrentTerm;
 
         await node.HandleAppendEntriesAsync(new AppendEntriesRequest(term, 2, 0, 0, [], 0), ct);

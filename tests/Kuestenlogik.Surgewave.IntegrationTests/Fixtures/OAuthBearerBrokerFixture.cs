@@ -13,6 +13,7 @@ using Kuestenlogik.Surgewave.Storage.Engine.FileSystem;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 
 namespace Kuestenlogik.Surgewave.IntegrationTests.Fixtures;
@@ -73,7 +74,7 @@ public sealed class OAuthBearerBrokerFixture : IAsyncLifetime, IDisposable
         StartJwksEndpoint();
         await WaitForJwksReady();
 
-        _brokerPort = FindAvailablePort();
+        _brokerPort = TestPorts.Reserve();
         await StartBroker(_brokerPort);
         await WaitForBrokerReady(_brokerPort);
 
@@ -119,7 +120,7 @@ public sealed class OAuthBearerBrokerFixture : IAsyncLifetime, IDisposable
 
     private void StartJwksEndpoint()
     {
-        _jwksPort = FindAvailablePort();
+        _jwksPort = TestPorts.Reserve();
         _jwksListener = new HttpListener();
         _jwksListener.Prefixes.Add($"http://localhost:{_jwksPort}/");
         _jwksListener.Start();
@@ -334,15 +335,6 @@ public sealed class OAuthBearerBrokerFixture : IAsyncLifetime, IDisposable
         _cts = new CancellationTokenSource();
         _brokerTask = Task.Run(() => _broker.StartAsync(_cts.Token));
         await Task.Yield();
-    }
-
-    private static int FindAvailablePort()
-    {
-        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 
     private static async Task WaitForBrokerReady(int port, int maxRetries = 30)

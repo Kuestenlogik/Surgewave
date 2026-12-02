@@ -15,7 +15,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// is given, so an exit within that time did not run the timeout out.
 /// </remarks>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class BrokerStopsCleanlyTests
 {
     [Fact(Timeout = 240_000)]

@@ -21,6 +21,7 @@
   <!-- The native client, as the CLI has one: an outside client like the Kafka one above, not the broker closure. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Client\Kuestenlogik.Surgewave.Client.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Testing\Kuestenlogik.Surgewave.Testing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

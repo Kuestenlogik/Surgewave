@@ -1,6 +1,6 @@
 {
   "$schema": "https://xunit.net/schema/current/xunit.runner.schema.json",
 
-  "// parallelizeTestCollections": "All tests in this assembly spawn in-process brokers (BrokerFixture, BrokerSpawningCollection, or their own SurgewaveRuntime.CreateBuilder() calls). Running them in parallel means several brokers at once on random ports → on the GitHub Actions Linux runner (4 vCPUs) that hits port and process exhaustion and tests block. Locally, Windows has more headroom. Serial is slower, but the only robust option.",
-  "parallelizeTestCollections": false
+  "// parallelizeTestCollections": "On, as everywhere (#277). It was off because several brokers at once found their ports taken: a test picked a port by binding port 0 and closing it again, and the system handed the same port to the next one that asked. Ports come from TestPorts now, each handed out once.",
+  "parallelizeTestCollections": true
 }

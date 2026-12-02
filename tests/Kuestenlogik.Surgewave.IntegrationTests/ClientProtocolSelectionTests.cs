@@ -15,7 +15,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// the Surgewave client itself (no Confluent dependency).
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class ClientProtocolSelectionTests
 {
     private static async Task<SurgewaveRuntime> StartBrokerAsync(CancellationToken cancellationToken, bool kafka = true)

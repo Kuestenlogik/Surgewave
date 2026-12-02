@@ -10,7 +10,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// leads them again after the restart — wiring only the real host has.
 /// </summary>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class OffsetsSurviveRestartTests
 {
     [Fact(Timeout = 240_000)]

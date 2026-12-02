@@ -21,7 +21,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// Integration tests for Surgewave native protocol with both Kafka and native clients.
 /// Tests protocol auto-detection and interoperability between clients.
 /// </summary>
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class NativeProtocolIntegrationTests : IAsyncLifetime
 {
     private readonly ITestOutputHelper _output;

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Kuestenlogik.Surgewave.Clustering.Raft;
+using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -35,7 +36,7 @@ public sealed class RaftHandoverDeliveryTests : IAsyncDisposable
         await leader.StartAsync(CancellationToken.None);
 
         Assert.True(
-            await TestUtilities.WaitForCondition(() => leader.IsLeader, LeadershipTimeout),
+            await leader.WaitForLeadershipAsync(LeadershipTimeout),
             "the node under test has to reach leadership first");
 
         var index = await leader.ProposeAsync(MetadataCommandType.LeaderChanged, [1, 2, 3], CancellationToken.None);
@@ -58,14 +59,13 @@ public sealed class RaftHandoverDeliveryTests : IAsyncDisposable
         await leader.StartAsync(CancellationToken.None);
 
         Assert.True(
-            await TestUtilities.WaitForCondition(() => leader.IsLeader, LeadershipTimeout),
+            await leader.WaitForLeadershipAsync(LeadershipTimeout),
             "the node under test has to reach leadership first");
 
         var index = await leader.ProposeAsync(MetadataCommandType.LeaderChanged, [1, 2, 3], CancellationToken.None);
 
-        var carried = await TestUtilities.WaitForCondition(
-            () => transport.FirstRequestCarrying(index) is not null,
-            LeadershipTimeout);
+        var carried = await TestSignals.WaitForAsync(
+            () => transport.FirstRequestCarrying(index) is not null, () => [transport.Sent], LeadershipTimeout);
         Assert.True(carried, $"entry {index} was never sent to the observer");
 
         var request = transport.FirstRequestCarrying(index)!;
@@ -86,7 +86,7 @@ public sealed class RaftHandoverDeliveryTests : IAsyncDisposable
         await leader.StartAsync(CancellationToken.None);
 
         Assert.True(
-            await TestUtilities.WaitForCondition(() => leader.IsLeader, LeadershipTimeout),
+            await leader.WaitForLeadershipAsync(LeadershipTimeout),
             "the node under test has to reach leadership first");
 
         var index = await leader.ProposeAsync(MetadataCommandType.LeaderChanged, [1], CancellationToken.None);
@@ -107,7 +107,7 @@ public sealed class RaftHandoverDeliveryTests : IAsyncDisposable
         await leader.StartAsync(CancellationToken.None);
 
         Assert.True(
-            await TestUtilities.WaitForCondition(() => leader.IsLeader, LeadershipTimeout),
+            await leader.WaitForLeadershipAsync(LeadershipTimeout),
             "the node under test has to reach leadership first");
 
         var index = await leader.ProposeAsync(MetadataCommandType.LeaderChanged, [1], CancellationToken.None);
@@ -184,6 +184,10 @@ public sealed class RaftHandoverDeliveryTests : IAsyncDisposable
     private sealed class RecordingTransport(IReadOnlyList<int> reachable, IReadOnlyList<int> voters) : IRaftTransport
     {
         private readonly ConcurrentQueue<AppendEntriesRequest> _requests = new();
+        private readonly ChangeSignal _sent = new();
+
+        /// <summary>Completes at the next AppendEntries sent.</summary>
+        public Task Sent => _sent.Next;
 
         public Func<int, bool> AppendSucceedsFor { get; set; } = _ => true;
 
@@ -205,6 +209,7 @@ public sealed class RaftHandoverDeliveryTests : IAsyncDisposable
         public Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct)
         {
             _requests.Enqueue(request);
+            _sent.Notify();
 
             var success = AppendSucceedsFor(peerId);
             var matchIndex = success ? request.PrevLogIndex + request.Entries.Length : 0;

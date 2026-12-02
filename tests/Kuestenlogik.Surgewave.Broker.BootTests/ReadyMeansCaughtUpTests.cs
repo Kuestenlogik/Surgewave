@@ -18,7 +18,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// without the handshake the topic "does not exist" for the first request, every time.
 /// </remarks>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class ReadyMeansCaughtUpTests
 {
     // Far longer than the rest of a broker's startup; the election that precedes catching up comes after it.

@@ -105,14 +105,8 @@ public class SaslIntegrationTests
 
         consumer.Subscribe(TestTopic);
 
-        // Wait for consumer to get partition assignment before consuming
-        // SASL handshake + group join + rebalance can take time
-        await TestUtilities.WaitForCondition(
-            () => consumer.Assignment.Count > 0,
-            TimeSpan.FromSeconds(15),
-            TimeSpan.FromMilliseconds(200));
-
-        // Act - increased timeout to 30s to handle slow SASL auth + group coordination
+        // Act - the consumer is assigned its partitions from inside Consume, after the SASL handshake and the group
+        // join: there is nothing to wait for before it is driven.
         var messages = new List<ConsumeResult<string, string>>();
         var timeout = TimeSpan.FromSeconds(30);
         var deadline = DateTime.UtcNow + timeout;
@@ -157,6 +151,7 @@ public class SaslIntegrationTests
 
         var authErrorReceived = false;
         var errorMessage = "";
+        var authErrorReported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         using var producer = new ProducerBuilder<string, string>(config)
             .SetErrorHandler((_, error) =>
@@ -167,6 +162,7 @@ public class SaslIntegrationTests
                 {
                     authErrorReceived = true;
                     errorMessage = error.Reason;
+                    authErrorReported.TrySetResult();
                 }
             })
             .Build();
@@ -189,8 +185,12 @@ public class SaslIntegrationTests
             authErrorReceived = true;
         }
 
-        // Wait for async error callback if not caught synchronously
-        await TestUtilities.WaitForCondition(() => authErrorReceived, TimeSpan.FromSeconds(5));
+        // The error callback may come after the produce call has returned.
+        if (!authErrorReceived)
+        {
+            try { await authErrorReported.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken); }
+            catch (TimeoutException) { /* asserted below */ }
+        }
 
         // Assert - either we got a ProduceException or the error handler caught it
         Assert.True(authErrorReceived,

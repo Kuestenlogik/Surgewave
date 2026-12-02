@@ -19,7 +19,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// </para>
 /// </summary>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class BrokerBootSmokeTests
 {
     // HeartbeatManager.StartAsync's own line. Present only if the shipped host constructs and starts
@@ -72,6 +71,3 @@ public sealed class BrokerBootSmokeTests
         }
     }
 }
-
-[CollectionDefinition("BrokerBoot", DisableParallelization = true)]
-public sealed class BrokerBootCollection;

@@ -12,7 +12,6 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// partition directories stayed on disk. The embedded runtime wired it, so only the real host shows it.
 /// </summary>
 [Trait("Category", "Integration")]
-[Collection("BrokerBoot")]
 public sealed class TopicSurvivesRestartTests
 {
     [Fact(Timeout = 240_000)]

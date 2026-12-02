@@ -35,7 +35,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// as <see cref="ErrorCode.InvalidMsg"/>.</para>
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
 {
     // Defaults (3s/10s) trip on loaded Linux CI runners — same reasoning as ReplicationTests.
@@ -208,9 +207,9 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
         // The follower has to be in the ISR first: graceful shutdown hands leadership to an ISR
         // member and silently skips the partition otherwise.
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await leader.WaitForAsync(
                 () => leader.ClusterState!.GetIsrSnapshot(tp).Contains(2),
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the follower never joined the ISR, so leadership could not transfer");
 
         // Explicitly, not via DisposeAsync: that path halves the configured timeout with integer
@@ -222,9 +221,9 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
         _leaderDisposed = true;
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await follower.WaitForAsync(
                 () => follower.ClusterState!.GetPartitionState(tp)?.LeaderBrokerId == 2,
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the surviving broker never took leadership of the partition");
 
         Assert.Equal(MessageCount, follower.LogManager.GetLog(tp)!.NextOffset);
@@ -291,10 +290,10 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
 
         // The follower has to have been told about the partitions before it can report them.
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await follower.WaitForAsync(
                 () => Enumerable.Range(0, PartitionCount).All(p =>
                     follower.ClusterState!.GetPartitionState(new SwTopicPartition { Topic = topic, Partition = p }) is not null),
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the follower never learned all partitions of the topic");
 
         var tp = new SwTopicPartition { Topic = topic, Partition = 0 };
@@ -302,9 +301,9 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
         // no eligible leader, logs it and moves on, and the partition is left leaderless. It passes
         // in isolation because the ISR forms quickly — under a loaded suite it does not.
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await leader.WaitForAsync(
                 () => leader.ClusterState!.GetIsrSnapshot(tp).Contains(2),
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the follower never joined the ISR, so leadership could not transfer");
 
         await leader.GracefulShutdownAsync(TimeSpan.FromSeconds(20), cancellationToken);
@@ -312,9 +311,9 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
         _leaderDisposed = true;
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await follower.WaitForAsync(
                 () => follower.ClusterState!.GetPartitionState(new SwTopicPartition { Topic = topic, Partition = 0 })?.LeaderBrokerId == 2,
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the surviving broker never took leadership");
 
         using var promotedAdmin = new AdminClientBuilder(
@@ -354,9 +353,9 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
         var tp = new SwTopicPartition { Topic = topic, Partition = 0 };
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await follower.WaitForAsync(
                 () => follower.ClusterState!.GetPartitionState(tp) is not null,
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the follower never learned the partition");
 
         var originalId = leader.ClusterState!.GetTopic(topic)?.TopicId ?? Guid.Empty;
@@ -364,18 +363,18 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
 
         // The id has to reach the follower over whichever inter-broker wire this cluster settled on.
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await follower.WaitForAsync(
                 () => follower.LogManager.GetTopicMetadata(topic)?.TopicId == originalId,
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             $"the follower never learned the topic id (got {follower.LogManager.GetTopicMetadata(topic)?.TopicId}, expected {originalId})");
 
         // Leadership only transfers to an ISR member: without this wait GracefulShutdownAsync finds
         // no eligible leader, logs it and moves on, and the partition is left leaderless. It passes
         // in isolation because the ISR forms quickly — under a loaded suite it does not.
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await leader.WaitForAsync(
                 () => leader.ClusterState!.GetIsrSnapshot(tp).Contains(2),
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the follower never joined the ISR, so leadership could not transfer");
 
         await leader.GracefulShutdownAsync(TimeSpan.FromSeconds(20), cancellationToken);
@@ -383,9 +382,9 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
         _leaderDisposed = true;
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await follower.WaitForAsync(
                 () => follower.ClusterState!.GetPartitionState(tp)?.LeaderBrokerId == 2,
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the surviving broker never took leadership");
 
         // Same id after promotion, and resolvable by id — that is what a next-gen consumer needs to
@@ -482,9 +481,9 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
         ]);
 
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
+            await leader.WaitForAsync(
                 () => leader.ClusterState!.GetTopic(topic) is not null,
-                timeout: TimeSpan.FromSeconds(60), ct: cancellationToken, output: _output),
+                TimeSpan.FromSeconds(60), cancellationToken),
             "the controller never registered the topic");
 
         var stored = leader.ClusterState!.GetTopic(topic)!;

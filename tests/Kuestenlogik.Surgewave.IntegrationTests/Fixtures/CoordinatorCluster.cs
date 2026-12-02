@@ -140,7 +140,7 @@ public sealed class CoordinatorCluster : IAsyncDisposable
     private async Task StartBrokersAsync()
     {
         // A declared quorum needs every address before any broker starts, so the ports are reserved up front.
-        var ports = ReservePorts(6, System.Net.IPAddress.Parse(_host));
+        var ports = TestPorts.Reserve(6, System.Net.IPAddress.Parse(_host));
         var quorum = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@{_host}:{ports[3 + i]}"));
         var nodes = Enumerable.Range(0, 3).Select(i => $"{i + 1}:{_host}:{ports[i]}:{ports[3 + i]}").ToArray();
 
@@ -173,9 +173,9 @@ public sealed class CoordinatorCluster : IAsyncDisposable
         foreach (var topic in new[] { CoordinatorPartitioner.GroupTopic, CoordinatorPartitioner.TransactionTopic, CoordinatorPartitioner.ShareStateTopic })
         {
             Assert.True(
-                await TestWaitHelpers.WaitForConditionAsync(
+                await Brokers.WaitForAsync(
                     () => Brokers.All(b => Enumerable.Range(0, CoordinatorPartitions).All(p => LeaderOf(b, topic, p) > 0)),
-                    timeout: TimeSpan.FromSeconds(60), output: _output),
+                    TimeSpan.FromSeconds(60)),
                 $"{topic} did not get a leader for every partition on every broker: " + string.Join("; ",
                     Brokers.Select(b => $"broker {b.BrokerId}{(b.IsController ? " (controller)" : "")}: " + string.Join(",",
                         Enumerable.Range(0, CoordinatorPartitions).Select(p => $"{p}->{LeaderOf(b, topic, p)?.ToString() ?? "unknown"}")))));
@@ -189,23 +189,4 @@ public sealed class CoordinatorCluster : IAsyncDisposable
             Topic = topic,
             Partition = partition,
         })?.LeaderBrokerId;
-
-    private static int[] ReservePorts(int count, System.Net.IPAddress address)
-    {
-        var listeners = new List<System.Net.Sockets.TcpListener>(count);
-        try
-        {
-            for (var i = 0; i < count; i++)
-            {
-                var listener = new System.Net.Sockets.TcpListener(address, 0);
-                listener.Start();
-                listeners.Add(listener);
-            }
-            return [.. listeners.Select(l => ((System.Net.IPEndPoint)l.LocalEndpoint).Port)];
-        }
-        finally
-        {
-            foreach (var listener in listeners) listener.Stop();
-        }
-    }
 }

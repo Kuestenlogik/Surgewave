@@ -7,6 +7,7 @@ using Kuestenlogik.Surgewave.Protocol.Kafka;
 using Kuestenlogik.Surgewave.Storage.Engine;
 using Kuestenlogik.Surgewave.Storage.Engine.FileSystem;
 using Microsoft.Extensions.Logging;
+using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 
 namespace Kuestenlogik.Surgewave.IntegrationTests.Fixtures;
@@ -57,7 +58,7 @@ public sealed class SaslBrokerFixture : IAsyncLifetime, IDisposable
         Directory.CreateDirectory(_dataDirectory);
 
         // Find an available port dynamically
-        _actualPort = FindAvailablePort();
+        _actualPort = TestPorts.Reserve();
 
         var config = new BrokerConfig
         {
@@ -162,15 +163,6 @@ public sealed class SaslBrokerFixture : IAsyncLifetime, IDisposable
 
         // Set static instance for backward compatibility
         _instance = this;
-    }
-
-    private static int FindAvailablePort()
-    {
-        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 
     private async Task WaitForBrokerReady(int maxRetries = 30)

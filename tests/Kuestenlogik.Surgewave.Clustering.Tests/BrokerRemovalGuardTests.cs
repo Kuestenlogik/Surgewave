@@ -87,9 +87,7 @@ public sealed class BrokerRemovalGuardTests : IAsyncLifetime
         // leadership every call answers NotController and the guards never run, which
         // would make these tests pass for the wrong reason.
         Assert.True(
-            await TestWaitHelpers.WaitForConditionAsync(
-                () => _raftNode.IsLeader,
-                timeout: TimeSpan.FromSeconds(10), pollInterval: TimeSpan.FromMilliseconds(50)),
+            await _raftNode.WaitForLeadershipAsync(TimeSpan.FromSeconds(10)),
             "the single-node Raft never became leader, so the guards were never reached");
     }
 

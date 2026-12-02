@@ -18,7 +18,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// broker kept its leadership for good: none of the liveness mechanisms sees a broker that is there but not working.
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class LogDirFailureClusterTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private const string Topic = "logdir-failover";

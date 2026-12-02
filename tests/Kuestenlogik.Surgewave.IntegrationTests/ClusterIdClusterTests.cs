@@ -17,7 +17,6 @@ namespace Kuestenlogik.Surgewave.IntegrationTests;
 /// persisted its own id before, so the brokers told clients a fixed default instead of the cluster's id.
 /// </summary>
 [Trait("Category", TestCategories.Integration)]
-[Collection(nameof(BrokerSpawningCollection))]
 public sealed class ClusterIdClusterTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
@@ -37,7 +36,7 @@ public sealed class ClusterIdClusterTests(ITestOutputHelper output) : IAsyncLife
     {
         // A declared quorum needs every address before any broker starts, so the ports are reserved up front; a
         // restarted broker comes back on its own.
-        _ports = ReservePorts(6);
+        _ports = TestPorts.Reserve(6);
         _quorum = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@127.0.0.1:{_ports[3 + i]}"));
         _nodes = [.. Enumerable.Range(0, 3).Select(i => $"{i + 1}:127.0.0.1:{_ports[i]}:{_ports[3 + i]}")];
 
@@ -174,24 +173,5 @@ public sealed class ClusterIdClusterTests(ITestOutputHelper output) : IAsyncLife
     {
         var path = Path.Combine(broker.DataDirectory, "cluster.id");
         return File.Exists(path) ? File.ReadAllText(path) : null;
-    }
-
-    private static int[] ReservePorts(int count)
-    {
-        var listeners = new List<TcpListener>(count);
-        try
-        {
-            for (var i = 0; i < count; i++)
-            {
-                var listener = new TcpListener(IPAddress.Loopback, 0);
-                listener.Start();
-                listeners.Add(listener);
-            }
-            return [.. listeners.Select(l => ((IPEndPoint)l.LocalEndpoint).Port)];
-        }
-        finally
-        {
-            foreach (var listener in listeners) listener.Stop();
-        }
     }
 }

@@ -28,7 +28,7 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 /// <c>RaftSplitVoteTests</c> holds the node to it.
 /// </para>
 /// <para>
-/// Not in the BrokerBoot collection: each broker is on ports reserved for it and in a directory of its own, so the
+/// Each broker is on ports reserved for it and in a directory of its own, so the
 /// class needs no turn.
 /// </para>
 /// </remarks>
