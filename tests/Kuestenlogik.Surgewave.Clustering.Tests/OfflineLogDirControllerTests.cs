@@ -70,6 +70,16 @@ public sealed class OfflineLogDirControllerTests : IAsyncLifetime
             InterBrokerProtocolFeature.Native, replicationPort: null);
         Assert.True(_membership.TryGetBrokerEpoch(FailedBrokerId, out _failedBrokerEpoch));
 
+        // And the one that takes over, registered and unfenced by the heartbeat that says it applied its
+        // registration: a broker the membership does not know is fenced (#334), and elected for nothing.
+        _membership.ApplyReplicatedRegistration(
+            SurvivorBrokerId, Guid.NewGuid(), epoch: 4, "10.0.0.8", 9092, rack: null,
+            InterBrokerProtocolFeature.Native, replicationPort: null);
+        Assert.Equal(
+            ClusterRpcStatus.None,
+            _membership.Heartbeat(new BrokerHeartbeatInput(
+                SurvivorBrokerId, 4, CurrentMetadataOffset: 4, WantFence: false, WantShutDown: false, OfflineLogDirs: [])).Status);
+
         _controller.SetRaftNode(_raftNode);
         await _controller.StartAsync(CancellationToken.None);
 

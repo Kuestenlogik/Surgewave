@@ -644,7 +644,8 @@ builder.Services.AddSingleton(sp =>
     // Every topic and every topic config change goes through the controller into the metadata log, whatever the entry
     // point (#214, #119).
     var topics = new MetadataLogTopics(
-        controller, controller, sp.GetRequiredService<ClusterState>(), logManager, sp.GetRequiredService<ClusteringConfig>().BrokerId);
+        controller, controller, sp.GetRequiredService<ClusterState>(), logManager, sp.GetRequiredService<ClusteringConfig>().BrokerId,
+        controller.IsFencedBroker);
     logManager.RouteTopicCreation(topics);
     logManager.RouteTopicConfigChanges(topics);
     return controller;

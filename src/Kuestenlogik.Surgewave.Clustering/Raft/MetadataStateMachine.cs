@@ -216,7 +216,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
 
         _clusterState.AddTopic(topic);
         foreach (var assignment in cmd.Assignments ?? [])
-            Assign(cmd.Name, assignment.Partition, assignment.Replicas, assignment.MinIsr, assignment.Isr);
+            Assign(cmd.Name, assignment.Partition, assignment.Replicas, assignment.MinIsr, assignment.Isr, assignment.Leader);
         LogTopicCreated(cmd.Name, cmd.PartitionCount, cmd.ReplicationFactor);
     }
 
@@ -236,7 +236,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
 
         // The assignments first: whoever sees the topic's new count finds every partition up to it assigned.
         foreach (var assignment in cmd.Assignments)
-            Assign(cmd.Topic, assignment.Partition, assignment.Replicas, assignment.MinIsr, assignment.Isr);
+            Assign(cmd.Topic, assignment.Partition, assignment.Replicas, assignment.MinIsr, assignment.Isr, assignment.Leader);
         _clusterState.ExtendTopic(cmd.Topic, cmd.PartitionCount);
         LogPartitionsAdded(cmd.Topic, cmd.PartitionCount);
     }
@@ -249,14 +249,14 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         var cmd = JsonSerializer.Deserialize(data, ClusteringJsonContext.Default.PartitionAssignedCommand);
         if (cmd == null) return;
 
-        Assign(cmd.Topic, cmd.Partition, cmd.Replicas, cmd.MinIsr, cmd.Isr);
+        Assign(cmd.Topic, cmd.Partition, cmd.Replicas, cmd.MinIsr, cmd.Isr, cmd.Leader);
     }
 
     // A partition's replicas, from a topic's creation or a later assignment.
-    private void Assign(string topic, int partition, List<int> replicas, int minIsr, List<int>? isr)
+    private void Assign(string topic, int partition, List<int> replicas, int minIsr, List<int>? isr, int? leader)
     {
         var tp = new TopicPartition { Topic = topic, Partition = partition };
-        _clusterState.AssignReplicas(tp, replicas, minIsr, isr);
+        _clusterState.AssignReplicas(tp, replicas, minIsr, isr, leader);
 
         // The same half ApplyLeaderChanged was missing (#165), in the place a new topic actually
         // goes through: creating one commits TopicCreated and PartitionAssigned and NEVER a
@@ -430,7 +430,13 @@ public sealed record TopicCreatedCommand(
 /// them, whose logs are as empty as the leader's. Null in an entry written before 0.8.0, which starts with the leader
 /// alone as it did then. Not applied to a partition that exists: its ISR is what its leader reported since.
 /// </param>
-public sealed record PartitionAssignment(int Partition, List<int> Replicas, int MinIsr, List<int>? Isr = null);
+public sealed record PartitionAssignment(
+    int Partition,
+    List<int> Replicas,
+    int MinIsr,
+    List<int>? Isr = null,
+    // The replica that leads the new partition where it is not the first: the first that is not fenced (#334).
+    int? Leader = null);
 
 /// <summary>
 /// Command to delete a topic.
@@ -452,7 +458,9 @@ public sealed record PartitionAssignedCommand(
     List<int> Replicas,
     int MinIsr,
     // As PartitionAssignment.Isr: where a new partition starts, null in an entry written before 0.8.0.
-    List<int>? Isr = null
+    List<int>? Isr = null,
+    // As PartitionAssignment.Leader.
+    int? Leader = null
 );
 
 /// <summary>

@@ -156,6 +156,15 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     public Task OfficeChanged => _leadershipFollowed.Next;
 
     /// <summary>
+    /// Completes when this broker has done what a controller does as it takes office: its registration, the
+    /// failures and fences it found, and a leader for the partitions that had none. A test that writes to the
+    /// metadata log itself waits for it, so that the last of these does not answer its entry.
+    /// </summary>
+    internal Task OfficeTaken => _officeTaken.Task;
+
+    private volatile TaskCompletionSource _officeTaken = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
     /// The loop of the reign this controller is in or was in last — test-only (via InternalsVisibleTo), so a test
     /// can wait for it to end with the reign.
     /// </summary>
@@ -254,6 +263,12 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         {
             if (brokerId == _config.BrokerId && incarnationId == _lifecycleIncarnation)
                 _heartbeatNow?.Invoke();
+
+            // A broker that registers anew has restarted and starts fenced, and no fence entry says so (#334): what
+            // it led before it went is moved as for a broker that is fenced while it runs. A registration applied
+            // again under the same incarnation leaves the broker as it was, unfenced, and moves nothing.
+            if (_isController && brokerId != _config.BrokerId && membership.IsKnownFenced(brokerId))
+                _background.Start(() => HandleBrokerFencedAsync(brokerId));
         };
 
         // And what the fence drives (#326), once it is in the log and applied here: a broker that is fenced leads
@@ -302,9 +317,28 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
 
     /// <summary>
     /// Whether the membership holds <paramref name="brokerId"/> to be fenced. A broker it has no registration of
-    /// is not: without a membership, and for a broker only the cluster state knows, there is no fence to ask for.
+    /// is: one the cluster state knows from the configuration alone has not registered yet, and has caught up with
+    /// nothing (#334). Without a membership there is no fence to ask for.
     /// </summary>
-    private bool IsFenced(int brokerId) => _membership?.IsKnownFenced(brokerId) ?? false;
+    private bool IsFenced(int brokerId) => _membership?.IsBrokerFenced(brokerId) ?? false;
+
+    /// <summary>
+    /// Whether <paramref name="brokerId"/> is fenced, for the broker that checks a client's replica assignment
+    /// before it asks the controller (#334).
+    /// </summary>
+    public bool IsFencedBroker(int brokerId) => IsFenced(brokerId);
+
+    /// <summary>
+    /// Who leads a new partition with <paramref name="replicas"/>: the first of them that may lead (#334). A
+    /// client's own assignment may name a fenced broker first; Kafka's controller starts the partition with the
+    /// first of its replicas that is active. Null where the first replica leads, or none may: then the first does,
+    /// as before, and is replaced when it is found fenced.
+    /// </summary>
+    private int? FirstLeader(List<int> replicas)
+    {
+        var first = replicas.FindIndex(IsEligibleLeader);
+        return first > 0 ? replicas[first] : null;
+    }
 
     /// <summary>
     /// The registered brokers that are not fenced, in the order of their ids: where the replicas of a new topic or
@@ -492,6 +526,8 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                     // Became Raft leader = became controller (locked bump, shares the push fence).
                     _reign = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
                     var ct = _reign.Token;
+                    var officeTaken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _officeTaken = officeTaken;
                     _isController = true;
                     var epoch = _clusterState.BecomeController(_config.BrokerId);
                     LogBecameRaftLeader(_config.BrokerId, epoch);
@@ -500,7 +536,17 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                     // registration via Raft (carry incarnation + level + replication port so the committed
                     // entry rebuilds the membership store faithfully; #72 Inc5).
                     // Off this thread, as the controller loop: it is the node's, in the middle of its election.
-                    _background.Start(() => TakeOfficeAsync(ct));
+                    _background.Start(async () =>
+                    {
+                        try
+                        {
+                            await TakeOfficeAsync(ct).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            officeTaken.TrySetResult();
+                        }
+                    });
 
                     // Start controller loop
                     _controllerTask = Task.Run(() => ControllerLoopAsync(ct), ct);
@@ -1032,7 +1078,11 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// after its lag time, as any other.
     /// </remarks>
     private List<int> InitialIsr(List<int> replicas)
-        => [.. replicas.Where((replica, position) => position == 0 || IsEligibleLeader(replica))];
+    {
+        // With its leader, whoever that is: the first replica, where none of them may lead.
+        var leader = FirstLeader(replicas) ?? (replicas.Count > 0 ? replicas[0] : -1);
+        return [.. replicas.Where(replica => replica == leader || IsEligibleLeader(replica))];
+    }
 
     private async Task<bool> CreateTopicInTurnAsync(
         string topic,
@@ -1071,7 +1121,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                 List<int> replicas = replicaAssignment is not null
                     ? [.. replicaAssignment[p]]
                     : PlaceReplicas(brokerIds, p, replicationFactor);
-                return new PartitionAssignment(p, replicas, _config.MinInSyncReplicas, InitialIsr(replicas));
+                return new PartitionAssignment(p, replicas, _config.MinInSyncReplicas, InitialIsr(replicas), FirstLeader(replicas));
             })
             .ToList();
 
@@ -1125,7 +1175,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         {
             var replicas = PlaceReplicas(brokerIds, partition, replicationFactor);
             var assignCmd = new PartitionAssignedCommand(
-                topic, partition, replicas, _config.MinInSyncReplicas, InitialIsr(replicas));
+                topic, partition, replicas, _config.MinInSyncReplicas, InitialIsr(replicas), FirstLeader(replicas));
             var assignData = JsonSerializer.SerializeToUtf8Bytes(assignCmd, ClusteringJsonContext.Default.PartitionAssignedCommand);
 
             var index = await ProposeAsync(MetadataCommandType.PartitionAssigned, assignData, ct);

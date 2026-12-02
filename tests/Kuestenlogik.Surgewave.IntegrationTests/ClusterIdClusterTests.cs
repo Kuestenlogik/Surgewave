@@ -42,6 +42,10 @@ public sealed class ClusterIdClusterTests(ITestOutputHelper output) : IAsyncLife
 
         for (var i = 0; i < 3; i++)
             _brokers[i] = await StartBrokerAsync(i);
+
+        // What a host does before it lets clients in: every broker has caught up with the metadata log and is
+        // unfenced. A topic asked for before that is placed nowhere (#334): no broker may lead it yet.
+        await Task.WhenAll(_brokers.Select(b => b!.WaitForMetadataCaughtUpAsync(TestContext.Current.CancellationToken)));
     }
 
     public async ValueTask DisposeAsync()

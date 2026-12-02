@@ -177,6 +177,64 @@ public sealed class FencedBrokerControllerTests : IAsyncLifetime
         });
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task AClientsOwnAssignmentIsLedByItsFirstReplicaThatIsNotFenced()
+    {
+        // The first replica of an assignment led the new partition whoever it was (#334); Kafka's controller starts
+        // it with the first that is active, and with the active ones in sync.
+        var ct = TestContext.Current.CancellationToken;
+        await FenceAsync(ct);
+
+        Assert.True(await _controller.CreateTopicAsync(
+            "assigned", 2, 2, config: null,
+            replicaAssignment: [[FencedBrokerId, OtherBrokerId], [SelfBrokerId, FencedBrokerId]], ct));
+
+        var first = new TopicPartition { Topic = "assigned", Partition = 0 };
+        var second = new TopicPartition { Topic = "assigned", Partition = 1 };
+        Assert.Equal([FencedBrokerId, OtherBrokerId], _state.ReplicasOf(first)); // the preferred leader stays the first
+        Assert.Equal(OtherBrokerId, _state.GetPartitionState(first)!.LeaderBrokerId);
+        Assert.Equal([OtherBrokerId], _state.GetIsrSnapshot(first));
+        Assert.Equal(SelfBrokerId, _state.GetPartitionState(second)!.LeaderBrokerId);
+        Assert.Equal([SelfBrokerId], _state.GetIsrSnapshot(second));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task ABrokerThatRegistersAnewLosesWhatItLedBeforeItRestarted()
+    {
+        // A new registration starts fenced and no fence entry says so (#334): what the broker led stayed with it
+        // until the failure detector noticed, or the next controller looked.
+        var ct = TestContext.Current.CancellationToken;
+        var led = Partition("led-by-restarted", leader: FencedBrokerId, FencedBrokerId, OtherBrokerId);
+
+        _membership.ApplyReplicatedRegistration(
+            FencedBrokerId, Guid.NewGuid(), epoch: 99, "127.0.0.1", TestPorts.Reserve(1)[0], rack: null,
+            InterBrokerProtocolFeature.Native, replicationPort: null);
+
+        await UntilAsync(() => _state.GetPartitionState(led)!.LeaderBrokerId == OtherBrokerId, ct);
+        Assert.Equal([FencedBrokerId, OtherBrokerId], _state.GetIsrSnapshot(led).Order());
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task ABrokerKnownFromTheConfigurationAloneIsFencedUntilItRegisters()
+    {
+        // A broker the cluster state holds from ClusterNodes and the membership has no registration of was taken
+        // as unfenced (#334): replicas were placed on it first, and it was elected.
+        var ct = TestContext.Current.CancellationToken;
+        const int configured = 9;
+        _state.AddBroker(new BrokerNode { BrokerId = configured, Host = "127.0.0.1", Port = TestPorts.Reserve(1)[0] });
+
+        Assert.True(await _controller.CreateTopicAsync("before-it-registers", 6, 3, config: null, replicaAssignment: null, ct));
+        Assert.All(Enumerable.Range(0, 6), partition => Assert.DoesNotContain(
+            configured, _state.ReplicasOf(new TopicPartition { Topic = "before-it-registers", Partition = partition })));
+
+        var tp = new TopicPartition { Topic = "names-the-configured", Partition = 0 };
+        _state.AssignReplicas(tp, [OtherBrokerId, configured], 1);
+        _state.UpdateIsr(tp, [OtherBrokerId, configured]);
+        _state.ElectLeader(tp, OtherBrokerId);
+        Assert.True(await _controller.ElectLeaderAsync(tp, preferredLeader: configured, ct));
+        Assert.Equal(OtherBrokerId, _state.GetPartitionState(tp)!.LeaderBrokerId);
+    }
+
     private TopicPartition Partition(string topic, int leader, params int[] isr)
     {
         var tp = new TopicPartition { Topic = topic, Partition = 0 };

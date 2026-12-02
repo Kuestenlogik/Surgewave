@@ -160,6 +160,25 @@ public sealed class MetadataLogTopicsTests : IDisposable
         Assert.Empty(_controller.Asked);
     }
 
+    // #334 — a partition none of whose replicas can lead it is refused with Kafka's message; one fenced replica
+    // among them is not, and the controller starts the partition with another.
+    [Fact]
+    public async Task AReplicaAssignmentWhoseReplicasAreAllFencedIsRefused()
+    {
+        JoinTheCluster();
+        _clusterState.AddBroker(new BrokerNode { BrokerId = 2, Host = "localhost", Port = 9093 });
+        _clusterState.AddBroker(new BrokerNode { BrokerId = 3, Host = "localhost", Port = 9094 });
+        var topics = new MetadataLogTopics(_controller, _controller, _clusterState, _logManager, BrokerId, isFenced: id => id != BrokerId);
+
+        var refused = await Assert.ThrowsAsync<InvalidReplicaAssignmentException>(
+            () => topics.CreateTopicAsync("orders", 2, 2, config: null, [[BrokerId, 2], [2, 3]], _ct));
+
+        Assert.Equal(
+            "All brokers specified in the manual partition assignment for partition 1 are fenced or in controlled shutdown.",
+            refused.Message);
+        Assert.Empty(_controller.Asked);
+    }
+
     [Fact]
     public async Task ATopicWithMoreReplicasThanTheClusterHasBrokersIsRefused()
     {

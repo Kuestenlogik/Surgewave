@@ -133,4 +133,23 @@ public sealed class InvalidReplicaAssignmentException(string message) : Exceptio
         }
         return null;
     }
+
+    /// <summary>
+    /// The first partition of <paramref name="replicaAssignment"/> whose replicas are all fenced (#334): none of
+    /// them can lead it. The message is Kafka's.
+    /// </summary>
+    /// <param name="replicaAssignment">The replicas of each partition, as the client chose them.</param>
+    /// <param name="firstPartition">The partition the first entry is for.</param>
+    /// <param name="isFenced">Whether a broker is fenced.</param>
+    public static InvalidReplicaAssignmentException? ForFencedBrokers(
+        IReadOnlyList<IReadOnlyList<int>> replicaAssignment, int firstPartition, Func<int, bool> isFenced)
+    {
+        for (var i = 0; i < replicaAssignment.Count; i++)
+        {
+            if (replicaAssignment[i].Count > 0 && replicaAssignment[i].All(isFenced))
+                return new InvalidReplicaAssignmentException(
+                    $"All brokers specified in the manual partition assignment for partition {firstPartition + i} are fenced or in controlled shutdown.");
+        }
+        return null;
+    }
 }

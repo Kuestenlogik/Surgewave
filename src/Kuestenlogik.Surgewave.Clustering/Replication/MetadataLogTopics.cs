@@ -11,7 +11,12 @@ namespace Kuestenlogik.Surgewave.Clustering.Replication;
 /// the topic's replicas, and a broker that takes a partition over runs it with the topic's config (#119).
 /// </summary>
 public sealed class MetadataLogTopics(
-    IClusterTopicCreator creator, IClusterTopicConfigWriter configWriter, ClusterState clusterState, LogManager logManager, int brokerId)
+    IClusterTopicCreator creator,
+    IClusterTopicConfigWriter configWriter,
+    ClusterState clusterState,
+    LogManager logManager,
+    int brokerId,
+    Func<int, bool>? isFenced = null)
     : ITopicCreator, ITopicConfigWriter
 {
     /// <inheritdoc />
@@ -35,6 +40,11 @@ public sealed class MetadataLogTopics(
         if (replicaAssignment is not null
             && InvalidReplicaAssignmentException.ForUnknownBroker(replicaAssignment, id => clusterState.GetBroker(id) is not null) is { } unknown)
             throw unknown;
+
+        // Nor a partition none of whose replicas can lead it (#334): they are all fenced.
+        if (replicaAssignment is not null && isFenced is not null
+            && InvalidReplicaAssignmentException.ForFencedBrokers(replicaAssignment, 0, isFenced) is { } fenced)
+            throw fenced;
 
         // Without a placement of the client's the controller places the replicas, one broker each: more replicas
         // than brokers cannot be placed, and are refused as Kafka's controller refuses them (#315) instead of
@@ -95,6 +105,9 @@ public sealed class MetadataLogTopics(
 
             if (InvalidReplicaAssignmentException.ForUnknownBroker(replicaAssignment, id => clusterState.GetBroker(id) is not null) is { } unknown)
                 throw unknown;
+            if (isFenced is not null
+                && InvalidReplicaAssignmentException.ForFencedBrokers(replicaAssignment, known.PartitionCount, isFenced) is { } fenced)
+                throw fenced;
         }
         else if (replicationFactor > clusterState.Brokers.Count)
         {

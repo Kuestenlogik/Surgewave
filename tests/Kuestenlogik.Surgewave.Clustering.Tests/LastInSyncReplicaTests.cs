@@ -221,6 +221,9 @@ public sealed class LastInSyncReplicaTests : IAsyncLifetime
         var index = await _raftNode.ProposeAsync(MetadataCommandType.LeaderChanged, data, ct);
         Assert.True(await _raftNode.WaitForCommitOfAsync(index, data, Bound, ct));
 
+        // Committed is not applied yet: the state machine says when it is.
+        await PartitionAsync(state => state.LeaderBrokerId != Other, ct);
+
         var partition = _state.GetPartitionState(Tp)!;
         Assert.Equal(-1, partition.LeaderBrokerId);
         Assert.Equal(epoch + 1, partition.LeaderEpoch);
@@ -254,9 +257,13 @@ public sealed class LastInSyncReplicaTests : IAsyncLifetime
         {
             var changed = _state.MembershipChanged;
             if (_controller.IsController)
-                return;
+                break;
             await changed.WaitAsync(Bound, ct);
         }
+
+        // And has done what it does as it takes office, the last of which is to elect a leader where there is none:
+        // that answered the entry of ALeaderChangeToNoLeaderInTheLogLeavesTheIsrAsItIs when it ran after it.
+        await _controller.OfficeTaken.WaitAsync(Bound, ct);
     }
 
     // Past the failure count: the health check reports it failed, to the controller.

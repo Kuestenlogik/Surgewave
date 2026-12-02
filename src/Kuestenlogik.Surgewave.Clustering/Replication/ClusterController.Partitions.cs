@@ -102,7 +102,8 @@ public sealed partial class ClusterController
                 List<int> replicas = replicaAssignment is not null
                     ? [.. replicaAssignment[i]]
                     : PlaceReplicas(brokerIds, partition, replicationFactor);
-                return new PartitionAssignment(partition, replicas, _config.MinInSyncReplicas, InitialIsr(replicas));
+                return new PartitionAssignment(
+                    partition, replicas, _config.MinInSyncReplicas, InitialIsr(replicas), FirstLeader(replicas));
             })
             .ToList();
 

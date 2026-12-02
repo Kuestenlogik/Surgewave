@@ -136,6 +136,19 @@ topic were placed on all of them alike. The fence now drives what it drives in K
 The failure detector and the broker session stay two mechanisms: the detector still takes a broker that does not
 answer out of its ISRs and moves what it leads, on its own timeout.
 
+### A client's own assignment, a restarted broker and a broker that has not registered yet (#334)
+
+Three places still took a fenced broker as any other:
+
+- A replica assignment of the client's (CreateTopics, CreatePartitions) whose first replica is fenced: the new
+  partition was led by it. It is led by the first of its replicas that is not fenced, and starts with the unfenced
+  ones in sync; the replicas stay in the client's order, so the first is still the preferred leader. An assignment
+  with a partition whose replicas are all fenced is refused with `INVALID_REPLICA_ASSIGNMENT`, as Kafka refuses it.
+- A broker that restarts registers anew and starts fenced, which no fence entry says: what it led before it went
+  stayed with it until the failure detector noticed. The controller moves it when the registration is applied.
+- A broker the cluster knows from `ClusterNodes` alone, before it has registered, was taken as unfenced: replicas
+  of a new topic were placed on it first, and it could be elected. It is fenced until it registers and is unfenced.
+
 ### Which brokers are fenced is in the metadata log (#320)
 
 A broker's fence state was known to the controller alone, and there only for brokers that had sent it a heartbeat.

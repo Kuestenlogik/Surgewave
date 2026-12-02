@@ -66,6 +66,10 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
         Assert.True(await node.WaitForLeadershipAsync(TimeSpan.FromSeconds(30)), "the node never led");
         var term = node.CurrentTerm;
 
+        // The peers stand by the other leader from here: with their pre-votes this node, a follower again, won the
+        // next term when its election timeout of 100 to 200 ms ran out before the assertions below were reached,
+        // and was a leader again, of another term.
+        transport.RefusePreVotes = true;
         await node.HandleAppendEntriesAsync(new AppendEntriesRequest(term, 2, 0, 0, [], 0), ct);
 
         // Never "Leader, leader 2": a node that names another leader is not one.
@@ -118,6 +122,9 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
     {
         public bool HoldVotes { get; init; }
 
+        /// <summary>From when it is set, the peers grant no pre-vote: they hear from a leader.</summary>
+        public volatile bool RefusePreVotes;
+
         public TaskCompletionSource VoteRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public IReadOnlyList<int> GetPeerIds() => [2, 3];
@@ -125,7 +132,7 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
         public Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct) => Task.FromResult(true);
 
         public Task<PreVoteResponse> SendPreVoteAsync(int peerId, PreVoteRequest request, CancellationToken ct)
-            => Task.FromResult(new PreVoteResponse(request.ProposedTerm - 1, true));
+            => Task.FromResult(new PreVoteResponse(request.ProposedTerm - 1, !RefusePreVotes));
 
         public async Task<RequestVoteResponse> SendRequestVoteAsync(int peerId, RequestVoteRequest request, CancellationToken ct)
         {

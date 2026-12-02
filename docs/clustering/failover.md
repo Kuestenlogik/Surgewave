@@ -47,7 +47,10 @@ nothing, and the controller elects another in-sync replica for what it leads —
 has no leader until the broker is unfenced. The replicas of a new topic are placed on unfenced brokers; a fenced
 one gets a replica only where the unfenced do not carry the replication factor, and never the first, which leads.
 A broker that starts is fenced until the controller has heard that it applied its own registration, and reports
-ready only then.
+ready only then; so is a broker that restarts, which loses what it led when its new registration is applied, and
+a broker the cluster knows from `ClusterNodes` alone. A replica assignment of the client's that names a fenced
+broker first is taken, and the partition is led by the first of its replicas that is not fenced; an assignment
+with a partition whose replicas are all fenced is refused with `INVALID_REPLICA_ASSIGNMENT`.
 
 ```json
 {

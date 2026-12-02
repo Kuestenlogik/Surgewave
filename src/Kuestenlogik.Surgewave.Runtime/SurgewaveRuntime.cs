@@ -681,7 +681,8 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             clusteringConfig);
         // Every topic and every topic config change goes through the controller into the metadata log, whatever the
         // entry point (#214, #119).
-        var topics = new MetadataLogTopics(_clusterController, _clusterController, _clusterState, _logManager!, clusteringConfig.BrokerId);
+        var topics = new MetadataLogTopics(
+            _clusterController, _clusterController, _clusterState, _logManager!, clusteringConfig.BrokerId, _clusterController.IsFencedBroker);
         _logManager!.RouteTopicCreation(topics);
         _logManager.RouteTopicConfigChanges(topics);
 
