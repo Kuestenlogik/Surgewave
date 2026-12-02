@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Kuestenlogik.Surgewave.Clustering.Raft;
 using Kuestenlogik.Surgewave.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -77,6 +78,29 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
         Assert.Equal(2, node.LeaderId);
     }
 
+    [Fact]
+    public async Task ALeaderThatAPeerDeposesSendsNoEntriesInTheTermItDoesNotLead()
+    {
+        // The request to a peer was put together outside the node's lock, from the term the node had by then: a
+        // leader that one peer's answer had just deposed sent the next peer its entries under the new term, which
+        // another node leads. That node took it for a second leader of its term, followed it, and replaced entries
+        // it had committed with the deposed leader's (#342).
+        var ct = TestContext.Current.CancellationToken;
+        var transport = new ScriptedTransport();
+        await using var node = NewNode(transport);
+        await node.StartAsync(ct);
+        Assert.True(await node.WaitForLeadershipAsync(TimeSpan.FromSeconds(30)), "the node never led");
+
+        // The next peer asked answers from a newer term; the node is a follower from then and is granted no
+        // pre-vote. Its first campaign, an election timeout later, says the round that deposed it is over.
+        transport.RefusePreVotes = true;
+        transport.Depose = true;
+        await transport.CampaignedAfterDeposed.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        Assert.False(node.IsLeader);
+        Assert.Empty(transport.SentAfterDeposed);
+    }
+
     private RaftNode NewNode(IRaftTransport transport)
     {
         var directory = Path.Combine(Path.GetTempPath(), "surgewave-raft-votes-" + Guid.NewGuid().ToString("N"));
@@ -127,12 +151,27 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
 
         public TaskCompletionSource VoteRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>From when it is set, the next peer that is sent entries answers from the term after the request's.</summary>
+        public volatile bool Depose;
+
+        private int _deposed;
+
+        /// <summary>What the node sent its peers after one of them had deposed it.</summary>
+        public ConcurrentQueue<AppendEntriesRequest> SentAfterDeposed { get; } = new();
+
+        /// <summary>Completes when the deposed node asks for a pre-vote, which it does an election timeout later.</summary>
+        public TaskCompletionSource CampaignedAfterDeposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public IReadOnlyList<int> GetPeerIds() => [2, 3];
 
         public Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct) => Task.FromResult(true);
 
         public Task<PreVoteResponse> SendPreVoteAsync(int peerId, PreVoteRequest request, CancellationToken ct)
-            => Task.FromResult(new PreVoteResponse(request.ProposedTerm - 1, !RefusePreVotes));
+        {
+            if (Volatile.Read(ref _deposed) == 1)
+                CampaignedAfterDeposed.TrySetResult();
+            return Task.FromResult(new PreVoteResponse(request.ProposedTerm - 1, !RefusePreVotes));
+        }
 
         public async Task<RequestVoteResponse> SendRequestVoteAsync(int peerId, RequestVoteRequest request, CancellationToken ct)
         {
@@ -143,7 +182,17 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
         }
 
         public Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct)
-            => Task.FromResult(new AppendEntriesResponse(request.Term, true, request.PrevLogIndex + request.Entries.Length));
+        {
+            if (Depose)
+            {
+                // Answered at once, as the other answers here: the node goes on to its next peer in the same round.
+                if (Interlocked.Exchange(ref _deposed, 1) == 0)
+                    return Task.FromResult(new AppendEntriesResponse(request.Term + 1, false, 0));
+                SentAfterDeposed.Enqueue(request);
+            }
+
+            return Task.FromResult(new AppendEntriesResponse(request.Term, true, request.PrevLogIndex + request.Entries.Length));
+        }
     }
 
     private sealed class NoOpStateMachine : IRaftStateMachine

@@ -1832,10 +1832,21 @@ public sealed partial class RaftNode : IAsyncDisposable
             int prevLogTerm;
             RaftLogEntry[] entries;
             long logEndAtSending;
+            int term;
+            long leaderCommit;
             var sentAt = DateTimeOffset.UtcNow;
 
             lock (_lock)
             {
+                // Only a leader sends, and under the term it leads, read with the entries (#342). The term was read
+                // after the lock was let go and whether the node still led was not asked: a leader that one peer's
+                // answer had deposed sent the next peer of the same round its entries under the newer term, which
+                // another node leads — that node followed it and replaced committed entries with these.
+                if (_state != RaftState.Leader)
+                    return;
+
+                term = _currentTerm;
+                leaderCommit = _commitIndex;
                 logEndAtSending = LastLogIndex;
                 if (!_nextIndex.TryGetValue(peerId, out var nextIndex))
                     return;
@@ -1851,12 +1862,12 @@ public sealed partial class RaftNode : IAsyncDisposable
             }
 
             var request = new AppendEntriesRequest(
-                _currentTerm,
+                term,
                 NodeId,
                 prevLogIndex,
                 prevLogTerm,
                 entries,
-                _commitIndex
+                leaderCommit
             );
 
             var response = await _transport.SendAppendEntriesAsync(peerId, request, ct);
@@ -1871,6 +1882,10 @@ public sealed partial class RaftNode : IAsyncDisposable
                 {
                     BecomeFollower(response.Term);
                     deposed = true;
+                }
+                else if (_state != RaftState.Leader || _currentTerm != term)
+                {
+                    // An answer to a term this node does not lead any more says nothing of the one it is in (#342).
                 }
                 else if (response.Success)
                 {

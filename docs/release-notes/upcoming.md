@@ -97,6 +97,16 @@ record without a key. They still write to and read from partition 0 alone.
 take an `IPayloadProducer`, which the broker registers; the MQTT adapter no longer takes a `LogManager`. What these
 adapters wrote before is not readable as records and is not converted.
 
+### A deposed leader of the metadata log sends nothing in the term that deposed it (#342)
+
+A leader that learned of a newer term from one node's answer could send the next node its entries under that newer
+term, which another node leads: the request was put together after the node's lock was let go, from the term the
+node had by then, and whether it still led was not asked. The node that led the newer term took it for a second
+leader of its term ("Election safety violated"), followed it, and replaced entries it had committed with the
+deposed leader's. A node now sends entries only while it leads, under the term it leads, and an answer to a request
+of a term it no longer leads changes nothing but the term. Found by the tests for #341, where a leader cut off with
+an uncommitted entry came back to a cluster that had moved on.
+
 ### DescribeQuorum is what Kafka's tools read (#340)
 
 `kafka-metadata-quorum.sh describe` did not work against a Surgewave cluster, for four reasons. DescribeQuorum was
