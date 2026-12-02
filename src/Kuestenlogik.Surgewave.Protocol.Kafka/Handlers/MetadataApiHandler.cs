@@ -31,7 +31,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
     }
 
     /// <summary>
-    /// Sets how DescribeCluster learns whether a broker is fenced — ClusterMembershipService.IsKnownFenced.
+    /// Sets how Metadata and DescribeCluster learn whether a broker is fenced — ClusterMembershipService.IsKnownFenced.
     /// Not IsBrokerFenced: it answers "fenced" for every broker it has not registered, and only the controller
     /// registers brokers, so any other broker would report the whole cluster fenced.
     /// </summary>
@@ -388,13 +388,18 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
 
         if (_clusterState != null && _clusterState.Brokers.Count > 0)
         {
-            brokers = _clusterState.Brokers.Values.Select(b => new MetadataResponse.MetadataResponseBroker
-            {
-                NodeId = b.BrokerId,
-                Host = b.Host,
-                Port = b.Port,
-                Rack = b.Rack
-            }).ToList();
+            // Not the fenced ones (#326), as Kafka's broker names its unfenced brokers only: a fenced broker has
+            // not caught up with the metadata log or has gone silent, leads nothing and is not for a client to
+            // connect to. A replica list may still name it; DescribeCluster tells who asks for the fenced ones.
+            brokers = _clusterState.Brokers.Values
+                .Where(b => !_isKnownFenced(b.BrokerId))
+                .Select(b => new MetadataResponse.MetadataResponseBroker
+                {
+                    NodeId = b.BrokerId,
+                    Host = b.Host,
+                    Port = b.Port,
+                    Rack = b.Rack
+                }).ToList();
             controllerId = ControllerToName(_clusterState.ControllerId);
         }
         else

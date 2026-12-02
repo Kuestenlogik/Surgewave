@@ -72,6 +72,24 @@ public sealed class DescribeClusterTests : IDisposable
     }
 
     [Fact]
+    public async Task MetadataDoesNotNameAFencedBroker()
+    {
+        // Metadata named every registered broker (#326): a client connected to one that had gone silent, or that
+        // had not caught up with the metadata log yet. Kafka's broker names the unfenced ones.
+        var cluster = new ClusterState { ControllerId = 1 };
+        cluster.AddBroker(new BrokerNode { BrokerId = 1, Host = "10.0.0.1", Port = 9092 });
+        cluster.AddBroker(new BrokerNode { BrokerId = 2, Host = "10.0.0.2", Port = 9092 });
+        cluster.AddBroker(new BrokerNode { BrokerId = 3, Host = "10.0.0.3", Port = 9092 });
+        _handler.SetClusterState(cluster);
+        _handler.SetBrokerFencing(id => id == 2);
+
+        var (_, metadata) = await DescribeAndMetadataAsync();
+
+        Assert.Equal([1, 3], metadata.Brokers.Select(b => b.NodeId).Order());
+        Assert.Equal(1, metadata.ControllerId);
+    }
+
+    [Fact]
     public async Task ABrokerOutsideAClusterReportsItselfAsTheController()
     {
         var response = await DescribeClusterAsync();

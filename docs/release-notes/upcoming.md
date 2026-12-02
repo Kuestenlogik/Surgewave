@@ -88,6 +88,27 @@ were fixed at 20 and 6 seconds in both hosts, and the shipped broker ignored the
 `BrokerSessionTimeoutMs` and `BrokerMinFencedDwellMs` now. DescribeCluster names a fenced broker only to a client
 that asks for them (`IncludeFencedBrokers`, KIP-1073), as Kafka's broker does; it named them to every client.
 
+### A fenced broker leads nothing, is not placed on first and is not named to clients (#326)
+
+Only DescribeCluster asked whether a broker was fenced. Leaderships moved by the failure detector alone, which
+hears whether a broker answers on its connection; Metadata named every registered broker, and the replicas of a new
+topic were placed on all of them alike. The fence now drives what it drives in Kafka:
+
+- A fenced broker is not elected, and when a broker is fenced the controller elects another in-sync replica for
+  what it leads. Where there is none the partition has no leader until the broker is unfenced; it stays in its
+  ISRs, which are the partition leader's to keep.
+- The replicas of a new topic and of new partitions are placed on unfenced brokers. A fenced one gets a replica
+  only where the unfenced do not carry the replication factor, never the first replica, which leads, and it starts
+  outside the ISR. A cluster whose brokers are all fenced places nothing.
+- Metadata names the unfenced brokers. DescribeCluster still tells of the fenced ones to a client that asks.
+- A broker reports itself ready, and accepts its clients, once the controller has unfenced it — not once it is
+  registered. The heartbeat that unfences it is sent when its registration is applied, not an interval later; on
+  two brokers started together that is 0.1 to 0.3 s.
+- The coordinators' topics are created once enough unfenced brokers are there for their replication factor.
+
+The failure detector and the broker session stay two mechanisms: the detector still takes a broker that does not
+answer out of its ISRs and moves what it leads, on its own timeout.
+
 ### Which brokers are fenced is in the metadata log (#320)
 
 A broker's fence state was known to the controller alone, and there only for brokers that had sent it a heartbeat.

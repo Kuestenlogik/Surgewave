@@ -1,3 +1,5 @@
+using Confluent.Kafka;
+using Confluent.Kafka.Admin;
 using Xunit;
 
 using static Kuestenlogik.Surgewave.Broker.BootTests.KafkaWire;
@@ -5,7 +7,8 @@ using static Kuestenlogik.Surgewave.Broker.BootTests.KafkaWire;
 namespace Kuestenlogik.Surgewave.Broker.BootTests;
 
 /// <summary>
-/// A broker the controller no longer hears from is fenced, and every broker of the cluster says so (#325).
+/// A broker the controller no longer hears from is fenced, and every broker of the cluster says so (#325). Metadata
+/// does not name it, and a new topic's replicas are placed on the brokers left (#326).
 /// </summary>
 /// <remarks>
 /// The shipped broker never let a broker's session run out: the embedded runtime started the sweeper that asks
@@ -73,7 +76,29 @@ public sealed class SilentBrokerIsFencedTests
                 var unfenced = await DescribeClusterAsync(broker.KafkaPort, includeFenced: false, ct);
                 Assert.Equal(new[] { 1, 2, 3 }.Where(id => id != killed), unfenced.Keys);
                 Assert.All(unfenced.Values, Assert.False);
+
+                // Nor does Metadata name it (#326), which is where a client takes the brokers to connect to from.
+                using var client = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = broker.BootstrapServers }).Build();
+                var named = client.GetMetadata(TimeSpan.FromSeconds(30)).Brokers.Select(b => b.BrokerId).Order().ToArray();
+                Assert.True(
+                    named.SequenceEqual(new[] { 1, 2, 3 }.Where(id => id != killed)),
+                    $"Metadata of a broker left names [{string.Join(",", named)}] after broker {killed} was killed\n{broker.Dump()}");
             }
+
+            // A topic created now is placed on the two that are left (#326): every registered broker was taken
+            // alike, and a third of its partitions was led by the broker that had gone.
+            var asked = brokers.First(b => b != brokers[killed - 1]);
+            var topic = $"placed-after-the-fence-{Guid.NewGuid():N}";
+            using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = asked.BootstrapServers }).Build();
+            await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 6, ReplicationFactor = 2 }]);
+            await asked.WaitForLineAsync($"Topic {topic} created with", ct);
+
+            var partitions = admin.GetMetadata(topic, TimeSpan.FromSeconds(30)).Topics.Single().Partitions;
+            Assert.Equal(6, partitions.Count);
+            Assert.All(partitions, partition => Assert.True(
+                partition.Replicas.Length == 2 && !partition.Replicas.Contains(killed) && partition.Leader != killed,
+                $"{topic}-{partition.PartitionId} has replicas [{string.Join(",", partition.Replicas)}] and leader {partition.Leader} "
+                + $"after broker {killed} was fenced\n{asked.Dump()}"));
         }
         finally
         {

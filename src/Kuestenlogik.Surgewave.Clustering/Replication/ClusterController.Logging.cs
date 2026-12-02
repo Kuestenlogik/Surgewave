@@ -26,7 +26,7 @@ public sealed partial class ClusterController
         Message = "Topic {Topic} is not created: replication factor {ReplicationFactor} asked for, {Brokers} broker(s) in the cluster")]
     private partial void LogReplicationFactorExceedsBrokers(string topic, short replicationFactor, int brokers);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "No brokers available to assign topic {Topic}")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Topic {Topic} is not placed: the cluster has no broker that is not fenced to lead it")]
     private partial void LogNoBrokersAvailable(string topic);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Partition {Topic}-{Partition} assigned to replicas [{Replicas}]")]
@@ -196,4 +196,10 @@ public sealed partial class ClusterController
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Moving the partitions of broker {BrokerId} off its offline log directory failed")]
     private partial void LogOfflineLogDirHandlingFailed(Exception ex, int brokerId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Topic}-{Partition} is led by broker {BrokerId}, which is fenced: electing another in-sync replica")]
+    private partial void LogLeaderFencedForPartition(string topic, int partition, int brokerId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Moving the leaderships of the fenced broker {BrokerId} failed")]
+    private partial void LogFencedBrokerHandlingFailed(Exception ex, int brokerId);
 }

@@ -247,6 +247,32 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         membership.SetAuthority(_config.BrokerId, () => _isController);
         membership.FenceChanged += (brokerId, brokerEpoch, fenced) =>
             _background.Start(() => WriteFenceAsync(brokerId, brokerEpoch, fenced, _lifetime));
+
+        // The registration of this process is applied here: its next heartbeat can say so, which is what unfences
+        // it, and is sent now instead of an interval later (#326).
+        membership.RegistrationApplied += (brokerId, incarnationId) =>
+        {
+            if (brokerId == _config.BrokerId && incarnationId == _lifecycleIncarnation)
+                _heartbeatNow?.Invoke();
+        };
+
+        // And what the fence drives (#326), once it is in the log and applied here: a broker that is fenced leads
+        // nothing another in-sync replica can lead, and one that is unfenced may be what a coordinator topic was
+        // waiting for.
+        membership.FenceApplied += (brokerId, fenced) =>
+        {
+            if (!_isController)
+                return;
+            if (fenced)
+            {
+                _background.Start(() => HandleBrokerFencedAsync(brokerId));
+            }
+            else
+            {
+                _background.Start(() => EnsureInternalTopicsAsync(_lifetime));
+                _background.Start(HandleBrokerUnfencedAsync);
+            }
+        };
     }
 
     private async Task WriteFenceAsync(int brokerId, long brokerEpoch, bool fenced, CancellationToken ct)
@@ -261,12 +287,54 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     }
 
     /// <summary>
-    /// Whether <paramref name="brokerId"/> may lead a partition it replicates: alive, and with its log directory online
-    /// (#162). Every replica of a Surgewave broker lives in its one log directory, so an offline directory makes the
-    /// broker ineligible for all of them.
+    /// Whether <paramref name="brokerId"/> may lead a partition it replicates: alive, with its log directory online
+    /// (#162) and not fenced (#326). Every replica of a Surgewave broker lives in its one log directory, so an
+    /// offline directory makes the broker ineligible for all of them.
     /// </summary>
+    /// <remarks>
+    /// Alive is the failure detector's word, which hears a broker answer on its connection. Fenced is the
+    /// membership's: a broker that has not caught up with the metadata log since it registered, or whose session ran
+    /// out. A fenced broker may well answer — it does not know what the cluster has decided since — and Kafka's
+    /// controller elects none.
+    /// </remarks>
     private bool IsEligibleLeader(int brokerId)
-        => (_heartbeatManager?.IsBrokerAlive(brokerId) ?? true) && !HasOfflineLogDir(brokerId);
+        => (_heartbeatManager?.IsBrokerAlive(brokerId) ?? true) && !HasOfflineLogDir(brokerId) && !IsFenced(brokerId);
+
+    /// <summary>
+    /// Whether the membership holds <paramref name="brokerId"/> to be fenced. A broker it has no registration of
+    /// is not: without a membership, and for a broker only the cluster state knows, there is no fence to ask for.
+    /// </summary>
+    private bool IsFenced(int brokerId) => _membership?.IsKnownFenced(brokerId) ?? false;
+
+    /// <summary>
+    /// The registered brokers that are not fenced, in the order of their ids: where the replicas of a new topic or
+    /// a new partition are placed first (#326).
+    /// </summary>
+    private List<int> UnfencedBrokers()
+        => [.. _clusterState.Brokers.Keys.Where(id => !IsFenced(id)).OrderBy(id => id)];
+
+    /// <summary>
+    /// The replicas of a new partition (#326): on unfenced brokers, and on fenced ones only where the unfenced do
+    /// not carry the replication factor — after them, so that the first replica, which leads, is never a fenced
+    /// broker. As Kafka's placer does it.
+    /// </summary>
+    /// <remarks>
+    /// A fenced broker has not caught up with the metadata log, or has gone silent; a replica on it does not follow
+    /// until it is back, and it starts outside the ISR (<see cref="InitialIsr"/>). Every registered broker was
+    /// taken alike, so a new topic could be led by a broker that had gone.
+    /// </remarks>
+    private List<int> PlaceReplicas(List<int> unfenced, int partition, short replicationFactor)
+    {
+        var replicas = _replicaAssignment.AssignReplicas(
+            unfenced, partition, (short)Math.Min(replicationFactor, unfenced.Count));
+        if (replicas.Count >= replicationFactor)
+            return replicas;
+
+        var fenced = _clusterState.Brokers.Keys.Where(IsFenced).OrderBy(id => id).ToList();
+        for (var i = 0; i < fenced.Count && replicas.Count < replicationFactor; i++)
+            replicas.Add(fenced[(partition + i) % fenced.Count]);
+        return replicas;
+    }
 
     private bool HasOfflineLogDir(int brokerId) => _membership?.HasOfflineLogDirs(brokerId) ?? false;
 
@@ -979,7 +1047,8 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         if (_clusterState.GetTopic(topic) is not null)
             return true;
 
-        var brokerIds = _clusterState.Brokers.Keys.OrderBy(id => id).ToList();
+        // Placed on the unfenced brokers first (#326); with none of them there is nobody to lead the topic.
+        var brokerIds = UnfencedBrokers();
         if (brokerIds.Count == 0)
         {
             LogNoBrokersAvailable(topic);
@@ -988,9 +1057,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
 
         // The broker that took the request refuses a replication factor the cluster cannot carry (#315). What gets
         // here regardless — a broker that left between its look and this one — is not created with fewer replicas.
-        if (replicaAssignment is null && replicationFactor > brokerIds.Count)
+        if (replicaAssignment is null && replicationFactor > _clusterState.Brokers.Count)
         {
-            LogReplicationFactorExceedsBrokers(topic, replicationFactor, brokerIds.Count);
+            LogReplicationFactorExceedsBrokers(topic, replicationFactor, _clusterState.Brokers.Count);
             return false;
         }
 
@@ -1001,7 +1070,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             {
                 List<int> replicas = replicaAssignment is not null
                     ? [.. replicaAssignment[p]]
-                    : _replicaAssignment.AssignReplicas(brokerIds, p, replicationFactor);
+                    : PlaceReplicas(brokerIds, p, replicationFactor);
                 return new PartitionAssignment(p, replicas, _config.MinInSyncReplicas, InitialIsr(replicas));
             })
             .ToList();
@@ -1043,7 +1112,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     private async Task<bool> AssignPartitionsViaRaftAsync(
         string topic, Guid topicId, IEnumerable<int> partitions, short replicationFactor, CancellationToken ct)
     {
-        var brokerIds = _clusterState.Brokers.Keys.OrderBy(id => id).ToList();
+        var brokerIds = UnfencedBrokers();
         if (brokerIds.Count == 0)
         {
             LogNoBrokersAvailable(topic);
@@ -1054,7 +1123,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         var proposed = new List<(long Index, byte[] Data)>();
         foreach (var partition in partitions)
         {
-            var replicas = _replicaAssignment.AssignReplicas(brokerIds, partition, replicationFactor);
+            var replicas = PlaceReplicas(brokerIds, partition, replicationFactor);
             var assignCmd = new PartitionAssignedCommand(
                 topic, partition, replicas, _config.MinInSyncReplicas, InitialIsr(replicas));
             var assignData = JsonSerializer.SerializeToUtf8Bytes(assignCmd, ClusteringJsonContext.Default.PartitionAssignedCommand);
@@ -1358,7 +1427,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         // Determine new leader
         int newLeader;
         if (preferredLeader.HasValue && partitionState.Isr.Contains(preferredLeader.Value)
-            && !HasOfflineLogDir(preferredLeader.Value))
+            && !HasOfflineLogDir(preferredLeader.Value) && !IsFenced(preferredLeader.Value))
         {
             newLeader = preferredLeader.Value;
         }
@@ -1625,6 +1694,91 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         {
             LogOfflineLogDirHandlingFailed(ex, brokerId);
         }
+    }
+
+    /// <summary>
+    /// Controller-side handling of a broker that was fenced (#326): where it leads, an eligible in-sync replica is
+    /// elected, and where there is none the partition is left without a leader, said in the log.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Kafka's controller does so when it fences a broker (<c>handleBrokerFenced</c>): a fenced broker leads nothing.
+    /// Leaderships moved only by the failure detector, which hears whether a broker answers on its connection, with
+    /// its own timeout. A broker whose session ran out, or that asked to be fenced, kept what it led for as long as
+    /// its connection answered.
+    /// </para>
+    /// <para>
+    /// The broker stays in the ISRs it is in. Whether it is in sync is the partition leader's to say, from what it
+    /// fetches: one that still follows is in sync, and one that does not is taken out after its lag time. It is
+    /// elected again once it is unfenced (<see cref="IsEligibleLeader"/>).
+    /// </para>
+    /// <para>
+    /// A new registration starts fenced without this being run: a broker that restarted is unfenced by its first
+    /// heartbeat that has caught up, and a controller that takes office finds what is still fenced then.
+    /// </para>
+    /// </remarks>
+    private async Task HandleBrokerFencedAsync(int brokerId)
+    {
+        if (!_isController)
+            return;
+
+        await _failureHandling.RunAsync(async () =>
+        {
+            await MoveLeadershipsOffFencedBrokerAsync(brokerId).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+    }
+
+    private async Task MoveLeadershipsOffFencedBrokerAsync(int brokerId)
+    {
+        // For as long as this controller runs, as the failure path does (#234).
+        var ct = _lifetime;
+        try
+        {
+            foreach (var (tp, state) in _clusterState.PartitionStates)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                // Asked each time: the office may be lost on the way, and the broker unfenced.
+                if (!_isController || !IsFenced(brokerId))
+                    return;
+
+                if (state.LeaderBrokerId != brokerId)
+                    continue;
+
+                LogLeaderFencedForPartition(tp.Topic, tp.Partition, brokerId);
+
+                var elected = await ElectLeaderAsync(tp, preferredLeader: null, AllowsUncleanElection(tp.Topic), ct)
+                    .ConfigureAwait(false);
+
+                if (!elected && _clusterState.GetPartitionState(tp) is { } now && now.LeaderBrokerId == brokerId
+                    && await ElectLeaderViaRaftAsync(tp, -1, now.LeaderEpoch + 1, ct).ConfigureAwait(false) >= 0)
+                {
+                    LogLeftWithoutLeader(tp.Topic, tp.Partition, brokerId);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // This controller stops; the next one finds the broker fenced when it takes office.
+        }
+        catch (Exception ex)
+        {
+            LogFencedBrokerHandlingFailed(ex, brokerId);
+        }
+    }
+
+    // A broker that was unfenced may lead again: what a partition without a leader waited for (#253, #326).
+    private async Task HandleBrokerUnfencedAsync()
+    {
+        if (!_isController)
+            return;
+
+        await _failureHandling.RunAsync(async () =>
+        {
+            await ElectLeadersWhereThereIsNoneAsync(_lifetime).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
     }
 
     private async Task HandleBrokerFailedAsync(int failedBrokerId)

@@ -63,9 +63,13 @@ public sealed partial class ClusterController
         }
 
         var replicationFactor = (short)Math.Min(configuredReplicationFactor, ConfiguredClusterSize());
-        if (_clusterState.Brokers.Count < replicationFactor)
+        // On unfenced brokers only (#326): a coordinator topic is created once, and a replica on a broker that has
+        // registered and is not unfenced yet would start outside the ISR. This is run again when a broker is
+        // unfenced.
+        var placeable = UnfencedBrokers().Count;
+        if (placeable < replicationFactor)
         {
-            LogInternalTopicWaitingForBrokers(topic, _clusterState.Brokers.Count, replicationFactor);
+            LogInternalTopicWaitingForBrokers(topic, placeable, replicationFactor);
             return;
         }
 
@@ -98,7 +102,7 @@ public sealed partial class ClusterController
     }
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "Internal topic {Topic} waits for brokers: {Known} known, replication factor {ReplicationFactor}")]
+        Message = "Internal topic {Topic} waits for brokers: {Known} to place a replica on, replication factor {ReplicationFactor}")]
     private partial void LogInternalTopicWaitingForBrokers(string topic, int known, short replicationFactor);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Internal topic {Topic} exists without an assignment for {Missing} partition(s); assigning them")]

@@ -1098,7 +1098,7 @@ var lifecycleLoop = new BrokerLifecycleLoop(
     clusterIdentity: clusterIdentity);
 #pragma warning restore CA2000
 // The registration this loop makes is this process's own: the startup handshake waits for it (#271).
-clusterController.SetLifecycleIncarnation(lifecycleLoop.IncarnationId);
+clusterController.SetLifecycleIncarnation(lifecycleLoop.IncarnationId, lifecycleLoop.RequestHeartbeat);
 // The controller hears of a failed log directory with the next heartbeat, sent at once rather than after the interval
 // (#162).
 app.Services.GetRequiredService<LogManager>().LogDirectory.WentOffline += _ => lifecycleLoop.RequestHeartbeat();

@@ -149,11 +149,52 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
             2, 1, 3, 2, [BrokerRegistered(index: 4, term: 2, brokerId: 3, incarnation: thisProcess)], LeaderCommit: 4), ct)).Success);
         Assert.False(caughtUp.IsCompleted);
 
-        // The controller registered this process, and the entry is applied here.
+        // The controller registered this process, and the entry is applied here. The broker is fenced until the
+        // controller has heard that it applied it (#326): no replica is placed on it, and Metadata does not name it.
         Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(
             2, 1, 4, 2, [BrokerRegistered(index: 5, term: 2, brokerId: 2, incarnation: thisProcess)], LeaderCommit: 5), ct)).Success);
-        await caughtUp;
+        Assert.True(broker.Membership.IsKnownFenced(2));
+        Assert.False(caughtUp.IsCompleted);
+
+        // An unfence of the registration before this one — its epoch is that entry's index — is not this one's.
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(
+            2, 1, 5, 2, [BrokerFenceChanged(index: 6, term: 2, brokerId: 2, brokerEpoch: 2, fenced: false)], LeaderCommit: 6), ct)).Success);
+        Assert.False(caughtUp.IsCompleted);
+
+        // The controller unfenced this process, and the entry is applied here.
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(
+            2, 1, 6, 2, [BrokerFenceChanged(index: 7, term: 2, brokerId: 2, brokerEpoch: 5, fenced: false)], LeaderCommit: 7), ct)).Success);
+        await caughtUp.WaitAsync(TimeSpan.FromSeconds(30), ct);
         Assert.True(broker.Controller.IsMetadataCaughtUp);
+    }
+
+    [Fact]
+    public async Task TheHeartbeatThatUnfencesIsAskedForWhenTheRegistrationOfThisProcessIsApplied()
+    {
+        // The controller unfences a broker by the heartbeat that says it has applied its registration. The loop sent
+        // it an interval after it had registered; a broker is ready only once it is unfenced (#326), so the
+        // heartbeat is asked for when the entry is applied — and not for another process's registration.
+        var ct = TestContext.Current.CancellationToken;
+        var broker = NewBroker(
+            NewConfig(brokerId: 2, quorum: "1@localhost:19091,2@localhost:19092,3@localhost:19093"), new UnreachablePeersTransport(),
+            withMembership: true);
+        var thisProcess = Guid.NewGuid();
+        var asked = 0;
+        broker.Controller.SetLifecycleIncarnation(thisProcess, () => Interlocked.Increment(ref asked));
+        await broker.Controller.StartAsync(ct);
+
+        RaftLogEntry[] log =
+        [
+            Noop(index: 1, term: 1),
+            BrokerRegistered(index: 2, term: 1, brokerId: 2, incarnation: Guid.NewGuid()),
+            BrokerRegistered(index: 3, term: 1, brokerId: 3, incarnation: thisProcess),
+        ];
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(1, 1, 0, 0, log, LeaderCommit: 3), ct)).Success);
+        Assert.Equal(0, Volatile.Read(ref asked));
+
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(
+            1, 1, 3, 1, [BrokerRegistered(index: 4, term: 1, brokerId: 2, incarnation: thisProcess)], LeaderCommit: 4), ct)).Success);
+        Assert.Equal(1, Volatile.Read(ref asked));
     }
 
     [Fact]
@@ -361,6 +402,15 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
         Data = JsonSerializer.SerializeToUtf8Bytes(
             new BrokerRegisteredCommand(brokerId, "localhost", 9092 + brokerId, null, incarnation),
             ClusteringJsonContext.Default.BrokerRegisteredCommand),
+    };
+
+    private static RaftLogEntry BrokerFenceChanged(long index, int term, int brokerId, long brokerEpoch, bool fenced) => new()
+    {
+        Term = term,
+        Index = index,
+        CommandType = MetadataCommandType.BrokerFenceChanged,
+        Data = JsonSerializer.SerializeToUtf8Bytes(
+            new BrokerFenceChangedCommand(brokerId, brokerEpoch, fenced), ClusteringJsonContext.Default.BrokerFenceChangedCommand),
     };
 
     private static RaftLogEntry TopicCreated(long index, int term, string topic, List<int> replicas) => new()

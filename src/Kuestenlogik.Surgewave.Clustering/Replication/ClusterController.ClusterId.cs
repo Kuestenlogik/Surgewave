@@ -23,9 +23,15 @@ public sealed partial class ClusterController
     private async Task TakeOfficeAsync(CancellationToken ct)
     {
         await EnsureClusterIdAsync(ct).ConfigureAwait(false);
+
+        // As the incarnation its lifecycle loop registers with, where it has one: a broker that takes office is
+        // registered and unfenced already, and a registration under another incarnation is a restarted broker's,
+        // which starts fenced (#326) — the new controller was fenced until its own unfence below was committed,
+        // Metadata did not name it for that long, and a client connected to it lost its broker.
         await RegisterBrokerViaRaftAsync(
             _config.BrokerId, _config.Host, _config.Port, _config.Rack,
-            _raftSelfIncarnation, InterBrokerProtocolFeature.LocalMaxSupported, _config.ReplicationPort, ct).ConfigureAwait(false);
+            _lifecycleIncarnation != Guid.Empty ? _lifecycleIncarnation : _raftSelfIncarnation,
+            InterBrokerProtocolFeature.LocalMaxSupported, _config.ReplicationPort, ct).ConfigureAwait(false);
 
         // The controller is no broker's follower: it has applied the log up to its own registration, which is what
         // unfences any other broker, and it sends itself no heartbeat to say so (#320). And the brokers it knows to
@@ -38,6 +44,17 @@ public sealed partial class ClusterController
         }
 
         await HandleFailuresFoundOnTakingOfficeAsync(ct).ConfigureAwait(false);
+
+        // And the brokers the log says are fenced that still lead (#326): the controller before may have gone
+        // between fencing one and moving what it led. Not this broker, whose own unfence is on its way above.
+        if (_membership is { } members)
+        {
+            foreach (var brokerId in _clusterState.Brokers.Keys)
+            {
+                if (brokerId != _config.BrokerId && members.IsKnownFenced(brokerId))
+                    await HandleBrokerFencedAsync(brokerId).ConfigureAwait(false);
+            }
+        }
 
         // And at the partitions the controller before left without a leader, whose in-sync replica may be back.
         await _failureHandling.RunAsync(async () =>

@@ -73,10 +73,17 @@ public sealed partial class ClusterController
             return false;
         }
 
-        var brokerIds = _clusterState.Brokers.Keys.OrderBy(id => id).ToList();
-        if (replicationFactor > brokerIds.Count)
+        var brokerIds = UnfencedBrokers();
+        if (replicationFactor > _clusterState.Brokers.Count)
         {
-            LogReplicationFactorExceedsBrokers(topic, replicationFactor, brokerIds.Count);
+            LogReplicationFactorExceedsBrokers(topic, replicationFactor, _clusterState.Brokers.Count);
+            return false;
+        }
+
+        // Placed on the unfenced brokers first (#326); with none of them there is nobody to lead the new partitions.
+        if (replicaAssignment is null && brokerIds.Count == 0)
+        {
+            LogNoBrokersAvailable(topic);
             return false;
         }
 
@@ -94,7 +101,7 @@ public sealed partial class ClusterController
                 var partition = known.PartitionCount + i;
                 List<int> replicas = replicaAssignment is not null
                     ? [.. replicaAssignment[i]]
-                    : _replicaAssignment.AssignReplicas(brokerIds, partition, replicationFactor);
+                    : PlaceReplicas(brokerIds, partition, replicationFactor);
                 return new PartitionAssignment(partition, replicas, _config.MinInSyncReplicas, InitialIsr(replicas));
             })
             .ToList();

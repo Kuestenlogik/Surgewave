@@ -16,15 +16,28 @@ public sealed partial class ClusterController
     /// </summary>
     public void SetReplicationTransitions(ReplicationTransitionQueue transitions) => _transitions = transitions;
 
-    // The incarnation the broker's lifecycle loop registers with at another broker's controller. This controller
-    // registers its own broker with _raftSelfIncarnation when it takes office.
+    // The incarnation the broker's lifecycle loop registers with, and this controller registers its own broker with
+    // when it takes office; _raftSelfIncarnation stands in where there is no lifecycle loop.
     private Guid _lifecycleIncarnation;
+
+    // Sends the lifecycle loop's next heartbeat now.
+    private Action? _heartbeatNow;
 
     /// <summary>
     /// Sets the incarnation this process registers with when another broker is the controller, so that
-    /// <see cref="WaitForMetadataCaughtUpAsync"/> knows that registration as this process's own (#271).
+    /// <see cref="WaitForMetadataCaughtUpAsync"/> knows that registration as this process's own (#271), and how the
+    /// loop that registers is told to send its next heartbeat now.
     /// </summary>
-    public void SetLifecycleIncarnation(Guid incarnationId) => _lifecycleIncarnation = incarnationId;
+    /// <remarks>
+    /// The controller unfences a broker by the heartbeat that says it has applied its own registration (#160). The
+    /// loop sent that one an interval after it had registered; it is asked for when the registration is applied
+    /// here (#326), because a broker reports itself ready only once it is unfenced.
+    /// </remarks>
+    public void SetLifecycleIncarnation(Guid incarnationId, Action? heartbeatNow = null)
+    {
+        _lifecycleIncarnation = incarnationId;
+        _heartbeatNow = heartbeatNow;
+    }
 
     /// <summary>
     /// Whether this broker has caught up with the metadata log since it started; see
@@ -59,6 +72,11 @@ public sealed partial class ClusterController
     /// A registration an earlier run of this broker left in the log does not count: it names another incarnation.
     /// </para>
     /// <para>
+    /// And unfenced (#326): the controller has heard from this broker that it has applied its registration, and said
+    /// so in the log. Until then no replica is placed on this broker, it is elected for nothing, and Metadata does
+    /// not name it — a client let in before would be told of a cluster this broker is not part of yet.
+    /// </para>
+    /// <para>
     /// Not bounded. A broker that cannot reach a quorum has no metadata to answer from and stays not ready for as
     /// long as that lasts; its Raft node logs every election it loses. The same holds for a broker the controller
     /// does not register — one of another cluster, say.
@@ -75,6 +93,7 @@ public sealed partial class ClusterController
             if (_transitions is { } transitions)
                 await transitions.WhenCarriedOutAsync(ct).ConfigureAwait(false);
             await WaitForOwnRegistrationAsync(ct).ConfigureAwait(false);
+            await WaitForOwnUnfenceAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -122,11 +141,44 @@ public sealed partial class ClusterController
         }
     }
 
+    // Completes when this broker's own state in the membership is unfenced: the controller's decision, applied here.
+    private async Task WaitForOwnUnfenceAsync(CancellationToken ct)
+    {
+        if (_membership is not { } membership)
+            return;
+
+        var unfenced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnFenceApplied(int brokerId, bool fenced)
+        {
+            if (brokerId == _config.BrokerId && !fenced)
+                unfenced.TrySetResult();
+        }
+
+        // Subscribed before the look, so an unfence applied between the two is not missed.
+        membership.FenceApplied += OnFenceApplied;
+        try
+        {
+            if (!membership.IsKnownFenced(_config.BrokerId))
+                return;
+
+            LogWaitingForUnfence(_config.BrokerId);
+            await unfenced.Task.WaitAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            membership.FenceApplied -= OnFenceApplied;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Broker {BrokerId} is registered and waits for the controller to unfence it")]
+    private partial void LogWaitingForUnfence(int brokerId);
+
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Broker {BrokerId} has applied the metadata log and waits for its registration with the controller")]
     private partial void LogWaitingForRegistration(int brokerId);
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "Broker {BrokerId} has caught up with the metadata log and is registered (commit index {CommitIndex})")]
+        Message = "Broker {BrokerId} has caught up with the metadata log, is registered and unfenced (commit index {CommitIndex})")]
     private partial void LogMetadataCaughtUp(int brokerId, long commitIndex);
 }

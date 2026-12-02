@@ -80,7 +80,7 @@ says what the client listener binds. `ClusterNodes` and `ControllerQuorumVoters`
 every broker.
 
 A broker is ready — it answers clients, `/health/ready` answers 200 — only once it has caught up
-with the metadata log and the controller has registered it, which takes a leader and therefore a
+with the metadata log and the controller has registered and unfenced it, which takes a leader and therefore a
 majority of the voters. Of three brokers
 the first one alone is not ready; as soon as a second one runs, both are; the third starts or rejoins
 at any time. Whatever starts the brokers must not wait for one to be ready before it starts the next.

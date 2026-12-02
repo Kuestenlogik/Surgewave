@@ -42,6 +42,13 @@ for `BrokerSessionTimeoutMs` is fenced: the controller writes that to the metada
 there, and DescribeCluster names the broker only to a client that asks for fenced brokers. Its next heartbeat
 unfences it, once it has been fenced for `BrokerMinFencedDwellMs`.
 
+A fenced broker is not part of the serving cluster, as in Kafka: Metadata does not name it, it is elected for
+nothing, and the controller elects another in-sync replica for what it leads — where there is none, the partition
+has no leader until the broker is unfenced. The replicas of a new topic are placed on unfenced brokers; a fenced
+one gets a replica only where the unfenced do not carry the replication factor, and never the first, which leads.
+A broker that starts is fenced until the controller has heard that it applied its own registration, and reports
+ready only then.
+
 ```json
 {
   "Surgewave": {

@@ -19,6 +19,6 @@ public sealed class MetadataCaughtUpHealthCheck : IHealthCheck
 
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
         Task.FromResult(_controller.IsMetadataCaughtUp
-            ? HealthCheckResult.Healthy("The broker has caught up with the metadata log and is registered.")
-            : HealthCheckResult.Unhealthy("The broker has not caught up with the metadata log yet, or is not registered with the controller yet."));
+            ? HealthCheckResult.Healthy("The broker has caught up with the metadata log, is registered and unfenced.")
+            : HealthCheckResult.Unhealthy("The broker has not caught up with the metadata log yet, or the controller has not registered and unfenced it yet."));
 }

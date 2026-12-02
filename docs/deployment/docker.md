@@ -174,7 +174,7 @@ healthcheck:
 | Endpoint | Answers 200 when |
 |----------|------------------|
 | `/health/live` | the HTTP endpoint is bound; never fails for want of a quorum |
-| `/health/ready` | the broker has caught up with the metadata log and is registered with the controller |
+| `/health/ready` | the broker has caught up with the metadata log, is registered with the controller and unfenced |
 | `/health` | as `/health/ready`, with the broker id, the Raft state and the leader as JSON |
 
 ## Environment variables
