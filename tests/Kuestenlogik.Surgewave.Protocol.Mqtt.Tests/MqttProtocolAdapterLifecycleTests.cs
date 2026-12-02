@@ -18,7 +18,10 @@ public sealed class MqttProtocolAdapterLifecycleTests : IDisposable
     public void Dispose() => _logManager.Dispose();
 
     private MqttProtocolAdapter CreateAdapter(MqttConfig config)
-        => new(Options.Create(config), _logManager, NullLogger<MqttProtocolAdapter>.Instance);
+        => new(
+            Options.Create(config),
+            new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = true }),
+            NullLogger<MqttProtocolAdapter>.Instance);
 
     [Fact]
     public void ActiveClients_IsZeroBeforeStart()

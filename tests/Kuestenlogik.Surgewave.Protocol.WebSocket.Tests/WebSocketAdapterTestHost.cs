@@ -22,10 +22,12 @@ internal static class WebSocketAdapterTestHost
             Path.Combine(Path.GetTempPath(), $"surgewave-ws-tests-{Guid.NewGuid():N}"),
             new MemoryLogSegmentFactory());
 
-    public static WebSocketProtocolAdapter CreateAdapter(LogManager logManager, WebSocketConfig? config = null)
+    public static WebSocketProtocolAdapter CreateAdapter(
+        LogManager logManager, WebSocketConfig? config = null, PayloadProducerOptions? produce = null)
         => new(
             Options.Create(config ?? new WebSocketConfig()),
             logManager,
+            new PayloadProducer(logManager, produce ?? new PayloadProducerOptions { AutoCreateTopics = true }),
             NullLogger<WebSocketProtocolAdapter>.Instance);
 
     /// <summary>Maps the adapter's endpoints into a standalone route builder and returns them.</summary>

@@ -10,6 +10,9 @@
     <PackageReference Include="xunit.v3" />
     <!-- An outside Kafka client, as a user has one; not the broker closure. -->
     <PackageReference Include="Confluent.Kafka" />
+    <!-- The MQTT client that publishes, and the server library the MQTT plugin is installed with (#333). -->
+    <PackageReference Include="MQTTnet" />
+    <PackageReference Include="MQTTnet.Server" />
   </ItemGroup>
 
   <!-- #59: this full-host boot smoke test launches the built surgewave-broker.dll as a
@@ -28,6 +31,8 @@
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Broker.App\Kuestenlogik.Surgewave.Broker.App.csproj"
                       ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Protocol.Kafka\Kuestenlogik.Surgewave.Protocol.Kafka.csproj"
+                      ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Protocol.Mqtt\Kuestenlogik.Surgewave.Protocol.Mqtt.csproj"
                       ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 

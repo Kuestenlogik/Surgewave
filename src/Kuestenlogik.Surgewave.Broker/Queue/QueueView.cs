@@ -163,17 +163,24 @@ public sealed class QueueView : IQueueView
         try
         {
             var batches = await _log.ReadBatchesAsync(nextOffset, maxBytes: 1_048_576, ct);
-            foreach (var batch in batches)
+            // A message is a record's value, not a batch of the log (#333): a batch was handed out whole, header and
+            // all, and counted as one offset however many records it held.
+            var records = LogRecords.From(batches, nextOffset);
+            if (records.Count == 0)
+                _readOffsets[partition] = LogRecords.NextOffset(batches, nextOffset);
+
+            foreach (var record in records)
             {
                 if (result.Count >= maxMessages)
                     break;
 
+                nextOffset = record.Offset;
                 var messageId = $"{_log.TopicPartition.Topic}-{partition}-{nextOffset}";
 
                 // Skip if already in-flight
                 if (_inFlight.ContainsKey(messageId))
                 {
-                    nextOffset++;
+                    _readOffsets[partition] = nextOffset + 1;
                     continue;
                 }
 
@@ -183,7 +190,7 @@ public sealed class QueueView : IQueueView
                     Topic = _log.TopicPartition.Topic,
                     Partition = partition,
                     Offset = nextOffset,
-                    Body = batch,
+                    Body = record.Value.ToArray(),
                     DeliveryCount = 1,
                     ExpiresAt = DateTimeOffset.UtcNow + _config.VisibilityTimeout,
                     ConsumerId = consumerId
@@ -191,7 +198,6 @@ public sealed class QueueView : IQueueView
 
                 _inFlight[messageId] = msg;
                 _readOffsets[partition] = nextOffset + 1;
-                nextOffset++;
                 Interlocked.Increment(ref _totalReceived);
                 result.Add(msg);
             }
@@ -309,6 +315,27 @@ public sealed class QueueView : IQueueView
     // Reject (→ DLQ)
     // -------------------------------------------------------------------------
 
+    private static readonly RecordBatchSerializer DlqSerializer =
+        new(Microsoft.Extensions.Logging.Abstractions.NullLogger<RecordBatchSerializer>.Instance);
+
+    // A message's body is a record's value (#333), so what goes to the dead-letter topic is a record with that
+    // value: the body was appended as if it were a record batch.
+    private static async Task AppendToDlqAsync(LogManager logManager, TopicPartition dlq, byte[] body, CancellationToken ct)
+    {
+        var batch = DlqSerializer.SerializeMessages(
+        [
+            new Message
+            {
+                Offset = 0,
+                Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                Key = ReadOnlyMemory<byte>.Empty,
+                Value = body,
+                Headers = ReadOnlyMemory<byte>.Empty,
+            },
+        ]);
+        await logManager.AppendBatchAsync(dlq, batch, BatchCrcMode.Trusted, ct).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Rejects a message permanently by routing it to the Dead-Letter-Queue topic and removing it from in-flight.
     /// </summary>
@@ -330,7 +357,7 @@ public sealed class QueueView : IQueueView
             try
             {
                 var dlqTp = new TopicPartition { Topic = dlqTopic, Partition = 0 };
-                await _logManager.AppendBatchAsync(dlqTp, msg.Body, ct);
+                await AppendToDlqAsync(_logManager, dlqTp, msg.Body, ct);
 
                 _logger.LogWarning(
                     "QueueView Reject: {MessageId} routed to DLQ topic '{DlqTopic}' after {Count} deliveries",
@@ -417,7 +444,7 @@ public sealed class QueueView : IQueueView
                             await EnsureDlqTopicAsync(dlqTopic, CancellationToken.None);
 
                             var dlqTp = new TopicPartition { Topic = dlqTopic, Partition = 0 };
-                            await _logManager.AppendBatchAsync(dlqTp, msg.Body, CancellationToken.None);
+                            await AppendToDlqAsync(_logManager, dlqTp, msg.Body, CancellationToken.None);
                         }
 
                         _logger.LogWarning(

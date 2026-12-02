@@ -75,6 +75,16 @@ with hyphens (`-`).
 | `app` (direct) | `user.created` | `user-created` |
 | `logs` (topic) | `app.error.*` | `app-error-*` |
 
+### What a published message becomes
+
+A published message is one record of the topic's partition 0: the body is the record's value and the routing key
+its key, so a consumer of any protocol reads it, and a compacted topic keeps the last message of each routing key.
+A delivery is a record's value — every record of a batch a Kafka producer wrote is a delivery of its own.
+
+A publish is not stored, and logged as refused, where the topic does not exist and `AutoCreateTopics` is off, or
+where another broker leads the partition. AMQP 0.9.1 answers a publish only in confirm mode, which the adapter does
+not have, so the publisher is not told.
+
 ## Queue to Consumer Group Mapping
 
 Each AMQP queue name is mapped to a Surgewave consumer-group name (same normalisation rules apply).
@@ -215,6 +225,9 @@ services:
   transaction API for exactly-once semantics.
 - **QoS prefetch count** — `Basic.Qos` is accepted but the prefetch count is not enforced;
   use `MaxBytesPerPush` on the streaming consumer instead.
+- **Partition 0** — messages are written to and delivered from partition 0 of a topic, whatever its partition
+  count.
+- **Publisher confirms (`confirm.select`)** — not implemented; a publish the broker refuses is not answered.
 - **SSL/TLS** — the adapter currently accepts plain TCP only; place a TLS-terminating proxy
   (e.g., nginx, Envoy) in front for encrypted connections.
 

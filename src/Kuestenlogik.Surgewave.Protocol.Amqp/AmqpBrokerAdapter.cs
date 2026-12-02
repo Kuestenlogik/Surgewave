@@ -74,6 +74,7 @@ public sealed class AmqpBrokerAdapter : BackgroundService
 
     private readonly AmqpConfig _config;
     private readonly LogManager _logManager;
+    private readonly IPayloadProducer _producer;
     private readonly IQueueViewManager? _queueViewManager;
     private readonly ILogger<AmqpBrokerAdapter> _logger;
     private TcpListener? _listener;
@@ -82,11 +83,13 @@ public sealed class AmqpBrokerAdapter : BackgroundService
     public AmqpBrokerAdapter(
         IOptions<AmqpConfig> config,
         LogManager logManager,
+        IPayloadProducer producer,
         ILogger<AmqpBrokerAdapter> logger,
         IQueueViewManager? queueViewManager = null)
     {
         _config = config.Value;
         _logManager = logManager;
+        _producer = producer;
         _queueViewManager = queueViewManager;
         _logger = logger;
     }
@@ -659,8 +662,18 @@ public sealed class AmqpBrokerAdapter : BackgroundService
 
         try
         {
-            var tp = new TopicPartition { Topic = surgewaveTopic, Partition = 0 };
-            await _logManager.AppendBatchAsync(tp, body).ConfigureAwait(false);
+            // The body is the value of a record, and the routing key its key (#333).
+            var result = await _producer
+                .ProduceAsync(surgewaveTopic, Encoding.UTF8.GetBytes(routingKey), body, ct)
+                .ConfigureAwait(false);
+            if (!result.IsAppended)
+            {
+                // AMQP 0.9.1 answers a publish only on a channel in confirm mode, which this adapter does not have.
+                _logger.LogWarning(
+                    "AMQP PUBLISH {Exchange}/{RoutingKey} refused: {Reason}",
+                    exchangeName, routingKey, result.Describe(surgewaveTopic));
+                return;
+            }
 
             _logger.LogDebug(
                 "AMQP PUBLISH {Exchange}/{RoutingKey} → Surgewave topic {Topic} ({Bytes} bytes)",
@@ -761,23 +774,25 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                         continue;
                     }
 
-                    foreach (var batch in batches)
+                    // A delivery is a record's value, not a batch of the log (#333).
+                    foreach (var record in LogRecords.From(batches, readOffset))
                     {
                         deliveryTag++;
 
                         // Track deliveryTag → Surgewave offset for Ack-based offset commit
                         if (channels.TryGetValue(channel, out var chState))
-                            chState.DeliveryTagToOffset[deliveryTag] = (surgewaveTopic, 0, readOffset);
+                            chState.DeliveryTagToOffset[deliveryTag] = (surgewaveTopic, 0, record.Offset);
 
                         await writer.WriteBasicDeliverAsync(
                             channel, consumerTag, deliveryTag,
                             redelivered: false,
                             exchange: "",
                             routingKey: queueName,
-                            body: batch,
+                            body: record.Value.ToArray(),
                             ct: ct).ConfigureAwait(false);
-                        readOffset++;
                     }
+
+                    readOffset = LogRecords.NextOffset(batches, readOffset);
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)

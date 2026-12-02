@@ -19,20 +19,24 @@ namespace Kuestenlogik.Surgewave.Protocol.Mqtt;
 public sealed class MqttProtocolAdapter : BackgroundService
 {
     private readonly MqttConfig _config;
-    private readonly LogManager _logManager;
+    private readonly IPayloadProducer _producer;
     private readonly ILogger<MqttProtocolAdapter> _logger;
+    private readonly TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private MqttServer? _mqttServer;
     private int _activeClients;
 
     public MqttProtocolAdapter(
         IOptions<MqttConfig> config,
-        LogManager logManager,
+        IPayloadProducer producer,
         ILogger<MqttProtocolAdapter> logger)
     {
         _config = config.Value;
-        _logManager = logManager;
+        _producer = producer;
         _logger = logger;
     }
+
+    /// <summary>Completes once the adapter accepts connections on its port; never for a disabled adapter.</summary>
+    public Task Listening => _listening.Task;
 
     /// <summary>
     /// Gets the number of currently connected MQTT clients.
@@ -71,6 +75,7 @@ public sealed class MqttProtocolAdapter : BackgroundService
         _mqttServer.InterceptingSubscriptionAsync += OnInterceptingSubscriptionAsync;
 
         await _mqttServer.StartAsync();
+        _listening.TrySetResult();
 
         _logger.LogInformation(
             "MQTT protocol adapter listening on port {Port} (max clients: {MaxClients})",
@@ -133,8 +138,26 @@ public sealed class MqttProtocolAdapter : BackgroundService
 
         try
         {
-            var tp = new TopicPartition { Topic = surgewaveTopic, Partition = 0 };
-            await _logManager.AppendBatchAsync(tp, payload).ConfigureAwait(false);
+            // The payload is the value of a record, and the MQTT topic its key (#333): several MQTT topics may map
+            // to one Surgewave topic, and on a compacted one the last payload of each MQTT topic is what is kept.
+            var result = await _producer
+                .ProduceAsync(surgewaveTopic, System.Text.Encoding.UTF8.GetBytes(mqttTopic), payload, e.CancellationToken)
+                .ConfigureAwait(false);
+
+            if (!result.IsAppended)
+            {
+                // Not stored is not published: the subscribers do not get what the log does not hold, and a
+                // publisher that asked for an acknowledgement is told.
+                e.ProcessPublish = false;
+                e.Response.ReasonCode = result.Status == PayloadProduceStatus.UnknownTopic
+                    ? MqttPubAckReasonCode.TopicNameInvalid
+                    : MqttPubAckReasonCode.ImplementationSpecificError;
+                e.Response.ReasonString = result.Describe(surgewaveTopic);
+                _logger.LogWarning(
+                    "MQTT PUBLISH from {ClientId} to {MqttTopic} refused: {Reason}",
+                    e.ClientId, mqttTopic, result.Describe(surgewaveTopic));
+                return;
+            }
 
             _logger.LogDebug(
                 "MQTT PUBLISH from {ClientId}: {MqttTopic} -> {SurgewaveTopic} ({Bytes} bytes)",
@@ -142,6 +165,8 @@ public sealed class MqttProtocolAdapter : BackgroundService
         }
         catch (Exception ex)
         {
+            e.ProcessPublish = false;
+            e.Response.ReasonCode = MqttPubAckReasonCode.ImplementationSpecificError;
             _logger.LogError(ex,
                 "Failed to produce MQTT message to Surgewave topic {SurgewaveTopic} from {ClientId}",
                 surgewaveTopic, e.ClientId);

@@ -7,10 +7,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Testing\Kuestenlogik.Surgewave.Testing.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Protocol.Amqp\Kuestenlogik.Surgewave.Protocol.Amqp.csproj" />
   </ItemGroup>
 

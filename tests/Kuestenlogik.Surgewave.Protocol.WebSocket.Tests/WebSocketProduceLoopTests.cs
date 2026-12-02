@@ -1,6 +1,3 @@
-using System.Buffers.Binary;
-using System.Text.Json;
-using Kuestenlogik.Surgewave.Core;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Xunit;
@@ -9,7 +6,7 @@ namespace Kuestenlogik.Surgewave.Protocol.WebSocket.Tests;
 
 /// <summary>
 /// Drives the produce endpoint of <see cref="WebSocketProtocolAdapter"/> end-to-end over a
-/// scripted socket: a RecordBatch-shaped value is appended to the log and readable back,
+/// scripted socket: a value becomes the value of a record a consumer reads,
 /// value-less messages get an invalid_request reply, malformed JSON gets internal_error,
 /// and binary frames are ignored.
 /// </summary>
@@ -30,17 +27,14 @@ public sealed class WebSocketProduceLoopTests : IDisposable
     }
 
     [Fact]
-    public async Task Produce_RecordBatchShapedValue_IsAppendedAndReadableFromLog()
+    public async Task Produce_AValueIsTheValueOfARecordAConsumerReads()
     {
+        // The value was handed to the log as if it were a record batch (#333): the log wrote a base offset and a
+        // checksum over its first bytes, and no consumer could read a record from what was stored.
         const string topic = "ws-produce-roundtrip";
-        var batch = RecordBatchBuilder.BuildAsciiRecordBatch("PRODUCE-ROUNDTRIP-MARKER");
-        var produceJson = JsonSerializer.Serialize(new Dictionary<string, string>
-        {
-            ["value"] = RecordBatchBuilder.ToAsciiTransparentString(batch),
-        });
-
         var socket = new ScriptedWebSocket();
-        socket.EnqueueText(produceJson);
+        socket.EnqueueText("""{"key":"sensor-7","value":"23.5"}""");
+        socket.EnqueueText("""{"value":"a value that is longer than a record batch header, which is sixty-one bytes long"}""");
 
         await InvokeProduceAsync(socket, topic, out var adapter).WaitAsync(TestTimeout);
 
@@ -48,19 +42,48 @@ public sealed class WebSocketProduceLoopTests : IDisposable
         Assert.Equal(0, adapter.ActiveConnections);
 
         var stored = await _logManager.ReadBatchesAsync(new TopicPartition { Topic = topic, Partition = 0 }, 0);
-        var single = Assert.Single(stored);
-        Assert.Equal(batch.Length, single.Length);
-
-        // Storage assigns base offset 0 (bytes 0-7) and rewrites the CRC (bytes 17-20);
-        // everything else must round-trip verbatim.
-        Assert.Equal(0L, BinaryPrimitives.ReadInt64BigEndian(single.AsSpan(0, 8)));
+        var records = LogRecords.From(stored, 0);
+        Assert.Equal(2, records.Count);
+        Assert.Equal((0L, "sensor-7", "23.5"), (records[0].Offset, Text(records[0].Key), Text(records[0].Value)));
+        Assert.Equal(1L, records[1].Offset);
+        Assert.True(records[1].Key.IsEmpty);
         Assert.Equal(
-            batch.AsSpan(KafkaConstants.RecordBatch.LengthOffset, 9).ToArray(),
-            single.AsSpan(KafkaConstants.RecordBatch.LengthOffset, 9).ToArray());
-        Assert.Equal(
-            batch.AsSpan(KafkaConstants.RecordBatch.AttributesOffset).ToArray(),
-            single.AsSpan(KafkaConstants.RecordBatch.AttributesOffset).ToArray());
+            "a value that is longer than a record batch header, which is sixty-one bytes long", Text(records[1].Value));
     }
+
+    [Fact]
+    public async Task Produce_IsRefusedWithItsReason_WhereTheOtherProducePathsRefuse()
+    {
+        await _logManager.CreateTopicAsync(
+            "ws-compacted", 1, config: new Dictionary<string, string> { ["cleanup.policy"] = "compact" },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        async Task<string?> ErrorOfAsync(string topic, string json, PayloadProducerOptions options)
+        {
+            var socket = new ScriptedWebSocket();
+            socket.EnqueueText(json);
+            var adapter = WebSocketAdapterTestHost.CreateAdapter(_logManager, produce: options);
+            var endpoint = WebSocketAdapterTestHost.GetEndpoint(WebSocketAdapterTestHost.MapEndpoints(adapter), "/produce/");
+            await endpoint(WebSocketAdapterTestHost.CreateWebSocketContext(socket, topic)).WaitAsync(TestTimeout);
+            return socket.SentFrames.Count == 0
+                ? null
+                : WebSocketAdapterTestHost.ParseFrame(Assert.Single(socket.SentFrames)).GetProperty("error").GetString();
+        }
+
+        var creates = new PayloadProducerOptions { AutoCreateTopics = true };
+        Assert.Equal("invalid_record", await ErrorOfAsync("ws-compacted", """{"value":"no key"}""", creates));
+        Assert.Null(await ErrorOfAsync("ws-compacted", """{"key":"k","value":"with a key"}""", creates));
+        Assert.Equal(
+            "unknown_topic",
+            await ErrorOfAsync("ws-no-such-topic", """{"value":"v"}""", new PayloadProducerOptions { AutoCreateTopics = false }));
+        Assert.Null(_logManager.GetLog(new TopicPartition { Topic = "ws-no-such-topic", Partition = 0 }));
+        Assert.Equal(
+            "not_leader",
+            await ErrorOfAsync("ws-led-elsewhere", """{"value":"v"}""", new PayloadProducerOptions { AutoCreateTopics = true, IsNotLedHere = _ => true }));
+        Assert.Null(_logManager.GetLog(new TopicPartition { Topic = "ws-led-elsewhere", Partition = 0 }));
+    }
+
+    private static string Text(ReadOnlyMemory<byte> bytes) => System.Text.Encoding.UTF8.GetString(bytes.Span);
 
     [Fact]
     public async Task Produce_MessageWithoutValue_RepliesInvalidRequest()

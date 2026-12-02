@@ -67,17 +67,8 @@ public sealed class QueueViewMetricsTests : IAsyncLifetime, IDisposable
     // Helper utilities (mirrored from QueueViewTests)
     // -------------------------------------------------------------------------
 
-    private static byte[] CreateMinimalRecordBatch()
-    {
-        var batch = new byte[Core.KafkaConstants.RecordBatch.HeaderSize + 10];
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(0, 8), 0);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(8, 4), batch.Length - 12);
-        BinaryPrimitives.WriteInt64BigEndian(
-            batch.AsSpan(Core.KafkaConstants.RecordBatch.BaseTimestampOffset, 8),
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(57, 4), 1);
-        return batch;
-    }
+    // A batch of one record with the key k0 and the value v0, as a producer writes it.
+    private static byte[] CreateMinimalRecordBatch() => TestRecordBatch.Create();
 
     private QueueView CreateView(LogManager? logManager = null)
     {

@@ -681,6 +681,24 @@ builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Clustering.Reassi
     sp.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentConfig>()));
 builder.Services.AddSingleton(sp => new RecordBatchSerializer(
     sp.GetRequiredService<ILogger<RecordBatchSerializer>>()));
+// #333 — the produce path of the adapters that are handed a payload and not a record batch (MQTT, AMQP, WebSocket),
+// with what the other produce paths are told: who leads a partition and whether a topic is created on first use.
+builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Storage.IPayloadProducer>(sp =>
+{
+    var brokerConfig = sp.GetRequiredService<BrokerConfig>();
+    var leadership = sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>();
+    return new Kuestenlogik.Surgewave.Core.Storage.PayloadProducer(
+        sp.GetRequiredService<LogManager>(),
+        new Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions
+        {
+            AutoCreateTopics = brokerConfig.AutoCreateTopics,
+            DefaultNumPartitions = brokerConfig.DefaultNumPartitions,
+            DefaultReplicationFactor = brokerConfig.DefaultReplicationFactor,
+            IsNotLedHere = leadership.IsNotLedHere,
+        },
+        sp.GetRequiredService<RecordBatchSerializer>(),
+        sp.GetService<TimeProvider>());
+});
 builder.Services.AddSingleton(sp => new BandwidthQuotaManager(
     sp.GetRequiredService<BrokerConfig>().BandwidthQuota,
     sp.GetRequiredService<ILogger<BandwidthQuotaManager>>()));

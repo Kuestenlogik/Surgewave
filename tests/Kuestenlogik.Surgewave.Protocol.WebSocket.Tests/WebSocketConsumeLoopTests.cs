@@ -44,10 +44,10 @@ public sealed class WebSocketConsumeLoopTests : IDisposable
 
         Assert.Equal(topic, frames[0].GetProperty("topic").GetString());
         Assert.Equal(0L, frames[0].GetProperty("offset").GetInt64());
-        Assert.Contains("TAIL-MARKER-A", frames[0].GetProperty("value").GetString(), StringComparison.Ordinal);
+        Assert.Equal("TAIL-MARKER-A", frames[0].GetProperty("value").GetString());
 
         Assert.Equal(1L, frames[1].GetProperty("offset").GetInt64());
-        Assert.Contains("TAIL-MARKER-B", frames[1].GetProperty("value").GetString(), StringComparison.Ordinal);
+        Assert.Equal("TAIL-MARKER-B", frames[1].GetProperty("value").GetString());
 
         Assert.Equal(0, adapter.ActiveConnections);
     }

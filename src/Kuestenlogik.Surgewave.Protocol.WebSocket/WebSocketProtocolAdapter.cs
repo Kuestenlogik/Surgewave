@@ -18,6 +18,7 @@ public sealed class WebSocketProtocolAdapter
 {
     private readonly WebSocketConfig _config;
     private readonly LogManager _logManager;
+    private readonly IPayloadProducer _producer;
     private readonly ILogger<WebSocketProtocolAdapter> _logger;
     private int _activeConnections;
 
@@ -29,10 +30,12 @@ public sealed class WebSocketProtocolAdapter
     public WebSocketProtocolAdapter(
         IOptions<WebSocketConfig> config,
         LogManager logManager,
+        IPayloadProducer producer,
         ILogger<WebSocketProtocolAdapter> logger)
     {
         _config = config.Value;
         _logManager = logManager;
+        _producer = producer;
         _logger = logger;
     }
 
@@ -113,10 +116,16 @@ public sealed class WebSocketProtocolAdapter
                     continue;
                 }
 
-                // Serialize value to bytes for storage
+                // The value and the key of one record (#333): the value was handed to the log as if it were a record
+                // batch, and the key was dropped.
                 var valueBytes = Encoding.UTF8.GetBytes(message.Value.ToString() ?? "");
-                var tp = new TopicPartition { Topic = topic, Partition = 0 };
-                await _logManager.AppendBatchAsync(tp, valueBytes, cancellationToken).ConfigureAwait(false);
+                var keyBytes = string.IsNullOrEmpty(message.Key) ? [] : Encoding.UTF8.GetBytes(message.Key);
+                var produced = await _producer.ProduceAsync(topic, keyBytes, valueBytes, cancellationToken).ConfigureAwait(false);
+                if (!produced.IsAppended)
+                {
+                    await SendErrorAsync(ws, ErrorCodeOf(produced.Status), produced.Describe(topic), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
 
                 _logger.LogDebug("WebSocket PRODUCE to {Topic}: {Bytes} bytes", topic, valueBytes.Length);
             }
@@ -126,6 +135,32 @@ public sealed class WebSocketProtocolAdapter
                 await SendErrorAsync(ws, "internal_error", ex.Message, cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    private static string ErrorCodeOf(PayloadProduceStatus status) => status switch
+    {
+        PayloadProduceStatus.UnknownTopic => "unknown_topic",
+        PayloadProduceStatus.NotLeader => "not_leader",
+        PayloadProduceStatus.InvalidRecord => "invalid_record",
+        _ => "internal_error",
+    };
+
+    // One record of the log as one message: its own offset, key and timestamp, and its value as text (#333).
+    private static async Task SendRecordAsync(
+        System.Net.WebSockets.WebSocket ws, string topic, Message record, CancellationToken cancellationToken)
+    {
+        var consumeMsg = new WebSocketConsumeMessage
+        {
+            Topic = topic,
+            Partition = 0,
+            Offset = record.Offset,
+            Key = record.Key.IsEmpty ? null : Encoding.UTF8.GetString(record.Key.Span),
+            Value = Encoding.UTF8.GetString(record.Value.Span),
+            Timestamp = record.Timestamp,
+        };
+
+        var json = WebSocketMessageSerializer.SerializeConsumeMessage(consumeMsg);
+        await ws.SendAsync(json, WebSocketMessageType.Text, endOfMessage: true, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task HandleConsumeAsync(HttpContext context)
@@ -179,21 +214,9 @@ public sealed class WebSocketProtocolAdapter
 
                 if (batches.Count > 0)
                 {
-                    foreach (var batch in batches)
-                    {
-                        var consumeMsg = new WebSocketConsumeMessage
-                        {
-                            Topic = topic,
-                            Partition = 0,
-                            Offset = offset,
-                            Value = Encoding.UTF8.GetString(batch),
-                            Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                        };
-
-                        var json = WebSocketMessageSerializer.SerializeConsumeMessage(consumeMsg);
-                        await ws.SendAsync(json, WebSocketMessageType.Text, endOfMessage: true, cancellationToken).ConfigureAwait(false);
-                        offset++;
-                    }
+                    foreach (var record in LogRecords.From(batches, offset))
+                        await SendRecordAsync(ws, topic, record, cancellationToken).ConfigureAwait(false);
+                    offset = LogRecords.NextOffset(batches, offset);
                 }
                 else
                 {
@@ -339,22 +362,9 @@ public sealed class WebSocketProtocolAdapter
                     if (batches.Count > 0)
                     {
                         hadData = true;
-                        foreach (var batch in batches)
-                        {
-                            var consumeMsg = new WebSocketConsumeMessage
-                            {
-                                Topic = topic,
-                                Partition = 0,
-                                Offset = offset,
-                                Value = Encoding.UTF8.GetString(batch),
-                                Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                            };
-
-                            var json = WebSocketMessageSerializer.SerializeConsumeMessage(consumeMsg);
-                            await ws.SendAsync(json, WebSocketMessageType.Text, endOfMessage: true, cancellationToken).ConfigureAwait(false);
-                            offset++;
-                        }
-                        subscribedTopics[topic] = offset;
+                        foreach (var record in LogRecords.From(batches, offset))
+                            await SendRecordAsync(ws, topic, record, cancellationToken).ConfigureAwait(false);
+                        subscribedTopics[topic] = LogRecords.NextOffset(batches, offset);
                     }
                 }
 

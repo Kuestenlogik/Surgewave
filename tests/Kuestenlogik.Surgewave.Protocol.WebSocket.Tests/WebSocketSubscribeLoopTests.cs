@@ -49,11 +49,11 @@ public sealed class WebSocketSubscribeLoopTests : IDisposable
 
         Assert.Equal(topic, frames[0].GetProperty("topic").GetString());
         Assert.Equal(0L, frames[0].GetProperty("offset").GetInt64());
-        Assert.Contains("SUB-EARLIEST-A", frames[0].GetProperty("value").GetString(), StringComparison.Ordinal);
+        Assert.Equal("SUB-EARLIEST-A", frames[0].GetProperty("value").GetString());
 
         Assert.Equal(topic, frames[1].GetProperty("topic").GetString());
         Assert.Equal(1L, frames[1].GetProperty("offset").GetInt64());
-        Assert.Contains("SUB-EARLIEST-B", frames[1].GetProperty("value").GetString(), StringComparison.Ordinal);
+        Assert.Equal("SUB-EARLIEST-B", frames[1].GetProperty("value").GetString());
 
         Assert.Equal(0, adapter.ActiveConnections);
     }

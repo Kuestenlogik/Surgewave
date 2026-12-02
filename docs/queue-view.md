@@ -49,6 +49,12 @@ and by AMQP clients (using ack/nack/visibility) simultaneously.
 | Requeue | Not supported (log cannot re-insert) | Yes — `Nack(requeue: true)` |
 | Log replay | Always available | Always available (QueueView state is separate) |
 
+### What a message is
+
+A message is one record of the log: its body is the record's value, and its offset the record's. Every record of
+a batch is a message of its own, and a transaction's markers are none. A message that goes to the dead-letter
+topic is written there as a record with the same value.
+
 ### Visibility Timeout
 
 When a message is delivered via `ReceiveAsync`, QueueView records a timestamp

@@ -65,6 +65,7 @@ public sealed class SurgewaveWebSocketProtocolPluginTests : IDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(_logManager);
+        services.AddSingleton<IPayloadProducer>(new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = true }));
         new SurgewaveWebSocketProtocolPlugin().ConfigureServices(services, configuration);
 
         using var provider = services.BuildServiceProvider();
@@ -99,6 +100,7 @@ public sealed class SurgewaveWebSocketProtocolPluginTests : IDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(_logManager);
+        services.AddSingleton<IPayloadProducer>(new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = true }));
         services.AddSurgewaveWebSocket(configuration);
         using var provider = services.BuildServiceProvider();
 

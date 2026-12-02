@@ -70,6 +70,33 @@ A native `ProduceBatch` for a partition another broker leads, or whose log direc
 partition's index into the answer and neither its error nor its offset, so the answer could not be read; it answers
 `NotLeader` for the partition.
 
+### What an MQTT, AMQP or WebSocket client publishes is a record (#333)
+
+The MQTT, AMQP and WebSocket adapters handed the bytes a client published to the log as if they were a Kafka
+record batch. The log writes a base offset and a checksum into a batch header's places, so what was stored was the
+payload with its first bytes overwritten, and no record a consumer of any protocol could read. On the way out the
+adapters and the queue view did the reverse: each batch of the log, header and all, was one message's body, and
+counted as one offset however many records it held. A payload is now the value of one record of a batch the
+broker writes, and a delivered message is a record's value, with the record's own offset, key and timestamp:
+
+- MQTT: the MQTT topic is the record's key. A publish the log does not take is not passed on to subscribers, and a
+  publisher that asked for an acknowledgement is told why.
+- AMQP: the routing key is the record's key. A refused publish is logged; AMQP 0.9.1 answers a publish only in
+  confirm mode, which the adapter does not have.
+- WebSocket: `key` of a produce message is the record's key, which was dropped; a consumed message carries the
+  record's key and timestamp, where the timestamp was the time of delivery. A refused produce is answered with
+  `unknown_topic`, `not_leader` or `invalid_record`.
+- Queue view: every record of a batch is a message, a transaction's markers are none, and a message sent to the
+  dead-letter topic is a record there.
+
+The three adapters now ask what the other produce paths ask: a topic that does not exist is created only where
+`AutoCreateTopics` is on, a partition another broker leads is not written to, and a compacted topic takes no
+record without a key. They still write to and read from partition 0 alone.
+
+**Breaking for hosts of the adapters:** `MqttProtocolAdapter`, `AmqpBrokerAdapter` and `WebSocketProtocolAdapter`
+take an `IPayloadProducer`, which the broker registers; the MQTT adapter no longer takes a `LogManager`. What these
+adapters wrote before is not readable as records and is not converted.
+
 ### A request in a version the broker does not advertise is refused (#322)
 
 Every Kafka API but ApiVersions was read whatever its version: a request above the maximum the broker advertises

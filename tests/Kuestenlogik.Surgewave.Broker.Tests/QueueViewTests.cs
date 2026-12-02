@@ -68,17 +68,8 @@ public sealed class QueueViewTests : IAsyncLifetime, IDisposable
     // Helper utilities
     // -------------------------------------------------------------------------
 
-    private static byte[] CreateMinimalRecordBatch()
-    {
-        var batch = new byte[Core.KafkaConstants.RecordBatch.HeaderSize + 10];
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(0, 8), 0);                   // baseOffset
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(8, 4), batch.Length - 12);   // batchLength
-        BinaryPrimitives.WriteInt64BigEndian(
-            batch.AsSpan(Core.KafkaConstants.RecordBatch.BaseTimestampOffset, 8),
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());                            // baseTimestamp
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(57, 4), 1);                  // recordCount = 1
-        return batch;
-    }
+    // A batch of one record with the key k0 and the value v0, as a producer writes it.
+    private static byte[] CreateMinimalRecordBatch() => TestRecordBatch.Create();
 
     private QueueView CreateView(
         IPartitionLog log,
@@ -418,6 +409,53 @@ public sealed class QueueViewTests : IAsyncLifetime, IDisposable
         var dlqTopic = _config.GetDlqTopicName(TestTopic);
         var dlqMeta = _logManager.GetTopicMetadata(dlqTopic);
         Assert.NotNull(dlqMeta);
+    }
+
+    [Fact]
+    public async Task AMessageIsARecordsValue_AndEveryRecordOfABatchIsOne()
+    {
+        // A batch of the log was handed out whole as one message's body, header and all, and counted as one
+        // offset however many records it held (#333).
+        var log = GetLog();
+        await log.AppendBatchAsync(TestRecordBatch.Create(recordCount: 3));
+        await log.AppendBatchAsync(TestRecordBatch.Create(recordCount: 1));
+
+        await using var view = CreateView(log);
+        var messages = await view.ReceiveAsync(TestPartition, maxMessages: 10);
+
+        Assert.Equal([0L, 1, 2, 3], messages.Select(m => m.Offset));
+        Assert.Equal(["v0", "v1", "v2", "v0"], messages.Select(m => System.Text.Encoding.UTF8.GetString(m.Body)));
+        Assert.Empty(await view.ReceiveAsync(TestPartition, maxMessages: 10));
+    }
+
+    [Fact]
+    public async Task ReceivingFewerThanABatchHoldsGoesOnInsideTheBatch()
+    {
+        var log = GetLog();
+        await log.AppendBatchAsync(TestRecordBatch.Create(recordCount: 3));
+
+        await using var view = CreateView(log);
+        var first = await view.ReceiveAsync(TestPartition, maxMessages: 2);
+        var second = await view.ReceiveAsync(TestPartition, maxMessages: 2);
+
+        Assert.Equal([0L, 1], first.Select(m => m.Offset));
+        Assert.Equal([2L], second.Select(m => m.Offset));
+    }
+
+    [Fact]
+    public async Task ARejectedMessageIsARecordOfTheDeadLetterTopic()
+    {
+        // The body was appended to the dead-letter topic as if it were a record batch (#333).
+        var log = GetLog();
+        await log.AppendBatchAsync(TestRecordBatch.Create(recordCount: 1));
+
+        await using var view = CreateView(log, logManager: _logManager);
+        var messages = await view.ReceiveAsync(TestPartition);
+        Assert.True(await view.RejectAsync(messages[0].MessageId));
+
+        var dlq = new TopicPartition { Topic = _config.GetDlqTopicName(TestTopic), Partition = 0 };
+        var record = Assert.Single(LogRecords.From(await _logManager.ReadBatchesAsync(dlq, 0), 0));
+        Assert.Equal("v0", System.Text.Encoding.UTF8.GetString(record.Value.Span));
     }
 
     [Fact]

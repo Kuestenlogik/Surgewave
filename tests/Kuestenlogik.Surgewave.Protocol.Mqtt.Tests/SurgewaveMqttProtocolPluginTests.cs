@@ -68,6 +68,7 @@ public sealed class SurgewaveMqttProtocolPluginTests : IDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(_logManager);
+        services.AddSingleton<IPayloadProducer>(new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = true }));
         new SurgewaveMqttProtocolPlugin().ConfigureServices(services, configuration);
 
         using var provider = services.BuildServiceProvider();
