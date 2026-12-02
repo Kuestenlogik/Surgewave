@@ -167,6 +167,15 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
         int partition = 0,
         CancellationToken cancellationToken = default)
     {
+        // A compacted topic takes no record without a key (#329); the batch is written here, so it is asked here.
+        if (string.IsNullOrEmpty(key) && CompactedTopicKeys.AreRequiredBy(_logManager.GetTopicMetadata(topic)))
+        {
+            throw new HotChocolate.GraphQLException(HotChocolate.ErrorBuilder.New()
+                .SetMessage($"{CompactedTopicKeys.Refusal}: {topic}")
+                .SetCode("INVALID_RECORD")
+                .Build());
+        }
+
         var tp = new TopicPartition { Topic = topic, Partition = partition };
         var now = DateTimeOffset.UtcNow;
         var timestampMs = now.ToUnixTimeMilliseconds();

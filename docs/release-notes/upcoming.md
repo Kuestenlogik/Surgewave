@@ -55,6 +55,21 @@ A compressed batch is decompressed for the check, as Kafka's broker does. Measur
 checksum over the same batch is 0.5 µs, the whole produce path on the file engine 125 to 150 µs. Record timestamps
 are not checked against a bound yet.
 
+### A record without a key is refused for a compacted topic on every produce path (#329)
+
+The check above reads a batch a client wrote. The native protocol, gRPC with its REST form, the message browser's
+REST produce (`/admin/messages`), the GraphQL `produceMessage` mutation and the cross-topic transactions are handed
+keys and values and write the batch in the broker, and did not ask: a record without a key reached a compacted
+topic through them, where compaction has no place for it. Each refuses it now, before anything is appended, with
+its own error: the native protocol with the new error code `InvalidRecord` (24) — for `ProduceBatch` as the
+partition's error —, gRPC with the new `INVALID_RECORD` (39) in the response status, the message browser with 400
+(a batch is refused as a whole), GraphQL with an error of code `INVALID_RECORD`, and a cross-topic transaction when
+the write is added, not at its commit. A key of no bytes is no key on these paths.
+
+A native `ProduceBatch` for a partition another broker leads, or whose log directory is offline, wrote the
+partition's index into the answer and neither its error nor its offset, so the answer could not be read; it answers
+`NotLeader` for the partition.
+
 ### A request in a version the broker does not advertise is refused (#322)
 
 Every Kafka API but ApiVersions was read whatever its version: a request above the maximum the broker advertises

@@ -101,6 +101,28 @@ public class CrossTopicTransactionTests : IAsyncDisposable
         Assert.Equal(value, txn.PendingWrites[0].Value);
     }
 
+    /// <summary>
+    /// A compacted topic takes no record without a key (#329), and a transaction is told when the write is added:
+    /// at its commit the other writes would already be in their logs.
+    /// </summary>
+    [Fact]
+    public async Task AddWrite_WithoutAKeyForACompactedTopic_IsRefusedAndNotBuffered()
+    {
+        await _logManager.CreateTopicAsync(
+            "latest-by-key", 1, config: new Dictionary<string, string> { ["cleanup.policy"] = "compact" },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var txn = _manager.Begin();
+
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            _manager.AddWrite(txn.TransactionId, "latest-by-key", 0, null, "value"u8.ToArray()));
+
+        Assert.Contains(CompactedTopicKeys.Refusal, refused.Message, StringComparison.Ordinal);
+        Assert.Empty(txn.PendingWrites);
+
+        _manager.AddWrite(txn.TransactionId, "latest-by-key", 0, "a"u8.ToArray(), "value"u8.ToArray());
+        Assert.Single(txn.PendingWrites);
+    }
+
     [Fact]
     public void AddWrite_MultipleTopics_BuffersAll()
     {

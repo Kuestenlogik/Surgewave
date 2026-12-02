@@ -36,6 +36,19 @@ public class ProducerServiceImpl : ProducerService.ProducerServiceBase
                 Partition = request.Partition
             };
 
+            // A compacted topic takes no record without a key (#329): asked before the log is touched, because the
+            // batch is written here and not by the client, whose batch the Kafka path checks (#323).
+            if (CompactedTopicKeys.Refuses(_logManager.GetTopicMetadata(request.Topic), request.Record?.Key?.Memory ?? default))
+            {
+                return new ProduceResponse
+                {
+                    Topic = request.Topic,
+                    Partition = request.Partition,
+                    Offset = -1,
+                    Status = ResponseStatusFactory.Error(ErrorCode.InvalidRecord, CompactedTopicKeys.Refusal)
+                };
+            }
+
             var log = _logManager.GetOrCreateLog(topicPartition);
 
             if (log == null)

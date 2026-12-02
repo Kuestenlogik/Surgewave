@@ -184,10 +184,22 @@ public sealed class NativeDataHandler : INativeRequestHandler
             var baseTimestamp = _timeProvider.GetUnixTimeMilliseconds();
             var baseOffset = log.NextOffset;
 
+            // A compacted topic takes no record without a key (#329), which the Kafka path reads off the client's
+            // batch (#323). Here the broker writes the batch, so it is asked while the records are read, and the
+            // request is refused as a whole: none of its records is appended.
+            var keysRequired = CompactedTopicKeys.AreRequiredBy(topicMetadata);
+            var keyless = -1;
+
             for (int i = 0; i < messageCount; i++)
             {
                 var keyLength = BinaryPrimitives.ReadInt32BigEndian(span[position..]);
                 position += 4;
+
+                if (keysRequired && keyLength <= 0)
+                {
+                    keyless = i;
+                    break;
+                }
 
                 ReadOnlyMemory<byte> key = keyLength > 0 ? payload.Slice(position, keyLength) : ReadOnlyMemory<byte>.Empty;
                 position += keyLength > 0 ? keyLength : 0;
@@ -218,6 +230,13 @@ public sealed class NativeDataHandler : INativeRequestHandler
                     Value = value,
                     Headers = headers
                 });
+            }
+
+            if (keyless >= 0)
+            {
+                await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                    SurgewaveErrorCode.InvalidRecord, $"{CompactedTopicKeys.Refusal}: record {keyless} of {topic}", cancellationToken);
+                return;
             }
 
             // Serialize to RecordBatch using pooled buffer (zero-allocation hot path)
@@ -312,7 +331,22 @@ public sealed class NativeDataHandler : INativeRequestHandler
                     // otherwise MATERIALISE a log for a partition led elsewhere.
                     if (_partitionLeadership?.IsNotLedHere(topicPartition) == true
                         || _logManager.IsLogDirOffline(topicPartition))
+                    {
+                        // Answered like every other partition: the partition's index was written above, and
+                        // without its error and offset the answer could not be read past it.
+                        writer.Write((short)SurgewaveErrorCode.NotLeader);
+                        writer.Write(-1L);
                         continue;
+                    }
+
+                    // No record without a key on a compacted topic (#329); the partition's records are refused
+                    // together, the other partitions of the request are not.
+                    if (CompactedTopicKeys.AreRequiredBy(topicMetadata) && partitionBatch.Messages.Exists(m => m.Key.IsEmpty))
+                    {
+                        writer.Write((short)SurgewaveErrorCode.InvalidRecord);
+                        writer.Write(-1L);
+                        continue;
+                    }
 
                     var log = _logManager.GetOrCreateLog(topicPartition);
 

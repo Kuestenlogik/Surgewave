@@ -69,6 +69,9 @@ public static class MessageBrowserRestApi
     {
         try
         {
+            if (RefusalFor(logManager, topic, [request]) is { } refusal)
+                return refusal;
+
             var result = await ProduceSingleAsync(logManager, serializer, topic, request, ct);
             return Results.Ok(result);
         }
@@ -87,6 +90,10 @@ public static class MessageBrowserRestApi
     {
         try
         {
+            // Asked for all of them before the first is appended: a batch is taken or refused as one.
+            if (RefusalFor(logManager, topic, requests) is { } refusal)
+                return refusal;
+
             var results = new List<ProduceResultResponse>(requests.Count);
             foreach (var request in requests)
             {
@@ -98,6 +105,27 @@ public static class MessageBrowserRestApi
         {
             return Results.Problem($"Failed to produce batch: {ex.Message}");
         }
+    }
+
+    // A compacted topic takes no record without a key (#329): 400, with the record's place in the request. The
+    // batch is written here and not by the client, whose batch the Kafka path checks (#323).
+    private static IResult? RefusalFor(LogManager logManager, string topic, IReadOnlyList<ProduceMessageRequest> requests)
+    {
+        if (!CompactedTopicKeys.AreRequiredBy(logManager.GetTopicMetadata(topic)))
+            return null;
+
+        for (var i = 0; i < requests.Count; i++)
+        {
+            if (string.IsNullOrEmpty(requests[i].Key))
+            {
+                return Results.Problem(
+                    detail: $"{CompactedTopicKeys.Refusal}: record {i} of {topic}",
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Invalid record");
+            }
+        }
+
+        return null;
     }
 
     private static async Task<ProduceResultResponse> ProduceSingleAsync(

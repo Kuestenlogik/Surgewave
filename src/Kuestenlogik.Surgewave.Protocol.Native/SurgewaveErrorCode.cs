@@ -40,6 +40,12 @@ public enum SurgewaveErrorCode : ushort
     /// </summary>
     NotController = 23,
 
+    /// <summary>
+    /// A record of the request is one the topic does not take: a record without a key for a compacted topic
+    /// (#329). Nothing of the request was appended, and sending it again changes nothing.
+    /// </summary>
+    InvalidRecord = 24,
+
     // Transaction errors
     InvalidProducerEpoch = 30,
     UnknownProducerId = 31,

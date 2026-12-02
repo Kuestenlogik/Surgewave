@@ -70,6 +70,11 @@ public sealed class CrossTopicTransactionManager : IAsyncDisposable
         if (txn.PendingWrites.Count >= _config.MaxPendingWrites)
             throw new InvalidOperationException($"Transaction {transactionId} exceeds max pending writes ({_config.MaxPendingWrites})");
 
+        // A compacted topic takes no record without a key (#329): refused when it is added, not when the
+        // transaction commits and its other writes are already in their logs.
+        if (CompactedTopicKeys.Refuses(_logManager.GetTopicMetadata(topic), key))
+            throw new InvalidOperationException($"{CompactedTopicKeys.Refusal}: {topic}");
+
         txn.AddWrite(topic, partition, key, value, headers);
     }
 

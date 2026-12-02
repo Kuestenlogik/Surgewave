@@ -398,6 +398,7 @@ the request.
 | 21   | CoordinatorNotAvailable         |
 | 22   | InternalError                   |
 | 23   | NotController                   |
+| 24   | InvalidRecord                   |
 | 30-37 | Transaction errors             |
 | 40-42 | Security errors                |
 | 50-51 | Config errors                  |

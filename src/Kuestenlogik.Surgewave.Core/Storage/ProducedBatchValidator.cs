@@ -132,7 +132,7 @@ public static class ProducedBatchValidator
             if (offsetDelta != index)
                 (errors ??= []).Add(new ProducedRecordError(index, $"Record {index} has offset delta {offsetDelta} but expected {index}"));
             else if (compactedTopic && keyLength < 0)
-                (errors ??= []).Add(new ProducedRecordError(index, "Compacted topic cannot accept message without key"));
+                (errors ??= []).Add(new ProducedRecordError(index, CompactedTopicKeys.Refusal));
 
             if (errors is { Count: >= MaxRecordErrors })
                 break;
