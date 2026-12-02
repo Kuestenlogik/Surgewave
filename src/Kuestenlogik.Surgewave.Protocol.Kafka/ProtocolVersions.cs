@@ -106,6 +106,7 @@ public static class ProtocolVersions
 
         // Cluster & Log APIs
         new(ApiKey.DescribeCluster, 0, 2),  // Kafka: 0-2
+        new(ApiKey.DescribeQuorum, 0, 2),  // Kafka: 0-2
         new(ApiKey.DescribeProducers, 0, 0),  // Kafka: 0
         new(ApiKey.DescribeLogDirs, 1, 5),  // Kafka: 1-5
         new(ApiKey.AlterReplicaLogDirs, 1, 2),  // Kafka: 1-2
@@ -232,6 +233,9 @@ public static class ProtocolVersions
             ApiKey.DescribeUserScramCredentials => true,            // flexibleVersions: "0+"
             ApiKey.AlterUserScramCredentials => true,               // flexibleVersions: "0+"
             ApiKey.DescribeCluster => true,                         // flexibleVersions: "0+"
+            // Its request header has tagged fields: read without them, the body began a byte early and no
+            // DescribeQuorum a Kafka client sent could be parsed (#340).
+            ApiKey.DescribeQuorum => true,                          // flexibleVersions: "0+"
             ApiKey.DescribeProducers => true,                       // flexibleVersions: "0+"
             ApiKey.DescribeTransactions => true,                    // flexibleVersions: "0+"
             ApiKey.ListTransactions => true,                        // flexibleVersions: "0+"

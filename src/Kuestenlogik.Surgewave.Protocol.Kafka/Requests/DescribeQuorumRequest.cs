@@ -102,8 +102,35 @@ public sealed class DescribeQuorumResponse : KafkaResponse
     /// <summary>The top-level error code.</summary>
     public ErrorCode ErrorCode { get; init; }
 
+    /// <summary>What went wrong, null where nothing did (v2+).</summary>
+    public string? ErrorMessage { get; init; }
+
     /// <summary>The topics.</summary>
     public required List<TopicData> Topics { get; init; }
+
+    /// <summary>The voters of the quorum with the endpoints they are reached at (v2+).</summary>
+    public List<Node> Nodes { get; init; } = [];
+
+    public sealed class Node
+    {
+        /// <summary>The node.</summary>
+        public required int NodeId { get; init; }
+
+        /// <summary>The endpoints of the node.</summary>
+        public required List<Listener> Listeners { get; init; }
+    }
+
+    public sealed class Listener
+    {
+        /// <summary>The name of the endpoint.</summary>
+        public required string Name { get; init; }
+
+        /// <summary>The host.</summary>
+        public required string Host { get; init; }
+
+        /// <summary>The port.</summary>
+        public ushort Port { get; init; }
+    }
 
     public sealed class TopicData
     {
@@ -121,6 +148,9 @@ public sealed class DescribeQuorumResponse : KafkaResponse
 
         /// <summary>The error code for this partition.</summary>
         public ErrorCode ErrorCode { get; init; }
+
+        /// <summary>What went wrong, null where nothing did (v2+).</summary>
+        public string? ErrorMessage { get; init; }
 
         /// <summary>The ID of the leader, or -1 if there is no leader.</summary>
         public int LeaderId { get; init; }
@@ -142,6 +172,12 @@ public sealed class DescribeQuorumResponse : KafkaResponse
     {
         /// <summary>The replica ID.</summary>
         public required int ReplicaId { get; init; }
+
+        /// <summary>
+        /// The directory of the replica (v2+). The zero id where the node has none, as Kafka reports a voter of a
+        /// static quorum.
+        /// </summary>
+        public Guid ReplicaDirectoryId { get; init; }
 
         /// <summary>The last known log end offset of this replica.</summary>
         public long LogEndOffset { get; init; }
@@ -165,6 +201,8 @@ public sealed class DescribeQuorumResponse : KafkaResponse
         writer.WriteVarInt(0); // Response header tagged fields
 
         writer.WriteInt16((short)ErrorCode);
+        if (ApiVersion >= 2)
+            writer.WriteCompactString(ErrorMessage);
 
         writer.WriteVarInt(Topics.Count + 1);
         foreach (var topic in Topics)
@@ -176,6 +214,8 @@ public sealed class DescribeQuorumResponse : KafkaResponse
             {
                 writer.WriteInt32(partition.PartitionIndex);
                 writer.WriteInt16((short)partition.ErrorCode);
+                if (ApiVersion >= 2)
+                    writer.WriteCompactString(partition.ErrorMessage);
                 writer.WriteInt32(partition.LeaderId);
                 writer.WriteInt32(partition.LeaderEpoch);
                 writer.WriteInt64(partition.HighWatermark);
@@ -184,6 +224,8 @@ public sealed class DescribeQuorumResponse : KafkaResponse
                 foreach (var voter in partition.CurrentVoters)
                 {
                     writer.WriteInt32(voter.ReplicaId);
+                    if (ApiVersion >= 2)
+                        writer.WriteUuid(voter.ReplicaDirectoryId);
                     writer.WriteInt64(voter.LogEndOffset);
                     if (ApiVersion >= 1)
                     {
@@ -197,6 +239,8 @@ public sealed class DescribeQuorumResponse : KafkaResponse
                 foreach (var observer in partition.Observers)
                 {
                     writer.WriteInt32(observer.ReplicaId);
+                    if (ApiVersion >= 2)
+                        writer.WriteUuid(observer.ReplicaDirectoryId);
                     writer.WriteInt64(observer.LogEndOffset);
                     if (ApiVersion >= 1)
                     {
@@ -212,6 +256,25 @@ public sealed class DescribeQuorumResponse : KafkaResponse
             writer.WriteVarInt(0); // Topic tagged fields
         }
 
+        if (ApiVersion >= 2)
+        {
+            writer.WriteVarInt(Nodes.Count + 1);
+            foreach (var node in Nodes)
+            {
+                writer.WriteInt32(node.NodeId);
+                writer.WriteVarInt(node.Listeners.Count + 1);
+                foreach (var listener in node.Listeners)
+                {
+                    writer.WriteCompactString(listener.Name);
+                    writer.WriteCompactString(listener.Host);
+                    writer.WriteInt16(unchecked((short)listener.Port));
+                    writer.WriteVarInt(0); // Listener tagged fields
+                }
+
+                writer.WriteVarInt(0); // Node tagged fields
+            }
+        }
+
         writer.WriteVarInt(0); // Body tagged fields
     }
 
@@ -220,6 +283,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
         reader.SkipTaggedFields(); // Response header tagged fields
 
         var errorCode = (ErrorCode)reader.ReadInt16();
+        var errorMessage = apiVersion >= 2 ? reader.ReadCompactString() : null;
 
         var topicCount = reader.ReadVarInt() - 1;
         var topics = new List<TopicData>(topicCount);
@@ -235,6 +299,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
             {
                 var partitionIndex = reader.ReadInt32();
                 var partErrorCode = (ErrorCode)reader.ReadInt16();
+                var partErrorMessage = apiVersion >= 2 ? reader.ReadCompactString() : null;
                 var leaderId = reader.ReadInt32();
                 var leaderEpoch = reader.ReadInt32();
                 var highWatermark = reader.ReadInt64();
@@ -246,6 +311,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
                     var state = new ReplicaState
                     {
                         ReplicaId = reader.ReadInt32(),
+                        ReplicaDirectoryId = apiVersion >= 2 ? reader.ReadUuid() : Guid.Empty,
                         LogEndOffset = reader.ReadInt64(),
                         LastFetchTimestamp = apiVersion >= 1 ? reader.ReadInt64() : -1,
                         LastCaughtUpTimestamp = apiVersion >= 1 ? reader.ReadInt64() : -1
@@ -261,6 +327,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
                     var state = new ReplicaState
                     {
                         ReplicaId = reader.ReadInt32(),
+                        ReplicaDirectoryId = apiVersion >= 2 ? reader.ReadUuid() : Guid.Empty,
                         LogEndOffset = reader.ReadInt64(),
                         LastFetchTimestamp = apiVersion >= 1 ? reader.ReadInt64() : -1,
                         LastCaughtUpTimestamp = apiVersion >= 1 ? reader.ReadInt64() : -1
@@ -275,6 +342,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
                 {
                     PartitionIndex = partitionIndex,
                     ErrorCode = partErrorCode,
+                    ErrorMessage = partErrorMessage,
                     LeaderId = leaderId,
                     LeaderEpoch = leaderEpoch,
                     HighWatermark = highWatermark,
@@ -292,6 +360,29 @@ public sealed class DescribeQuorumResponse : KafkaResponse
             });
         }
 
+        var nodes = new List<Node>();
+        if (apiVersion >= 2)
+        {
+            var nodeCount = reader.ReadVarInt() - 1;
+            for (int i = 0; i < nodeCount; i++)
+            {
+                var nodeId = reader.ReadInt32();
+                var listenerCount = reader.ReadVarInt() - 1;
+                var listeners = new List<Listener>(listenerCount);
+                for (int j = 0; j < listenerCount; j++)
+                {
+                    var name = reader.ReadCompactString() ?? "";
+                    var host = reader.ReadCompactString() ?? "";
+                    var port = unchecked((ushort)reader.ReadInt16());
+                    reader.SkipTaggedFields();
+                    listeners.Add(new Listener { Name = name, Host = host, Port = port });
+                }
+
+                reader.SkipTaggedFields();
+                nodes.Add(new Node { NodeId = nodeId, Listeners = listeners });
+            }
+        }
+
         reader.SkipTaggedFields();
 
         return new DescribeQuorumResponse
@@ -299,7 +390,9 @@ public sealed class DescribeQuorumResponse : KafkaResponse
             CorrelationId = correlationId,
             ApiVersion = apiVersion,
             ErrorCode = errorCode,
-            Topics = topics
+            ErrorMessage = errorMessage,
+            Topics = topics,
+            Nodes = nodes
         };
     }
 }

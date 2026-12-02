@@ -84,6 +84,12 @@ public interface INativeInterBrokerService
     ValueTask<ClusterRpcStatus> ApplyGroupConfigAsync(GroupConfigPayload payload, CancellationToken ct = default);
 
     /// <summary>
+    /// The quorum of the metadata log as this node knows it where it leads (#340);
+    /// <see cref="ClusterRpcStatus.NotController"/> where it does not.
+    /// </summary>
+    ValueTask<DescribeQuorumResponsePayload> DescribeQuorumAsync(CancellationToken ct = default);
+
+    /// <summary>
     /// Change a topic's config in the metadata log (#119); only the controller can. NotController when this broker is
     /// not it, so the caller asks the real one.
     /// </summary>

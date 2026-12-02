@@ -30,6 +30,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
     private readonly Kuestenlogik.Surgewave.Coordination.ShareGroups.IShareStatePersister? _shareState;
     private readonly IClusterTopicConfigWriter? _topicConfigs;
     private readonly IClusterGroupConfigWriter? _groupConfigs;
+    private readonly IQuorumDescriber? _quorum;
     private readonly Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate? _commitGate;
 
     public ClusterStateInterBrokerService(
@@ -48,9 +49,11 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate? commitGate = null,
         Kuestenlogik.Surgewave.Coordination.ShareGroups.IShareStatePersister? shareState = null,
         IClusterGroupConfigWriter? groupConfigs = null,
-        IClusterTopicConfigWriter? topicConfigs = null)
+        IClusterTopicConfigWriter? topicConfigs = null,
+        IQuorumDescriber? quorum = null)
     {
         _logger = logger;
+        _quorum = quorum;
         _clusterState = clusterState;
         _replicaManager = replicaManager;
         _logManager = logManager;
@@ -77,6 +80,11 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             ? ClusterRpcStatus.None
             : ClusterRpcStatus.Unknown;
     }
+
+    public ValueTask<DescribeQuorumResponsePayload> DescribeQuorumAsync(CancellationToken ct = default)
+        => ValueTask.FromResult(_quorum?.DescribeQuorumAsLeader() is { } quorum
+            ? new DescribeQuorumResponsePayload(ClusterRpcStatus.None, quorum)
+            : new DescribeQuorumResponsePayload(ClusterRpcStatus.NotController, null));
 
     public async ValueTask<ClusterRpcStatus> ApplyGroupConfigAsync(GroupConfigPayload payload, CancellationToken ct = default)
     {

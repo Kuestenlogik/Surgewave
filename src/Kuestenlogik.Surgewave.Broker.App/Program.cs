@@ -1078,6 +1078,7 @@ clusterController.SetControlledShutdownRequester(nativeControllerClient);
 clusterController.SetTopicCreationRequester(nativeControllerClient);
 // #228 — a group's configs are in the metadata log, changed through the controller and read by every broker.
 clusterController.SetGroupConfigRequester(nativeControllerClient);
+clusterController.SetQuorumRequester(nativeControllerClient);
 clusterController.SetTopicConfigRequester(nativeControllerClient);
 // #162 — a broker's heartbeat reports a failed log directory; the controller moves the partitions off it.
 clusterController.SetMembership(membershipService);
@@ -1096,6 +1097,7 @@ replicationServer.SetNativeInterBrokerServer(new NativeInterBrokerServer(
         topicCreator: clusterController,
         groupConfigs: clusterController,
         topicConfigs: clusterController,
+        quorum: clusterController,
         transactionVerifier: app.Services.GetRequiredService<TransactionCoordinator>(),
         commitGate: app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>(),
         shareState: app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareStateStore>())));

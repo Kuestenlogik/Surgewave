@@ -1491,6 +1491,8 @@ public sealed partial class RaftNode : IAsyncDisposable
         _nextIndex.Clear();
         _matchIndex.Clear();
         _replicated.Clear();
+        _peerAnswered.Clear();
+        _peerCaughtUp.Clear();
 
         var tookOffice = DateTimeOffset.UtcNow;
         foreach (var peerId in PeerIds)
@@ -1829,9 +1831,12 @@ public sealed partial class RaftNode : IAsyncDisposable
             long prevLogIndex;
             int prevLogTerm;
             RaftLogEntry[] entries;
+            long logEndAtSending;
+            var sentAt = DateTimeOffset.UtcNow;
 
             lock (_lock)
             {
+                logEndAtSending = LastLogIndex;
                 if (!_nextIndex.TryGetValue(peerId, out var nextIndex))
                     return;
 
@@ -1871,6 +1876,12 @@ public sealed partial class RaftNode : IAsyncDisposable
                 {
                     _nextIndex[peerId] = response.MatchIndex + 1;
                     _matchIndex[peerId] = response.MatchIndex;
+
+                    // For DescribeQuorum (#340): the peer answered, and where it holds all this node had when it
+                    // sent, it was caught up at that time.
+                    _peerAnswered[peerId] = sentAt;
+                    if (response.MatchIndex >= logEndAtSending)
+                        _peerCaughtUp[peerId] = sentAt;
                     _replicated.GetOrAdd(peerId, static _ => new IndexWatermark()).Advance(response.MatchIndex);
                 }
                 else

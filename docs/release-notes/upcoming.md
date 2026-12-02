@@ -97,6 +97,21 @@ record without a key. They still write to and read from partition 0 alone.
 take an `IPayloadProducer`, which the broker registers; the MQTT adapter no longer takes a `LogManager`. What these
 adapters wrote before is not readable as records and is not converted.
 
+### DescribeQuorum is what Kafka's tools read (#340)
+
+`kafka-metadata-quorum.sh describe` did not work against a Surgewave cluster, for four reasons. DescribeQuorum was
+not in the ApiVersions answer, so Kafka's admin client did not send it. A request that was sent could not be
+parsed: its header was read without its tagged fields, and the connection was closed. The response had the layout
+of versions 0 and 1 only. And every broker answered from what its own Raft node held, which on a follower is
+nothing of the others — only the leader of the metadata log knows how far each replica is.
+
+DescribeQuorum is now advertised in versions 0 to 2 and answered by every broker with the leader's view; a broker
+that does not lead asks the leader. Version 2 names the voters with the endpoint the log is replicated over. The
+voters are those the Raft node has, whether or not each has registered as a broker; a replica the leader has not
+heard from in its term has offset -1 where it had 0, and the leader's own last fetch is -1 where it was the
+current time. While no leader answers, the partition's error is `NOT_LEADER_OR_FOLLOWER`. The embedded runtime
+did not answer the request at all and does now.
+
 ### A request in a version the broker does not advertise is refused (#322)
 
 Every Kafka API but ApiVersions was read whatever its version: a request above the maximum the broker advertises

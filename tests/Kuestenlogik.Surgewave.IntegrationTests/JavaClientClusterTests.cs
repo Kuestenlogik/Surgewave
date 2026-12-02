@@ -117,6 +117,47 @@ public sealed class JavaClientClusterTests(JavaClusterFixture fixture, ITestOutp
         Assert.Equal([("0", "3", "3,1"), ("1", "1", "1,3")], partitions);
     }
 
+    // #340 — Kafka's own tool describes the quorum of the metadata log, asked at a broker that does not lead it: only
+    // the leader knows how far the others are, so the broker asks it. The request was not advertised, and the tool
+    // did not send it.
+    [Fact(Timeout = 240_000)]
+    public async Task KafkaMetadataQuorumDescribesTheQuorumAskedAtAFollower()
+    {
+        var cluster = fixture.ClusterOrSkip();
+        var follower = cluster.Running.First(b => !b.IsController);
+        var leader = cluster.Running.Single(b => b.IsController).BrokerId;
+        var voters = cluster.Running.Select(b => b.BrokerId).Order().ToList();
+
+        // The follower asks the controller it knows; the signal is taken before each look.
+        while (true)
+        {
+            var changed = follower.ClusterState!.MembershipChanged;
+            if (follower.ClusterState.ControllerId == leader)
+                break;
+            await changed.WaitAsync(TestContext.Current.CancellationToken);
+        }
+
+        var status = await RunOkAsync("kafka-metadata-quorum.sh --bootstrap-server $BOOTSTRAP describe --status", follower);
+        output.WriteLine(status.Stdout);
+        var fields = status.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Split(':', 2, StringSplitOptions.TrimEntries))
+            .Where(parts => parts.Length == 2)
+            .ToDictionary(parts => parts[0], parts => parts[1], StringComparer.Ordinal);
+        Assert.Equal(leader.ToString(System.Globalization.CultureInfo.InvariantCulture), fields["LeaderId"]);
+        Assert.True(long.Parse(fields["HighWatermark"], System.Globalization.CultureInfo.InvariantCulture) > 0);
+        Assert.All(voters, id => Assert.Contains($"\"id\": {id}", fields["CurrentVoters"], StringComparison.Ordinal));
+
+        // NodeId, DirectoryId, LogEndOffset, Lag, LastFetchTimestamp, LastCaughtUpTimestamp, Status
+        var replication = await RunOkAsync("kafka-metadata-quorum.sh --bootstrap-server $BOOTSTRAP describe --replication", follower);
+        output.WriteLine(replication.Stdout);
+        var rows = Columns(replication.Stdout).Where(c => c.Length >= 7 && int.TryParse(c[0], out _)).ToList();
+        Assert.Equal(voters, rows.Select(c => int.Parse(c[0], System.Globalization.CultureInfo.InvariantCulture)).Order());
+        Assert.Equal("Leader", Assert.Single(rows, c => c[0] == leader.ToString(System.Globalization.CultureInfo.InvariantCulture))[^1]);
+        Assert.All(rows.Where(c => c[^1] == "Follower"), c =>
+            Assert.True(long.Parse(c[2], System.Globalization.CultureInfo.InvariantCulture) > 0, $"the leader does not know how far node {c[0]} is"));
+        Assert.Equal(voters.Count - 1, rows.Count(c => c[^1] == "Follower"));
+    }
+
     /// <summary>The value that follows a label in a row of <c>kafka-topics --describe</c>.</summary>
     private static string After(string[] row, string label) => row[Array.IndexOf(row, label) + 1];
 

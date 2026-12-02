@@ -229,12 +229,20 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
 
         // RaftApiHandler: RaftNode / RaftPersistence are optional (registered only under
         // host wiring). Resolve them nullably so the handler answers NotController otherwise.
-        services.AddSingleton<IKafkaRequestHandler>(sp => new RaftApiHandler(
-            sp.GetRequiredService<IBrokerConfigView>(),
-            sp.GetService<RaftNode>(),
-            sp.GetService<RaftPersistence>(),
-            sp.GetRequiredService<ClusterState>(),
-            sp.GetRequiredService<ILogger<RaftApiHandler>>()));
+        services.AddSingleton<IKafkaRequestHandler>(sp =>
+        {
+            var raftApiHandler = new RaftApiHandler(
+                sp.GetRequiredService<IBrokerConfigView>(),
+                sp.GetService<RaftNode>(),
+                sp.GetService<RaftPersistence>(),
+                sp.GetRequiredService<ClusterState>(),
+                sp.GetRequiredService<ILogger<RaftApiHandler>>());
+
+            // DescribeQuorum is answered with the leader's view from every broker (#340).
+            if (sp.GetService<ClusterController>() is { } controller)
+                raftApiHandler.SetQuorumDescriber(controller);
+            return raftApiHandler;
+        });
 
         // ── Inter-broker wire codecs (relocated with the plugin, #59 b5) ─────────
         // #60 Inc5: registered KEYED — the unkeyed IIsrChangeNotifier is now the host's

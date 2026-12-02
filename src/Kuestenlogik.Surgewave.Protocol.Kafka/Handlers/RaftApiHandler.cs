@@ -1,6 +1,7 @@
 using Kuestenlogik.Surgewave.Clustering;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.Raft;
+using Kuestenlogik.Surgewave.Clustering.Replication;
 using Kuestenlogik.Surgewave.Protocol.Kafka;
 using Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 using Kuestenlogik.Surgewave.Broker;
@@ -15,14 +16,25 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Handlers;
 public sealed partial class RaftApiHandler : IKafkaRequestHandler
 {
     private readonly IBrokerConfigView _config;
-    private readonly RaftNode? _raftNode;
-    private readonly RaftPersistence? _raftPersistence;
-    private readonly ClusterState _clusterState;
+    private RaftNode? _raftNode;
+    private RaftPersistence? _raftPersistence;
+    private ClusterState _clusterState;
     private readonly ILogger<RaftApiHandler> _logger;
 
     // The Raft metadata topic - always partition 0
     private const string MetadataTopicName = "__cluster_metadata";
     private const int MetadataPartition = 0;
+
+    // The listener the metadata log is replicated over: the replication port.
+    private const string QuorumListenerName = "REPLICATION";
+
+    private IQuorumDescriber? _quorum;
+
+    /// <summary>
+    /// Sets who describes the quorum as the leader of the metadata log knows it (#340): the cluster controller,
+    /// which asks the leader where this broker is none. Without it the handler answers only where this node leads.
+    /// </summary>
+    public void SetQuorumDescriber(IQuorumDescriber quorum) => _quorum = quorum;
 
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
@@ -57,6 +69,16 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
         _logger = logger;
     }
 
+    /// <summary>
+    /// Sets the cluster of a host that builds it after its handlers, as the embedded runtime does.
+    /// </summary>
+    public void SetCluster(RaftNode raftNode, RaftPersistence? raftPersistence, ClusterState clusterState)
+    {
+        _raftNode = raftNode;
+        _raftPersistence = raftPersistence;
+        _clusterState = clusterState;
+    }
+
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         // KIP-853 voter-change RPCs always return the not-supported response,
@@ -83,7 +105,7 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
             VoteRequest voteRequest => await HandleVoteAsync(voteRequest, cancellationToken),
             BeginQuorumEpochRequest beginQuorumEpochRequest => HandleBeginQuorumEpoch(beginQuorumEpochRequest),
             EndQuorumEpochRequest endQuorumEpochRequest => await HandleEndQuorumEpochAsync(endQuorumEpochRequest, cancellationToken),
-            DescribeQuorumRequest describeQuorumRequest => HandleDescribeQuorum(describeQuorumRequest),
+            DescribeQuorumRequest describeQuorumRequest => await HandleDescribeQuorumAsync(describeQuorumRequest, cancellationToken),
             FetchSnapshotRequest fetchSnapshotRequest => await HandleFetchSnapshotAsync(fetchSnapshotRequest, cancellationToken),
             _ => throw new NotSupportedException($"Request type {request.ApiKey} not supported by RaftApiHandler")
         };
@@ -415,91 +437,57 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
     /// <summary>
     /// Handle DescribeQuorum request - return current quorum state for monitoring.
     /// </summary>
-    private DescribeQuorumResponse HandleDescribeQuorum(DescribeQuorumRequest request)
+    /// <summary>
+    /// The quorum of the metadata log as its leader knows it (#340): leader, term, high watermark, and how far each
+    /// voter and observer is.
+    /// </summary>
+    /// <remarks>
+    /// Only the leader knows how far the others are. Every broker answered from what it held itself, which on a
+    /// follower is nothing: Kafka's brokers forward the request to the active controller, and so does this one. The
+    /// voters are those the Raft node has, whether or not the cluster state has a broker for each; they were the
+    /// registered brokers that are also Raft peers.
+    /// </remarks>
+    private async Task<DescribeQuorumResponse> HandleDescribeQuorumAsync(DescribeQuorumRequest request, CancellationToken ct)
     {
         LogDescribeQuorumReceived();
 
-        var topics = new List<DescribeQuorumResponse.TopicData>();
+        var asked = request.Topics.Any(t => t.TopicName == MetadataTopicName && t.Partitions.Any(p => p.PartitionIndex == MetadataPartition));
+        var quorum = !asked
+            ? null
+            : _quorum is not null
+                ? await _quorum.DescribeQuorumAsync(ct).ConfigureAwait(false)
+                : _raftNode!.DescribeQuorum(DateTimeOffset.UtcNow);
 
+        var topics = new List<DescribeQuorumResponse.TopicData>();
         foreach (var topic in request.Topics)
         {
             var partitions = new List<DescribeQuorumResponse.PartitionData>();
-
             foreach (var partition in topic.Partitions)
             {
-                // Only handle the metadata partition
                 if (topic.TopicName != MetadataTopicName || partition.PartitionIndex != MetadataPartition)
                 {
-                    partitions.Add(new DescribeQuorumResponse.PartitionData
-                    {
-                        PartitionIndex = partition.PartitionIndex,
-                        ErrorCode = ErrorCode.UnknownTopicOrPartition,
-                        LeaderId = -1,
-                        LeaderEpoch = -1,
-                        HighWatermark = -1,
-                        CurrentVoters = [],
-                        Observers = []
-                    });
+                    partitions.Add(Refused(
+                        partition.PartitionIndex, ErrorCode.UnknownTopicOrPartition,
+                        $"{topic.TopicName}-{partition.PartitionIndex} is not the metadata log, which is {MetadataTopicName}-{MetadataPartition}."));
                     continue;
                 }
 
-                // Build voter list from cluster state
-                var currentVoters = new List<DescribeQuorumResponse.ReplicaState>();
-                var observers = new List<DescribeQuorumResponse.ReplicaState>();
-                var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-                // This node goes into whichever list it belongs to. In combined mode that is
-                // always the voters; with a controller quorum a plain broker is an observer
-                // and reporting it as a voter would overstate how many nodes must agree
-                // (#167).
-                (_raftNode!.IsVoterNode ? currentVoters : observers).Add(new DescribeQuorumResponse.ReplicaState
-                {
-                    ReplicaId = _config.BrokerId,
-                    LogEndOffset = _raftNode.LastLogIndex,
-                    LastFetchTimestamp = now,
-                    LastCaughtUpTimestamp = now
-                });
-
-                // The Raft node is the authority on who votes — cluster state only knows who
-                // exists, and those stopped being the same question once observers existed.
-                var voterIds = _raftNode.GetPeerIds();
-
-                foreach (var broker in _clusterState.Brokers.Values)
-                {
-                    if (broker.BrokerId == _config.BrokerId)
-                        continue;
-
-                    var state = new DescribeQuorumResponse.ReplicaState
+                // No leader, or none that answered: an election is under way, and asking again may find one.
+                partitions.Add(quorum is null
+                    ? Refused(partition.PartitionIndex, ErrorCode.NotLeaderForPartition, "No leader of the metadata log answered.")
+                    : new DescribeQuorumResponse.PartitionData
                     {
-                        ReplicaId = broker.BrokerId,
-                        LogEndOffset = _raftNode.GetPeerMatchIndex(broker.BrokerId),
-                        LastFetchTimestamp = _raftNode.GetPeerLastContact(broker.BrokerId)?.ToUnixTimeMilliseconds() ?? -1,
-                        LastCaughtUpTimestamp = _raftNode.GetPeerLastContact(broker.BrokerId)?.ToUnixTimeMilliseconds() ?? -1
-                    };
-
-                    if (voterIds.Contains(broker.BrokerId))
-                        currentVoters.Add(state);
-                    else
-                        observers.Add(state);
-                }
-
-                partitions.Add(new DescribeQuorumResponse.PartitionData
-                {
-                    PartitionIndex = partition.PartitionIndex,
-                    ErrorCode = ErrorCode.None,
-                    LeaderId = _raftNode.LeaderId ?? -1,
-                    LeaderEpoch = _raftNode.CurrentTerm,
-                    HighWatermark = _raftNode.CommitIndex,
-                    CurrentVoters = currentVoters,
-                    Observers = observers
-                });
+                        PartitionIndex = partition.PartitionIndex,
+                        ErrorCode = ErrorCode.None,
+                        LeaderId = quorum.LeaderId,
+                        LeaderEpoch = quorum.LeaderEpoch,
+                        HighWatermark = quorum.HighWatermark,
+                        CurrentVoters = [.. quorum.Voters.Select(Replica)],
+                        Observers = [.. quorum.Observers.Select(Replica)],
+                    });
             }
 
-            topics.Add(new DescribeQuorumResponse.TopicData
-            {
-                TopicName = topic.TopicName,
-                Partitions = partitions
-            });
+            topics.Add(new DescribeQuorumResponse.TopicData { TopicName = topic.TopicName, Partitions = partitions });
         }
 
         return new DescribeQuorumResponse
@@ -507,9 +495,39 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
             CorrelationId = request.CorrelationId,
             ApiVersion = request.ApiVersion,
             ErrorCode = ErrorCode.None,
-            Topics = topics
+            Topics = topics,
+            Nodes = [.. (quorum?.Voters ?? []).Select(voter => VoterNode(voter.NodeId))],
         };
     }
+
+    private static DescribeQuorumResponse.PartitionData Refused(int partition, ErrorCode error, string message) => new()
+    {
+        PartitionIndex = partition,
+        ErrorCode = error,
+        ErrorMessage = message,
+        LeaderId = -1,
+        LeaderEpoch = -1,
+        HighWatermark = -1,
+        CurrentVoters = [],
+        Observers = [],
+    };
+
+    private static DescribeQuorumResponse.ReplicaState Replica(QuorumReplica replica) => new()
+    {
+        ReplicaId = replica.NodeId,
+        LogEndOffset = replica.LogEndOffset,
+        LastFetchTimestamp = replica.LastFetchTimestamp,
+        LastCaughtUpTimestamp = replica.LastCaughtUpTimestamp,
+    };
+
+    // A voter with the endpoint the metadata log is replicated over, where the cluster state has a broker for it.
+    private DescribeQuorumResponse.Node VoterNode(int nodeId) => new()
+    {
+        NodeId = nodeId,
+        Listeners = _clusterState.GetBroker(nodeId) is { } broker
+            ? [new DescribeQuorumResponse.Listener { Name = QuorumListenerName, Host = broker.Host, Port = (ushort)broker.ReplicationPort }]
+            : [],
+    };
 
     /// <summary>
     /// Handle FetchSnapshot request - return snapshot data for followers catching up.

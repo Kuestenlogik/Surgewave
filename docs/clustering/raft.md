@@ -45,6 +45,22 @@ flowchart TB
 | DescribeQuorum | 55 | Query quorum state |
 | FetchSnapshot | 59 | Fetch metadata snapshot |
 
+### Describing the quorum
+
+`DescribeQuorum` is answered by every broker with what the leader of the metadata log knows: the leader, its term,
+the high watermark, and for each voter and observer how much of the log it holds and when the leader last heard
+from it. A broker that does not lead asks the leader. Kafka's own tool reads it:
+
+```bash
+kafka-metadata-quorum.sh --bootstrap-server localhost:9092 describe --status
+kafka-metadata-quorum.sh --bootstrap-server localhost:9092 describe --replication
+```
+
+The leader pushes the log, so "last fetch" is the last time a node answered the leader, and "last caught up" the
+last time it held everything the leader had when it sent. A node the leader has not heard from in its term is
+reported with offset -1. The voters' endpoint is the replication port (`REPLICATION://host:port`); the nodes have
+no directory id. While no leader answers, the partition's error is `NOT_LEADER_OR_FOLLOWER`.
+
 ## Leader Election
 
 1. **Election Timeout** - Follower becomes candidate

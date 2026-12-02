@@ -156,7 +156,7 @@ in the repository root.
 | 52 | Vote                | 0–1 | Wired | `RaftApiHandler` | |
 | 53 | BeginQuorumEpoch    | 0–1 | Wired | `RaftApiHandler` | |
 | 54 | EndQuorumEpoch      | 0–1 | Wired | `RaftApiHandler` | |
-| 55 | DescribeQuorum      | 0–3 | Wired | `RaftApiHandler` | |
+| 55 | DescribeQuorum      | 0–2 | Wired, advertised | `RaftApiHandler` | Answered with the view of the metadata log's leader from every broker; held by `kafka-metadata-quorum.sh describe`. Directory ids are the zero id. |
 | 59 | FetchSnapshot       | 0   | Wired | `RaftApiHandler` | |
 | 62 | BrokerRegistration  | 0–4 | Wired | `ClusterMembershipHandler` | |
 | 63 | BrokerHeartbeat     | 0–4 | Wired | `ClusterMembershipHandler` | |

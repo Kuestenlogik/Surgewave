@@ -86,7 +86,7 @@ public interface IClusterTopicConfigWriter
 /// In a multi-broker setup, one broker becomes the controller.
 /// Supports both simple "lowest broker ID" strategy and Raft consensus.
 /// </summary>
-public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicCreator, IClusterGroupConfigWriter, IClusterTopicConfigWriter, IIsrUpdateApplier, IBrokerRegistrar, IControlledShutdownCoordinator
+public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicCreator, IClusterGroupConfigWriter, IClusterTopicConfigWriter, IIsrUpdateApplier, IBrokerRegistrar, IControlledShutdownCoordinator, IQuorumDescriber
 {
     private readonly ILogger<ClusterController> _logger;
     private readonly ClusterState _clusterState;
@@ -379,6 +379,26 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// <summary>How this broker has a group config changed while another broker is the controller (#228).</summary>
     public void SetGroupConfigRequester(IGroupConfigRequester requester)
         => _groupConfigRequester = requester;
+
+    /// <summary>How this broker learns the quorum while another node leads the metadata log (#340).</summary>
+    public void SetQuorumRequester(IQuorumRequester requester)
+        => _quorumRequester = requester;
+
+    private IQuorumRequester? _quorumRequester;
+
+    /// <inheritdoc />
+    public Raft.QuorumDescription? DescribeQuorumAsLeader() => _raftNode?.DescribeQuorum(DateTimeOffset.UtcNow);
+
+    /// <inheritdoc />
+    public async Task<Raft.QuorumDescription?> DescribeQuorumAsync(CancellationToken ct)
+    {
+        if (DescribeQuorumAsLeader() is { } own)
+            return own;
+
+        return _quorumRequester is { } requester
+            ? await requester.RequestDescribeQuorumAsync(ct).ConfigureAwait(false)
+            : null;
+    }
 
     /// <summary>How this broker has a topic's config changed while another broker is the controller (#119).</summary>
     public void SetTopicConfigRequester(ITopicConfigRequester requester)

@@ -89,3 +89,28 @@ public enum TopicCreationAnswer
     /// </summary>
     NotCreated,
 }
+
+/// <summary>
+/// How a broker that does not lead the metadata log learns the quorum as its leader knows it (#340).
+/// </summary>
+public interface IQuorumRequester
+{
+    /// <summary>
+    /// Asks the controller, which leads the metadata log, to describe the quorum. Null when no controller is known,
+    /// it could not be reached, or it does not lead.
+    /// </summary>
+    Task<Kuestenlogik.Surgewave.Clustering.Raft.QuorumDescription?> RequestDescribeQuorumAsync(CancellationToken ct = default);
+}
+
+/// <summary>The quorum of the metadata log as its leader knows it (#340).</summary>
+public interface IQuorumDescriber
+{
+    /// <summary>The quorum as this node knows it, null unless it leads the metadata log.</summary>
+    Kuestenlogik.Surgewave.Clustering.Raft.QuorumDescription? DescribeQuorumAsLeader();
+
+    /// <summary>
+    /// The quorum as the leader of the metadata log knows it: this node's own answer where it leads, the leader's
+    /// otherwise. Null when there is no leader to ask.
+    /// </summary>
+    Task<Kuestenlogik.Surgewave.Clustering.Raft.QuorumDescription?> DescribeQuorumAsync(CancellationToken ct);
+}

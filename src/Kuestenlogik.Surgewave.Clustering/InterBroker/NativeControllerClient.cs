@@ -23,7 +23,7 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker;
 /// reconciles on the next push or fetch cycle.
 /// </para>
 /// </summary>
-public sealed partial class NativeControllerClient : Replication.IIsrChangeNotifier, Replication.IControlledShutdownRequester, Replication.ITopicCreationRequester, Replication.IGroupConfigRequester, Replication.ITopicConfigRequester
+public sealed partial class NativeControllerClient : Replication.IIsrChangeNotifier, Replication.IControlledShutdownRequester, Replication.ITopicCreationRequester, Replication.IGroupConfigRequester, Replication.IQuorumRequester, Replication.ITopicConfigRequester
 {
     /// <summary>
     /// Upper bound on a single controller-to-broker round-trip, mirroring the Kafka-wire
@@ -260,6 +260,67 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
         {
             LogSendFailed(opcode, controllerId, ex);
             return TopicCreationAnswer.NotCreated;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<Raft.QuorumDescription?> RequestDescribeQuorumAsync(CancellationToken ct = default)
+    {
+        var controllerId = _clusterState.ControllerId;
+        if (controllerId < 0 || controllerId == _config.BrokerId)
+            return null; // no controller known yet, or this broker is taken for it and does not lead
+
+        var broker = _clusterState.GetBroker(controllerId);
+        if (broker is null)
+        {
+            LogBrokerNotFound(controllerId);
+            return null;
+        }
+
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(RequestTimeout);
+            var token = timeoutCts.Token;
+
+            var frame = InterBrokerFrameCodec.EncodeFrame(SurgewaveOpCode.InterBrokerDescribeQuorum, default(DescribeQuorumPayload));
+            var connection = await _connectionPool
+                .GetConnectionAsync(broker.Host, broker.ReplicationPort, token).ConfigureAwait(false);
+
+            var exchangeComplete = false;
+            try
+            {
+                await connection.Stream.WriteAsync(frame, token).ConfigureAwait(false);
+                await connection.Stream.FlushAsync(token).ConfigureAwait(false);
+
+                var response = await InterBrokerFrameCodec.ReadFrameAsync(connection.Stream, token).ConfigureAwait(false)
+                    ?? throw new EndOfStreamException("Connection closed while reading a describe-quorum response");
+                exchangeComplete = true;
+
+                if (response.Opcode != SurgewaveOpCode.InterBrokerDescribeQuorum)
+                {
+                    LogResponseMismatch(SurgewaveOpCode.InterBrokerDescribeQuorum, response.Opcode, controllerId);
+                    return null;
+                }
+
+                var reader = new SurgewavePayloadReader(response.Payload.Span);
+                var decoded = DescribeQuorumResponsePayload.Read(ref reader);
+                if (decoded.Status != ClusterRpcStatus.None)
+                {
+                    LogRejected(SurgewaveOpCode.InterBrokerDescribeQuorum, controllerId, decoded.Status);
+                    return null;
+                }
+                return decoded.Quorum;
+            }
+            finally
+            {
+                if (exchangeComplete) connection.Return(); else connection.Discard();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogSendFailed(SurgewaveOpCode.InterBrokerDescribeQuorum, controllerId, ex);
+            return null;
         }
     }
 

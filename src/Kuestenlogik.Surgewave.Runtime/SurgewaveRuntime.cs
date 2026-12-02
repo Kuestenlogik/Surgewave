@@ -99,6 +99,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     private ControllerClient? _controllerClient;
     private KafkaConnectionHandler? _kafkaConnectionHandler;
     private ConfigApiHandler? _configApiHandler;
+    private RaftApiHandler? _raftApiHandler;
     private Kuestenlogik.Surgewave.Clustering.Cluster.BrokerLifecycleLoop? _lifecycleLoop;
     private Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager? _reassignmentManager;
     private Task? _clusterTask;
@@ -485,6 +486,9 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
                 _metadataApiHandler,
                 _topicAdminHandler,
                 _configApiHandler = new ConfigApiHandler(config, dynamicBrokerConfig, _logManager),
+                // Answers NotController until the cluster is built and handed to it: DescribeQuorum is advertised
+                // and was not answered by the embedded runtime at all (#340).
+                _raftApiHandler = new RaftApiHandler(config, raftNode: null, raftPersistence: null, new ClusterState(), _loggerFactory.CreateLogger<RaftApiHandler>()),
                 new SecurityApiHandler(config, saslAuthenticator: null, aclAuthorizer: null, auditLogger: null, _loggerFactory.CreateLogger<SecurityApiHandler>()),
                 // The classic consumer-group, consumer-group v2 (KIP-848) and streams-group
                 // (KIP-1071) APIs now route through the dispatcher (their broker fast-paths
@@ -764,6 +768,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         _clusterController.SetTopicCreationRequester(nativeControllerClient);
         // #228 — a group's configs are in the metadata log, changed through the controller and read by every broker.
         _clusterController.SetGroupConfigRequester(nativeControllerClient);
+        _clusterController.SetQuorumRequester(nativeControllerClient);
         _clusterController.SetTopicConfigRequester(nativeControllerClient);
         _shareGroupCoordinator?.SetGroupConfigStore(new ClusterGroupConfigStore(_clusterState, _clusterController));
 
@@ -793,6 +798,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
                 topicCreator: _clusterController,
                 groupConfigs: _clusterController,
                 topicConfigs: _clusterController,
+                quorum: _clusterController,
                 transactionVerifier: _transactionCoordinator,
                 commitGate: new ReplicaCommitGate(_clusterState, _replicaManager),
                 shareState: _shareStateStore)));
@@ -910,6 +916,8 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
 
             // Wire up Raft node with controller and replication server
             _clusterController.SetRaftNode(_raftNode);
+            _raftApiHandler?.SetCluster(_raftNode, _raftPersistence, _clusterState);
+            _raftApiHandler?.SetQuorumDescriber(_clusterController);
             _clusterController.SetReplicationTransitions(_replicationTransitions);
             _replicationServer.SetRaftNode(_raftNode);
         }
