@@ -12,6 +12,7 @@ The framework consists of:
 | `ChaosCluster` | Multi-broker test cluster with per-broker fault injection |
 | `FaultSchedule` | Time-delayed fault activation and auto-deactivation |
 | Scenario helpers | Pre-built scenarios for common fault patterns |
+| `RaftChaosQuorum`, `RaftSafetyChecker` | Raft nodes in memory under faults, and their record held against Raft's guarantees |
 
 ## Fault Types
 
@@ -211,6 +212,49 @@ The chaos framework wraps storage components:
 ### Raft Transport Injection
 
 - **ChaosRaftTransport** - Wraps the Raft transport to inject network partitions, latency, and message drops between cluster nodes
+
+## A Raft quorum under faults
+
+`RaftChaosQuorum` runs Raft nodes that reach each other in memory, each through a `ChaosRaftTransport`, with one
+`ChaosEngine` for all of them. Links are cut and mended, nodes crash and start again on what they wrote, the voters
+are changed, and everything the nodes do is recorded for `RaftSafetyChecker`:
+
+```csharp
+await using var quorum = await RaftChaosQuorum.StartAsync(new RaftChaosOptions
+{
+    Voters = [1, 2, 3],
+    Observers = [4, 5],          // follow the log, and can be added to the voters
+    DataDirectory = directory,
+});
+
+await using (quorum.StartLoad())          // proposals, one after another
+{
+    using (quorum.Isolate(2))             // node 2 reaches nobody and nobody reaches it
+        await quorum.AddVoterAsync(4, TimeSpan.FromSeconds(5));
+
+    await quorum.CrashAsync(1);
+    await quorum.RemoveVoterAsync(3, TimeSpan.FromSeconds(5));
+}
+
+await quorum.SettleAsync();               // heals, restarts, waits until the nodes hold one log
+
+var result = new RaftSafetyChecker().Check(quorum.Observations);
+Assert.True(result.IsValid, result.Describe());
+```
+
+The checker reads the record and reports what breaks one of Raft's guarantees:
+
+| Violation | Guarantee |
+|-----------|-----------|
+| `TwoLeadersInOneTermViolation` | A term has one leader at most |
+| `DivergentEntryViolation`, `AppliedOutOfOrderViolation` | The nodes apply the same entry at an index, in rising order |
+| `AcknowledgedEntryLostViolation`, `AppliedTwiceViolation` | An entry answered as committed stays at its index, once |
+| `VoterSetJumpViolation`, `VoterChangeLostViolation` | The voters change one at a time, and a change answered as committed is in the log |
+
+It says nothing of liveness: `SettleAsync` does, by not returning when the healed quorum elects no leader. A wait of
+the quorum's is on its signal that a node answered or applied, and `RaftChaosOptions.Bound` only ends one that is not
+reached. A node that crashes is disposed, so the writes under way reach its log: what a killed process loses between
+a write and its flush is not played.
 
 ## Integration with SurgewaveRuntime
 
