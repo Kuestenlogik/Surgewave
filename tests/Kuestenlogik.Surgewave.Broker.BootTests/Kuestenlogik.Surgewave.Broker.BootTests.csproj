@@ -34,6 +34,9 @@
                       ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Protocol.Mqtt\Kuestenlogik.Surgewave.Protocol.Mqtt.csproj"
                       ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
+    <!-- The CLI, run as a subprocess against the broker (#343): built before the tests, not linked. -->
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Tool\Kuestenlogik.Surgewave.Tool.csproj"
+                      ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 
 </Project>

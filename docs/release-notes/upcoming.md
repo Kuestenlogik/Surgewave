@@ -27,6 +27,24 @@ voters have the zero id), the voter set is not Kafka's `VotersRecord`, and a Kaf
 quorum. New setting `RaftVoterChangeTimeoutMs` (30000) for the requests that carry no timeout. See
 `docs/raft/voter-changes.md`.
 
+### The quorum of the metadata log over gRPC, REST and the CLI (#343)
+
+`ClusterService` has `DescribeQuorum`, `AddRaftVoter` and `RemoveRaftVoter`, with their REST forms `GET /v3/quorum`,
+`POST /v3/quorum/voters` and `DELETE /v3/quorum/voters/{node_id}`; every broker takes them and hands them to the
+leader of the metadata log. On top of them `surgewave cluster raft add-voter <node-id>` and
+`surgewave cluster raft remove-voter <node-id>` change the voters, and `surgewave cluster raft` and
+`surgewave cluster status` name the voters and the observers from the leader's view. The gRPC API's `ErrorCode` has
+`DUPLICATE_VOTER` (40), `VOTER_NOT_FOUND` (41) and `INVALID_REQUEST` (42). See `docs/raft/voter-changes.md` and
+`docs/tools/cli-reference.md`.
+
+### A Raft quorum under faults, held against Raft's guarantees (#343)
+
+`Kuestenlogik.Surgewave.Testing.Chaos` has a `RaftChaosQuorum`: Raft nodes that reach each other in memory, whose
+links are cut and mended, that crash and start again on what they wrote, and whose voters are changed under a load
+of proposals. `RaftSafetyChecker` holds what the nodes were seen to do against what Raft guarantees whatever fails —
+one leader per term, one log applied by all, nothing acknowledged lost, the voters changed one at a time. The runs
+over voter changes found #344 and #345. See `docs/testing/chaos-testing.md`.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -125,6 +143,21 @@ leader of its term ("Election safety violated"), followed it, and replaced entri
 deposed leader's. A node now sends entries only while it leads, under the term it leads, and an answer to a request
 of a term it no longer leads changes nothing but the term. Found by the tests for #341, where a leader cut off with
 an uncommitted entry came back to a cluster that had moved on.
+
+### A node that has not heard that it is a voter gives its vote (#344)
+
+A node refused a pre-vote and a vote when it was no voter by its own log. A node that was added to the voters while
+it could not be reached goes by the voters before its addition, and when the others needed its vote — the leader
+failed, or voters were removed since — it refused, nobody was elected, and it never learned that it votes: that comes
+with a leader's entries. The quorum had no leader for good. A node now answers a candidate whether or not it is a
+voter by its own log, as the Raft dissertation and KRaft have it; a candidate asks the voters of its own log and
+counts no other answer. Found by the chaos run over voter changes (#343).
+
+### A leader steps down when its own removal commits, whoever waits for it (#345)
+
+A leader that removed itself from the voters stepped down after the request's wait for the commit. A removal that
+committed after the request had timed out left a leader that was no voter, for as long as it ran. The step down now
+follows the commit of the voter set that leaves the leader out.
 
 ### DescribeQuorum is what Kafka's tools read (#340)
 

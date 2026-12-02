@@ -1,0 +1,203 @@
+using Grpc.Core;
+using Kuestenlogik.Surgewave.Api.Grpc;
+
+namespace Kuestenlogik.Surgewave.Api.Grpc.Server;
+
+/// <summary>An endpoint of a voter of the metadata log.</summary>
+public record RaftListenerDto(string Name, string Host, int Port);
+
+/// <summary>A node of the quorum as the leader of the metadata log knows it.</summary>
+public record QuorumReplicaDto(
+    int NodeId,
+    Guid DirectoryId,
+    long LogEndOffset,
+    long LastFetchTimestamp,
+    long LastCaughtUpTimestamp,
+    IReadOnlyList<RaftListenerDto> Listeners);
+
+/// <summary>The quorum of the metadata log as its leader knows it.</summary>
+public record QuorumDto(
+    int LeaderId,
+    int LeaderEpoch,
+    long HighWatermark,
+    IReadOnlyList<QuorumReplicaDto> Voters,
+    IReadOnlyList<QuorumReplicaDto> Observers);
+
+/// <summary>A change of the voters of the metadata log, as it is asked for.</summary>
+/// <param name="Add">True to add the node, false to remove it.</param>
+/// <param name="NodeId">The node.</param>
+/// <param name="DirectoryId">Its directory id; the zero id for none.</param>
+/// <param name="Listeners">The endpoints of a node to add; empty for those the cluster knows the broker by.</param>
+/// <param name="Timeout">How long the change may take; zero for the broker's setting.</param>
+/// <param name="AwaitCommit">False to be answered once the leader has written the new voter set.</param>
+public record VoterChangeDto(
+    bool Add,
+    int NodeId,
+    Guid DirectoryId,
+    IReadOnlyList<RaftListenerDto> Listeners,
+    TimeSpan Timeout,
+    bool AwaitCommit);
+
+/// <summary>How a change of the voters ended.</summary>
+public enum VoterChangeStatus
+{
+    /// <summary>The new voter set is committed, or written where the request did not wait.</summary>
+    Done = 0,
+
+    /// <summary>No leader of the metadata log took the change.</summary>
+    NotLeader,
+
+    /// <summary>The change was not made, or not committed, in its time.</summary>
+    TimedOut,
+
+    /// <summary>The node to add votes already.</summary>
+    DuplicateVoter,
+
+    /// <summary>The node to remove does not vote, or votes with another directory id.</summary>
+    VoterNotFound,
+
+    /// <summary>The change names what cannot be.</summary>
+    Invalid,
+}
+
+/// <summary>The answer to a change of the voters.</summary>
+public record VoterChangeResultDto(VoterChangeStatus Status, string? Message, int LeaderId, int LeaderEpoch);
+
+/// <summary>
+/// Describes the quorum of the metadata log from its leader's view; null where no leader answered.
+/// </summary>
+public delegate Task<QuorumDto?> DescribeQuorumDelegate(CancellationToken ct);
+
+/// <summary>Has the leader of the metadata log make a change of its voters.</summary>
+public delegate Task<VoterChangeResultDto> ChangeVoterDelegate(VoterChangeDto change, CancellationToken ct);
+
+/// <summary>
+/// The quorum of the metadata log and the changes of its voters (#343): what Kafka's DescribeQuorum, AddRaftVoter and
+/// RemoveRaftVoter are on the Kafka port, as gRPC calls with their REST form.
+/// </summary>
+public partial class ClusterServiceImpl
+{
+    private const string NoQuorum = "This broker has no metadata log whose quorum could be described or changed.";
+
+    private readonly DescribeQuorumDelegate? _describeQuorum;
+    private readonly ChangeVoterDelegate? _changeVoter;
+
+    /// <inheritdoc />
+    public override async Task<DescribeQuorumResponse> DescribeQuorum(DescribeQuorumRequest request, ServerCallContext context)
+    {
+        var quorum = _describeQuorum is null ? null : await _describeQuorum(context.CancellationToken).ConfigureAwait(false);
+        if (quorum is null)
+        {
+            return new DescribeQuorumResponse
+            {
+                Status = ResponseStatusFactory.Error(
+                    ErrorCode.NotLeaderForPartition,
+                    _describeQuorum is null ? NoQuorum : "No leader of the metadata log answered."),
+                LeaderId = -1,
+                LeaderEpoch = -1,
+                HighWatermark = -1,
+            };
+        }
+
+        var response = new DescribeQuorumResponse
+        {
+            Status = ResponseStatusFactory.Success,
+            LeaderId = quorum.LeaderId,
+            LeaderEpoch = quorum.LeaderEpoch,
+            HighWatermark = quorum.HighWatermark,
+        };
+        response.Voters.AddRange(quorum.Voters.Select(ToReplica));
+        response.Observers.AddRange(quorum.Observers.Select(ToReplica));
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override Task<ChangeRaftVoterResponse> AddRaftVoter(AddRaftVoterRequest request, ServerCallContext context)
+    {
+        if (Refusal(request.NodeId, request.DirectoryId, request.TimeoutMs, out var directoryId) is { } refusal)
+            return Task.FromResult(refusal);
+
+        if (request.Listeners.FirstOrDefault(l => string.IsNullOrWhiteSpace(l.Host) || l.Port is <= 0 or > ushort.MaxValue) is { } unusable)
+            return Task.FromResult(Refused(ErrorCode.InvalidRequest, $"The listener '{unusable.Name}' names no host and port."));
+
+        return ChangeAsync(
+            new VoterChangeDto(
+                Add: true,
+                request.NodeId,
+                directoryId,
+                [.. request.Listeners.Select(l => new RaftListenerDto(l.Name, l.Host, l.Port))],
+                TimeSpan.FromMilliseconds(request.TimeoutMs),
+                AwaitCommit: !request.HasAckWhenCommitted || request.AckWhenCommitted),
+            context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override Task<ChangeRaftVoterResponse> RemoveRaftVoter(RemoveRaftVoterRequest request, ServerCallContext context)
+    {
+        if (Refusal(request.NodeId, request.DirectoryId, request.TimeoutMs, out var directoryId) is { } refusal)
+            return Task.FromResult(refusal);
+
+        return ChangeAsync(
+            new VoterChangeDto(
+                Add: false, request.NodeId, directoryId, [], TimeSpan.FromMilliseconds(request.TimeoutMs), AwaitCommit: true),
+            context.CancellationToken);
+    }
+
+    private async Task<ChangeRaftVoterResponse> ChangeAsync(VoterChangeDto change, CancellationToken ct)
+    {
+        if (_changeVoter is null)
+            return Refused(ErrorCode.NotLeaderForPartition, NoQuorum);
+
+        var result = await _changeVoter(change, ct).ConfigureAwait(false);
+        var code = result.Status switch
+        {
+            VoterChangeStatus.Done => ErrorCode.None,
+            VoterChangeStatus.NotLeader => ErrorCode.NotLeaderForPartition,
+            VoterChangeStatus.TimedOut => ErrorCode.RequestTimedOut,
+            VoterChangeStatus.DuplicateVoter => ErrorCode.DuplicateVoter,
+            VoterChangeStatus.VoterNotFound => ErrorCode.VoterNotFound,
+            _ => ErrorCode.InvalidRequest,
+        };
+
+        return new ChangeRaftVoterResponse
+        {
+            Status = code == ErrorCode.None ? ResponseStatusFactory.Success : ResponseStatusFactory.Error(code, result.Message ?? ""),
+            LeaderId = result.LeaderId,
+            LeaderEpoch = result.LeaderEpoch,
+        };
+    }
+
+    // What stands against a change before the leader is asked, null where nothing does.
+    private static ChangeRaftVoterResponse? Refusal(int nodeId, string directory, int timeoutMs, out Guid directoryId)
+    {
+        directoryId = Guid.Empty;
+        if (nodeId < 0)
+            return Refused(ErrorCode.InvalidRequest, $"{nodeId} is no node id.");
+        if (timeoutMs < 0)
+            return Refused(ErrorCode.InvalidRequest, $"{timeoutMs} ms is no timeout.");
+        if (!string.IsNullOrEmpty(directory) && !Guid.TryParse(directory, out directoryId))
+            return Refused(ErrorCode.InvalidRequest, $"'{directory}' is no directory id: a UUID is expected.");
+        return null;
+    }
+
+    private static ChangeRaftVoterResponse Refused(ErrorCode code, string message) => new()
+    {
+        Status = ResponseStatusFactory.Error(code, message),
+        LeaderId = -1,
+        LeaderEpoch = -1,
+    };
+
+    private static QuorumReplica ToReplica(QuorumReplicaDto replica)
+    {
+        var result = new QuorumReplica
+        {
+            NodeId = replica.NodeId,
+            DirectoryId = replica.DirectoryId.ToString(),
+            LogEndOffset = replica.LogEndOffset,
+            LastFetchTimestamp = replica.LastFetchTimestamp,
+            LastCaughtUpTimestamp = replica.LastCaughtUpTimestamp,
+        };
+        result.Listeners.AddRange(replica.Listeners.Select(l => new RaftListener { Name = l.Name, Host = l.Host, Port = l.Port }));
+        return result;
+    }
+}

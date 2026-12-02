@@ -117,7 +117,7 @@ public delegate List<CompactionStatusDto> GetCompactionStatusDelegate(List<(stri
 /// <summary>
 /// gRPC ClusterService implementation.
 /// </summary>
-public class ClusterServiceImpl : ClusterService.ClusterServiceBase
+public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
 {
     private static BrokerInfo ToBrokerInfo(BrokerInfoDto broker) => new()
     {
@@ -143,8 +143,13 @@ public class ClusterServiceImpl : ClusterService.ClusterServiceBase
         AlterReassignmentsDelegate alterReassignments,
         ListReassignmentsDelegate listReassignments,
         TriggerCompactionDelegate triggerCompaction,
-        GetCompactionStatusDelegate getCompactionStatus)
+        GetCompactionStatusDelegate getCompactionStatus,
+        DescribeQuorumDelegate? describeQuorum = null,
+        ChangeVoterDelegate? changeVoter = null)
     {
+        // Null for a host without a metadata log: the quorum calls then say so.
+        _describeQuorum = describeQuorum;
+        _changeVoter = changeVoter;
         _getClusterInfo = getClusterInfo;
         _listBrokers = listBrokers;
         _getMetadata = getMetadata;

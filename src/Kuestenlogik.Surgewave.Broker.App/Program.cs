@@ -1427,7 +1427,11 @@ ClusterServiceImplHolder.Instance = new ClusterServiceImpl(
             }
         }
         return result;
-    });
+    },
+    // The quorum of the metadata log and the changes of its voters (#343): the leader's, whichever broker is asked.
+    describeQuorum: ct => Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.DescribeAsync(clusterController, ct),
+    changeVoter: (change, ct) =>
+        Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.ChangeAsync(clusterController, clusterState, change, ct));
 
 var producerStateManager = app.Services.GetRequiredService<ProducerStateManager>();
 var transactionIndex = app.Services.GetRequiredService<TransactionIndex>();

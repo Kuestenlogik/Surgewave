@@ -320,6 +320,25 @@ surgewave cluster status
 surgewave cluster nodes
 ```
 
+`cluster status` names the voters and the observers of the metadata log as its leader knows them.
+
+### The quorum of the metadata log
+
+```bash
+surgewave cluster raft                                   # this broker's Raft state and the quorum
+surgewave cluster raft add-voter 4                       # broker 4 gets a vote
+surgewave cluster raft add-voter 4 --endpoint node-4:9093 --directory-id 0f8fad5b-d9cb-469f-a165-70867728950e
+surgewave cluster raft add-voter 4 --no-wait             # answered once the leader wrote the new voter set
+surgewave cluster raft remove-voter 3                    # asks first; --yes does not
+```
+
+The quorum is read and changed over the broker's REST interface (`--broker-url`, or `SURGEWAVE_BROKER_URL`), which
+is the transcoded form of the gRPC calls `DescribeQuorum`, `AddRaftVoter` and `RemoveRaftVoter`; any broker takes
+the request and hands it to the leader. `--timeout` is the time the change may take. A change that was not made
+ends with exit code 1 and the reason (`DUPLICATE_VOTER`, `VOTER_NOT_FOUND`, `REQUEST_TIMED_OUT`, ...). Where the
+REST interface is not reached, `cluster raft` and `cluster status` say so and show the rest. See
+[voter changes](../raft/voter-changes.md).
+
 ### Partition Operations
 
 ```bash

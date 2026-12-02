@@ -355,7 +355,7 @@ internal sealed class BrokerProcess : IAsyncDisposable
         return matches[0];
     }
 
-    private static string FindArtifactsRoot()
+    internal static string FindArtifactsRoot()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
         {

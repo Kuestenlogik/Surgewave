@@ -40,8 +40,32 @@ public static class BrokerAdminHttp
         };
     }
 
+    /// <summary>
+    /// Creates a client for the broker's REST interface at <paramref name="baseAddress"/>, as <c>--broker-url</c>
+    /// names it, with <paramref name="timeout"/> per request. The development certificate of a loopback host is
+    /// accepted, as above.
+    /// </summary>
+    public static HttpClient Create(Uri baseAddress, TimeSpan timeout)
+    {
+        ArgumentNullException.ThrowIfNull(baseAddress);
+#pragma warning disable CA2000 // Ownership is transferred to the HttpClient via disposeHandler:true
+        var handler = new HttpClientHandler
+        {
+            CheckCertificateRevocationList = true
+        };
+#pragma warning restore CA2000
+        if (IsLoopback(baseAddress.Host))
+        {
+            handler.ServerCertificateCustomValidationCallback =
+                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
+        }
+
+        return new HttpClient(handler, disposeHandler: true) { BaseAddress = baseAddress, Timeout = timeout };
+    }
+
     private static bool IsLoopback(string host) =>
         string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
         || host == "127.0.0.1"
-        || host == "::1";
+        || host == "::1"
+        || host == "[::1]";
 }

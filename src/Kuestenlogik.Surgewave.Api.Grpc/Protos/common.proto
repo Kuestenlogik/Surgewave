@@ -96,6 +96,12 @@ enum ErrorCode {
   COORDINATOR_LOAD_IN_PROGRESS = 38;
   // A record the topic does not take: one without a key for a compacted topic (#329). Not appended.
   INVALID_RECORD = 39;
+  // The node to add to the voters of the metadata log votes already (#343).
+  DUPLICATE_VOTER = 40;
+  // The node to remove from the voters of the metadata log does not vote, or votes with another directory id (#343).
+  VOTER_NOT_FOUND = 41;
+  // A request that names what cannot be: a negative node id, the removal of the last voter (#343).
+  INVALID_REQUEST = 42;
 }
 
 enum ConfigResourceType {

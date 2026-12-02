@@ -36,11 +36,15 @@ The rules the leader keeps:
 - **A node is added once it has caught up.** The node to add follows the log as an observer first — started with
   `ControllerQuorumVoters` naming the existing voters, not itself. It gets its vote when it holds all the leader
   had when the request came, so a voter that is far behind never holds up commits.
-- **A leader that removes itself** commits the new voter set without counting itself and then steps down; one of the
-  others takes over.
+- **A leader that removes itself** commits the new voter set without counting itself and steps down when it is
+  committed, whether or not the request still waits for it; one of the others takes over.
 - **A node that was removed** follows the log as an observer. Until it has heard of its removal it may campaign:
   it lacks the entry that removed it, which a majority of the voters holds, so its log is behind theirs and it gets
   no vote. Whether a candidate is a voter is not asked, as in KRaft — the node asked may hold the older voter set.
+- **A node gives its vote whether or not it is a voter by its own log.** A node that was added while it could not be
+  reached goes by the voters before its addition, and the others may need its vote before a leader has sent it the
+  entry that adds it. A candidate asks the voters of its own log and counts no other answer, so the vote of a node
+  that is no voter decides nothing.
 
 ## What a client is answered
 
@@ -63,6 +67,27 @@ leader has written the new voter set.
 is a controller's request to the leader and is on Kafka's controller listener alone; Surgewave does not advertise it
 to clients either.
 
+## Over gRPC, REST and the CLI
+
+Beside Kafka's requests the quorum is described and changed with three calls of `ClusterService` (#343), each with
+its REST form, on every broker; a broker that does not lead hands the request to the leader as it does Kafka's.
+
+| gRPC | REST | CLI |
+|------|------|-----|
+| `DescribeQuorum` | `GET /v3/quorum` | `surgewave cluster raft`, `surgewave cluster status` |
+| `AddRaftVoter` | `POST /v3/quorum/voters` | `surgewave cluster raft add-voter <node-id>` |
+| `RemoveRaftVoter` | `DELETE /v3/quorum/voters/{node_id}` | `surgewave cluster raft remove-voter <node-id>` |
+
+Each path is there below `/v3/clusters/{cluster_id}` as well. An addition names the node, and may name its
+directory id (a UUID), its listeners, a timeout in milliseconds and `ack_when_committed`; with no listener named it
+is the replication endpoint the cluster knows the broker by, and a node the cluster has no broker for is refused.
+A removal takes `directory_id` and `timeout_ms` as query parameters. The answer carries a status with the reasons
+of the table above under the names of the gRPC API: `DUPLICATE_VOTER`, `VOTER_NOT_FOUND`, `REQUEST_TIMED_OUT`,
+`INVALID_REQUEST`, and `NOT_LEADER_FOR_PARTITION` where no leader took the request. The calls go the way of Kafka's
+requests from the handler on, so they make the same checks and are answered alike; like the other calls of the
+gRPC API and like Kafka's raft requests they are not authorized or audited, which the broker does for neither yet.
+There is no MCP server in Surgewave to put them on.
+
 ## Where Surgewave differs from KRaft
 
 - **Directory ids.** A Surgewave node has no directory id. The voters of the configuration have the zero id
@@ -81,5 +106,18 @@ to clients either.
 a voter is removed and the rest decide without it; a leader removes itself; a change that is not committed holds up
 the next one and is cut off by a new leader on the other side of a broken link; a restarted node has the voters of
 its log. `JavaClientClusterTests.KafkaMetadataQuorumRemovesAControllerAndAddsItAgain` runs Kafka's
-`kafka-metadata-quorum.sh` against three brokers. Not run yet: the linearizability and chaos suites over changes of
-the voters under partitions and leader failures.
+`kafka-metadata-quorum.sh` against three brokers.
+
+`ClusterQuorumServiceTests` holds what the gRPC calls hand on, refuse and answer, and that each has its REST form;
+`QuorumOverRestAndCliTests` starts three brokers of the shipped binary and removes and adds a voter over REST and
+with the CLI, each time at a broker that does not lead.
+
+`RaftVoterChangeChaosTests` runs five nodes in a `RaftChaosQuorum` (see [chaos testing](../testing/chaos-testing.md)),
+under a load of proposals: a voter is added while a partition heals, a leader fails with a change uncommitted, the
+leader is removed, voters are added and removed over and over, and six seeded runs draw forty steps each from
+cutting a node off, crashing and restarting one, healing, adding and removing a voter. After each, every fault is
+healed and `RaftSafetyChecker` holds what the nodes did against Raft's guarantees: one leader per term, one log
+applied by all, nothing acknowledged lost, the voters changed one at a time. These runs found that a node which had
+not heard of its own addition refused its vote and left the quorum without a leader, and that a leader whose own
+removal committed after its requester had given up went on leading. Not played: a process killed between a write
+and its flush, and the nodes of a real cluster over their own transport.

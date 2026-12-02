@@ -73,7 +73,103 @@ service ClusterService {
       }
     };
   }
+  // The quorum of the metadata log as its leader knows it, whichever broker is asked (#343): the voters and the
+  // observers, each with how much of the log it holds.
+  rpc DescribeQuorum(DescribeQuorumRequest) returns (DescribeQuorumResponse) {
+    option (google.api.http) = {
+      get: "/v3/clusters/{cluster_id}/quorum"
+      additional_bindings {
+        get: "/v3/quorum"
+      }
+    };
+  }
+  // Adds a node to the voters of the metadata log (#343). Made by the leader, to which the broker asked hands it.
+  rpc AddRaftVoter(AddRaftVoterRequest) returns (ChangeRaftVoterResponse) {
+    option (google.api.http) = {
+      post: "/v3/clusters/{cluster_id}/quorum/voters"
+      body: "*"
+      additional_bindings {
+        post: "/v3/quorum/voters"
+        body: "*"
+      }
+    };
+  }
+  // Removes a node from the voters of the metadata log (#343). Made by the leader, to which the broker asked hands it.
+  rpc RemoveRaftVoter(RemoveRaftVoterRequest) returns (ChangeRaftVoterResponse) {
+    option (google.api.http) = {
+      delete: "/v3/clusters/{cluster_id}/quorum/voters/{node_id}"
+      additional_bindings {
+        delete: "/v3/quorum/voters/{node_id}"
+      }
+    };
+  }
   rpc WatchHealth(WatchHealthRequest) returns (stream HealthUpdate) {}
+}
+
+message DescribeQuorumRequest {
+  string cluster_id = 1;
+}
+
+message DescribeQuorumResponse {
+  // NOT_LEADER_FOR_PARTITION where no leader of the metadata log answered.
+  ResponseStatus status = 1;
+  int32 leader_id = 2;
+  int32 leader_epoch = 3;
+  int64 high_watermark = 4;
+  repeated QuorumReplica voters = 5;
+  repeated QuorumReplica observers = 6;
+}
+
+message QuorumReplica {
+  int32 node_id = 1;
+  // The directory id the voter was added with, as a UUID; the zero id for a voter of the configuration and for an
+  // observer.
+  string directory_id = 2;
+  // The end of the node's log as the leader has heard it, -1 where it has not in its term.
+  int64 log_end_offset = 3;
+  // When the node last answered the leader and when it last held all the leader had, in milliseconds since the
+  // epoch; -1 for the leader itself and where it never did.
+  int64 last_fetch_timestamp = 4;
+  int64 last_caught_up_timestamp = 5;
+  // The endpoints the voter was added with; none for a voter of the configuration.
+  repeated RaftListener listeners = 6;
+}
+
+message RaftListener {
+  string name = 1;
+  string host = 2;
+  int32 port = 3;
+}
+
+message AddRaftVoterRequest {
+  string cluster_id = 1;
+  int32 node_id = 2;
+  // The node's directory id, as a UUID; empty for none.
+  string directory_id = 3;
+  // The node's endpoints. Where none is named, the replication endpoint the cluster knows the broker by.
+  repeated RaftListener listeners = 4;
+  // How long the change may take; 0 for the broker's RaftVoterChangeTimeoutMs.
+  int32 timeout_ms = 5;
+  // False to be answered once the leader has written the new voter set; committed when absent.
+  optional bool ack_when_committed = 6;
+}
+
+message RemoveRaftVoterRequest {
+  string cluster_id = 1;
+  int32 node_id = 2;
+  // The voter's directory id, as a UUID: where it is named and the voter has another, the voter is not found.
+  string directory_id = 3;
+  // How long the change may take; 0 for the broker's RaftVoterChangeTimeoutMs.
+  int32 timeout_ms = 4;
+}
+
+message ChangeRaftVoterResponse {
+  // NONE where the new voter set is committed (or written, where the request did not wait); DUPLICATE_VOTER,
+  // VOTER_NOT_FOUND, REQUEST_TIMED_OUT, NOT_LEADER_FOR_PARTITION, INVALID_REQUEST otherwise, with the reason.
+  ResponseStatus status = 1;
+  // Who leads the metadata log, and its term, as the node that answered knows it; -1 where it knows none.
+  int32 leader_id = 2;
+  int32 leader_epoch = 3;
 }
 
 message WatchHealthRequest {

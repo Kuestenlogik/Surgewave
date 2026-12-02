@@ -49,6 +49,9 @@ public class ClusterStatusCommand : CommandBase
             var clusterInfo = await client.Cluster.GetClusterInfoAsync(ct);
             var topics = await client.Topics.ListAsync(ct);
 
+            // Who votes on the metadata log and who follows it, as its leader knows it (#343).
+            var quorum = await QuorumOutput.DescribeAsync(parseResult, ct);
+
             var avgPartitionsPerTopic = topics.Count > 0 ? (double)clusterInfo.TotalPartitions / topics.Count : 0;
 
             if (format == OutputFormat.Json)
@@ -72,6 +75,7 @@ public class ClusterStatusCommand : CommandBase
                         IsLeader = clusterInfo.IsRaftLeader,
                         Term = clusterInfo.RaftTerm
                     },
+                    Quorum = QuorumOutput.ToJson(quorum),
                     Topics = clusterInfo.TopicCount,
                     TotalPartitions = clusterInfo.TotalPartitions,
                     AveragePartitionsPerTopic = avgPartitionsPerTopic
@@ -84,6 +88,7 @@ public class ClusterStatusCommand : CommandBase
                 Console.WriteLine($"broker\t{clusterInfo.BrokerId}\t{(clusterInfo.IsController ? "controller" : "follower")}");
                 Console.WriteLine($"controller\t{clusterInfo.ControllerId}\tepoch={clusterInfo.ControllerEpoch}");
                 Console.WriteLine($"raft\tleader={(clusterInfo.IsRaftLeader ? "yes" : "no")}\tterm={clusterInfo.RaftTerm}");
+                QuorumOutput.WritePlain(quorum);
                 Console.WriteLine($"topics\t{clusterInfo.TopicCount}\tpartitions={clusterInfo.TotalPartitions}");
                 foreach (var topic in topics.OrderBy(t => t.Name))
                     Console.WriteLine($"topic\t{topic.Name}\t{topic.PartitionCount}");
@@ -105,6 +110,9 @@ public class ClusterStatusCommand : CommandBase
 
                 grid.AddRow("[bold]Raft Leader:[/]", clusterInfo.IsRaftLeader ? "[green]Yes[/]" : "No");
                 grid.AddRow("[bold]Raft Term:[/]", clusterInfo.RaftTerm.ToString());
+                var (voters, observers) = QuorumOutput.Summary(quorum);
+                grid.AddRow("[bold]Voters:[/]", voters);
+                grid.AddRow("[bold]Observers:[/]", observers);
 
                 grid.AddRow("", "");
                 grid.AddRow("[bold]Topics:[/]", clusterInfo.TopicCount.ToString());
