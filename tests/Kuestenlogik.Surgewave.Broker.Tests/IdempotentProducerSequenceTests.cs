@@ -210,23 +210,7 @@ public sealed class IdempotentProducerSequenceTests : IDisposable
 
     private static ReadOnlyMemory<byte> CreateBatch(int baseSequence, int recordCount, long producerId)
     {
-        const int size = 100;
-        var batch = new byte[size];
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(0, 8), 0);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(8, 4), size - 12);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(12, 4), 0);
-        batch[16] = 2;
-        BinaryPrimitives.WriteInt16BigEndian(batch.AsSpan(21, 2), 0);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(23, 4), recordCount - 1); // last offset delta
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(27, 8), 1_700_000_000_000);
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(35, 8), 1_700_000_000_000);
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(43, 8), producerId);
-        BinaryPrimitives.WriteInt16BigEndian(batch.AsSpan(51, 2), 0);                // producer epoch
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(53, 4), baseSequence);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(57, 4), recordCount);
-        var crc = Crc32C.Compute(batch.AsSpan(21));
-        BinaryPrimitives.WriteUInt32BigEndian(batch.AsSpan(17, 4), crc);
-        return batch;
+        return TestRecordBatch.Create(recordCount, producerId: producerId, producerEpoch: 0, baseSequence: baseSequence);
     }
 
     private sealed class StubCommitGate : IPartitionCommitGate

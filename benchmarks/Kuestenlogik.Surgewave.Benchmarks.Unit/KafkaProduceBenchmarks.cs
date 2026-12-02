@@ -30,6 +30,11 @@ namespace Kuestenlogik.Surgewave.Benchmarks.Unit;
 /// <para><c>Produce_AcksAll</c> is measured against a gate that always admits, so it prices the
 /// decision itself rather than any replication wait. Eight partitions are measured separately
 /// because the decision sits inside the per-partition loop.</para>
+///
+/// <para>The produce path checks a batch's records before it appends them (#323): each record's length and offset
+/// delta, behind the codec where the batch is compressed. One record of 8 KiB prices next to nothing of that, so
+/// the same 8 KiB are also measured as 128 records, uncompressed and behind LZ4 and Zstandard — the walk, and the
+/// decompression the walk needs.</para>
 /// </summary>
 [SimpleJob(RuntimeMoniker.HostProcess)]
 [MemoryDiagnoser]
@@ -50,6 +55,9 @@ public class KafkaProduceBenchmarks
     private ProduceRequest _acksLeaderOnePartition = null!;
     private ProduceRequest _acksAllOnePartition = null!;
     private ProduceRequest _acksLeaderEightPartitions = null!;
+    private ProduceRequest _manyRecords = null!;
+    private ProduceRequest _manyRecordsLz4 = null!;
+    private ProduceRequest _manyRecordsZstd = null!;
 
     [GlobalSetup]
     public async Task SetupAsync()
@@ -86,6 +94,9 @@ public class KafkaProduceBenchmarks
         _acksLeaderOnePartition = CreateProduceRequest(acks: 1, partitionCount: 1);
         _acksAllOnePartition = CreateProduceRequest(acks: -1, partitionCount: 1);
         _acksLeaderEightPartitions = CreateProduceRequest(acks: 1, partitionCount: 8);
+        _manyRecords = CreateProduceRequest(acks: 1, partitionCount: 1, ManyRecords, KafkaConstants.Compression.None);
+        _manyRecordsLz4 = CreateProduceRequest(acks: 1, partitionCount: 1, ManyRecords, KafkaConstants.Compression.Lz4);
+        _manyRecordsZstd = CreateProduceRequest(acks: 1, partitionCount: 1, ManyRecords, KafkaConstants.Compression.Zstd);
     }
 
     [GlobalCleanup]
@@ -121,9 +132,33 @@ public class KafkaProduceBenchmarks
         return last;
     }
 
-    private static ProduceRequest CreateProduceRequest(short acks, int partitionCount)
+    [Benchmark]
+    public async Task<long> Produce_AcksLeader_128Records()
     {
-        var batch = CreateRecordBatch(BatchPayloadBytes);
+        var response = (ProduceResponse)await _handler.HandleAsync(_manyRecords, _context, CancellationToken.None);
+        return response.Responses[0].PartitionResponses[0].BaseOffset;
+    }
+
+    [Benchmark]
+    public async Task<long> Produce_AcksLeader_128Records_Lz4()
+    {
+        var response = (ProduceResponse)await _handler.HandleAsync(_manyRecordsLz4, _context, CancellationToken.None);
+        return response.Responses[0].PartitionResponses[0].BaseOffset;
+    }
+
+    [Benchmark]
+    public async Task<long> Produce_AcksLeader_128Records_Zstd()
+    {
+        var response = (ProduceResponse)await _handler.HandleAsync(_manyRecordsZstd, _context, CancellationToken.None);
+        return response.Responses[0].PartitionResponses[0].BaseOffset;
+    }
+
+    private static ProduceRequest CreateProduceRequest(
+        short acks, int partitionCount, int records = 1, int compression = KafkaConstants.Compression.None)
+    {
+        var batch = CreateRecordBatch(records, BatchPayloadBytes / records, compression);
+        if (ProducedBatchValidator.Validate(batch, compactedTopic: false) is { } refusal)
+            throw new InvalidOperationException($"The benchmark's batch is one the broker refuses: {refusal.Message}");
         var partitions = new List<ProduceRequest.PartitionProduceData>(partitionCount);
         for (var partition = 0; partition < partitionCount; partition++)
         {
@@ -146,22 +181,45 @@ public class KafkaProduceBenchmarks
         };
     }
 
-    private static byte[] CreateRecordBatch(int payloadBytes)
-    {
-        var batch = new byte[KafkaConstants.RecordBatch.HeaderSize + payloadBytes];
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(0, 8), 0);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(8, 4), batch.Length - 12);
-        batch[16] = 2;
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(43, 8), -1); // no producer id: not idempotent
-        BinaryPrimitives.WriteInt16BigEndian(batch.AsSpan(51, 2), -1);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(53, 4), -1);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(57, 4), 1);
-        Random.Shared.NextBytes(batch.AsSpan(KafkaConstants.RecordBatch.HeaderSize));
+    private const int ManyRecords = 128;
 
-        // The produce path appends with BatchCrcMode.Validate, so the payload has to carry a CRC
-        // that matches its own bytes — a benchmark batch that fails validation measures the throw.
-        var crc = Crc32C.Compute(batch.AsSpan(21));
-        BinaryPrimitives.WriteUInt32BigEndian(batch.AsSpan(17, 4), crc);
+    /// <summary>
+    /// A batch as a producer writes it: <paramref name="records"/> records with a value of
+    /// <paramref name="valueBytes"/> each, the records section behind <paramref name="compression"/>.
+    /// </summary>
+    /// <remarks>
+    /// Built by the broker's own serializer, so it is a batch the produce path takes: it checks the records against
+    /// the header (#323), and a batch it refuses measures the refusal. The values are half random, half zeros, so a
+    /// codec has something to do in both directions.
+    /// </remarks>
+    private static byte[] CreateRecordBatch(int records, int valueBytes, int compression)
+    {
+        var messages = new List<Message>(records);
+        for (var index = 0; index < records; index++)
+        {
+            var value = new byte[valueBytes];
+            Random.Shared.NextBytes(value.AsSpan(0, valueBytes / 2));
+            messages.Add(new Message { Offset = index, Timestamp = 1_700_000_000_000, Key = new byte[] { (byte)index }, Value = value, Headers = ReadOnlyMemory<byte>.Empty });
+        }
+
+        var batch = new RecordBatchSerializer(NullLogger<RecordBatchSerializer>.Instance).SerializeMessages(messages);
+        if (compression != KafkaConstants.Compression.None)
+        {
+            var section = CompressionCodec.Compress(batch[KafkaConstants.RecordBatch.HeaderSize..], compression);
+            var compressed = new byte[KafkaConstants.RecordBatch.HeaderSize + section.Length];
+            batch.AsSpan(0, KafkaConstants.RecordBatch.HeaderSize).CopyTo(compressed);
+            section.CopyTo(compressed, KafkaConstants.RecordBatch.HeaderSize);
+            BinaryPrimitives.WriteInt32BigEndian(compressed.AsSpan(KafkaConstants.RecordBatch.LengthOffset), compressed.Length - 12);
+            var attributes = BinaryPrimitives.ReadInt16BigEndian(compressed.AsSpan(KafkaConstants.RecordBatch.AttributesOffset));
+            BinaryPrimitives.WriteInt16BigEndian(
+                compressed.AsSpan(KafkaConstants.RecordBatch.AttributesOffset), (short)((ushort)attributes | (uint)compression));
+            batch = compressed;
+        }
+
+        // The produce path appends with BatchCrcMode.Validate, so the batch has to carry a CRC that matches its own
+        // bytes — a benchmark batch that fails validation measures the throw.
+        BinaryPrimitives.WriteUInt32BigEndian(
+            batch.AsSpan(KafkaConstants.RecordBatch.CrcOffset), Crc32C.Compute(batch.AsSpan(KafkaConstants.RecordBatch.CrcStartOffset)));
         return batch;
     }
 

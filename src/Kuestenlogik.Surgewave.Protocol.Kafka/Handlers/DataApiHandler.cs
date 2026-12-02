@@ -479,6 +479,26 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                         continue;
                     }
 
+                    // What the batch's header says of its records, and the records, as Kafka's LogValidator checks
+                    // them (#323). Before the idempotence validation below, for the reason the admission above is:
+                    // a batch that is refused must not have advanced its producer's sequence.
+                    if (ProducedBatchValidator.Validate(
+                            producerRecords.Span,
+                            compactedTopic: topicMetadata?.CleanupPolicy.HasFlag(CleanupPolicy.Compact) == true) is { } refusal)
+                    {
+                        _metrics?.RecordProduceError(topic, partitionData.Index, ErrorCode.InvalidRecord.ToString());
+                        partitionResponses.Add(new ProduceResponse.PartitionProduceResponse
+                        {
+                            Index = partitionData.Index,
+                            ErrorCode = ErrorCode.InvalidRecord,
+                            BaseOffset = -1,
+                            LogAppendTimeMs = -1,
+                            RecordErrors = [.. refusal.RecordErrors.Select(e => (e.RecordIndex, (string?)e.Message))],
+                            ErrorMessage = refusal.Message,
+                        });
+                        continue;
+                    }
+
                     // Extract idempotence info and validate if present
                     var (producerId, producerEpoch, baseSequence, lastOffsetDelta) =
                         CompressionCodec.GetIdempotenceInfo(producerRecords.Span);

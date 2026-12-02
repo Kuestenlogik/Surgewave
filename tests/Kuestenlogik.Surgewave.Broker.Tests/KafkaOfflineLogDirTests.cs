@@ -140,17 +140,6 @@ public sealed class KafkaOfflineLogDirTests : IDisposable
 
     private static ReadOnlyMemory<byte> Batch()
     {
-        const int size = 100;
-        var batch = new byte[size];
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(8, 4), size - 12);
-        batch[16] = 2;
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(27, 8), 1_700_000_000_000);
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(35, 8), 1_700_000_000_000);
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(43, 8), -1);                // no producer id
-        BinaryPrimitives.WriteInt16BigEndian(batch.AsSpan(51, 2), -1);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(53, 4), -1);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(57, 4), 1);
-        BinaryPrimitives.WriteUInt32BigEndian(batch.AsSpan(17, 4), Crc32C.Compute(batch.AsSpan(21)));
-        return batch;
+        return TestRecordBatch.Create();
     }
 }

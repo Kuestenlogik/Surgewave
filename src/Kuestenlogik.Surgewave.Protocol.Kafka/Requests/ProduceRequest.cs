@@ -376,6 +376,15 @@ public sealed class ProduceResponse : KafkaResponse
         public long LogStartOffset { get; init; } = -1;
 
         /// <summary>
+        /// The records of the batch that were refused (v8+): the index of each in the batch and why. Empty where the
+        /// batch was taken or refused as a whole.
+        /// </summary>
+        public IReadOnlyList<(int BatchIndex, string? Message)> RecordErrors { get; init; } = [];
+
+        /// <summary>Why the batch was refused, in words (v8+); null where it was taken.</summary>
+        public string? ErrorMessage { get; init; }
+
+        /// <summary>
         /// Current leader information for this partition (v10+ tagged field).
         /// Allows clients to refresh metadata more efficiently on NOT_LEADER_OR_FOLLOWER errors.
         /// </summary>
@@ -459,29 +468,43 @@ public sealed class ProduceResponse : KafkaResponse
                     writer.WriteInt64(partition.LogStartOffset);
                 }
 
-                // RecordErrors (v8+) - empty array
+                // RecordErrors (v8+)
                 if (ApiVersion >= 8)
                 {
                     if (isFlexible)
                     {
-                        writer.WriteVarInt(1); // COMPACT_ARRAY with 0 elements
+                        writer.WriteVarInt(partition.RecordErrors.Count + 1);
                     }
                     else
                     {
-                        writer.WriteInt32(0);
+                        writer.WriteInt32(partition.RecordErrors.Count);
+                    }
+
+                    foreach (var (batchIndex, message) in partition.RecordErrors)
+                    {
+                        writer.WriteInt32(batchIndex);
+                        if (isFlexible)
+                        {
+                            writer.WriteCompactString(message);
+                            writer.WriteVarInt(0); // Tagged fields
+                        }
+                        else
+                        {
+                            writer.WriteString(message);
+                        }
                     }
                 }
 
-                // ErrorMessage (v8+) - null
+                // ErrorMessage (v8+)
                 if (ApiVersion >= 8)
                 {
                     if (isFlexible)
                     {
-                        writer.WriteVarInt(0); // Null compact string
+                        writer.WriteCompactString(partition.ErrorMessage);
                     }
                     else
                     {
-                        writer.WriteInt16(-1); // Null string
+                        writer.WriteString(partition.ErrorMessage);
                     }
                 }
 

@@ -153,21 +153,16 @@ public sealed class ProduceDurabilityAdmissionTests : IDisposable
     [Fact]
     public async Task TheBenchmarkBatchShape_IsAcceptedByTheProducePath()
     {
-        // KafkaProduceBenchmarks builds its batch exactly this way — a full v2 header plus an 8 KiB
-        // random payload, CRC computed last over everything from the attributes onward. The first
+        // KafkaProduceBenchmarks builds its batch exactly this way — one record with an 8 KiB value through the
+        // broker's own serializer, CRC computed last over everything from the attributes onward. The first
         // version of that benchmark left the CRC field zero and measured the resulting throw instead
-        // of the produce path, which is invisible in BenchmarkDotNet's output beyond a "?" column.
+        // of the produce path, which is invisible in BenchmarkDotNet's output beyond a "?" column; a later one
+        // sent a header over random bytes, which is no batch since the records are checked (#323).
         // Pinning the shape here keeps that from happening again without paying for a BDN run.
-        const int payloadBytes = 8 * 1024;
-        var batch = new byte[KafkaConstants.RecordBatch.HeaderSize + payloadBytes];
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(0, 8), 0);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(8, 4), batch.Length - 12);
-        batch[16] = 2;
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(43, 8), -1);
-        BinaryPrimitives.WriteInt16BigEndian(batch.AsSpan(51, 2), -1);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(53, 4), -1);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(57, 4), 1);
-        Random.Shared.NextBytes(batch.AsSpan(KafkaConstants.RecordBatch.HeaderSize));
+        var value = new byte[8 * 1024];
+        Random.Shared.NextBytes(value.AsSpan(0, value.Length / 2));
+        var batch = new RecordBatchSerializer(NullLogger<RecordBatchSerializer>.Instance).SerializeMessages(
+            [new Message { Offset = 0, Timestamp = 1_700_000_000_000, Key = new byte[] { 0 }, Value = value, Headers = ReadOnlyMemory<byte>.Empty }]);
         var crc = Crc32C.Compute(batch.AsSpan(21));
         BinaryPrimitives.WriteUInt32BigEndian(batch.AsSpan(17, 4), crc);
 
@@ -277,24 +272,8 @@ public sealed class ProduceDurabilityAdmissionTests : IDisposable
 
     private static ReadOnlyMemory<byte> CreateBatch(long producerId, int baseSequence)
     {
-        // Minimal single-record v2 batch; only the header fields the broker reads are meaningful.
-        const int size = 100;
-        var batch = new byte[size];
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(0, 8), 0);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(8, 4), size - 12);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(12, 4), 0);
-        batch[16] = 2;
-        BinaryPrimitives.WriteInt16BigEndian(batch.AsSpan(21, 2), 0);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(23, 4), 0);
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(27, 8), 1_700_000_000_000);
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(35, 8), 1_700_000_000_000);
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(43, 8), producerId);
-        BinaryPrimitives.WriteInt16BigEndian(batch.AsSpan(51, 2), 0);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(53, 4), baseSequence);
-        BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(57, 4), 1);
-        var crc = Crc32C.Compute(batch.AsSpan(21));
-        BinaryPrimitives.WriteUInt32BigEndian(batch.AsSpan(17, 4), crc);
-        return batch;
+        // A single-record batch as a producer writes it.
+        return TestRecordBatch.Create(producerId: producerId, producerEpoch: 0, baseSequence: baseSequence);
     }
 
     private sealed class StubCommitGate : IPartitionCommitGate

@@ -19,6 +19,22 @@ look in the docs / settings.>
 
 ## Fixes
 
+### A produced batch's records are checked before they are appended (#323)
+
+The Kafka produce path took a batch for its frame, its codec and its checksum, and appended it. What the header
+says of the records, and the records, were taken on trust: a client could write a control batch — a transaction's
+commit or abort marker — or a batch that counts other records than it holds, or records whose offset deltas are out
+of order, which every reader of the log computes offsets from. A batch is now checked as Kafka's LogValidator checks
+it and refused with `INVALID_RECORD`: magic 2, a count that is the last offset delta plus one, no control batch, a
+sequence where there is a producer id; every record there in full with the offset deltas 0 to count-1 in order, and
+with a key where the topic is compacted. The response names up to three records at fault (`RecordErrors`) and says
+why (`ErrorMessage`), from Produce version 8. A refused batch does not advance its producer's sequence.
+
+A compressed batch is decompressed for the check, as Kafka's broker does. Measured on an 8 KiB batch of 128 records:
+1 µs uncompressed, 2.7 µs behind Snappy, 4.2 µs behind LZ4, 12.7 µs behind Zstandard, 19.8 µs behind gzip; the
+checksum over the same batch is 0.5 µs, the whole produce path on the file engine 125 to 150 µs. Record timestamps
+are not checked against a bound yet.
+
 ### A request in a version the broker does not advertise is refused (#322)
 
 Every Kafka API but ApiVersions was read whatever its version: a request above the maximum the broker advertises
