@@ -11,17 +11,19 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Tests;
 [Trait("Category", TestCategories.Unit)]
 public sealed class CreateTopicsDeleteTopicsTests
 {
+    // The requests are in the lowest version the broker takes, CreateTopics 2 and DeleteTopics 1: a lower one is
+    // refused before it is read (#322).
     private readonly KafkaProtocolHandler _handler = new();
 
     #region CreateTopicsRequest Tests
 
     [Fact]
-    public void CreateTopicsRequest_Parse_V0_SingleTopic()
+    public void CreateTopicsRequest_Parse_V2_SingleTopic()
     {
         // Arrange
         using var writer = new KafkaProtocolWriter();
         writer.WriteInt16(19);     // ApiKey = CreateTopics
-        writer.WriteInt16(0);      // ApiVersion = 0
+        writer.WriteInt16(2);      // ApiVersion = 2
         writer.WriteInt32(1);      // CorrelationId
         writer.WriteString("admin-client");
         writer.WriteInt32(1);      // 1 topic
@@ -31,6 +33,7 @@ public sealed class CreateTopicsDeleteTopicsTests
         writer.WriteInt32(0);      // 0 assignments
         writer.WriteInt32(0);      // 0 configs
         writer.WriteInt32(5000);   // TimeoutMs
+        writer.WriteInt8(0);       // ValidateOnly
 
         // Act
         var request = (CreateTopicsRequest)_handler.ParseRequest(writer.ToArray());
@@ -45,12 +48,12 @@ public sealed class CreateTopicsDeleteTopicsTests
     }
 
     [Fact]
-    public void CreateTopicsRequest_Parse_V0_MultipleTopics()
+    public void CreateTopicsRequest_Parse_V2_MultipleTopics()
     {
         // Arrange
         using var writer = new KafkaProtocolWriter();
         writer.WriteInt16(19);     // ApiKey = CreateTopics
-        writer.WriteInt16(0);      // ApiVersion = 0
+        writer.WriteInt16(2);      // ApiVersion = 2
         writer.WriteInt32(2);      // CorrelationId
         writer.WriteString("admin");
         writer.WriteInt32(2);      // 2 topics
@@ -67,6 +70,7 @@ public sealed class CreateTopicsDeleteTopicsTests
         writer.WriteInt32(0);
         writer.WriteInt32(0);
         writer.WriteInt32(10000);
+        writer.WriteInt8(0);       // ValidateOnly
 
         // Act
         var request = (CreateTopicsRequest)_handler.ParseRequest(writer.ToArray());
@@ -111,12 +115,12 @@ public sealed class CreateTopicsDeleteTopicsTests
     }
 
     [Fact]
-    public void CreateTopicsRequest_Parse_V1_WithValidateOnly()
+    public void CreateTopicsRequest_Parse_V2_WithValidateOnly()
     {
-        // Arrange - v1 adds ValidateOnly
+        // Arrange
         using var writer = new KafkaProtocolWriter();
         writer.WriteInt16(19);     // ApiKey = CreateTopics
-        writer.WriteInt16(1);      // ApiVersion = 1
+        writer.WriteInt16(2);      // ApiVersion = 2
         writer.WriteInt32(1);      // CorrelationId
         writer.WriteString("admin");
         writer.WriteInt32(1);      // 1 topic
@@ -140,12 +144,12 @@ public sealed class CreateTopicsDeleteTopicsTests
     #region DeleteTopicsRequest Tests
 
     [Fact]
-    public void DeleteTopicsRequest_Parse_V0_SingleTopic()
+    public void DeleteTopicsRequest_Parse_V1_SingleTopic()
     {
         // Arrange
         using var writer = new KafkaProtocolWriter();
         writer.WriteInt16(20);    // ApiKey = DeleteTopics
-        writer.WriteInt16(0);     // ApiVersion = 0
+        writer.WriteInt16(1);     // ApiVersion = 1
         writer.WriteInt32(1);     // CorrelationId
         writer.WriteString("admin");
         writer.WriteInt32(1);     // 1 topic
@@ -164,12 +168,12 @@ public sealed class CreateTopicsDeleteTopicsTests
     }
 
     [Fact]
-    public void DeleteTopicsRequest_Parse_V0_MultipleTopics()
+    public void DeleteTopicsRequest_Parse_V1_MultipleTopics()
     {
         // Arrange
         using var writer = new KafkaProtocolWriter();
         writer.WriteInt16(20);
-        writer.WriteInt16(0);
+        writer.WriteInt16(1);
         writer.WriteInt32(3);
         writer.WriteString("admin");
         writer.WriteInt32(3);

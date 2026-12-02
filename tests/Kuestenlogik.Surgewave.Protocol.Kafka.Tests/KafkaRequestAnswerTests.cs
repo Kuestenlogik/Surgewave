@@ -67,6 +67,31 @@ public sealed class KafkaRequestAnswerTests
         Assert.Null(await connection.ReadFrameAsync());
     }
 
+    /// <summary>
+    /// A request in a version the broker does not advertise is not read, so it has no answer: the connection is
+    /// closed, as Kafka's broker closes it (#322).
+    /// </summary>
+    [Fact]
+    public async Task ARequestInAVersionTheBrokerDoesNotAdvertiseClosesTheConnection()
+    {
+        var handled = false;
+        await using var connection = await KafkaConnection.OpenAsync(
+            new Handler(ApiKey.Metadata, (request, _) =>
+            {
+                handled = true;
+                return Task.FromResult<KafkaResponse>(
+                    new CorrelationOnly { CorrelationId = request.CorrelationId, ApiVersion = request.ApiVersion });
+            }));
+        Assert.True(ProtocolVersions.TryGetAdvertised(ApiKey.Metadata, out var metadata));
+
+        var frame = Request(ApiKey.Metadata, correlationId: 1);
+        BinaryPrimitives.WriteInt16BigEndian(frame.AsSpan(6), (short)(metadata.Max + 1));
+        await connection.SendAsync(frame);
+
+        Assert.Null(await connection.ReadFrameAsync());
+        Assert.False(handled);
+    }
+
     /// <summary>A broker that stops cancels its handlers; the connection is closed, and nothing is written for the request.</summary>
     [Fact]
     public async Task ABrokerThatStopsClosesTheConnection()

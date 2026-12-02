@@ -1,4 +1,22 @@
+using Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
+
 namespace Kuestenlogik.Surgewave.Protocol.Kafka;
+
+/// <summary>The versions of one API the broker takes, both ends included.</summary>
+public readonly record struct ApiVersionRange(ApiKey ApiKey, short Min, short Max);
+
+/// <summary>
+/// A request in a version of its API the broker does not advertise (#322). Its body is not read — the layout of a
+/// version the broker does not know is not known either — and, as with Kafka's broker, its connection is closed.
+/// </summary>
+public sealed class UnsupportedApiVersionException(ApiKey apiKey, short apiVersion, ApiVersionRange advertised)
+    : Exception(
+        $"{apiKey} request in version {apiVersion}: this broker takes versions {advertised.Min} to {advertised.Max}")
+{
+    public ApiKey ApiKey { get; } = apiKey;
+
+    public short ApiVersion { get; } = apiVersion;
+}
 
 /// <summary>
 /// Centralized Kafka protocol version information and feature detection.
@@ -7,6 +25,159 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka;
 /// </summary>
 public static class ProtocolVersions
 {
+    /// <summary>
+    /// The versions of each API this broker takes from a client: what ApiVersions answers, and what a request is
+    /// held against before its body is read (#322).
+    /// </summary>
+    /// <remarks>
+    /// The ranges were literals in the ApiVersions answer and nothing else knew them: a request above its API's
+    /// maximum was read with the newest layout the broker has, which for a version with new fields reads them as
+    /// something else. An API the broker answers without advertising it — the inter-broker and Raft APIs — is not
+    /// in the table and is not held against it.
+    /// </remarks>
+    public static IReadOnlyList<ApiVersionRange> Advertised { get; } =
+    [
+        // Core Client APIs
+        // Note: MinVersion=0 enables compression support detection in librdkafka.
+        new(ApiKey.Produce, 0, 13),  // Kafka: 3-13, 0+ for librdkafka compression
+        new(ApiKey.Fetch, 4, 18),  // Kafka: 4-18
+        new(ApiKey.ListOffsets, 1, 11),  // Kafka: 1-11
+        new(ApiKey.Metadata, 0, 13),  // Kafka: 0-13
+
+        // Consumer Group APIs
+        new(ApiKey.OffsetCommit, 2, 10),  // Kafka: 2-10
+        new(ApiKey.OffsetFetch, 1, 10),  // Kafka: 1-10
+        new(ApiKey.FindCoordinator, 0, 6),  // Kafka: 0-6
+        new(ApiKey.JoinGroup, 0, 9),  // Kafka: 0-9
+        new(ApiKey.Heartbeat, 0, 4),  // Kafka: 0-4
+        new(ApiKey.LeaveGroup, 0, 5),  // Kafka: 0-5
+        new(ApiKey.SyncGroup, 0, 5),  // Kafka: 0-5
+        new(ApiKey.DescribeGroups, 0, 6),  // Kafka: 0-6
+        new(ApiKey.ListGroups, 0, 6),  // Kafka: 0-6
+        new(ApiKey.DeleteGroups, 0, 3),  // Kafka: 0-3
+
+        // Auth APIs
+        new(ApiKey.SaslHandshake, 0, 1),  // Kafka: 0-1
+        new(ApiKey.ApiVersions, 0, ApiVersionsRequest.MaxSupportedVersion),  // Kafka: 0-5 (was 0-4)
+        new(ApiKey.SaslAuthenticate, 0, 2),  // Kafka: 0-2
+
+        // Topic & Partition Admin APIs
+        new(ApiKey.CreateTopics, 2, 7),  // Kafka: 2-7
+        new(ApiKey.DeleteTopics, 1, 6),  // Kafka: 1-6
+        new(ApiKey.DeleteRecords, 0, 2),  // Kafka: 0-2
+        new(ApiKey.CreatePartitions, 0, 3),  // Kafka: 0-3
+        new(ApiKey.DescribeTopicPartitions, 0, 0),  // Kafka: 0
+
+        // Transaction APIs
+        new(ApiKey.InitProducerId, 0, 6),  // Kafka: 0-6 (was 0-4)
+        // v4+ is the inter-broker batched form (KIP-890 verification), which this broker neither sends nor parses;
+        // Kafka's clients send v3 at most (AddPartitionsToTxnRequest.Builder.forClient).
+        new(ApiKey.AddPartitionsToTxn, 0, 3),  // Kafka: 0-5, clients 0-3
+        new(ApiKey.AddOffsetsToTxn, 0, 4),  // Kafka: 0-4
+        new(ApiKey.EndTxn, 0, 5),  // Kafka: 0-5 (was 0-3)
+        new(ApiKey.TxnOffsetCommit, 0, 6),  // Kafka: 0-6 (KIP-1319: topic IDs)
+        new(ApiKey.DescribeTransactions, 0, 0),  // Kafka: 0
+        new(ApiKey.ListTransactions, 0, 2),  // Kafka: 0-2
+
+        // Config APIs
+        new(ApiKey.DescribeConfigs, 1, 4),  // Kafka: 1-4 (min was 0)
+        new(ApiKey.AlterConfigs, 0, 2),  // Kafka: 0-2
+        new(ApiKey.IncrementalAlterConfigs, 0, 1),  // Kafka: 0-1
+        new(ApiKey.ListConfigResources, 0, 1),  // Kafka: 0-1
+
+        // ACL APIs
+        new(ApiKey.DescribeAcls, 1, 3),  // Kafka: 1-3 (was 0-2)
+        new(ApiKey.CreateAcls, 1, 3),  // Kafka: 1-3 (was 0-2)
+        new(ApiKey.DeleteAcls, 1, 3),  // Kafka: 1-3 (was 0-2)
+
+        // Delegation Token APIs
+        new(ApiKey.CreateDelegationToken, 1, 3),  // Kafka: 1-3
+        new(ApiKey.RenewDelegationToken, 1, 2),  // Kafka: 1-2
+        new(ApiKey.ExpireDelegationToken, 1, 2),  // Kafka: 1-2
+        new(ApiKey.DescribeDelegationToken, 1, 3),  // Kafka: 1-3
+
+        // Quota APIs
+        new(ApiKey.DescribeClientQuotas, 0, 1),  // Kafka: 0-1
+        new(ApiKey.AlterClientQuotas, 0, 1),  // Kafka: 0-1
+
+        // SCRAM APIs
+        new(ApiKey.DescribeUserScramCredentials, 0, 0),  // Kafka: 0
+        new(ApiKey.AlterUserScramCredentials, 0, 0),  // Kafka: 0
+
+        // Cluster & Log APIs
+        new(ApiKey.DescribeCluster, 0, 2),  // Kafka: 0-2
+        new(ApiKey.DescribeProducers, 0, 0),  // Kafka: 0
+        new(ApiKey.DescribeLogDirs, 1, 5),  // Kafka: 1-5
+        new(ApiKey.AlterReplicaLogDirs, 1, 2),  // Kafka: 1-2
+        new(ApiKey.ElectLeaders, 0, 2),  // Kafka: 0-2
+
+        // Partition Reassignment APIs
+        new(ApiKey.AlterPartitionReassignments, 0, 1),  // Kafka: 0-1
+        new(ApiKey.ListPartitionReassignments, 0, 0),  // Kafka: 0
+        new(ApiKey.OffsetDelete, 0, 0),  // Kafka: 0
+
+        // Consumer Group v2 (KIP-848). librdkafka 2.4+ refuses to start the
+        // next-gen consumer flow unless ConsumerGroupHeartbeatRequest v1 is
+        // advertised — its check is `Required feature not supported by broker`.
+        new(ApiKey.ConsumerGroupHeartbeat, 0, 1),
+        new(ApiKey.ConsumerGroupDescribe, 0, 1),
+
+        // Client Telemetry (KIP-714)
+        new(ApiKey.GetTelemetrySubscriptions, 0, 0),  // Kafka: 0
+        new(ApiKey.PushTelemetry, 0, 0),  // Kafka: 0
+
+        // Share Groups (KIP-932)
+        new(ApiKey.ShareGroupHeartbeat, 1, 1),  // Kafka: 1
+        new(ApiKey.ShareGroupDescribe, 1, 1),  // Kafka: 1
+        new(ApiKey.ShareFetch, 1, 2),  // Kafka: 1-2
+        new(ApiKey.ShareAcknowledge, 1, 2),  // Kafka: 1-2
+        new(ApiKey.DescribeShareGroupOffsets, 0, 1),  // Kafka: 0-1
+        new(ApiKey.AlterShareGroupOffsets, 0, 0),  // Kafka: 0
+        new(ApiKey.DeleteShareGroupOffsets, 0, 0),  // Kafka: 0
+
+        // Streams Group Protocol (KIP-1071)
+        // StreamsGroup stays at v0 (#133). Before offering v1 (KIP-1331, stable since Kafka be4d31c869):
+        // the heartbeat response's AcceptableRecoveryLag becomes an int64 in another slot, and the describe
+        // request gains IncludeTopologyDescription — both marked at the code. RequestSchemaConformanceTests
+        // and ResponseSchemaConformanceTests check every advertised version, so a bump without them fails.
+        new(ApiKey.StreamsGroupHeartbeat, 0, 0),  // Kafka: 0-1
+        new(ApiKey.StreamsGroupDescribe, 0, 0),  // Kafka: 0-1
+    ];
+
+    // Indexed by API key: the request path asks for every request.
+    private static readonly ApiVersionRange?[] s_advertisedByKey = IndexByKey(Advertised);
+
+    private static ApiVersionRange?[] IndexByKey(IReadOnlyList<ApiVersionRange> ranges)
+    {
+        var byKey = new ApiVersionRange?[ranges.Max(r => (short)r.ApiKey) + 1];
+        foreach (var range in ranges)
+            byKey[(short)range.ApiKey] = range;
+        return byKey;
+    }
+
+    /// <summary>
+    /// The versions of <paramref name="apiKey"/> the broker advertises, where it advertises the API.
+    /// </summary>
+    public static bool TryGetAdvertised(ApiKey apiKey, out ApiVersionRange range)
+    {
+        var key = (short)apiKey;
+        if (key >= 0 && key < s_advertisedByKey.Length && s_advertisedByKey[key] is { } found)
+        {
+            range = found;
+            return true;
+        }
+
+        range = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a request of this version is outside what the broker advertises for its API: one it must not read.
+    /// False for an API that is not advertised.
+    /// </summary>
+    public static bool IsOutsideAdvertised(ApiKey apiKey, short apiVersion)
+        => TryGetAdvertised(apiKey, out var range) && (apiVersion < range.Min || apiVersion > range.Max);
+
     /// <summary>
     /// Determines if a given API version uses the flexible format (compact strings/arrays, tagged fields).
     /// These thresholds are derived from Kafka's JSON schema definitions:

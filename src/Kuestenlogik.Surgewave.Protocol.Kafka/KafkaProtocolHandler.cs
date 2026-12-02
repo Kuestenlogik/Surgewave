@@ -197,6 +197,15 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
             position += clientIdLength;
         }
 
+        // A version the broker does not advertise is not read further: neither the rest of its header nor its body
+        // has a layout the broker knows (#322, KAFKA-21160). ApiVersions is the one exception, answered in version 0
+        // with what the broker takes, so that a newer client can find a version both know.
+        if (apiKey != ApiKey.ApiVersions && ProtocolVersions.TryGetAdvertised(apiKey, out var advertised)
+            && (apiVersion < advertised.Min || apiVersion > advertised.Max))
+        {
+            throw new UnsupportedApiVersionException(apiKey, apiVersion, advertised);
+        }
+
         // Check if this request uses a flexible header (v2+) which has tagged fields.
         // For ApiVersions v3+, the header IS flexible (has tagged fields), but ClientId is still a STRING
         // for backward compatibility.

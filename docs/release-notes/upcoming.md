@@ -19,6 +19,15 @@ look in the docs / settings.>
 
 ## Fixes
 
+### A request in a version the broker does not advertise is refused (#322)
+
+Every Kafka API but ApiVersions was read whatever its version: a request above the maximum the broker advertises
+was read with the newest layout it knows, which for a version with new fields reads them as something else. Such a
+request, and one below the advertised minimum, is now refused before its body is read and its connection closed, as
+Kafka's broker does (KAFKA-21160). The versions ApiVersions answers and the versions a request is held against are
+one table. A client that asks ApiVersions first, as every Kafka client does, is not affected; a client that sends a
+fixed version outside the advertised range was answered before and is disconnected now.
+
 ### The shipped broker fences a broker that has gone silent (#325)
 
 The embedded runtime asked on a timer whether a broker's session had run out; the host of the shipped binary never

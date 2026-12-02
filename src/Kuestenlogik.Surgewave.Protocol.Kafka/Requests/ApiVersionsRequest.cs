@@ -291,113 +291,11 @@ public sealed class ApiVersionsResponse : KafkaResponse
             ApiVersion = apiVersion,
             ErrorCode = errorCode,
             ThrottleTimeMs = 0,
+            // The versions of each API are one table, which is also what a request is held against (#322).
             ApiVersions =
             [
-                // Core Client APIs
-                // Note: MinVersion=0 enables compression support detection in librdkafka.
-                new SupportedApiVersion { ApiKey = (short)ApiKey.Produce, MinVersion = 0, MaxVersion = 13 },              // Kafka: 3-13, 0+ for librdkafka compression
-                new SupportedApiVersion { ApiKey = (short)ApiKey.Fetch, MinVersion = 4, MaxVersion = 18 },                // Kafka: 4-18
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ListOffsets, MinVersion = 1, MaxVersion = 11 },           // Kafka: 1-11
-                new SupportedApiVersion { ApiKey = (short)ApiKey.Metadata, MinVersion = 0, MaxVersion = 13 },              // Kafka: 0-13
-
-                // Consumer Group APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.OffsetCommit, MinVersion = 2, MaxVersion = 10 },          // Kafka: 2-10
-                new SupportedApiVersion { ApiKey = (short)ApiKey.OffsetFetch, MinVersion = 1, MaxVersion = 10 },           // Kafka: 1-10
-                new SupportedApiVersion { ApiKey = (short)ApiKey.FindCoordinator, MinVersion = 0, MaxVersion = 6 },        // Kafka: 0-6
-                new SupportedApiVersion { ApiKey = (short)ApiKey.JoinGroup, MinVersion = 0, MaxVersion = 9 },              // Kafka: 0-9
-                new SupportedApiVersion { ApiKey = (short)ApiKey.Heartbeat, MinVersion = 0, MaxVersion = 4 },              // Kafka: 0-4
-                new SupportedApiVersion { ApiKey = (short)ApiKey.LeaveGroup, MinVersion = 0, MaxVersion = 5 },             // Kafka: 0-5
-                new SupportedApiVersion { ApiKey = (short)ApiKey.SyncGroup, MinVersion = 0, MaxVersion = 5 },              // Kafka: 0-5
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeGroups, MinVersion = 0, MaxVersion = 6 },         // Kafka: 0-6
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ListGroups, MinVersion = 0, MaxVersion = 6 },             // Kafka: 0-6
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DeleteGroups, MinVersion = 0, MaxVersion = 3 },           // Kafka: 0-3
-
-                // Auth APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.SaslHandshake, MinVersion = 0, MaxVersion = 1 },          // Kafka: 0-1
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ApiVersions, MinVersion = 0, MaxVersion = ApiVersionsRequest.MaxSupportedVersion },            // Kafka: 0-5 (was 0-4)
-                new SupportedApiVersion { ApiKey = (short)ApiKey.SaslAuthenticate, MinVersion = 0, MaxVersion = 2 },       // Kafka: 0-2
-
-                // Topic & Partition Admin APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.CreateTopics, MinVersion = 2, MaxVersion = 7 },           // Kafka: 2-7
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DeleteTopics, MinVersion = 1, MaxVersion = 6 },           // Kafka: 1-6
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DeleteRecords, MinVersion = 0, MaxVersion = 2 },          // Kafka: 0-2
-                new SupportedApiVersion { ApiKey = (short)ApiKey.CreatePartitions, MinVersion = 0, MaxVersion = 3 },       // Kafka: 0-3
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeTopicPartitions, MinVersion = 0, MaxVersion = 0 }, // Kafka: 0
-
-                // Transaction APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.InitProducerId, MinVersion = 0, MaxVersion = 6 },         // Kafka: 0-6 (was 0-4)
-                // v4+ is the inter-broker batched form (KIP-890 verification), which this broker neither sends nor parses;
-                // Kafka's clients send v3 at most (AddPartitionsToTxnRequest.Builder.forClient).
-                new SupportedApiVersion { ApiKey = (short)ApiKey.AddPartitionsToTxn, MinVersion = 0, MaxVersion = 3 },     // Kafka: 0-5, clients 0-3
-                new SupportedApiVersion { ApiKey = (short)ApiKey.AddOffsetsToTxn, MinVersion = 0, MaxVersion = 4 },        // Kafka: 0-4
-                new SupportedApiVersion { ApiKey = (short)ApiKey.EndTxn, MinVersion = 0, MaxVersion = 5 },                 // Kafka: 0-5 (was 0-3)
-                new SupportedApiVersion { ApiKey = (short)ApiKey.TxnOffsetCommit, MinVersion = 0, MaxVersion = 6 },        // Kafka: 0-6 (KIP-1319: topic IDs)
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeTransactions, MinVersion = 0, MaxVersion = 0 },    // Kafka: 0
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ListTransactions, MinVersion = 0, MaxVersion = 2 },        // Kafka: 0-2
-
-                // Config APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeConfigs, MinVersion = 1, MaxVersion = 4 },        // Kafka: 1-4 (min was 0)
-                new SupportedApiVersion { ApiKey = (short)ApiKey.AlterConfigs, MinVersion = 0, MaxVersion = 2 },           // Kafka: 0-2
-                new SupportedApiVersion { ApiKey = (short)ApiKey.IncrementalAlterConfigs, MinVersion = 0, MaxVersion = 1 }, // Kafka: 0-1
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ListConfigResources, MinVersion = 0, MaxVersion = 1 },    // Kafka: 0-1
-
-                // ACL APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeAcls, MinVersion = 1, MaxVersion = 3 },           // Kafka: 1-3 (was 0-2)
-                new SupportedApiVersion { ApiKey = (short)ApiKey.CreateAcls, MinVersion = 1, MaxVersion = 3 },             // Kafka: 1-3 (was 0-2)
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DeleteAcls, MinVersion = 1, MaxVersion = 3 },             // Kafka: 1-3 (was 0-2)
-
-                // Delegation Token APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.CreateDelegationToken, MinVersion = 1, MaxVersion = 3 },  // Kafka: 1-3
-                new SupportedApiVersion { ApiKey = (short)ApiKey.RenewDelegationToken, MinVersion = 1, MaxVersion = 2 },   // Kafka: 1-2
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ExpireDelegationToken, MinVersion = 1, MaxVersion = 2 },  // Kafka: 1-2
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeDelegationToken, MinVersion = 1, MaxVersion = 3 },// Kafka: 1-3
-
-                // Quota APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeClientQuotas, MinVersion = 0, MaxVersion = 1 },   // Kafka: 0-1
-                new SupportedApiVersion { ApiKey = (short)ApiKey.AlterClientQuotas, MinVersion = 0, MaxVersion = 1 },      // Kafka: 0-1
-
-                // SCRAM APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeUserScramCredentials, MinVersion = 0, MaxVersion = 0 }, // Kafka: 0
-                new SupportedApiVersion { ApiKey = (short)ApiKey.AlterUserScramCredentials, MinVersion = 0, MaxVersion = 0 },   // Kafka: 0
-
-                // Cluster & Log APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeCluster, MinVersion = 0, MaxVersion = 2 },        // Kafka: 0-2
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeProducers, MinVersion = 0, MaxVersion = 0 },      // Kafka: 0
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeLogDirs, MinVersion = 1, MaxVersion = 5 },        // Kafka: 1-5
-                new SupportedApiVersion { ApiKey = (short)ApiKey.AlterReplicaLogDirs, MinVersion = 1, MaxVersion = 2 },    // Kafka: 1-2
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ElectLeaders, MinVersion = 0, MaxVersion = 2 },           // Kafka: 0-2
-
-                // Partition Reassignment APIs
-                new SupportedApiVersion { ApiKey = (short)ApiKey.AlterPartitionReassignments, MinVersion = 0, MaxVersion = 1 }, // Kafka: 0-1
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ListPartitionReassignments, MinVersion = 0, MaxVersion = 0 }, // Kafka: 0
-                new SupportedApiVersion { ApiKey = (short)ApiKey.OffsetDelete, MinVersion = 0, MaxVersion = 0 },           // Kafka: 0
-
-                // Consumer Group v2 (KIP-848). librdkafka 2.4+ refuses to start the
-                // next-gen consumer flow unless ConsumerGroupHeartbeatRequest v1 is
-                // advertised — its check is `Required feature not supported by broker`.
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ConsumerGroupHeartbeat, MinVersion = 0, MaxVersion = 1 },
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ConsumerGroupDescribe, MinVersion = 0, MaxVersion = 1 },
-
-                // Client Telemetry (KIP-714)
-                new SupportedApiVersion { ApiKey = (short)ApiKey.GetTelemetrySubscriptions, MinVersion = 0, MaxVersion = 0 }, // Kafka: 0
-                new SupportedApiVersion { ApiKey = (short)ApiKey.PushTelemetry, MinVersion = 0, MaxVersion = 0 },          // Kafka: 0
-
-                // Share Groups (KIP-932)
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ShareGroupHeartbeat, MinVersion = 1, MaxVersion = 1 },    // Kafka: 1
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ShareGroupDescribe, MinVersion = 1, MaxVersion = 1 },     // Kafka: 1
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ShareFetch, MinVersion = 1, MaxVersion = 2 },             // Kafka: 1-2
-                new SupportedApiVersion { ApiKey = (short)ApiKey.ShareAcknowledge, MinVersion = 1, MaxVersion = 2 },       // Kafka: 1-2
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DescribeShareGroupOffsets, MinVersion = 0, MaxVersion = 1 }, // Kafka: 0-1
-                new SupportedApiVersion { ApiKey = (short)ApiKey.AlterShareGroupOffsets, MinVersion = 0, MaxVersion = 0 },   // Kafka: 0
-                new SupportedApiVersion { ApiKey = (short)ApiKey.DeleteShareGroupOffsets, MinVersion = 0, MaxVersion = 0 },   // Kafka: 0
-
-                // Streams Group Protocol (KIP-1071)
-                // StreamsGroup stays at v0 (#133). Before offering v1 (KIP-1331, stable since Kafka be4d31c869):
-                // the heartbeat response's AcceptableRecoveryLag becomes an int64 in another slot, and the describe
-                // request gains IncludeTopologyDescription — both marked at the code. RequestSchemaConformanceTests
-                // and ResponseSchemaConformanceTests check every advertised version, so a bump without them fails.
-                new SupportedApiVersion { ApiKey = (short)ApiKey.StreamsGroupHeartbeat, MinVersion = 0, MaxVersion = 0 },  // Kafka: 0-1
-                new SupportedApiVersion { ApiKey = (short)ApiKey.StreamsGroupDescribe, MinVersion = 0, MaxVersion = 0 },   // Kafka: 0-1
+                .. ProtocolVersions.Advertised.Select(range =>
+                    new SupportedApiVersion { ApiKey = (short)range.ApiKey, MinVersion = range.Min, MaxVersion = range.Max }),
             ],
             // Supported and finalized features come from BrokerFeatureLevels, the one table the broker
             // registration reads too (#199). librdkafka 2.4+ refuses to start the ConsumerGroupHeartbeat

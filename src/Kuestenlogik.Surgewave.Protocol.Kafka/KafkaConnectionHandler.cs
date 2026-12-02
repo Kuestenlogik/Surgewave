@@ -196,6 +196,15 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
                 {
                     request = KafkaProtocolHandler.ParseRequest(rentedBuffer, size);
                 }
+                catch (UnsupportedApiVersionException ex)
+                {
+                    // Not a broken request, a client that did not ask which versions this broker takes: one line,
+                    // and the connection closed as Kafka's broker closes it (#322).
+                    _logger.LogWarning("{Refusal}, from {Endpoint}; closing the connection", ex.Message, endpoint);
+                    ArrayPool<byte>.Shared.Return(rentedBuffer);
+                    pipeReader.AdvanceTo(buffer.GetPosition(totalFrameSize));
+                    break;
+                }
                 catch (Exception ex)
                 {
                     // A request that cannot be read cannot be answered: there is no API to answer in, and often
