@@ -84,6 +84,44 @@ public sealed class ControllerEndpointResolverTests
     }
 
     [Fact]
+    public void AVoterThatSaysItIsNotTheControllerIsNotAskedAgainBeforeTheOthers()
+    {
+        // #349. A broker the cluster does not know yet gets no metadata log, so nothing names the controller for
+        // it: it has the configured voters alone, and has to find the one that leads among them by asking.
+        var resolver = NewResolver(
+            new ClusteringConfig { BrokerId = LocalBroker, ControllerQuorumVoters = Quorum },
+            brokers: []);
+
+        Assert.Equal(("controller-1", 9093), resolver.Resolve());
+        resolver.ReportNotController();
+        Assert.Equal(("controller-2", 9093), resolver.Resolve());
+        resolver.ReportNotController();
+        Assert.Equal(("controller-3", 9093), resolver.Resolve());
+        resolver.ReportSuccess();
+
+        // The one that took the request is asked again, and an answer is no sign of a quorum out of reach.
+        Assert.Equal(("controller-3", 9093), resolver.Resolve());
+        Assert.False(resolver.ExhaustedQuorumWithoutContact);
+    }
+
+    [Fact]
+    public void ANamedControllerThatSaysItIsNoneIsAskedAgain()
+    {
+        // The log names it, and names the next one when there is one. A node that has won the election says that
+        // it is no controller until it has taken office.
+        var state = NewClusterState([1, 2, 3]);
+        state.ControllerId = 2;
+        var resolver = new ControllerEndpointResolver(
+            new ClusteringConfig { BrokerId = LocalBroker, ControllerQuorumVoters = Quorum }, state);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            Assert.Equal(("host-2", 10_002), resolver.Resolve());
+            resolver.ReportNotController();
+        }
+    }
+
+    [Fact]
     public void TheControllerClusterStateNamesWinsOverTheConfiguredList()
     {
         // Once the node is replicating, cluster state tracks the Raft leader — so a leadership

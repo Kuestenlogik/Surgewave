@@ -185,10 +185,39 @@ public sealed class ControllerEndpointResolver
         _everSucceeded = true;
     }
 
+    /// <summary>
+    /// Records that the last resolved endpoint answered that it is not the controller, and moves on to the next
+    /// voter.
+    /// </summary>
+    /// <remarks>
+    /// An answer, so the quorum was reached; and not the controller's, so asking the same node again leads nowhere.
+    /// It used to count as an answer and nothing else: a broker that the cluster did not know from its
+    /// configuration, and that therefore got no metadata log to name the controller before it had registered,
+    /// asked the first voter of its list for good and joined only where that voter happened to lead (#349).
+    /// <para>
+    /// A controller that cluster state names is asked again all the same. It is named by the metadata log, which
+    /// names the next one as soon as there is one, and a node that has won the election says that it is no
+    /// controller until it has taken office: abandoned for that, it was not asked for the attempts the other voters
+    /// took, and a broker that had restarted stayed fenced that much longer.
+    /// </para>
+    /// </remarks>
+    public void ReportNotController()
+    {
+        _consecutiveFailures = 0;
+        _everSucceeded = true;
+        if (!_resolvedTheNamedController)
+            _rotation++;
+    }
+
     /// <summary>Records that the last resolved endpoint did not answer, and moves on.</summary>
     public void ReportFailure()
     {
         _consecutiveFailures++;
+        MoveOn();
+    }
+
+    private void MoveOn()
+    {
         _rotation++;
 
         if (_resolvedTheNamedController)

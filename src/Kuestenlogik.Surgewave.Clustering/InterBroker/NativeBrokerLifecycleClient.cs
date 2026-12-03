@@ -53,6 +53,7 @@ public sealed partial class NativeBrokerLifecycleClient : IBrokerLifecycleRpc
             SurgewaveOpCode.InterBrokerRegistration,
             new BrokerRegistrationRequestPayload(input),
             static (ref SurgewavePayloadReader r) => BrokerRegistrationResponsePayload.Read(ref r).Outcome,
+            static outcome => outcome.Status == ClusterRpcStatus.NotController,
             ct).ConfigureAwait(false);
 
         return outcome ?? new BrokerRegistrationOutcome(ClusterRpcStatus.BrokerNotAvailable, -1);
@@ -64,6 +65,7 @@ public sealed partial class NativeBrokerLifecycleClient : IBrokerLifecycleRpc
             SurgewaveOpCode.InterBrokerHeartbeat,
             new BrokerHeartbeatRequestPayload(input),
             static (ref SurgewavePayloadReader r) => BrokerHeartbeatResponsePayload.Read(ref r).Outcome,
+            static outcome => outcome.Status == ClusterRpcStatus.NotController,
             ct).ConfigureAwait(false);
 
         return outcome ?? new BrokerHeartbeatOutcome(ClusterRpcStatus.BrokerNotAvailable, IsFenced: true, IsCaughtUp: false, ShouldShutDown: false);
@@ -78,7 +80,8 @@ public sealed partial class NativeBrokerLifecycleClient : IBrokerLifecycleRpc
     /// next request (native frames carry no correlation id) — same discipline as NativeControllerClient.
     /// </summary>
     private async Task<T?> ExchangeAsync<TPayload, T>(
-        SurgewaveOpCode opcode, TPayload payload, DecodeResponse<T> decode, CancellationToken ct)
+        SurgewaveOpCode opcode, TPayload payload, DecodeResponse<T> decode, Func<T, bool> isNotController,
+        CancellationToken ct)
         where TPayload : ISerializablePayload<TPayload>
         where T : class
     {
@@ -115,10 +118,17 @@ public sealed partial class NativeBrokerLifecycleClient : IBrokerLifecycleRpc
                 }
 
                 exchangeComplete = true;
-                _resolver.ReportSuccess();
                 _reportedUnreachableQuorum = false;
                 var reader = new SurgewavePayloadReader(response.Payload.Span);
-                return decode(ref reader);
+                var answer = decode(ref reader);
+
+                // The node that was asked answered. Where it says that it is not the controller, the next attempt
+                // asks another (#349).
+                if (isNotController(answer))
+                    _resolver.ReportNotController();
+                else
+                    _resolver.ReportSuccess();
+                return answer;
             }
             finally
             {
