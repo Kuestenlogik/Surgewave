@@ -5,19 +5,74 @@ option csharp_namespace = "Kuestenlogik.Surgewave.Api.Grpc";
 package klsurgewave;
 
 import "Protos/common.proto";
+import "google/api/annotations.proto";
 
 service SchemaRegistryService {
-  rpc ListSubjects(ListSubjectsRequest) returns (ListSubjectsResponse);
-  rpc GetSubjectVersions(GetSubjectVersionsRequest) returns (GetSubjectVersionsResponse);
-  rpc RegisterSchema(RegisterSchemaRequest) returns (RegisterSchemaResponse);
-  rpc GetSchemaById(GetSchemaByIdRequest) returns (GetSchemaByIdResponse);
-  rpc GetSchemaByVersion(GetSchemaByVersionRequest) returns (GetSchemaByVersionResponse);
-  rpc DeleteSubject(DeleteSubjectRequest) returns (DeleteSubjectResponse);
-  rpc DeleteSchemaVersion(DeleteSchemaVersionRequest) returns (DeleteSchemaVersionResponse);
-  rpc CheckCompatibility(CheckCompatibilityRequest) returns (CheckCompatibilityResponse);
-  rpc GetCompatibilityConfig(GetCompatibilityConfigRequest) returns (GetCompatibilityConfigResponse);
-  rpc SetCompatibilityConfig(SetCompatibilityConfigRequest) returns (SetCompatibilityConfigResponse);
-  rpc GetSchemaTypes(GetSchemaTypesRequest) returns (GetSchemaTypesResponse);
+  rpc ListSubjects(ListSubjectsRequest) returns (ListSubjectsResponse) {
+    option (google.api.http) = {
+      get: "/v3/schema-registry/subjects"
+    };
+  }
+  rpc GetSubjectVersions(GetSubjectVersionsRequest) returns (GetSubjectVersionsResponse) {
+    option (google.api.http) = {
+      get: "/v3/schema-registry/subjects/{subject}/versions"
+    };
+  }
+  rpc RegisterSchema(RegisterSchemaRequest) returns (RegisterSchemaResponse) {
+    option (google.api.http) = {
+      post: "/v3/schema-registry/subjects/{subject}/versions"
+      body: "*"
+    };
+  }
+  rpc GetSchemaById(GetSchemaByIdRequest) returns (GetSchemaByIdResponse) {
+    option (google.api.http) = {
+      get: "/v3/schema-registry/schemas/ids/{id}"
+    };
+  }
+  rpc GetSchemaByVersion(GetSchemaByVersionRequest) returns (GetSchemaByVersionResponse) {
+    option (google.api.http) = {
+      get: "/v3/schema-registry/subjects/{subject}/versions/{version}"
+    };
+  }
+  rpc DeleteSubject(DeleteSubjectRequest) returns (DeleteSubjectResponse) {
+    option (google.api.http) = {
+      delete: "/v3/schema-registry/subjects/{subject}"
+    };
+  }
+  rpc DeleteSchemaVersion(DeleteSchemaVersionRequest) returns (DeleteSchemaVersionResponse) {
+    option (google.api.http) = {
+      delete: "/v3/schema-registry/subjects/{subject}/versions/{version}"
+    };
+  }
+  rpc CheckCompatibility(CheckCompatibilityRequest) returns (CheckCompatibilityResponse) {
+    option (google.api.http) = {
+      post: "/v3/schema-registry/compatibility/subjects/{subject}/versions/{version}"
+      body: "*"
+    };
+  }
+  rpc GetCompatibilityConfig(GetCompatibilityConfigRequest) returns (GetCompatibilityConfigResponse) {
+    option (google.api.http) = {
+      get: "/v3/schema-registry/config"
+      additional_bindings {
+        get: "/v3/schema-registry/config/{subject}"
+      }
+    };
+  }
+  rpc SetCompatibilityConfig(SetCompatibilityConfigRequest) returns (SetCompatibilityConfigResponse) {
+    option (google.api.http) = {
+      put: "/v3/schema-registry/config"
+      body: "*"
+      additional_bindings {
+        put: "/v3/schema-registry/config/{subject}"
+        body: "*"
+      }
+    };
+  }
+  rpc GetSchemaTypes(GetSchemaTypesRequest) returns (GetSchemaTypesResponse) {
+    option (google.api.http) = {
+      get: "/v3/schema-registry/schemas/types"
+    };
+  }
 }
 
 enum SchemaType {

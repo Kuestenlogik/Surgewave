@@ -103,7 +103,11 @@ service ClusterService {
       }
     };
   }
-  rpc WatchHealth(WatchHealthRequest) returns (stream HealthUpdate) {}
+  rpc WatchHealth(WatchHealthRequest) returns (stream HealthUpdate) {
+    option (google.api.http) = {
+      get: "/v3/health/watch"
+    };
+  }
 }
 
 message DescribeQuorumRequest {

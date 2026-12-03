@@ -62,6 +62,29 @@ may hold the entry of a change a moment after the leader has committed it, and a
 addition could name the new voter without its endpoints. The inter-broker answer carries the voter set as a last
 field; an answer without it is read as one whose log names none.
 
+### Every call of the gRPC API has its REST form (#347)
+
+23 calls had none. They have their `google.api.http` rule now and are served through JSON transcoding like the
+rest:
+
+| Service | REST |
+|---|---|
+| Admin | `POST /v3/elections`, `GET /v3/broker`, `GET /v3/topics/{topic}/partitions/{partition}` |
+| Quota | `GET` and `PUT /v3/quotas/config`, `GET /v3/quotas/clients`, `GET /v3/quotas/clients/{client_id}` |
+| Security | `GET` and `POST /v3/acls`, `POST /v3/acls/delete` (the filters are a list, which a `DELETE` cannot carry) |
+| Schema registry | under `/v3/schema-registry`: `GET /subjects`, `GET` and `POST /subjects/{subject}/versions`, `GET` and `DELETE /subjects/{subject}/versions/{version}`, `DELETE /subjects/{subject}`, `GET /schemas/ids/{id}`, `GET /schemas/types`, `POST /compatibility/subjects/{subject}/versions/{version}`, `GET` and `PUT /config` and `/config/{subject}` |
+| Cluster | `GET /v3/health/watch` — a server stream, one JSON message a line |
+| Consumer | `GET /v3/topics/{topic}/partitions/{partition}/records` — a server stream, one JSON message a line |
+
+The schema registry's own REST API (`/subjects`, `/schemas`, `/config`) is untouched; the routes above are the gRPC
+calls.
+
+`EveryRpcHasItsHttpFormTests` reads every call from the descriptors and fails for one that has no rule, for a rule
+that names a field the request does not have or sends a body with `GET` or `DELETE`, and for two calls on one route.
+The three calls that take a stream from the client — `ProduceBatch`, `ProduceStream`, `ConsumeStream` — are its
+stated exceptions: transcoding does not carry them, and their WebSocket form is #352.
+`EveryServiceAnswersOverRestTests` calls the new routes on the shipped broker.
+
 ### A Raft quorum under faults, held against Raft's guarantees (#343)
 
 `Kuestenlogik.Surgewave.Testing.Chaos` has a `RaftChaosQuorum`: Raft nodes that reach each other in memory, whose
@@ -80,6 +103,12 @@ look in the docs / settings.>
 <...>
 
 ## Fixes
+
+### A broker without ACLs answered the gRPC ACL calls `UNKNOWN` (#347)
+
+`CreateAcls` and `DeleteAcls` of the gRPC API answered `UNKNOWN` with no message on a broker that has no ACL
+authorizer, where Kafka's requests answer `SECURITY_DISABLED`: the service knew no code but "none" and "unknown".
+It answers `SECURITY_DISABLED` with the reason. Found by calling the calls over REST.
 
 ### A broker the cluster does not know joined only where the first voter of its list led (#349)
 

@@ -9,7 +9,11 @@ import "google/api/annotations.proto";
 
 service ConsumerService {
   // Streaming RPCs (gRPC only, no REST)
-  rpc Consume(ConsumeRequest) returns (stream ConsumeResponse);
+  rpc Consume(ConsumeRequest) returns (stream ConsumeResponse) {
+    option (google.api.http) = {
+      get: "/v3/topics/{topic}/partitions/{partition}/records"
+    };
+  }
   rpc ConsumeStream(stream ConsumeStreamControl) returns (stream ConsumeResponse);
 
   // REST-compatible RPCs

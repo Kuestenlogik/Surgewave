@@ -100,7 +100,7 @@ public class SecurityServiceImpl : SecurityService.SecurityServiceBase
         {
             response.Results.Add(new AclCreationResult
             {
-                Status = new ResponseStatus { ErrorCode = MapErrorCode(errorCode) }
+                Status = StatusOf(errorCode)
             });
         }
 
@@ -127,7 +127,7 @@ public class SecurityServiceImpl : SecurityService.SecurityServiceBase
         {
             var deletionResult = new AclDeletionResult
             {
-                Status = new ResponseStatus { ErrorCode = MapErrorCode(errorCode) }
+                Status = StatusOf(errorCode)
             };
 
             foreach (var acl in matchingAcls)
@@ -152,9 +152,16 @@ public class SecurityServiceImpl : SecurityService.SecurityServiceBase
         Permission = (AclPermission)acl.Permission
     };
 
-    private static ErrorCode MapErrorCode(int errorCode) => errorCode switch
+    // A broker without ACLs says that it has none: it used to answer UNKNOWN with no message, which named
+    // neither the cause nor that asking again is of no use.
+    private static ResponseStatus StatusOf(int errorCode) => errorCode switch
     {
-        0 => ErrorCode.None,
-        _ => ErrorCode.Unknown
+        AclErrorCodes.None => new ResponseStatus { ErrorCode = ErrorCode.None },
+        AclErrorCodes.SecurityDisabled => new ResponseStatus
+        {
+            ErrorCode = ErrorCode.SecurityDisabled,
+            ErrorMessage = "ACL authorization is not enabled on this broker.",
+        },
+        _ => new ResponseStatus { ErrorCode = ErrorCode.Unknown },
     };
 }

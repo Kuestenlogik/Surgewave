@@ -8,7 +8,12 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service AdminService {
-  rpc ElectLeader(ElectLeaderRequest) returns (ElectLeaderResponse);
+  rpc ElectLeader(ElectLeaderRequest) returns (ElectLeaderResponse) {
+    option (google.api.http) = {
+      post: "/v3/elections"
+      body: "*"
+    };
+  }
   rpc DescribeBrokerConfig(DescribeBrokerConfigRequest) returns (DescribeBrokerConfigResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/brokers/{broker_id}/configs"
@@ -27,8 +32,16 @@ service AdminService {
       }
     };
   }
-  rpc GetBrokerInfo(GetBrokerInfoRequest) returns (GetBrokerInfoResponse);
-  rpc GetPartitionInfo(GetPartitionInfoRequest) returns (GetPartitionInfoResponse);
+  rpc GetBrokerInfo(GetBrokerInfoRequest) returns (GetBrokerInfoResponse) {
+    option (google.api.http) = {
+      get: "/v3/broker"
+    };
+  }
+  rpc GetPartitionInfo(GetPartitionInfoRequest) returns (GetPartitionInfoResponse) {
+    option (google.api.http) = {
+      get: "/v3/topics/{topic}/partitions/{partition}"
+    };
+  }
 }
 
 enum ElectionType {

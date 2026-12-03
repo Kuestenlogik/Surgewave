@@ -5,11 +5,26 @@ option csharp_namespace = "Kuestenlogik.Surgewave.Api.Grpc";
 package klsurgewave;
 
 import "Protos/common.proto";
+import "google/api/annotations.proto";
 
 service SecurityService {
-  rpc DescribeAcls(DescribeAclsRequest) returns (DescribeAclsResponse);
-  rpc CreateAcls(CreateAclsRequest) returns (CreateAclsResponse);
-  rpc DeleteAcls(DeleteAclsRequest) returns (DeleteAclsResponse);
+  rpc DescribeAcls(DescribeAclsRequest) returns (DescribeAclsResponse) {
+    option (google.api.http) = {
+      get: "/v3/acls"
+    };
+  }
+  rpc CreateAcls(CreateAclsRequest) returns (CreateAclsResponse) {
+    option (google.api.http) = {
+      post: "/v3/acls"
+      body: "*"
+    };
+  }
+  rpc DeleteAcls(DeleteAclsRequest) returns (DeleteAclsResponse) {
+    option (google.api.http) = {
+      post: "/v3/acls/delete"
+      body: "*"
+    };
+  }
 }
 
 enum AclResourceType {

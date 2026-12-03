@@ -5,12 +5,30 @@ option csharp_namespace = "Kuestenlogik.Surgewave.Api.Grpc";
 package klsurgewave;
 
 import "Protos/common.proto";
+import "google/api/annotations.proto";
 
 service QuotaService {
-  rpc GetQuotaConfig(GetQuotaConfigRequest) returns (GetQuotaConfigResponse);
-  rpc SetQuotaConfig(SetQuotaConfigRequest) returns (SetQuotaConfigResponse);
-  rpc DescribeClientQuotas(DescribeClientQuotasRequest) returns (DescribeClientQuotasResponse);
-  rpc ListClientQuotas(ListClientQuotasRequest) returns (ListClientQuotasResponse);
+  rpc GetQuotaConfig(GetQuotaConfigRequest) returns (GetQuotaConfigResponse) {
+    option (google.api.http) = {
+      get: "/v3/quotas/config"
+    };
+  }
+  rpc SetQuotaConfig(SetQuotaConfigRequest) returns (SetQuotaConfigResponse) {
+    option (google.api.http) = {
+      put: "/v3/quotas/config"
+      body: "*"
+    };
+  }
+  rpc DescribeClientQuotas(DescribeClientQuotasRequest) returns (DescribeClientQuotasResponse) {
+    option (google.api.http) = {
+      get: "/v3/quotas/clients/{client_id}"
+    };
+  }
+  rpc ListClientQuotas(ListClientQuotasRequest) returns (ListClientQuotasResponse) {
+    option (google.api.http) = {
+      get: "/v3/quotas/clients"
+    };
+  }
 }
 
 message GetQuotaConfigRequest {}
