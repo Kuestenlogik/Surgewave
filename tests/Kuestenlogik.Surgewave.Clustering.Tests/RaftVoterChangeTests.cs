@@ -75,6 +75,7 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
         var ct = TestContext.Current.CancellationToken;
         await using var leader = NewNode(1, new ElectsAndFallsSilent());
         await leader.StartAsync(ct);
+        leader.CampaignNow();
         Assert.True(await leader.WaitForLeadershipAsync(Bound), "the node never led");
 
         var refused = await leader.AddVoterAsync(4, Guid.Empty, [], Bound, ct);
@@ -116,6 +117,7 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
 
         Assert.Equal(VoterChangeOutcome.Done, removed.Outcome);
         Assert.False(leader.IsLeader);
+        _network.Nodes[kept[0]].CampaignNow();
         var next = await _network.WaitForLeaderAsync(ct);
         Assert.Contains(next.NodeId, kept);
         Assert.Equal(kept, VotersOf(next));
@@ -134,7 +136,8 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
         var followers = new[] { 1, 2, 3 }.Where(id => id != leader.NodeId).ToArray();
 
         // The two other voters are cut off: the new voter set is in the leader's log and in node 4's, which is
-        // two of four.
+        // two of four. They hold the same log when they are: the one that campaigns below needs the other's vote.
+        Assert.True(await leader.WaitForReplicationAsync(leader.LastLogIndex, followers, Bound, ct));
         foreach (var follower in followers)
             _network.Cut(follower);
         var uncommitted = await leader.AddVoterAsync(4, Guid.Empty, [], Short, ct);
@@ -154,6 +157,7 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
         _network.Cut(4);
         foreach (var follower in followers)
             _network.Mend(follower);
+        _network.Nodes[followers[0]].CampaignNow();
         var next = await _network.WaitForLeaderAsync(ct, among: followers);
         var index = await next.ProposeAsync(MetadataCommandType.Noop, [7], ct);
         Assert.True(await next.WaitForCommitAsync(index, Bound, ct));
@@ -183,6 +187,7 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
 
         _network.Cut(leader.NodeId);
         _network.Mend(4);
+        _network.Nodes[followers[1]].CampaignNow();
 
         var next = await _network.WaitForLeaderAsync(ct, among: [followers[1], 4]);
         Assert.Equal(followers[1], next.NodeId);
@@ -209,6 +214,7 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
                 stoodDown.TrySetResult();
         };
         await leader.StartAsync(ct);
+        leader.CampaignNow();
         Assert.True(await leader.WaitForLeadershipAsync(Bound), "the node never led");
         var index = await leader.ProposeAsync(MetadataCommandType.Noop, [1], ct);
         Assert.True(await leader.WaitForCommitAsync(index, Bound, ct));
@@ -342,10 +348,12 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
     // The voters a node goes by, where its log names them.
     private static int[]? VotersOf(RaftNode node) => node.VotersOfLog?.Voters.Select(v => v.NodeId).Order().ToArray();
 
-    // Four nodes with a leader that has committed an entry of its term, which is when it takes a change.
+    // Four nodes with a leader that has committed an entry of its term, which is when it takes a change. Node 1 is
+    // told to campaign, as every node that is to lead in these tests: no election timer runs out in them.
     private async Task<RaftNode> StartedAsync(CancellationToken ct)
     {
         await _network.StartAsync([1, 2, 3, 4], NewNode, ct);
+        _network.Nodes[1].CampaignNow();
         var leader = await _network.WaitForLeaderAsync(ct);
         var index = await leader.ProposeAsync(MetadataCommandType.Noop, [1], ct);
         Assert.True(await leader.WaitForCommitAsync(index, Bound, ct));
@@ -357,8 +365,10 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
         var config = new ClusteringConfig
         {
             BrokerId = id,
-            RaftElectionTimeoutMinMs = 100,
-            RaftElectionTimeoutMaxMs = 200,
+            // No election by a timer: the test tells a node to campaign (RaftNode.CampaignNow). With timeouts of
+            // 100 ms a stall of the machine cost the leader its office in the middle of a test (#348).
+            RaftElectionTimeoutMinMs = 600_000,
+            RaftElectionTimeoutMaxMs = 600_001,
             RaftHeartbeatIntervalMs = 25,
             // A leader whose voters are held is to stay leader: the test says when it falls silent.
             RaftIsolationTimeoutMs = 600_000,

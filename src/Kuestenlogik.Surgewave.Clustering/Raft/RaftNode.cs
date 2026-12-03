@@ -80,6 +80,9 @@ public sealed partial class RaftNode : IAsyncDisposable
     // long.MinValue while it does not sleep or has been woken.
     private long _electionSleepsUntil = long.MinValue;
 
+    // Under _lock. Set by CampaignNow and taken by the campaign it starts.
+    private bool _toldToCampaign;
+
     // The pre-vote and the vote request a peer still has under way from an earlier round. A round ends with its
     // election timeout and leaves the requests nobody answered behind; the next one does not ask those peers again,
     // so a voter that is down has one request of each kind out, not one per round. Touched by the election loop only.
@@ -1048,6 +1051,20 @@ public sealed partial class RaftNode : IAsyncDisposable
                 return Timeout.InfiniteTimeSpan;
             }
 
+            // Told to campaign, a voter does not wait for its timer. A node that is no voter cannot win and is not
+            // told twice.
+            if (_toldToCampaign)
+            {
+                if (IsVoter)
+                {
+                    _electionSleepsUntil = long.MinValue;
+                    _electionWoken = null;
+                    return null;
+                }
+
+                _toldToCampaign = false;
+            }
+
             var remaining = ElectionTimerRunsOutAt() - Stopwatch.GetTimestamp();
             if (remaining <= 0)
             {
@@ -1078,6 +1095,29 @@ public sealed partial class RaftNode : IAsyncDisposable
         _currentTerm + 1 != proposedTerm
         || _state == RaftState.Leader
         || (_leaderId.HasValue && _leaderId != NodeId && _lastHeartbeat > started);
+
+    /// <summary>
+    /// Has this node campaign now, for the term after its own: without waiting for its election timer and without
+    /// the pre-vote, whose answer from a node that hears from a leader is no. What a leader that hands its office
+    /// over tells its successor in Raft (TimeoutNow, §3.10 of the dissertation); no leader sends it here.
+    /// </summary>
+    /// <remarks>
+    /// For tests that say when an election is held instead of leaving it to the timers (#348): with election
+    /// timeouts of 100 ms a leader lost its office to a stall of the machine. The campaign runs on the election loop
+    /// as every other does, so it is not under way when this returns. A leader is not told, nor a node that is no
+    /// voter by its own log.
+    /// </remarks>
+    internal void CampaignNow()
+    {
+        lock (_lock)
+        {
+            if (_state == RaftState.Leader)
+                return;
+
+            _toldToCampaign = true;
+            WakeElectionLoop();
+        }
+    }
 
     private async Task StartElectionAsync(CancellationToken ct)
     {
@@ -1111,9 +1151,12 @@ public sealed partial class RaftNode : IAsyncDisposable
         // A campaign's round lasts one election timeout at most, and the next campaign starts a newly drawn timeout
         // after this one started, whatever became of it: lost, refused or not answered.
         TimeSpan preVoteTimeout;
+        bool told;
         lock (_lock)
         {
             preVoteTimeout = RestartElectionTimer();
+            told = _toldToCampaign;
+            _toldToCampaign = false;
         }
 
         // Split-brain prevention: Don't start election when peers are expected but not yet discovered.
@@ -1132,69 +1175,14 @@ public sealed partial class RaftNode : IAsyncDisposable
             return;
         }
 
-        LogStartingPreVote(proposedTerm);
-
-        var preVoteRequest = new PreVoteRequest(
-            proposedTerm,
-            NodeId,
-            LastLogIndex,
-            LastLogTerm
-        );
-
         var preVoteStarted = DateTimeOffset.UtcNow;
-        var preVotes = 1; // Pre-vote for self
-        var preVoteResults = await CollectUntilDecidedAsync(
-            peers, _preVoteInFlight, peerId => _transport.SendPreVoteAsync(peerId, preVoteRequest, ct),
-            r => r.VoteGranted, r => r.Term > proposedTerm - 1, majority, preVoteTimeout, ct).ConfigureAwait(false);
-
-        lock (_lock)
-        {
-            // The answers can take seconds — a peer that is not up yet costs its connect retries — and the world
-            // may have moved on meanwhile: a leader elected, this node its follower. Acting on the stale result
-            // started a second election right after the first and deposed a leader that was working (#204).
-            if (IsStalePreVote(proposedTerm, preVoteStarted))
-            {
-                LogPreVoteStale(proposedTerm, _currentTerm);
-                return;
-            }
-
-            // Process pre-vote responses
-            foreach (var (peerId, response) in preVoteResults)
-            {
-                if (response == null)
-                    continue;
-
-                // If we see a higher term, update but don't become follower yet
-                // (pre-vote responses don't trigger term updates per se, but we track it)
-                if (response.Term > _currentTerm)
-                {
-                    // Someone has a higher term, we should abort and become follower
-                    BecomeFollower(response.Term);
-                    return;
-                }
-
-                if (response.VoteGranted)
-                {
-                    preVotes++;
-                    LogReceivedPreVote(peerId, preVotes, majority);
-                }
-            }
-
-            // If we didn't get enough pre-votes, abort election
-            if (preVotes < majority)
-            {
-                LogPreVoteFailed(preVotes, majority);
-                // Stay as follower, will retry after election timeout
-                return;
-            }
-
-            LogPreVoteSucceeded(NodeId, preVotes, majority);
-        }
+        if (!told && !await WinsPreVoteAsync(peers, majority, proposedTerm, preVoteStarted, preVoteTimeout, ct).ConfigureAwait(false))
+            return;
 
         // ========================================
         // Phase 2: Real Election (standard Raft)
         // ========================================
-        // We got enough pre-votes, now start the actual election
+        // We got enough pre-votes, or were told to campaign without asking for them: now the actual election.
 
         int termToSave;
         int votedForToSave;
@@ -1202,8 +1190,14 @@ public sealed partial class RaftNode : IAsyncDisposable
 
         lock (_lock)
         {
-            // The lock was let go after counting; a leader may have spoken up in between.
-            if (IsStalePreVote(proposedTerm, preVoteStarted))
+            // The lock was let go after counting; a leader may have spoken up in between. A node that was told to
+            // campaign does so whoever leads, and not once it leads itself.
+            if (told)
+            {
+                if (_state == RaftState.Leader)
+                    return;
+            }
+            else if (IsStalePreVote(proposedTerm, preVoteStarted))
             {
                 LogPreVoteStale(proposedTerm, _currentTerm);
                 return;
@@ -1267,6 +1261,72 @@ public sealed partial class RaftNode : IAsyncDisposable
             {
                 BecomeLeader();
             }
+        }
+    }
+
+    // Whether a majority of the voters would vote for this node in <paramref name="proposedTerm"/>, asked before the
+    // term is entered.
+    private async Task<bool> WinsPreVoteAsync(
+        IReadOnlyList<int> peers, int majority, int proposedTerm, DateTimeOffset preVoteStarted, TimeSpan preVoteTimeout,
+        CancellationToken ct)
+    {
+        LogStartingPreVote(proposedTerm);
+
+        var preVoteRequest = new PreVoteRequest(
+            proposedTerm,
+            NodeId,
+            LastLogIndex,
+            LastLogTerm
+        );
+
+        var preVotes = 1; // Pre-vote for self
+        var preVoteResults = await CollectUntilDecidedAsync(
+            peers, _preVoteInFlight, peerId => _transport.SendPreVoteAsync(peerId, preVoteRequest, ct),
+            r => r.VoteGranted, r => r.Term > proposedTerm - 1, majority, preVoteTimeout, ct).ConfigureAwait(false);
+
+        lock (_lock)
+        {
+            // The answers can take seconds — a peer that is not up yet costs its connect retries — and the world
+            // may have moved on meanwhile: a leader elected, this node its follower. Acting on the stale result
+            // started a second election right after the first and deposed a leader that was working (#204).
+            if (IsStalePreVote(proposedTerm, preVoteStarted))
+            {
+                LogPreVoteStale(proposedTerm, _currentTerm);
+                return false;
+            }
+
+            // Process pre-vote responses
+            foreach (var (peerId, response) in preVoteResults)
+            {
+                if (response == null)
+                    continue;
+
+                // If we see a higher term, update but don't become follower yet
+                // (pre-vote responses don't trigger term updates per se, but we track it)
+                if (response.Term > _currentTerm)
+                {
+                    // Someone has a higher term, we should abort and become follower
+                    BecomeFollower(response.Term);
+                    return false;
+                }
+
+                if (response.VoteGranted)
+                {
+                    preVotes++;
+                    LogReceivedPreVote(peerId, preVotes, majority);
+                }
+            }
+
+            // If we didn't get enough pre-votes, abort election
+            if (preVotes < majority)
+            {
+                LogPreVoteFailed(preVotes, majority);
+                // Stay as follower, will retry after election timeout
+                return false;
+            }
+
+            LogPreVoteSucceeded(NodeId, preVotes, majority);
+            return true;
         }
     }
 
