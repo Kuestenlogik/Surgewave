@@ -45,6 +45,34 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AnUpdateIsHeldAgainstTheVotersDirectory()
+    {
+        // The directory is what a voter is known by (#347): an update replaced it, so a node that started under the
+        // id of a voter could take its vote.
+        var ct = TestContext.Current.CancellationToken;
+        var leader = await StartedAsync(ct);
+        var directory = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
+        var other = Guid.Parse("7c9e6679-7425-40de-944b-e07fc1f90ae7");
+        RaftListener At(ushort port) => new() { Name = "REPLICATION", Host = "node-4", Port = port };
+        RaftVoter Voter(int id) => leader.VotersOfLog!.Voters.Single(v => v.NodeId == id);
+        Assert.Equal(VoterChangeOutcome.Done, (await leader.AddVoterAsync(4, directory, [At(9004)], Bound, ct)).Outcome);
+
+        var underAnother = await leader.UpdateVoterAsync(4, other, [At(9014)], Bound, ct);
+        Assert.Equal(VoterChangeOutcome.VoterNotFound, underAnother.Outcome);
+        Assert.Equal((directory, At(9004)), (Voter(4).DirectoryId, Voter(4).Listeners.Single()));
+
+        // One that names the voter's, or none, changes the endpoints and leaves the directory.
+        Assert.Equal(VoterChangeOutcome.Done, (await leader.UpdateVoterAsync(4, directory, [At(9014)], Bound, ct)).Outcome);
+        Assert.Equal(VoterChangeOutcome.Done, (await leader.UpdateVoterAsync(4, Guid.Empty, [At(9024)], Bound, ct)).Outcome);
+        Assert.Equal((directory, At(9024)), (Voter(4).DirectoryId, Voter(4).Listeners.Single()));
+
+        // A voter of the configuration is in the voter set without a directory, and gets the one it names.
+        Assert.Equal(Guid.Empty, Voter(2).DirectoryId);
+        Assert.Equal(VoterChangeOutcome.Done, (await leader.UpdateVoterAsync(2, other, [At(9002)], Bound, ct)).Outcome);
+        Assert.Equal(other, Voter(2).DirectoryId);
+    }
+
+    [Fact]
     public async Task AChangeThatDoesNotFitIsRefusedWithItsReason()
     {
         var ct = TestContext.Current.CancellationToken;

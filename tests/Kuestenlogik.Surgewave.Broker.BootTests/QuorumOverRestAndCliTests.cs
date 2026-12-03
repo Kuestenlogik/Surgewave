@@ -246,6 +246,85 @@ public sealed class QuorumOverRestAndCliTests
         }
     }
 
+    /// <summary>
+    /// A voter keeps its entry of the voter set true (#347). The first change writes the voters of the configuration
+    /// into the log without directory and endpoint; a voter that starts and finds its entry so tells the leader with
+    /// an update of its own, and the description names it with both.
+    /// </summary>
+    [Fact(Timeout = 300_000)]
+    public async Task AVoterThatStartsTellsTheLeaderItsDirectoryAndEndpoint()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dirs = Enumerable.Range(0, 3).Select(_ => NewDataDir()).ToArray();
+        var ports = Enumerable.Range(0, 3).Select(_ => BrokerPorts.Reserve()).ToArray();
+        var nodes = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}:127.0.0.1:{ports[i].Kafka}:{ports[i].Replication}"));
+        var voters = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@127.0.0.1:{ports[i].Replication}"));
+        string[] ArgsOf(int broker) =>
+        [
+            $"--Surgewave:BrokerId={broker}",
+            $"--Surgewave:ClusterNodes={nodes}",
+            $"--Surgewave:ControllerQuorumVoters={voters}",
+        ];
+        var brokers = new List<BrokerProcess>();
+
+        try
+        {
+            var starting = new[] { 1, 2, 3 }.Select(id => BrokerProcess.StartAsync(dirs[id - 1], ports[id - 1], ct, ArgsOf(id))).ToArray();
+            foreach (var start in starting)
+                brokers.Add(await start);
+
+            using var http = new HttpClient();
+            Uri At(int broker, string path) => new($"http://127.0.0.1:{brokers[broker - 1].RestPort}{path}");
+            JsonElement Voter(JsonDocument quorum, int id) =>
+                quorum.RootElement.GetProperty("voters").EnumerateArray().Single(v => NodeOf(v) == id);
+
+            // A change, so that the log has a voter set: one voter is removed and added again. The other two are in
+            // it as the configuration had them.
+            int leader;
+            using (var quorum = await DescribedAsync(http, At(1, "/v3/quorum"), ct))
+                leader = quorum.RootElement.GetProperty("leaderId").GetInt32();
+            var others = new[] { 1, 2, 3 }.Where(id => id != leader).ToArray();
+            var (changed, restarted) = (others[0], others[1]);
+            using (var answer = await http.DeleteAsync(At(leader, $"/v3/quorum/voters/{changed}"), ct))
+                Assert.Null(await ErrorOfAsync(answer, ct));
+            using (var answer = await http.PostAsJsonAsync(At(leader, "/v3/quorum/voters"), new { node_id = changed }, ct))
+                Assert.Null(await ErrorOfAsync(answer, ct));
+            using (var quorum = await DescribedAsync(http, At(leader, "/v3/quorum"), ct))
+                Assert.Empty(Voter(quorum, restarted).GetProperty("listeners").EnumerateArray());
+
+            // It starts again, on what it wrote, finds its entry without directory and endpoint, and says so itself
+            // once the leader has made the update.
+            var index = restarted - 1;
+            await brokers[index].StopAsync(ct);
+            await brokers[index].DisposeAsync();
+            brokers[index] = await BrokerProcess.StartAsync(dirs[index], ports[index], ct, ArgsOf(restarted));
+            await brokers[index].WaitForLineAsync(
+                $"Node {restarted} told the leader that it is a voter at 127.0.0.1:{ports[index].Replication} "
+                + $"with directory {DirectoryOf(dirs[index])}: Done", ct);
+
+            using (var quorum = await DescribedAsync(http, At(leader, "/v3/quorum"), ct))
+            {
+                Assert.Equal([1, 2, 3], Nodes(quorum, "voters"));
+                var entry = Voter(quorum, restarted);
+                Assert.Equal(DirectoryOf(dirs[index]), entry.GetProperty("directoryId").GetString());
+                var listener = Assert.Single(entry.GetProperty("listeners").EnumerateArray());
+                Assert.Equal("REPLICATION", listener.GetProperty("name").GetString());
+                Assert.Equal(ports[index].Replication, listener.GetProperty("port").GetInt32());
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && brokers.Count > 0)
+        {
+            throw new Xunit.Sdk.XunitException(ex + Environment.NewLine + string.Join(Environment.NewLine, brokers.Select(b => b.Dump())));
+        }
+        finally
+        {
+            foreach (var broker in brokers)
+                await broker.DisposeAsync();
+            foreach (var dir in dirs)
+                BrokerProcess.TryDelete(dir);
+        }
+    }
+
     private static string Text(int id) => id.ToString(CultureInfo.InvariantCulture);
 
     // The quorum as the broker at <paramref name="uri"/> gives it, which is the leader's.

@@ -281,14 +281,27 @@ public sealed partial class RaftNode
     /// <summary>
     /// Changes the endpoints of the voter <paramref name="nodeId"/> (#341, UpdateRaftVoter).
     /// </summary>
+    /// <remarks>
+    /// The directory is what the voter is known by, as for a removal (#347): an update that names another than the
+    /// voter's is for a node that does not vote, and is refused — it replaced the voter's directory, so any node
+    /// that started under the id could take the vote. An update gives a voter without a directory the one it names,
+    /// and one that names none leaves the voter's.
+    /// </remarks>
     public Task<VoterChangeResult> UpdateVoterAsync(
         int nodeId, Guid directoryId, IReadOnlyList<RaftListener> listeners, TimeSpan timeout, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(listeners);
         return ChangeVotersAsync(
-            current => !current.ContainsVoter(nodeId)
+            current => current.Voters.FirstOrDefault(v => v.NodeId == nodeId) is not { } voter
                 ? (null, Refused(VoterChangeOutcome.VoterNotFound, $"Node {nodeId} is no voter."))
-                : (current.UpdateVoter(new RaftVoter { NodeId = nodeId, DirectoryId = directoryId, Listeners = [.. listeners] }), default),
+                : directoryId != Guid.Empty && voter.DirectoryId != Guid.Empty && voter.DirectoryId != directoryId
+                    ? (null, Refused(VoterChangeOutcome.VoterNotFound, $"Node {nodeId} with directory {directoryId} is no voter."))
+                    : (current.UpdateVoter(new RaftVoter
+                    {
+                        NodeId = nodeId,
+                        DirectoryId = directoryId != Guid.Empty ? directoryId : voter.DirectoryId,
+                        Listeners = [.. listeners],
+                    }), default),
             catchUp: null, timeout, ct);
     }
 

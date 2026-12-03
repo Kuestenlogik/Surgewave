@@ -62,6 +62,20 @@ may hold the entry of a change a moment after the leader has committed it, and a
 addition could name the new voter without its endpoints. The inter-broker answer carries the voter set as a last
 field; an answer without it is read as one whose log names none.
 
+### A voter keeps its entry of the voter set true (#347)
+
+No broker sent `UpdateRaftVoter`, so an entry of the voter set stayed as the change that wrote it had named it: the
+voters of the configuration, which the first change writes into the log, without directory and endpoint, and a
+voter that moved with the endpoint it had. A broker that has caught up with the metadata log after a start holds
+its entry against the directory and the replication endpoint it runs with and asks the leader for the update;
+where it found no leader, again when the leadership has changed. `DescribeQuorum` names the voter with both.
+
+An update is held against the voter's directory, as a removal is: one that names another is refused with
+`VOTER_NOT_FOUND`. It replaced the voter's directory, so a node that started under the id of a voter could have
+taken its vote. A node that runs with another directory than its entry names leaves the entry and logs a warning.
+
+The log is still replicated over the endpoint a broker registered with; see `docs/raft/voter-changes.md` for why.
+
 ### The quorum's calls ask for rights and are in the audit log (#347)
 
 Neither Kafka's raft requests nor the quorum calls of the gRPC API asked who was calling. On a broker with ACLs,

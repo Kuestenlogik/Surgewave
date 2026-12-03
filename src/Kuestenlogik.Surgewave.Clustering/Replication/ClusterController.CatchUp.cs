@@ -113,6 +113,9 @@ public sealed partial class ClusterController
         // line, for one.
         LogMetadataCaughtUp(_config.BrokerId, raftNode.CommitIndex);
         _metadataCaughtUp.TrySetResult();
+
+        // A voter whose entry of the voter set is not what it runs with tells the leader (#347).
+        await KeepOwnVoterEntryAsync(raftNode, ct).ConfigureAwait(false);
     }
 
     // Completes when the registration of this process is applied to this broker's own cluster state.
