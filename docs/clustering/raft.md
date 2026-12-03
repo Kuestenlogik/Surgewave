@@ -80,8 +80,13 @@ of its leader, not when the request arrived: while the follower applies and writ
 for it and sends it nothing new, so that time is not silence. For as long, the follower gives no pre-vote either.
 A follower that campaigns logs how long ago the leader's last request arrived, how long its last answer took and
 how many requests are under way; a follower and a leader warn where an answer took longer than
-`RaftElectionTimeoutMinMs`. Such warnings mean a slow disk or a starved process: the timeouts should be well above
-the time a node needs to write a batch of entries.
+`RaftElectionTimeoutMinMs`. The follower's warning says where the time went: waiting for the node's lock, under it
+(and applying the entries), saving the term, and waiting for the log to be on disk.
+
+A follower answers only once the entries are flushed to its disk, since the leader counts the answer towards the
+commit. On a disk that many processes flush at once that flush alone was measured at 100 to 900 ms for a single
+entry, with nothing waiting in the node itself. It costs no election, but it is the time a commit takes: the
+metadata log belongs on a disk whose flush is fast, and warnings that name the disk mean it is not.
 
 ## Broker Registration
 

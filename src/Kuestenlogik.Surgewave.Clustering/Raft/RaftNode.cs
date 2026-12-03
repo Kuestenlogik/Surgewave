@@ -630,20 +630,21 @@ public sealed partial class RaftNode : IAsyncDisposable
 
         var arrived = NoteAppendArrived();
         var accepted = false;
+        var timing = new AppendTiming { Entries = request.Entries.Length };
         try
         {
-            var response = await FollowLeaderAsync(request, ct).ConfigureAwait(false);
+            var response = await FollowLeaderAsync(request, timing, ct).ConfigureAwait(false);
             accepted = response.Term == request.Term;
             return response;
         }
         finally
         {
-            NoteAppendAnswered(arrived, accepted);
+            NoteAppendAnswered(arrived, accepted, timing);
             _writes.Exit();
         }
     }
 
-    private async Task<AppendEntriesResponse> FollowLeaderAsync(AppendEntriesRequest request, CancellationToken ct)
+    private async Task<AppendEntriesResponse> FollowLeaderAsync(AppendEntriesRequest request, AppendTiming timing, CancellationToken ct)
     {
         bool stateChanged;
         bool logChanged;
@@ -657,6 +658,8 @@ public sealed partial class RaftNode : IAsyncDisposable
 
         lock (_lock)
         {
+            timing.Locked = Stopwatch.GetTimestamp();
+
             // If term is stale, reject
             if (request.Term < _currentTerm)
             {
@@ -737,7 +740,10 @@ public sealed partial class RaftNode : IAsyncDisposable
             if (request.LeaderCommit > _commitIndex)
             {
                 _commitIndex = Math.Min(request.LeaderCommit, LastLogIndex);
+                var applying = Stopwatch.GetTimestamp();
+                timing.Applied = _commitIndex - _lastApplied;
                 ApplyCommittedEntries();
+                timing.ApplyingMs = MillisecondsSince(applying);
                 _committed.Advance(_commitIndex);
                 NoteCommitIndexMoved();
             }
@@ -760,13 +766,17 @@ public sealed partial class RaftNode : IAsyncDisposable
         }
 
     PersistAndReturn:
+        timing.Unlocked = Stopwatch.GetTimestamp();
         AnnounceLeadership();
+        timing.Announced = Stopwatch.GetTimestamp();
 
         // Persist state before responding (Raft correctness requirement)
         if (stateChanged)
         {
             await _persistence.SaveStateAsync(termToSave, votedForToSave, ct);
         }
+
+        timing.StateSaved = Stopwatch.GetTimestamp();
 
         // On disk before the leader is told so: it counts this node's answer towards the commit (#260).
         await logWritten.ConfigureAwait(false);

@@ -31,7 +31,7 @@ public sealed partial class RaftNode
     }
 
     // accepted: the request was of this node's term, so its sender is the leader this node follows.
-    private void NoteAppendAnswered(long arrived, bool accepted)
+    private void NoteAppendAnswered(long arrived, bool accepted, AppendTiming timing)
     {
         var took = MillisecondsSince(arrived);
         Volatile.Write(ref _lastAppendTookMs, took);
@@ -55,8 +55,39 @@ public sealed partial class RaftNode
         // Longer than the shortest election timeout: for that long the leader sent this node nothing new, since it
         // sends a peer one request at a time.
         if (took >= _config.RaftElectionTimeoutMinMs)
+        {
             LogAppendTookLong(NodeId, took, _config.RaftElectionTimeoutMinMs);
+            if (timing.StateSaved != 0)
+            {
+                LogAppendTimes(
+                    NodeId, timing.Entries, timing.Applied,
+                    Between(arrived, timing.Locked), Between(timing.Locked, timing.Unlocked), timing.ApplyingMs,
+                    Between(timing.Unlocked, timing.Announced), Between(timing.Announced, timing.StateSaved),
+                    MillisecondsSince(timing.StateSaved));
+            }
+        }
     }
+
+    private static long Between(long from, long to) => (long)Stopwatch.GetElapsedTime(from, to).TotalMilliseconds;
+
+    // Where the time of one request of the leader went (#357), in Stopwatch timestamps.
+    private sealed class AppendTiming
+    {
+        public int Entries;
+        public long Applied;
+        public long Locked;
+        public long ApplyingMs;
+        public long Unlocked;
+        public long Announced;
+        public long StateSaved;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "[node {NodeId}] of that request ({Entries} entries, {Applied} applied): {LockWaitMs} ms until the node's lock, "
+            + "{LockedMs} ms under it ({ApplyingMs} ms applying), {AnnounceMs} ms telling the listeners, {StateMs} ms saving the term, "
+            + "{WriteMs} ms until the log was on disk")]
+    private partial void LogAppendTimes(
+        int nodeId, int entries, long applied, long lockWaitMs, long lockedMs, long applyingMs, long announceMs, long stateMs, long writeMs);
 
     // Under _lock. At work on a request of a leader: no time to campaign, and none to help another node campaign.
     private bool IsAtWorkForLeader => _state == RaftState.Follower && Volatile.Read(ref _appendsUnderWay) > 0;

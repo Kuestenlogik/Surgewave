@@ -148,7 +148,9 @@ moment had no leader to answer.
 The timer runs from the node's answer now, and a node that is at work on a request of its leader gives no pre-vote.
 A follower whose leader has gone campaigns as before. A node says what it campaigns for — how long ago the leader's
 last request arrived, how long the last answer took, how many requests are under way — and both sides warn where an
-answer took longer than the shortest election timeout.
+answer took longer than the shortest election timeout. The follower's warning says where the time went (#357):
+waiting for the node's lock, under it and applying, saving the term, or waiting for the log to be on disk — which,
+measured on a loaded machine, was the flush to disk and nothing else.
 
 ### A broker without ACLs answered the gRPC ACL calls `UNKNOWN` (#347)
 
