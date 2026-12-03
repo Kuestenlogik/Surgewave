@@ -96,13 +96,10 @@ public static class ControllerQuorum
 
         var listed = voters.Any(v => v.NodeId == config.BrokerId);
 
-        if (roles.HasFlag(NodeRoles.Controller) && !listed)
-        {
-            errors.Add(
-                $"{nameof(ClusteringConfig.ProcessRoles)} includes 'controller' but this broker "
-                + $"({config.BrokerId}) is not in {nameof(ClusteringConfig.ControllerQuorumVoters)}; a controller "
-                + "outside its own quorum would campaign for a vote it does not have.");
-        }
+        // A controller that the list does not name waits to be added (#347): it follows the metadata log without a
+        // vote until the log names it a voter (AddRaftVoter), and by then the log is what it goes by, not this
+        // list. It used to be refused here, for the campaign of a node outside its own quorum; a node that is no
+        // voter does not campaign (#167).
 
         if (!roles.HasFlag(NodeRoles.Controller) && listed)
         {

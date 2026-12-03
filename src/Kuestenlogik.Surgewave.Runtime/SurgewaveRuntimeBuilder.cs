@@ -307,8 +307,8 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     /// Sets what this node does — <c>broker</c>, <c>controller</c>, or both (#168).
     /// </summary>
     /// <remarks>
-    /// A node outside the controller quorum has to say <c>broker</c>: claiming the controller
-    /// role while not being in its own quorum would have it campaign for a vote it does not have.
+    /// A node with the controller role that the quorum does not name follows the metadata log without a vote
+    /// until it is added to the voters; a node that is never to vote says <c>broker</c>.
     /// </remarks>
     public SurgewaveRuntimeBuilder WithProcessRoles(string roles)
     {

@@ -83,8 +83,9 @@ public sealed class ControllerQuorumTests
     }
 
     [Fact]
-    public void AControllerMustBeInItsOwnQuorum()
+    public void AControllerThatTheQuorumDoesNotNameWaitsToBeAdded()
     {
+        // How a node starts that is to be added to the voters (#347): with the voters there are, and not itself.
         var errors = Validate(new ClusteringConfig
         {
             BrokerId = 3,
@@ -93,7 +94,7 @@ public sealed class ControllerQuorumTests
             ClusterNodes = "1:localhost:9092,2:localhost:9192,3:localhost:9292",
         });
 
-        Assert.Contains(errors, e => e.Contains("not in") && e.Contains(nameof(ClusteringConfig.ControllerQuorumVoters)));
+        Assert.Empty(errors);
     }
 
     [Fact]

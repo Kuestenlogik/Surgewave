@@ -37,6 +37,14 @@ leader of the metadata log. On top of them `surgewave cluster raft add-voter <no
 `DUPLICATE_VOTER` (40), `VOTER_NOT_FOUND` (41) and `INVALID_REQUEST` (42). See `docs/raft/voter-changes.md` and
 `docs/tools/cli-reference.md`.
 
+### A broker that was never a voter joins the quorum (#347)
+
+A broker with the controller role whose `ControllerQuorumVoters` names the voters there are, and not itself, starts
+and waits to be added: it follows the metadata log as an observer until `surgewave cluster raft add-voter`,
+`POST /v3/quorum/voters` or Kafka's `add-controller` gives it a vote, and goes by the voters of its log from then
+on, across restarts and with its settings unchanged. The configuration used to be refused at startup, so a broker
+that was to be added had to start with `ProcessRoles: broker`. See `docs/raft/voter-changes.md`.
+
 ### A Raft quorum under faults, held against Raft's guarantees (#343)
 
 `Kuestenlogik.Surgewave.Testing.Chaos` has a `RaftChaosQuorum`: Raft nodes that reach each other in memory, whose
@@ -55,6 +63,14 @@ look in the docs / settings.>
 <...>
 
 ## Fixes
+
+### A broker the cluster does not know joined only where the first voter of its list led (#349)
+
+A broker that starts against a running cluster whose brokers do not name it in `ClusterNodes` finds the controller
+by asking the voters of `ControllerQuorumVoters`. A voter that answered that it is not the controller was asked
+again, for good; the broker registered only where the first voter of its list happened to lead, and otherwise never
+became ready. While the metadata log has not named a controller for the broker, an answer `NotController` now
+moves it on to the next voter.
 
 ### The last waits of the metadata log that looked instead of being told (#267, #243)
 

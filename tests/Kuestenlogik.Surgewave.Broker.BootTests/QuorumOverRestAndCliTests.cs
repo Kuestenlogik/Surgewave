@@ -41,19 +41,20 @@ public sealed class QuorumOverRestAndCliTests
             using var http = new HttpClient();
             Uri At(int broker, string path) => new($"http://127.0.0.1:{brokers[broker - 1].RestPort}{path}");
 
-            // Every broker gives the leader's description: the same leader, the three voters, nobody else.
+            // Every broker gives a leader's description: the three voters, nobody else. Which leader is not held:
+            // the three are asked at three moments, and the office may change hands between them.
             var described = new List<JsonDocument>();
             foreach (var broker in new[] { 1, 2, 3 })
                 described.Add(await DescribedAsync(http, At(broker, "/v3/quorum"), ct));
-            var leader = described[0].RootElement.GetProperty("leaderId").GetInt32();
+            var leader = described[^1].RootElement.GetProperty("leaderId").GetInt32();
             Assert.All(described, quorum =>
             {
-                Assert.Equal(leader, quorum.RootElement.GetProperty("leaderId").GetInt32());
+                Assert.Contains(quorum.RootElement.GetProperty("leaderId").GetInt32(), new[] { 1, 2, 3 });
                 Assert.Equal([1, 2, 3], Nodes(quorum, "voters"));
                 Assert.Empty(Nodes(quorum, "observers"));
             });
 
-            // The one that is removed and the one that is asked are the two that do not lead.
+            // The one that is removed and the one that is asked are the two that did not lead a moment ago.
             var removed = new[] { 1, 2, 3 }.First(id => id != leader);
             var asked = new[] { 1, 2, 3 }.First(id => id != leader && id != removed);
             var kept = new[] { 1, 2, 3 }.Where(id => id != removed).ToArray();
@@ -104,7 +105,7 @@ public sealed class QuorumOverRestAndCliTests
 
             var raft = await SurgewaveCli.RunAsync(ct, Cli("cluster", "raft"));
             Assert.True(raft.ExitCode == 0, raft.Output);
-            Assert.Contains($"quorum\tleader={leader}", raft.Output, StringComparison.Ordinal);
+            Assert.Contains("quorum\tleader=", raft.Output, StringComparison.Ordinal);
             Assert.All(kept, id => Assert.Contains($"voter\t{id}\t", raft.Output, StringComparison.Ordinal));
             Assert.Contains($"observer\t{removed}\t", raft.Output, StringComparison.Ordinal);
 
@@ -126,6 +127,86 @@ public sealed class QuorumOverRestAndCliTests
             Assert.Contains($"removed\t{removed}", remove.Output, StringComparison.Ordinal);
             using (var quorum = await DescribedAsync(http, At(asked, "/v3/quorum"), ct))
                 Assert.Equal(kept, Nodes(quorum, "voters"));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && brokers.Count > 0)
+        {
+            throw new Xunit.Sdk.XunitException(ex + Environment.NewLine + string.Join(Environment.NewLine, brokers.Select(b => b.Dump())));
+        }
+        finally
+        {
+            foreach (var broker in brokers)
+                await broker.DisposeAsync();
+            foreach (var dir in dirs)
+                BrokerProcess.TryDelete(dir);
+        }
+    }
+
+    /// <summary>
+    /// A broker that was never a voter is added (#347). It starts as a node that waits to be added — with the
+    /// controller role and <c>ControllerQuorumVoters</c> naming the three voters there are, not itself — follows the
+    /// log as an observer, and is added with the CLI at its own REST interface. Restarted with the same settings it
+    /// goes by the voters of its log, which name it.
+    /// </summary>
+    [Fact(Timeout = 300_000)]
+    public async Task ABrokerThatWasNeverAVoterIsAddedAndGoesByItsLogAfterARestart()
+    {
+        const string FourVoters = "The voters of the metadata log are 1, 2, 3, 4";
+        var ct = TestContext.Current.CancellationToken;
+        var dirs = Enumerable.Range(0, 4).Select(_ => NewDataDir()).ToArray();
+        var ports = Enumerable.Range(0, 4).Select(_ => BrokerPorts.Reserve()).ToArray();
+        string NodesUpTo(int count) =>
+            string.Join(",", Enumerable.Range(0, count).Select(i => $"{i + 1}:127.0.0.1:{ports[i].Kafka}:{ports[i].Replication}"));
+        var voters = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@127.0.0.1:{ports[i].Replication}"));
+        string[] ArgsOf(int broker) =>
+        [
+            $"--Surgewave:BrokerId={broker}",
+            $"--Surgewave:ClusterNodes={NodesUpTo(broker == 4 ? 4 : 3)}",
+            $"--Surgewave:ControllerQuorumVoters={voters}",
+        ];
+        var brokers = new List<BrokerProcess>();
+
+        try
+        {
+            var starting = new[] { 1, 2, 3 }.Select(id => BrokerProcess.StartAsync(dirs[id - 1], ports[id - 1], ct, ArgsOf(id))).ToArray();
+            foreach (var start in starting)
+                brokers.Add(await start);
+
+            // The fourth joins the running cluster, which its settings do not make it a voter of.
+            brokers.Add(await BrokerProcess.StartAsync(dirs[3], ports[3], ct, ArgsOf(4)));
+
+            using var http = new HttpClient();
+            Uri At(int broker, string path) => new($"http://127.0.0.1:{brokers[broker - 1].RestPort}{path}");
+            using (var quorum = await DescribedAsync(http, At(4, "/v3/quorum"), ct))
+            {
+                Assert.Equal([1, 2, 3], Nodes(quorum, "voters"));
+                Assert.Equal([4], Nodes(quorum, "observers"));
+            }
+
+            var add = await SurgewaveCli.RunAsync(ct,
+                "--bootstrap-server", brokers[3].BootstrapServers,
+                "--broker-url", $"http://127.0.0.1:{brokers[3].RestPort}",
+                "--format", "plain",
+                "cluster", "raft", "add-voter", "4");
+            Assert.True(add.ExitCode == 0, add.Output);
+            Assert.Contains("added\t4", add.Output, StringComparison.Ordinal);
+
+            foreach (var broker in new[] { 1, 2, 3, 4 })
+            {
+                using var quorum = await DescribedAsync(http, At(broker, "/v3/quorum"), ct);
+                Assert.Equal([1, 2, 3, 4], Nodes(quorum, "voters"));
+                Assert.Empty(Nodes(quorum, "observers"));
+            }
+
+            // The description is the leader's. The node's own word is in its log: it holds the entry that adds it.
+            await brokers[3].WaitForLineAsync(FourVoters, ct);
+
+            // Again, on what it wrote and with the settings it had, which name three voters.
+            await brokers[3].StopAsync(ct);
+            await brokers[3].DisposeAsync();
+            brokers[3] = await BrokerProcess.StartAsync(dirs[3], ports[3], ct, ArgsOf(4));
+            await brokers[3].WaitForLineAsync(FourVoters, ct);
+            using (var quorum = await DescribedAsync(http, At(4, "/v3/quorum"), ct))
+                Assert.Equal([1, 2, 3, 4], Nodes(quorum, "voters"));
         }
         catch (Exception ex) when (ex is not OperationCanceledException && brokers.Count > 0)
         {

@@ -121,6 +121,10 @@ dedicated controllers). Every other broker sets `"ProcessRoles": "broker"` and b
 **observer**: it receives and serves the metadata log but does not vote, so adding brokers no
 longer makes metadata writes slower.
 
+A node that has the controller role and is not named in `ControllerQuorumVoters` waits to be
+added: it is an observer until the voters are changed to include it, which is how a broker
+joins the quorum of a running cluster — see [voter changes](../raft/voter-changes.md).
+
 `ControllerQuorumVoters` and `ClusterNodes` answer different questions and neither derives from
 the other — cluster nodes say who exists, the voter list says who decides. They are checked
 against each other at startup: a voter no broker knows about is rejected, because it would be

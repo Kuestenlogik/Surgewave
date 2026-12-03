@@ -16,6 +16,19 @@ kafka-metadata-quorum.sh --bootstrap-server broker:9092 describe --status
 Any broker takes the request; it hands it to the leader of the log, which makes the change and answers when the new
 voter set is committed.
 
+## Adding a broker that was never a voter
+
+1. Start the broker with the settings of a voter-to-be: the controller role (`ProcessRoles` is `broker,controller`
+   unless set otherwise) and `ControllerQuorumVoters` naming the voters there are, not itself. It registers with the
+   controller, follows the metadata log as an observer, and has no vote.
+2. Add it, at any broker: `surgewave cluster raft add-voter <node-id>`, `POST /v3/quorum/voters`, or Kafka's
+   `add-controller`. The leader waits until the broker holds all it had when the request came, and writes the new
+   voter set.
+3. Nothing else: from the entry on the broker goes by the voters of its log, which name it, and its settings may
+   stay as they were. A restart does not change that.
+
+A broker that is never to vote says `ProcessRoles: broker`.
+
 ## What a change is
 
 The voter set is an entry of the metadata log (`MetadataCommandType.VoterChange`) that names every voter with its
@@ -110,7 +123,9 @@ its log. `JavaClientClusterTests.KafkaMetadataQuorumRemovesAControllerAndAddsItA
 
 `ClusterQuorumServiceTests` holds what the gRPC calls hand on, refuse and answer, and that each has its REST form;
 `QuorumOverRestAndCliTests` starts three brokers of the shipped binary and removes and adds a voter over REST and
-with the CLI, each time at a broker that does not lead.
+with the CLI, each time at a broker that does not lead. Its second test starts a fourth broker that the three do not
+know and that is no voter by its settings, adds it with the CLI at its own REST interface, and restarts it with the
+same settings: the broker's log says both times that the voters are the four.
 
 `RaftVoterChangeChaosTests` runs five nodes in a `RaftChaosQuorum` (see [chaos testing](../testing/chaos-testing.md)),
 under a load of proposals: a voter is added while a partition heals, a leader fails with a change uncommitted, the
