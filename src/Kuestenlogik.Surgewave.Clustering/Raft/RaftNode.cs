@@ -493,6 +493,14 @@ public sealed partial class RaftNode : IAsyncDisposable
                 return new PreVoteResponse(_currentTerm, false);
             }
 
+            // At work on a request of the leader, this node hears from it now, however long ago the request
+            // arrived (#350).
+            if (_leaderId.HasValue && IsAtWorkForLeader)
+            {
+                LogPreVoteRejectedLeaderActive(request.CandidateId, _leaderId.Value);
+                return new PreVoteResponse(_currentTerm, false);
+            }
+
             // Check if we've heard from a leader recently
             // If so, reject to prevent disrupting a working cluster
             var timeSinceLastHeartbeat = (DateTimeOffset.UtcNow - _lastHeartbeat).TotalMilliseconds;
@@ -620,12 +628,17 @@ public sealed partial class RaftNode : IAsyncDisposable
         // heartbeat, and held it to be in contact.
         ObjectDisposedException.ThrowIf(!_writes.TryEnter(), this);
 
+        var arrived = NoteAppendArrived();
+        var accepted = false;
         try
         {
-            return await FollowLeaderAsync(request, ct).ConfigureAwait(false);
+            var response = await FollowLeaderAsync(request, ct).ConfigureAwait(false);
+            accepted = response.Term == request.Term;
+            return response;
         }
         finally
         {
+            NoteAppendAnswered(arrived, accepted);
             _writes.Exit();
         }
     }
@@ -1065,6 +1078,14 @@ public sealed partial class RaftNode : IAsyncDisposable
                 _toldToCampaign = false;
             }
 
+            // The timer does not run out on a node that is at work on its leader's request: it runs from the answer
+            // (#350), which wakes the loop.
+            if (IsAtWorkForLeader)
+            {
+                _electionSleepsUntil = long.MaxValue;
+                return Timeout.InfiniteTimeSpan;
+            }
+
             var remaining = ElectionTimerRunsOutAt() - Stopwatch.GetTimestamp();
             if (remaining <= 0)
             {
@@ -1154,9 +1175,15 @@ public sealed partial class RaftNode : IAsyncDisposable
         bool told;
         lock (_lock)
         {
-            preVoteTimeout = RestartElectionTimer();
             told = _toldToCampaign;
             _toldToCampaign = false;
+
+            // A request of the leader arrived between the timer running out and this campaign: the leader is not
+            // silent, and the timer runs from this node's answer (#350).
+            if (!told && IsAtWorkForLeader)
+                return;
+
+            preVoteTimeout = RestartElectionTimer();
         }
 
         // Split-brain prevention: Don't start election when peers are expected but not yet discovered.
@@ -1270,7 +1297,7 @@ public sealed partial class RaftNode : IAsyncDisposable
         IReadOnlyList<int> peers, int majority, int proposedTerm, DateTimeOffset preVoteStarted, TimeSpan preVoteTimeout,
         CancellationToken ct)
     {
-        LogStartingPreVote(proposedTerm);
+        LogCampaign(proposedTerm);
 
         var preVoteRequest = new PreVoteRequest(
             proposedTerm,
@@ -1594,10 +1621,12 @@ public sealed partial class RaftNode : IAsyncDisposable
         // follower hears from it and names it (#180).
         AnnounceLeadership();
 
+        long lastRound = 0;
         while (!ct.IsCancellationRequested && _state == RaftState.Leader)
         {
             try
             {
+                NoteHeartbeatRound(ref lastRound);
                 await SendHeartbeatsAsync(ct);
 
                 // Check for quorum connectivity (isolation detection)
@@ -1780,9 +1809,11 @@ public sealed partial class RaftNode : IAsyncDisposable
 
     private async Task ReplicateToAsync(int peerId, CancellationToken ct)
     {
+        var started = Stopwatch.GetTimestamp();
         try
         {
             await SendAppendEntriesAsync(peerId, ct).ConfigureAwait(false);
+            NoteAppendSent(peerId, started);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -2212,8 +2243,6 @@ public sealed partial class RaftNode : IAsyncDisposable
     private partial void LogReceivedVote(int peerId, int votes, int majority);
 
     // Pre-Vote logging
-    [LoggerMessage(Level = LogLevel.Information, Message = "Starting pre-vote for proposed term {ProposedTerm}")]
-    private partial void LogStartingPreVote(int proposedTerm);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "No campaign for term {ProposedTerm} yet: too few peers have answered the last one for a majority to be asked")]
     private partial void LogCampaignAwaitsAnswers(int proposedTerm);

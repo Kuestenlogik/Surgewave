@@ -75,6 +75,14 @@ Term 2: Broker2 wins election
         ↓ (Broker1 returns as follower)
 ```
 
+The election timeout measures the leader's silence. A follower's timer starts anew when it has answered a request
+of its leader, not when the request arrived: while the follower applies and writes the entries the leader waits
+for it and sends it nothing new, so that time is not silence. For as long, the follower gives no pre-vote either.
+A follower that campaigns logs how long ago the leader's last request arrived, how long its last answer took and
+how many requests are under way; a follower and a leader warn where an answer took longer than
+`RaftElectionTimeoutMinMs`. Such warnings mean a slow disk or a starved process: the timeouts should be well above
+the time a node needs to write a batch of entries.
+
 ## Broker Registration
 
 Brokers register with controller:

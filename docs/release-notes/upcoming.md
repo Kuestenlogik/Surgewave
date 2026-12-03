@@ -135,6 +135,21 @@ look in the docs / settings.>
 
 ## Fixes
 
+### A follower at work on its leader's request does not campaign against it (#350)
+
+A follower restarted its election timer when a request of the leader arrived, and the timer ran while the node
+applied the entries and wrote them to its disk. The leader sends a peer one request at a time, so for as long as
+that took it sent the node nothing new. On a loaded machine — three brokers that had just started and were creating
+their internal topics — a request took 600 ms against an election timeout of 150 to 300 ms: the followers campaigned
+against a leader that was up and sending on time, and since both were at work on the same entries, neither had heard
+from the leader "recently" and each gave the other its pre-vote. The cluster went through a dozen terms and for a
+moment had no leader to answer.
+
+The timer runs from the node's answer now, and a node that is at work on a request of its leader gives no pre-vote.
+A follower whose leader has gone campaigns as before. A node says what it campaigns for — how long ago the leader's
+last request arrived, how long the last answer took, how many requests are under way — and both sides warn where an
+answer took longer than the shortest election timeout.
+
 ### A broker without ACLs answered the gRPC ACL calls `UNKNOWN` (#347)
 
 `CreateAcls` and `DeleteAcls` of the gRPC API answered `UNKNOWN` with no message on a broker that has no ACL
