@@ -1116,10 +1116,12 @@ var lifecycleLoop = new BrokerLifecycleLoop(
     // What this broker has consumed of the metadata log; the controller unfences it by that (#316).
     metadataPosition: () => app.Services.GetRequiredService<RaftNode>().CommitIndex,
     offlineLogDirs: () => app.Services.GetRequiredService<LogManager>().OfflineLogDirectoryIds,
-    clusterIdentity: clusterIdentity);
+    clusterIdentity: clusterIdentity,
+    directoryId: () => app.Services.GetRequiredService<LogManager>().LogDirectory.Id);
 #pragma warning restore CA2000
 // The registration this loop makes is this process's own: the startup handshake waits for it (#271).
 clusterController.SetLifecycleIncarnation(lifecycleLoop.IncarnationId, lifecycleLoop.RequestHeartbeat);
+clusterController.SetLocalDirectoryId(app.Services.GetRequiredService<LogManager>().LogDirectory.Id);
 // The controller hears of a failed log directory with the next heartbeat, sent at once rather than after the interval
 // (#162).
 app.Services.GetRequiredService<LogManager>().LogDirectory.WentOffline += _ => lifecycleLoop.RequestHeartbeat();
@@ -1429,7 +1431,7 @@ ClusterServiceImplHolder.Instance = new ClusterServiceImpl(
         return result;
     },
     // The quorum of the metadata log and the changes of its voters (#343): the leader's, whichever broker is asked.
-    describeQuorum: ct => Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.DescribeAsync(clusterController, ct),
+    describeQuorum: ct => Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.DescribeAsync(clusterController, clusterState, ct),
     changeVoter: (change, ct) =>
         Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.ChangeAsync(clusterController, clusterState, change, ct));
 

@@ -44,7 +44,11 @@ public readonly record struct BrokerRegistrationRequestPayload(BrokerRegistratio
         var rack = reader.ReadNullableString();
         var previousBrokerEpoch = reader.ReadInt64();
 
-        return new(new BrokerRegistrationInput(brokerId, clusterId, incarnationId, listeners, features, rack, previousBrokerEpoch));
+        // The directory id came with #347; a request that ends before it is one of a broker that sends none.
+        var directoryId = reader.Remaining > 0 ? new Guid(reader.ReadBytes()) : Guid.Empty;
+
+        return new(new BrokerRegistrationInput(
+            brokerId, clusterId, incarnationId, listeners, features, rack, previousBrokerEpoch, directoryId));
     }
 
     public void Write(ref SurgewavePayloadWriter writer)
@@ -72,6 +76,7 @@ public readonly record struct BrokerRegistrationRequestPayload(BrokerRegistratio
 
         writer.WriteNullableString(Input.Rack);
         writer.WriteInt64(Input.PreviousBrokerEpoch);
+        writer.WriteBytes(Input.DirectoryId.ToByteArray());
     }
 
     public void WriteTo(IPayloadWriter writer)
@@ -99,6 +104,7 @@ public readonly record struct BrokerRegistrationRequestPayload(BrokerRegistratio
 
         writer.WriteNullableString(Input.Rack);
         writer.WriteInt64(Input.PreviousBrokerEpoch);
+        writer.WriteBytes(Input.DirectoryId.ToByteArray());
     }
 
     public int EstimateSize()
@@ -109,7 +115,8 @@ public readonly record struct BrokerRegistrationRequestPayload(BrokerRegistratio
             + 4                               // listener count
             + 4                               // feature count
             + 1 + (Input.Rack is null ? 0 : Str(Input.Rack))  // nullable rack (1-byte marker)
-            + 8;                              // PreviousBrokerEpoch
+            + 8                               // PreviousBrokerEpoch
+            + 4 + 16;                         // DirectoryId as length-prefixed 16 bytes
         foreach (var l in Input.Listeners)
             size += Str(l.Name) + Str(l.Host) + 4 + 2;
         foreach (var f in Input.Features)

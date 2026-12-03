@@ -59,6 +59,45 @@ public class MetadataStateMachineBrokerRegistrationTests
     }
 
     [Fact]
+    public void ABrokerIsKnownByTheLogDirectoryItRegisteredWith()
+    {
+        // #347: the directory id of the node as a voter of the metadata log. A registration that names none - the
+        // controller's own before it is told its directory, an entry written before the id was carried - leaves
+        // the one that is known.
+        var (sm, state, _) = NewStateMachine();
+        var directory = Guid.NewGuid();
+        var incarnation = Guid.NewGuid();
+
+        sm.Apply(Entry(3, new BrokerRegisteredCommand(
+            1, "h", 9092, null, incarnation, InterBrokerProtocolFeature.Native, 0, directory)));
+        Assert.Equal(directory, state.GetBroker(1)!.DirectoryId);
+
+        sm.Apply(Entry(4, new BrokerRegisteredCommand(1, "h", 9092, null, incarnation, InterBrokerProtocolFeature.Native, 0)));
+        Assert.Equal(directory, state.GetBroker(1)!.DirectoryId);
+
+        var other = Guid.NewGuid();
+        sm.Apply(Entry(5, new BrokerRegisteredCommand(
+            1, "h", 9092, null, Guid.NewGuid(), InterBrokerProtocolFeature.Native, 0, other)));
+        Assert.Equal(other, state.GetBroker(1)!.DirectoryId);
+
+        // And the directory a node of the quorum is named with: the voter set's where it names one.
+        var inVoterSet = Guid.NewGuid();
+        var voters = new RaftConfiguration
+        {
+            ConfigurationSequence = 1,
+            Voters =
+            [
+                new RaftVoter { NodeId = 1, DirectoryId = Guid.Empty, Listeners = [] },
+                new RaftVoter { NodeId = 2, DirectoryId = inVoterSet, Listeners = [] },
+            ],
+        };
+        Assert.Equal(other, VoterDirectories.Of(voters, state, 1));
+        Assert.Equal(inVoterSet, VoterDirectories.Of(voters, state, 2));
+        Assert.Equal(other, VoterDirectories.Of(null, state, 1));
+        Assert.Equal(Guid.Empty, VoterDirectories.Of(voters, state, 9));
+    }
+
+    [Fact]
     public void ApplyBrokerRegistered_IsIdempotentOnReplay()
     {
         var (sm, _, membership) = NewStateMachine();

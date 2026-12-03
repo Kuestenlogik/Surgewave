@@ -22,6 +22,7 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     private readonly ILogger<BrokerLifecycleLoop> _logger;
     private readonly Func<long> _metadataPosition;
     private readonly Func<IReadOnlyList<Guid>>? _offlineLogDirs;
+    private readonly Func<Guid>? _directoryId;
     private readonly ClusterIdManager? _clusterIdentity;
 
     // Released to send the next heartbeat now rather than at the end of the interval (#162).
@@ -47,6 +48,9 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     /// The ids of this broker's log directories that have failed (#162), sent with every heartbeat as Kafka's broker
     /// sends them; null for a broker without log directories of its own to report.
     /// </param>
+    /// <param name="directoryId">
+    /// The id of this broker's log directory, which it registers with (#347); null for a broker that names none.
+    /// </param>
     /// <param name="clusterIdentity">
     /// This broker's cluster id, which it announces at registration (#203); without it, the configured one.
     /// </param>
@@ -56,8 +60,10 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
         ILogger<BrokerLifecycleLoop> logger,
         Func<long> metadataPosition,
         Func<IReadOnlyList<Guid>>? offlineLogDirs = null,
-        ClusterIdManager? clusterIdentity = null)
+        ClusterIdManager? clusterIdentity = null,
+        Func<Guid>? directoryId = null)
     {
+        _directoryId = directoryId;
         _rpc = rpc;
         _config = config;
         _logger = logger;
@@ -223,7 +229,8 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
             Listeners: listeners,
             Features: features,
             Rack: _config.Rack,
-            PreviousBrokerEpoch: -1);
+            PreviousBrokerEpoch: -1,
+            DirectoryId: _directoryId?.Invoke() ?? Guid.Empty);
     }
 
     // Set by the first DisposeAsync. The shipped host stops this in its own order and its service provider

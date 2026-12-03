@@ -334,7 +334,8 @@ surgewave cluster raft remove-voter 3                    # asks first; --yes doe
 
 The quorum is read and changed over the broker's REST interface (`--broker-url`, or `SURGEWAVE_BROKER_URL`), which
 is the transcoded form of the gRPC calls `DescribeQuorum`, `AddRaftVoter` and `RemoveRaftVoter`; any broker takes
-the request and hands it to the leader. `--timeout` is the time the change may take. A change that was not made
+the request and hands it to the leader. With no `--endpoint` and no `--directory-id` a node is added with the
+replication endpoint and the log directory its broker registered with. `--timeout` is the time the change may take. A change that was not made
 ends with exit code 1 and the reason (`DUPLICATE_VOTER`, `VOTER_NOT_FOUND`, `REQUEST_TIMED_OUT`, ...). Where the
 REST interface is not reached, `cluster raft` and `cluster status` say so and show the rest. See
 [voter changes](../raft/voter-changes.md).

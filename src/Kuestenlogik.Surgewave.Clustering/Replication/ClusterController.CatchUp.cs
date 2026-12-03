@@ -39,6 +39,13 @@ public sealed partial class ClusterController
         _heartbeatNow = heartbeatNow;
     }
 
+    // The id of this broker's log directory, which the controller registers itself with as every broker's
+    // lifecycle loop does (#347).
+    private Guid _localDirectoryId;
+
+    /// <summary>Tells the controller the id of this broker's log directory, before it is started.</summary>
+    public void SetLocalDirectoryId(Guid directoryId) => _localDirectoryId = directoryId;
+
     /// <summary>
     /// Whether this broker has caught up with the metadata log since it started; see
     /// <see cref="WaitForMetadataCaughtUpAsync"/>.

@@ -831,13 +831,15 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             lifecycleClient, clusteringConfig, _loggerFactory.CreateLogger<Kuestenlogik.Surgewave.Clustering.Cluster.BrokerLifecycleLoop>(),
             metadataPosition: () => _raftNode?.CommitIndex ?? 0,
             offlineLogDirs: () => _logManager!.OfflineLogDirectoryIds,
-            clusterIdentity: clusterIdManager);
+            clusterIdentity: clusterIdManager,
+            directoryId: () => _logManager!.LogDirectory.Id);
         // The controller hears of a failed log directory with the next heartbeat, sent at once rather than after the
         // interval (#162).
         var lifecycleLoop = _lifecycleLoop;
         _logManager!.LogDirectory.WentOffline += _ => lifecycleLoop.RequestHeartbeat();
         // The registration this loop makes is this process's own: the startup handshake waits for it (#271).
         _clusterController.SetLifecycleIncarnation(lifecycleLoop.IncarnationId, lifecycleLoop.RequestHeartbeat);
+        _clusterController.SetLocalDirectoryId(_logManager!.LogDirectory.Id);
 
         // Wire up the controller client (gated native/Kafka-wire, Inc5) so the controller can push
         // LeaderAndIsr to remote brokers when topology changes (topic create, reelection).

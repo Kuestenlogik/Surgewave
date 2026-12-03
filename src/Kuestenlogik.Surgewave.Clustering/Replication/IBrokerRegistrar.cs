@@ -43,5 +43,6 @@ public interface IBrokerRegistrar
         Guid incarnationId,
         short interBrokerProtocol,
         int replicationPort,
+        Guid directoryId,
         CancellationToken ct);
 }

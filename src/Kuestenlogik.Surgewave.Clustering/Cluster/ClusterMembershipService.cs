@@ -161,7 +161,7 @@ public sealed partial class ClusterMembershipService
     /// </summary>
     public void ApplyReplicatedRegistration(
         int brokerId, Guid incarnationId, long epoch, string host, int port, string? rack,
-        short interBrokerProtocol, int? replicationPort)
+        short interBrokerProtocol, int? replicationPort, Guid directoryId = default)
     {
         long recordedEpoch;
         lock (_epochLock)
@@ -188,10 +188,13 @@ public sealed partial class ClusterMembershipService
 
         _clusterState.UpdateBroker(
             brokerId,
-            NewBrokerNode(brokerId, host, port, rack, interBrokerProtocol, replicationPort, existingReplicationPort: null),
+            NewBrokerNode(brokerId, host, port, rack, interBrokerProtocol, replicationPort, existingReplicationPort: null)
+                with { DirectoryId = directoryId },
             known => NewBrokerNode(
                 brokerId, host, port, rack, interBrokerProtocol, replicationPort,
-                existingReplicationPort: known.HasExplicitReplicationPort ? known.ReplicationPort : null));
+                existingReplicationPort: known.HasExplicitReplicationPort ? known.ReplicationPort : null)
+                // A registration that names no directory leaves the one that is known.
+                with { DirectoryId = directoryId != Guid.Empty ? directoryId : known.DirectoryId });
 
         LogReplicatedRegistration(brokerId, recordedEpoch, host, port, interBrokerProtocol);
         RegistrationApplied?.Invoke(brokerId, incarnationId);

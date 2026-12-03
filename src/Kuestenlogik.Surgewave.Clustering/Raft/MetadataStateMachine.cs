@@ -186,7 +186,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         // an AddBroker-clobber that would drop a discovered replication port). Idempotent on re-apply.
         _membership.ApplyReplicatedRegistration(
             cmd.BrokerId, cmd.IncarnationId, epoch: entry.Index, cmd.Host, cmd.Port, cmd.Rack,
-            cmd.InterBrokerProtocol, cmd.ReplicationPort == 0 ? null : cmd.ReplicationPort);
+            cmd.InterBrokerProtocol, cmd.ReplicationPort == 0 ? null : cmd.ReplicationPort, cmd.DirectoryId);
 
         LogBrokerRegistered(cmd.BrokerId, cmd.Host, cmd.Port);
     }
@@ -402,7 +402,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
 /// </summary>
 public sealed record BrokerRegisteredCommand(
     int BrokerId, string Host, int Port, string? Rack,
-    Guid IncarnationId = default, short InterBrokerProtocol = 0, int ReplicationPort = 0);
+    Guid IncarnationId = default, short InterBrokerProtocol = 0, int ReplicationPort = 0, Guid DirectoryId = default);
 
 /// <summary>
 /// Command to remove a broker.

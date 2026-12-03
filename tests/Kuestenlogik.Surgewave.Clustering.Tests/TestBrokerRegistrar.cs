@@ -29,14 +29,14 @@ internal sealed class TestBrokerRegistrar : IBrokerRegistrar
 
     public Task<bool> RegisterBrokerViaRaftAsync(
         int brokerId, string host, int port, string? rack, Guid incarnationId,
-        short interBrokerProtocol, int replicationPort, CancellationToken ct)
+        short interBrokerProtocol, int replicationPort, Guid directoryId, CancellationToken ct)
     {
         if (!IsController || !Commits)
             return Task.FromResult(false);
 
         _membership.ApplyReplicatedRegistration(
             brokerId, incarnationId, epoch: _nextIndex++, host, port, rack,
-            interBrokerProtocol, replicationPort == 0 ? null : replicationPort);
+            interBrokerProtocol, replicationPort == 0 ? null : replicationPort, directoryId);
 
         return Task.FromResult(true);
     }

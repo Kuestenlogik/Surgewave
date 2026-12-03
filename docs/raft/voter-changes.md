@@ -93,7 +93,8 @@ its REST form, on every broker; a broker that does not lead hands the request to
 
 Each path is there below `/v3/clusters/{cluster_id}` as well. An addition names the node, and may name its
 directory id (a UUID), its listeners, a timeout in milliseconds and `ack_when_committed`; with no listener named it
-is the replication endpoint the cluster knows the broker by, and a node the cluster has no broker for is refused.
+is the replication endpoint the cluster knows the broker by, and a node the cluster has no broker for is refused;
+with no directory named it is the one the broker registered with.
 A removal takes `directory_id` and `timeout_ms` as query parameters. The answer carries a status with the reasons
 of the table above under the names of the gRPC API: `DUPLICATE_VOTER`, `VOTER_NOT_FOUND`, `REQUEST_TIMED_OUT`,
 `INVALID_REQUEST`, and `NOT_LEADER_FOR_PARTITION` where no leader took the request. The calls go the way of Kafka's
@@ -103,10 +104,14 @@ There is no MCP server in Surgewave to put them on.
 
 ## Where Surgewave differs from KRaft
 
-- **Directory ids.** A Surgewave node has no directory id. The voters of the configuration have the zero id
-  (`AAAAAAAAAAAAAAAAAAAAAA`), which is what `describe` reports and what `remove-controller` is given for them. A voter
-  that was added with a directory id keeps it; a removal that names another one is refused. A removal with the zero
-  id means the node whatever its directory.
+- **Directory ids.** A node's directory id is the id of its broker's log directory (`directory.id` in the
+  `meta.properties` of the data directory), which the broker registers with; Surgewave has no metadata directory of
+  its own. A node that is added with no directory named gets the one its broker registered with, and keeps the one
+  it was added with. The voters of the configuration have no directory in the voter set: `describe` names them, and
+  the observers, with the one they registered with. A removal that names a directory is held against the voter's —
+  the voter set's, else the registered one — and refused with `VOTER_NOT_FOUND` where it is another; a removal with
+  the zero id (`AAAAAAAAAAAAAAAAAAAAAA`) means the node whatever its directory. A broker with memory storage has a
+  new directory id with every start.
 - **Endpoints.** The listeners a change names are kept in the voter set, but the log is replicated over the
   replication endpoint the cluster knows for the node, and that is the endpoint `DescribeQuorum` names.
 - **The log's format.** The voter set is Surgewave's own entry, not Kafka's `VotersRecord`, and the log is pushed to
@@ -125,7 +130,9 @@ its log. `JavaClientClusterTests.KafkaMetadataQuorumRemovesAControllerAndAddsItA
 `QuorumOverRestAndCliTests` starts three brokers of the shipped binary and removes and adds a voter over REST and
 with the CLI, each time at a broker that does not lead. Its second test starts a fourth broker that the three do not
 know and that is no voter by its settings, adds it with the CLI at its own REST interface, and restarts it with the
-same settings: the broker's log says both times that the voters are the four.
+same settings: the broker's log says both times that the voters are the four. Both tests read the directory ids
+from the brokers' `meta.properties`: the description names every node with its own, a node added with none named
+has its own in the voter set, and a removal that names another is refused.
 
 `RaftVoterChangeChaosTests` runs five nodes in a `RaftChaosQuorum` (see [chaos testing](../testing/chaos-testing.md)),
 under a load of proposals: a voter is added while a partition heals, a leader fails with a change uncommitted, the

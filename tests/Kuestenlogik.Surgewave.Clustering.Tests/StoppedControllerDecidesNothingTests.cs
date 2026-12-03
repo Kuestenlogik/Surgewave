@@ -134,7 +134,7 @@ public sealed class StoppedControllerDecidesNothingTests : IAsyncLifetime
         Assert.True(_raftNode.IsLeader);
         Assert.False(await _controller.RegisterBrokerViaRaftAsync(
             FailedBrokerId, "localhost", 9093, rack: null, Guid.NewGuid(),
-            InterBrokerProtocolFeature.LocalMaxSupported, replicationPort: 10093, cancellationToken));
+            InterBrokerProtocolFeature.LocalMaxSupported, replicationPort: 10093, Guid.Empty, cancellationToken));
         Assert.False(await _controller.CreateTopicAsync(
             "orders", partitionCount: 1, replicationFactor: 1, config: null, replicaAssignment: null, cancellationToken));
 

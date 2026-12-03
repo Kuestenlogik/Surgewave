@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Clustering.Cluster;
 /// <param name="Features">The feature ranges supported by this broker.</param>
 /// <param name="Rack">The rack this broker is in, or null.</param>
 /// <param name="PreviousBrokerEpoch">The epoch before a clean shutdown, or -1.</param>
+/// <param name="DirectoryId">The id of the broker's log directory (#347); the zero id where it names none.</param>
 public sealed record BrokerRegistrationInput(
     int BrokerId,
     string ClusterId,
@@ -19,4 +20,5 @@ public sealed record BrokerRegistrationInput(
     IReadOnlyList<ListenerSpec> Listeners,
     IReadOnlyList<FeatureSpec> Features,
     string? Rack,
-    long PreviousBrokerEpoch);
+    long PreviousBrokerEpoch,
+    Guid DirectoryId = default);

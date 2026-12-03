@@ -69,7 +69,9 @@ public sealed class ClusterMembershipHandler : IKafkaRequestHandler
                 Listeners: [.. request.Listeners.Select(l => new ListenerSpec(l.Name, l.Host, l.Port, l.SecurityProtocol))],
                 Features: [.. request.Features.Select(f => new FeatureSpec(f.Name, f.MinSupportedVersion, f.MaxSupportedVersion))],
                 Rack: request.Rack,
-                PreviousBrokerEpoch: request.PreviousBrokerEpoch), ct).ConfigureAwait(false);
+                PreviousBrokerEpoch: request.PreviousBrokerEpoch,
+                // Kafka's broker names its log directories; the first is the one its metadata log is in.
+                DirectoryId: request.LogDirs.Count > 0 ? request.LogDirs[0] : Guid.Empty), ct).ConfigureAwait(false);
 
         return new BrokerRegistrationResponse
         {

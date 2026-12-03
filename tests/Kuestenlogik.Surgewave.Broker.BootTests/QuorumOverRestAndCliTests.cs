@@ -17,7 +17,7 @@ namespace Kuestenlogik.Surgewave.Broker.BootTests;
 [Trait("Category", "Integration")]
 public sealed class QuorumOverRestAndCliTests
 {
-    private const string ZeroDirectory = "00000000-0000-0000-0000-000000000000";
+    private const string OtherDirectory = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
     [Fact(Timeout = 300_000)]
     public async Task AVoterIsRemovedAndAddedAgainOverRestAndWithTheCli()
@@ -67,14 +67,22 @@ public sealed class QuorumOverRestAndCliTests
                 Assert.Equal([removed], Nodes(quorum, "observers"));
             }
 
-            // Added again with no endpoint named: it is the one the cluster replicates to the broker over.
+            // Added again with no endpoint and no directory named: the endpoint is the one the cluster replicates
+            // to the broker over, the directory the one the broker registered with (#347), which is its log
+            // directory's.
             using (var answer = await http.PostAsJsonAsync(At(asked, "/v3/quorum/voters"), new { nodeId = removed }, ct))
                 Assert.Null(await ErrorOfAsync(answer, ct));
+
+            // The voters and their offsets are the leader's; the directory and the endpoints a voter was added with
+            // are read from the log of the broker that is asked, which may hold the entry a moment after the leader
+            // has committed it. Its own word that it does is waited for.
+            await brokers[asked - 1].WaitForLineAsync(
+                $"The voters of the metadata log are {string.Join(", ", kept.Append(removed))}, by the entry", ct);
             using (var quorum = await DescribedAsync(http, At(asked, "/v3/quorum"), ct))
             {
                 Assert.Equal([1, 2, 3], Nodes(quorum, "voters"));
                 var added = quorum.RootElement.GetProperty("voters").EnumerateArray().Single(v => NodeOf(v) == removed);
-                Assert.Equal(ZeroDirectory, added.GetProperty("directoryId").GetString());
+                Assert.Equal(DirectoryOf(dirs[removed - 1]), added.GetProperty("directoryId").GetString());
                 var listener = Assert.Single(added.GetProperty("listeners").EnumerateArray().ToList());
                 Assert.Equal("127.0.0.1", listener.GetProperty("host").GetString());
                 Assert.Equal(ports[removed - 1].Replication, listener.GetProperty("port").GetInt32());
@@ -87,10 +95,15 @@ public sealed class QuorumOverRestAndCliTests
                 Assert.Equal("VOTER_NOT_FOUND", await ErrorOfAsync(answer, ct));
             using (var answer = await http.PostAsJsonAsync(At(asked, "/v3/quorum/voters"), new { nodeId = 9 }, ct))
                 Assert.Equal("INVALID_REQUEST", await ErrorOfAsync(answer, ct));
+            // A removal that names a directory is held against the voter's: another one is another voter, which is
+            // not there. That goes for a voter of the configuration as well, by the directory it registered with.
+            using (var answer = await http.DeleteAsync(At(asked, $"/v3/quorum/voters/{removed}?directory_id={OtherDirectory}"), ct))
+                Assert.Equal("VOTER_NOT_FOUND", await ErrorOfAsync(answer, ct));
+            using (var answer = await http.DeleteAsync(At(asked, $"/v3/quorum/voters/{asked}?directory_id={OtherDirectory}"), ct))
+                Assert.Equal("VOTER_NOT_FOUND", await ErrorOfAsync(answer, ct));
             using (var answer = await http.DeleteAsync(
-                At(asked, $"/v3/quorum/voters/{removed}?directory_id=0f8fad5b-d9cb-469f-a165-70867728950e"), ct))
+                At(asked, $"/v3/quorum/voters/{removed}?directory_id={DirectoryOf(dirs[removed - 1])}"), ct))
             {
-                // The voter was added with no directory id, which a request that names one does not contradict.
                 Assert.Null(await ErrorOfAsync(answer, ct));
             }
 
@@ -180,6 +193,14 @@ public sealed class QuorumOverRestAndCliTests
             {
                 Assert.Equal([1, 2, 3], Nodes(quorum, "voters"));
                 Assert.Equal([4], Nodes(quorum, "observers"));
+
+                // Each is named with the directory its broker registered with: the voters of the configuration,
+                // which the voter set names no directory for, and the observer.
+                foreach (var replica in quorum.RootElement.GetProperty("voters").EnumerateArray()
+                    .Concat(quorum.RootElement.GetProperty("observers").EnumerateArray()))
+                {
+                    Assert.Equal(DirectoryOf(dirs[NodeOf(replica) - 1]), replica.GetProperty("directoryId").GetString());
+                }
             }
 
             var add = await SurgewaveCli.RunAsync(ct,
@@ -197,8 +218,15 @@ public sealed class QuorumOverRestAndCliTests
                 Assert.Empty(Nodes(quorum, "observers"));
             }
 
-            // The description is the leader's. The node's own word is in its log: it holds the entry that adds it.
+            // The description is the leader's. The node's own word is in its log: it holds the entry that adds it,
+            // and that names it with its directory, which the request did not.
             await brokers[3].WaitForLineAsync(FourVoters, ct);
+            using (var quorum = await DescribedAsync(http, At(4, "/v3/quorum"), ct))
+            {
+                var added = quorum.RootElement.GetProperty("voters").EnumerateArray().Single(v => NodeOf(v) == 4);
+                Assert.Equal(DirectoryOf(dirs[3]), added.GetProperty("directoryId").GetString());
+                Assert.NotEmpty(added.GetProperty("listeners").EnumerateArray().ToList());
+            }
 
             // Again, on what it wrote and with the settings it had, which name three voters.
             await brokers[3].StopAsync(ct);
@@ -252,6 +280,13 @@ public sealed class QuorumOverRestAndCliTests
         quorum.RootElement.TryGetProperty(name, out var replicas) ? [.. replicas.EnumerateArray().Select(NodeOf).Order()] : [];
 
     private static int NodeOf(JsonElement replica) => replica.TryGetProperty("nodeId", out var id) ? id.GetInt32() : 0;
+
+    // The id of the broker's log directory, as its meta.properties has it.
+    private static string DirectoryOf(string dataDir)
+    {
+        var file = Directory.GetFiles(dataDir, "meta.properties", SearchOption.AllDirectories).OrderBy(f => f.Length).First();
+        return File.ReadAllLines(file).Single(l => l.StartsWith("directory.id=", StringComparison.Ordinal))["directory.id=".Length..].Trim();
+    }
 
     private static string NewDataDir()
     {

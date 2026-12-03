@@ -45,6 +45,17 @@ and waits to be added: it follows the metadata log as an observer until `surgewa
 on, across restarts and with its settings unchanged. The configuration used to be refused at startup, so a broker
 that was to be added had to start with `ProcessRoles: broker`. See `docs/raft/voter-changes.md`.
 
+### A node of the quorum has a directory id of its own (#347)
+
+A broker registers with the id of its log directory (`directory.id` in `meta.properties`), and that is the node's
+directory id as a voter of the metadata log, as in KRaft. `DescribeQuorum` — Kafka's, the gRPC call, `GET /v3/quorum`
+and `surgewave cluster raft` — names every voter and observer with it; the voters of the configuration and the
+observers had the zero id. A node that is added with no directory named gets its own, so
+`surgewave cluster raft add-voter <node-id>` needs none. A removal that names a directory is refused with
+`VOTER_NOT_FOUND` where the voter's is another, for the voters of the configuration as well; it used to be held
+against voters that had been added with a directory only. The inter-broker registration carries the id as a last
+field; a registration without it is read as one that names none.
+
 ### A Raft quorum under faults, held against Raft's guarantees (#343)
 
 `Kuestenlogik.Surgewave.Testing.Chaos` has a `RaftChaosQuorum`: Raft nodes that reach each other in memory, whose

@@ -74,7 +74,7 @@ public sealed partial class BrokerRegistrationCoordinator
 
         var committed = await _registrar.RegisterBrokerViaRaftAsync(
             input.BrokerId, endpoints.Host, endpoints.Port, input.Rack, input.IncarnationId,
-            endpoints.InterBrokerProtocol, endpoints.ReplicationPort ?? 0, ct).ConfigureAwait(false);
+            endpoints.InterBrokerProtocol, endpoints.ReplicationPort ?? 0, input.DirectoryId, ct).ConfigureAwait(false);
 
         if (!committed)
         {

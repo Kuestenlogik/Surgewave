@@ -11,6 +11,13 @@ public sealed record BrokerNode
     public string? Rack { get; init; }
 
     /// <summary>
+    /// The id of the broker's log directory, which it registered with (#347): the <c>directory.id</c> of the
+    /// directory's <c>meta.properties</c>, and the directory id of the node as a voter of the metadata log. The zero
+    /// id for a broker that registered with none.
+    /// </summary>
+    public Guid DirectoryId { get; init; }
+
+    /// <summary>
     /// #60 Inc3 — the inter-broker protocol level this broker advertised at registration:
     /// <see cref="InterBrokerProtocolFeature.KafkaWire"/> (0) or <see cref="InterBrokerProtocolFeature.Native"/> (1).
     /// A broker that never advertised the feature (an older build) reads as

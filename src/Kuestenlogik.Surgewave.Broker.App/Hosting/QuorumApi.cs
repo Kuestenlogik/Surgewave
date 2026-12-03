@@ -15,30 +15,34 @@ internal static class QuorumApi
     private const string ReplicationListener = "REPLICATION";
 
     /// <summary>The quorum as the leader knows it, null where no leader answered.</summary>
-    public static async Task<QuorumDto?> DescribeAsync(IQuorumDescriber quorum, CancellationToken ct)
+    public static async Task<QuorumDto?> DescribeAsync(IQuorumDescriber quorum, ClusterState cluster, CancellationToken ct)
     {
         var description = await quorum.DescribeQuorumAsync(ct).ConfigureAwait(false);
         if (description is null)
             return null;
 
         // The directory ids and endpoints are those of the voter set in this broker's log, which a broker that
-        // does not lead holds as the leader does once it has caught up.
-        var named = quorum.VotersOfLog?.Voters.ToDictionary(v => v.NodeId) ?? [];
+        // does not lead holds as the leader does once it has caught up; a node the voter set names no directory
+        // for has the one its broker registered with (#347).
+        var voters = quorum.VotersOfLog;
+        var named = voters?.Voters.ToDictionary(v => v.NodeId) ?? [];
 
         QuorumReplicaDto Replica(QuorumReplica replica) => new(
             replica.NodeId,
-            named.TryGetValue(replica.NodeId, out var voter) ? voter.DirectoryId : Guid.Empty,
+            VoterDirectories.Of(voters, cluster, replica.NodeId),
             replica.LogEndOffset,
             replica.LastFetchTimestamp,
             replica.LastCaughtUpTimestamp,
-            voter is null ? [] : [.. voter.Listeners.Select(l => new RaftListenerDto(l.Name, l.Host, l.Port))]);
+            named.TryGetValue(replica.NodeId, out var voter)
+                ? [.. voter.Listeners.Select(l => new RaftListenerDto(l.Name, l.Host, l.Port))]
+                : []);
 
         return new QuorumDto(
             description.LeaderId,
             description.LeaderEpoch,
             description.HighWatermark,
             [.. description.Voters.Select(Replica)],
-            [.. description.Observers.Select(r => Replica(r) with { DirectoryId = Guid.Empty, Listeners = [] })]);
+            [.. description.Observers.Select(r => Replica(r) with { Listeners = [] })]);
     }
 
     /// <summary>Has the leader make <paramref name="change"/>, and says how it ended.</summary>

@@ -405,9 +405,33 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
 
     /// <inheritdoc />
     public Task<Raft.VoterChangeResult> ChangeVoterAsLeaderAsync(Raft.VoterChange change, CancellationToken ct)
-        => _raftNode is { } node
-            ? node.ChangeVoterAsync(change, ct)
-            : Task.FromResult(new Raft.VoterChangeResult(Raft.VoterChangeOutcome.NotLeader, "This broker has no metadata log.", -1, -1));
+    {
+        if (_raftNode is not { } node)
+            return Task.FromResult(new Raft.VoterChangeResult(Raft.VoterChangeOutcome.NotLeader, "This broker has no metadata log.", -1, -1));
+
+        // The directory the node's broker registered with (#347), as the leader knows it: the one a node is added
+        // with where the request names none, and the one a removal is held against where the voter set names none.
+        var registered = _clusterState.GetBroker(change.NodeId)?.DirectoryId ?? Guid.Empty;
+        if (registered != Guid.Empty && node.IsLeader)
+        {
+            if (change.Kind == Raft.VoterChangeKind.Add && change.DirectoryId == Guid.Empty)
+            {
+                change = change with { DirectoryId = registered };
+            }
+            else if (change.Kind == Raft.VoterChangeKind.Remove
+                && change.DirectoryId != Guid.Empty
+                && change.DirectoryId != registered
+                && Raft.VoterDirectories.Of(node.VotersOfLog, _clusterState, change.NodeId) == registered)
+            {
+                return Task.FromResult(new Raft.VoterChangeResult(
+                    Raft.VoterChangeOutcome.VoterNotFound,
+                    $"Node {change.NodeId} votes with directory {registered}, not {change.DirectoryId}.",
+                    node.NodeId, node.CurrentTerm));
+            }
+        }
+
+        return node.ChangeVoterAsync(change, ct);
+    }
 
     /// <inheritdoc />
     public async Task<Raft.VoterChangeResult> ChangeVoterAsync(Raft.VoterChange change, CancellationToken ct)
@@ -1266,7 +1290,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// </summary>
     public async Task<bool> RegisterBrokerViaRaftAsync(
         int brokerId, string host, int port, string? rack,
-        Guid incarnationId, short interBrokerProtocol, int replicationPort, CancellationToken ct)
+        Guid incarnationId, short interBrokerProtocol, int replicationPort, Guid directoryId, CancellationToken ct)
     {
         if (_raftNode == null || !_raftNode.IsLeader)
         {
@@ -1277,7 +1301,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         // membership store faithfully on replay; the broker epoch is the committed log index (assigned
         // in MetadataStateMachine.ApplyBrokerRegistered), not carried in the command.
         var command = new BrokerRegisteredCommand(
-            brokerId, host, port, rack, incarnationId, interBrokerProtocol, replicationPort);
+            brokerId, host, port, rack, incarnationId, interBrokerProtocol, replicationPort, directoryId);
         var data = JsonSerializer.SerializeToUtf8Bytes(command, ClusteringJsonContext.Default.BrokerRegisteredCommand);
 
         var index = await ProposeAsync(MetadataCommandType.BrokerRegistered, data, ct);

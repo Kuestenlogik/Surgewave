@@ -71,7 +71,8 @@ public class InterBrokerPayloadRoundTripTests
             Listeners: [new ListenerSpec("PLAINTEXT", "10.0.0.1", 9092, 0), new ListenerSpec("SSL", "10.0.0.1", 9093, 1)],
             Features: [new FeatureSpec("metadata.version", 1, 20), new FeatureSpec("inter.broker.protocol", 0, 1)],
             Rack: "rack-a",
-            PreviousBrokerEpoch: -1);
+            PreviousBrokerEpoch: -1,
+            DirectoryId: Guid.NewGuid());
 
         var result = RoundTrip(new BrokerRegistrationRequestPayload(input)).Input;
 
@@ -82,6 +83,31 @@ public class InterBrokerPayloadRoundTripTests
         Assert.Equal(input.Features, result.Features);
         Assert.Equal(input.Rack, result.Rack);
         Assert.Equal(input.PreviousBrokerEpoch, result.PreviousBrokerEpoch);
+        Assert.Equal(input.DirectoryId, result.DirectoryId);
+    }
+
+    [Fact]
+    public void ABrokerRegistrationThatEndsBeforeTheDirectoryIdNamesNone()
+    {
+        // The directory id is the last field (#347): a request without it is read as one that names no directory.
+        var payload = new BrokerRegistrationRequestPayload(new BrokerRegistrationInput(
+            BrokerId: 3,
+            ClusterId: "c",
+            IncarnationId: Guid.NewGuid(),
+            Listeners: [new ListenerSpec("PLAINTEXT", "10.0.0.1", 9092, 0)],
+            Features: [],
+            Rack: null,
+            PreviousBrokerEpoch: 7,
+            DirectoryId: Guid.NewGuid()));
+        var buffer = new byte[payload.EstimateSize()];
+        var writer = new SurgewavePayloadWriter(buffer);
+        payload.Write(ref writer);
+
+        var reader = new SurgewavePayloadReader(buffer.AsSpan(0, writer.Position - (4 + 16)));
+        var result = BrokerRegistrationRequestPayload.Read(ref reader).Input;
+
+        Assert.Equal(7, result.PreviousBrokerEpoch);
+        Assert.Equal(Guid.Empty, result.DirectoryId);
     }
 
     [Fact]

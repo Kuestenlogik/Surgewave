@@ -518,12 +518,12 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
         Observers = [],
     };
 
-    // With the directory id a change of the voters named for it (#341); the zero id for a node that has none.
+    // With the directory id a change of the voters named for it (#341), else the one its broker registered with
+    // (#347); the zero id for a node that has none.
     private DescribeQuorumResponse.ReplicaState Replica(QuorumReplica replica) => new()
     {
         ReplicaId = replica.NodeId,
-        ReplicaDirectoryId = (_quorum?.VotersOfLog ?? _raftNode?.VotersOfLog)?.Voters
-            .FirstOrDefault(v => v.NodeId == replica.NodeId)?.DirectoryId ?? Guid.Empty,
+        ReplicaDirectoryId = VoterDirectories.Of(_quorum?.VotersOfLog ?? _raftNode?.VotersOfLog, _clusterState, replica.NodeId),
         LogEndOffset = replica.LogEndOffset,
         LastFetchTimestamp = replica.LastFetchTimestamp,
         LastCaughtUpTimestamp = replica.LastCaughtUpTimestamp,
