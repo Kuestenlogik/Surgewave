@@ -73,11 +73,8 @@ public sealed class QuorumOverRestAndCliTests
             using (var answer = await http.PostAsJsonAsync(At(asked, "/v3/quorum/voters"), new { nodeId = removed }, ct))
                 Assert.Null(await ErrorOfAsync(answer, ct));
 
-            // The voters and their offsets are the leader's; the directory and the endpoints a voter was added with
-            // are read from the log of the broker that is asked, which may hold the entry a moment after the leader
-            // has committed it. Its own word that it does is waited for.
-            await brokers[asked - 1].WaitForLineAsync(
-                $"The voters of the metadata log are {string.Join(", ", kept.Append(removed))}, by the entry", ct);
+            // All of the description is the leader's, the directory and the endpoints of the voter as well: the
+            // broker that is asked may hold the entry of the addition a moment after the leader has committed it.
             using (var quorum = await DescribedAsync(http, At(asked, "/v3/quorum"), ct))
             {
                 Assert.Equal([1, 2, 3], Nodes(quorum, "voters"));

@@ -111,7 +111,9 @@ There is no MCP server in Surgewave to put them on.
   the observers, with the one they registered with. A removal that names a directory is held against the voter's —
   the voter set's, else the registered one — and refused with `VOTER_NOT_FOUND` where it is another; a removal with
   the zero id (`AAAAAAAAAAAAAAAAAAAAAA`) means the node whatever its directory. A broker with memory storage has a
-  new directory id with every start.
+  new directory id with every start. The voter set a description goes by is the leader's, which comes with the
+  leader's answer: a broker that is asked may hold the entry of a change a moment after the leader has committed
+  it, and named a voter that had just been added without its directory and endpoints.
 - **Endpoints.** The listeners a change names are kept in the voter set, but the log is replicated over the
   replication endpoint the cluster knows for the node, and that is the endpoint `DescribeQuorum` names.
 - **The log's format.** The voter set is Surgewave's own entry, not Kafka's `VotersRecord`, and the log is pushed to

@@ -21,10 +21,9 @@ internal static class QuorumApi
         if (description is null)
             return null;
 
-        // The directory ids and endpoints are those of the voter set in this broker's log, which a broker that
-        // does not lead holds as the leader does once it has caught up; a node the voter set names no directory
-        // for has the one its broker registered with (#347).
-        var voters = quorum.VotersOfLog;
+        // The directory ids and endpoints are those of the voter set in the leader's log, which comes with its
+        // description; a node the voter set names no directory for has the one its broker registered with (#347).
+        var voters = description.VoterSet;
         var named = voters?.Voters.ToDictionary(v => v.NodeId) ?? [];
 
         QuorumReplicaDto Replica(QuorumReplica replica) => new(

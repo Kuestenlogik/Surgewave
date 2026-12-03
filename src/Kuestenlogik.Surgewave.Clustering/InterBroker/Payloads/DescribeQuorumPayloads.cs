@@ -43,7 +43,12 @@ public readonly record struct DescribeQuorumResponsePayload(ClusterRpcStatus Sta
         var highWatermark = reader.ReadInt64();
         var voters = ReadReplicas(ref reader);
         var observers = ReadReplicas(ref reader);
-        return new(status, new QuorumDescription(leaderId, leaderEpoch, highWatermark, voters, observers));
+
+        // The voter set of the leader's log (#347), in the form it has in the log; empty where the log names none.
+        var voterSet = reader.Remaining > 0 ? reader.ReadBytes() : default;
+        return new(status, new QuorumDescription(
+            leaderId, leaderEpoch, highWatermark, voters, observers,
+            voterSet.IsEmpty ? null : VoterSetEntry.Decode(voterSet.ToArray())));
     }
 
     public void Write(ref SurgewavePayloadWriter writer)
@@ -66,6 +71,8 @@ public readonly record struct DescribeQuorumResponsePayload(ClusterRpcStatus Sta
                 writer.WriteInt64(replica.LastCaughtUpTimestamp);
             }
         }
+
+        writer.WriteBytes(quorum.VoterSet is { } voterSet ? VoterSetEntry.Encode(voterSet) : []);
     }
 
     public void WriteTo(IPayloadWriter writer)
@@ -88,12 +95,15 @@ public readonly record struct DescribeQuorumResponsePayload(ClusterRpcStatus Sta
                 writer.WriteInt64(replica.LastCaughtUpTimestamp);
             }
         }
+
+        writer.WriteBytes(quorum.VoterSet is { } voterSet ? VoterSetEntry.Encode(voterSet) : []);
     }
 
     public int EstimateSize() =>
         Status != ClusterRpcStatus.None || Quorum is not { } quorum
             ? 2
-            : 2 + 4 + 4 + 8 + 4 + 4 + ((quorum.Voters.Count + quorum.Observers.Count) * (4 + 8 + 8 + 8));
+            : 2 + 4 + 4 + 8 + 4 + 4 + ((quorum.Voters.Count + quorum.Observers.Count) * (4 + 8 + 8 + 8))
+                + 4 + (quorum.VoterSet is { } voterSet ? VoterSetEntry.Encode(voterSet).Length : 0);
 
     private static List<QuorumReplica> ReadReplicas(ref SurgewavePayloadReader reader)
     {

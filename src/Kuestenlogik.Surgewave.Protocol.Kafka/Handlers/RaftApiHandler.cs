@@ -488,8 +488,8 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
                         LeaderId = quorum.LeaderId,
                         LeaderEpoch = quorum.LeaderEpoch,
                         HighWatermark = quorum.HighWatermark,
-                        CurrentVoters = [.. quorum.Voters.Select(Replica)],
-                        Observers = [.. quorum.Observers.Select(Replica)],
+                        CurrentVoters = [.. quorum.Voters.Select(replica => Replica(replica, quorum.VoterSet))],
+                        Observers = [.. quorum.Observers.Select(replica => Replica(replica, quorum.VoterSet))],
                     });
             }
 
@@ -520,10 +520,11 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
 
     // With the directory id a change of the voters named for it (#341), else the one its broker registered with
     // (#347); the zero id for a node that has none.
-    private DescribeQuorumResponse.ReplicaState Replica(QuorumReplica replica) => new()
+    // The voter set is the leader's, which comes with its description.
+    private DescribeQuorumResponse.ReplicaState Replica(QuorumReplica replica, RaftConfiguration? voterSet) => new()
     {
         ReplicaId = replica.NodeId,
-        ReplicaDirectoryId = VoterDirectories.Of(_quorum?.VotersOfLog ?? _raftNode?.VotersOfLog, _clusterState, replica.NodeId),
+        ReplicaDirectoryId = VoterDirectories.Of(voterSet, _clusterState, replica.NodeId),
         LogEndOffset = replica.LogEndOffset,
         LastFetchTimestamp = replica.LastFetchTimestamp,
         LastCaughtUpTimestamp = replica.LastCaughtUpTimestamp,

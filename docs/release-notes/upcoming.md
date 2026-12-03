@@ -56,6 +56,12 @@ observers had the zero id. A node that is added with no directory named gets its
 against voters that had been added with a directory only. The inter-broker registration carries the id as a last
 field; a registration without it is read as one that names none.
 
+All of a description is the leader's: its answer to the broker that was asked carries the voter set of its log,
+with the directory and the endpoints each voter was added with. The asked broker read them from its own log, which
+may hold the entry of a change a moment after the leader has committed it, and a description right after an
+addition could name the new voter without its endpoints. The inter-broker answer carries the voter set as a last
+field; an answer without it is read as one whose log names none.
+
 ### A Raft quorum under faults, held against Raft's guarantees (#343)
 
 `Kuestenlogik.Surgewave.Testing.Chaos` has a `RaftChaosQuorum`: Raft nodes that reach each other in memory, whose

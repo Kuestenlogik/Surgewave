@@ -75,7 +75,21 @@ public sealed class RaftQuorumDescriptionTests : IAsyncDisposable
         var quorum = new QuorumDescription(
             LeaderId: 2, LeaderEpoch: 7, HighWatermark: 41,
             Voters: [new(1, 41, 1_700_000_000_000, 1_700_000_000_001), new(2, 42, -1, 1_700_000_000_002), new(3, -1, -1, -1)],
-            Observers: [new(4, 40, 1_700_000_000_003, -1)]);
+            Observers: [new(4, 40, 1_700_000_000_003, -1)],
+            VoterSet: new RaftConfiguration
+            {
+                ConfigurationSequence = 2,
+                Voters =
+                [
+                    new RaftVoter { NodeId = 1, DirectoryId = Guid.Empty, Listeners = [] },
+                    new RaftVoter
+                    {
+                        NodeId = 3,
+                        DirectoryId = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e"),
+                        Listeners = [new RaftListener { Name = "REPLICATION", Host = "node-3", Port = 9003 }],
+                    },
+                ],
+            });
 
         var read = RoundTrip(new DescribeQuorumResponsePayload(ClusterRpcStatus.None, quorum));
 
@@ -84,6 +98,17 @@ public sealed class RaftQuorumDescriptionTests : IAsyncDisposable
         Assert.Equal((2, 7, 41L), (read.Quorum.LeaderId, read.Quorum.LeaderEpoch, read.Quorum.HighWatermark));
         Assert.Equal(quorum.Voters, read.Quorum.Voters);
         Assert.Equal(quorum.Observers, read.Quorum.Observers);
+
+        // The voter set of the leader's log comes with it (#347): the directory and endpoints of a voter are the
+        // leader's as its offsets are.
+        Assert.NotNull(read.Quorum.VoterSet);
+        Assert.Equal([1, 3], read.Quorum.VoterSet.Voters.Select(v => v.NodeId));
+        Assert.Equal(quorum.VoterSet!.Voters[1].DirectoryId, read.Quorum.VoterSet.Voters[1].DirectoryId);
+        Assert.Equal(quorum.VoterSet.Voters[1].Listeners.Single(), read.Quorum.VoterSet.Voters[1].Listeners.Single());
+
+        // And a description with none is read as one.
+        var none = RoundTrip(new DescribeQuorumResponsePayload(ClusterRpcStatus.None, quorum with { VoterSet = null }));
+        Assert.Null(none.Quorum!.VoterSet);
     }
 
     [Fact]

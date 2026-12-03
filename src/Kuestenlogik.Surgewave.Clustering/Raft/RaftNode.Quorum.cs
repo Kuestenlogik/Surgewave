@@ -29,8 +29,14 @@ public readonly record struct QuorumReplica(int NodeId, long LogEndOffset, long 
 /// <param name="HighWatermark">The offset behind the last committed entry.</param>
 /// <param name="Voters">The nodes that decide, this node among them where it votes.</param>
 /// <param name="Observers">The nodes that receive the log without deciding it.</param>
+/// <param name="VoterSet">
+/// The voter set of the leader's log, with the directory and the endpoints each voter was added with (#347); null
+/// while the voters are those of the configuration. The leader's, as the rest of the description: a broker that is
+/// asked may hold the entry of a change a moment after the leader has committed it.
+/// </param>
 public sealed record QuorumDescription(
-    int LeaderId, int LeaderEpoch, long HighWatermark, IReadOnlyList<QuorumReplica> Voters, IReadOnlyList<QuorumReplica> Observers);
+    int LeaderId, int LeaderEpoch, long HighWatermark, IReadOnlyList<QuorumReplica> Voters, IReadOnlyList<QuorumReplica> Observers,
+    RaftConfiguration? VoterSet = null);
 
 public sealed partial class RaftNode
 {
@@ -69,7 +75,7 @@ public sealed partial class RaftNode
 
             voters.Sort(static (a, b) => a.NodeId.CompareTo(b.NodeId));
             observers.Sort(static (a, b) => a.NodeId.CompareTo(b.NodeId));
-            return new QuorumDescription(NodeId, _currentTerm, _commitIndex, voters, observers);
+            return new QuorumDescription(NodeId, _currentTerm, _commitIndex, voters, observers, _logVoters);
         }
     }
 
