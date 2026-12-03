@@ -98,9 +98,27 @@ with no directory named it is the one the broker registered with.
 A removal takes `directory_id` and `timeout_ms` as query parameters. The answer carries a status with the reasons
 of the table above under the names of the gRPC API: `DUPLICATE_VOTER`, `VOTER_NOT_FOUND`, `REQUEST_TIMED_OUT`,
 `INVALID_REQUEST`, and `NOT_LEADER_FOR_PARTITION` where no leader took the request. The calls go the way of Kafka's
-requests from the handler on, so they make the same checks and are answered alike; like the other calls of the
-gRPC API and like Kafka's raft requests they are not authorized or audited, which the broker does for neither yet.
+requests from the handler on, so they make the same checks and are answered alike.
 There is no MCP server in Surgewave to put them on.
+
+## Rights and audit
+
+On a broker with ACLs (`Surgewave:Security:AclEnabled`), describing the quorum takes `DESCRIBE` on the cluster and
+changing its voters `ALTER`, as in Kafka; the cluster is the resource `kafka-cluster` of type `Cluster`. The right
+is asked for before anything else of the request is looked at, the same way for every way in:
+
+| Way in | Caller | Refused with |
+|---|---|---|
+| Kafka's `DescribeQuorum`, `AddRaftVoter`, `RemoveRaftVoter`, `UpdateRaftVoter` | the user of the connection, `User:anonymous` without one | `CLUSTER_AUTHORIZATION_FAILED` (31) |
+| gRPC, REST and `surgewave cluster raft` | the user the REST and gRPC authentication has established, `User:anonymous` without one | `ACL_DENIED` |
+
+A broker without ACLs allows both, as it allows everything else. `UpdateRaftVoter` takes `ALTER` too, where Kafka
+asks for `CLUSTER_ACTION`: Surgewave's brokers do not send it.
+
+Every addition and removal that is asked for is an event of the audit log (`Surgewave:Audit:Enabled`), made,
+refused or failed: `VoterAdded` or `VoterRemoved` on the resource `kafka-cluster`, with the principal, the address,
+the client id of a Kafka request, the node, and how it ended (`outcome`: `Done`, `NotLeader`, `TimedOut`,
+`DuplicateVoter`, `VoterNotFound`, `Invalid`, or the refusal). Describing the quorum is not recorded.
 
 ## Where Surgewave differs from KRaft
 
@@ -135,6 +153,13 @@ know and that is no voter by its settings, adds it with the CLI at its own REST 
 same settings: the broker's log says both times that the voters are the four. Both tests read the directory ids
 from the brokers' `meta.properties`: the description names every node with its own, a node added with none named
 has its own in the voter set, and a removal that names another is refused.
+
+`QuorumAccessTests` holds the rights: what describing and changing take, that Kafka's requests and the gRPC API are
+refused alike without them, before the leader is asked, and what the audit log is handed for a change that was
+refused and for one that was made. `QuorumRightsAndAuditTests` starts the shipped broker with ACLs and the audit log
+on: a caller with `DESCRIBE` has the quorum described over REST, its removal of a voter is refused, and the refusal
+is read back from the audit log. `EveryRpcHasItsHttpFormTests` holds that every call of the gRPC API has its REST
+form.
 
 `RaftVoterChangeChaosTests` runs five nodes in a `RaftChaosQuorum` (see [chaos testing](../testing/chaos-testing.md)),
 under a load of proposals: a voter is added while a partition heals, a leader fails with a change uncommitted, the

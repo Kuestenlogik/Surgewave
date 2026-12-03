@@ -62,6 +62,23 @@ may hold the entry of a change a moment after the leader has committed it, and a
 addition could name the new voter without its endpoints. The inter-broker answer carries the voter set as a last
 field; an answer without it is read as one whose log names none.
 
+### The quorum's calls ask for rights and are in the audit log (#347)
+
+Neither Kafka's raft requests nor the quorum calls of the gRPC API asked who was calling. On a broker with ACLs,
+describing the quorum of the metadata log takes `DESCRIBE` on the cluster (the resource `kafka-cluster`) and changing
+its voters `ALTER`, as in Kafka — for Kafka's `DescribeQuorum`, `AddRaftVoter`, `RemoveRaftVoter` and
+`UpdateRaftVoter`, refused with `CLUSTER_AUTHORIZATION_FAILED`, and for the gRPC calls with their REST form and
+`surgewave cluster raft`, refused with `ACL_DENIED`. One place asks for both ways in (`QuorumAccess`). A broker
+without ACLs allows both as before.
+
+Every addition and removal that is asked for is an event of the audit log, made, refused or failed: `VoterAdded`
+and `VoterRemoved`, with the principal, the address, the node and how it ended. `IAuditLogger` has
+`LogClusterEvent` for it.
+
+**Upgrading:** on a broker with `Surgewave:Security:AclEnabled`, a principal that describes or changes the quorum
+needs an ACL for it — `kafka-metadata-quorum.sh` and `surgewave cluster raft` are refused without one. A super user
+needs none.
+
 ### Every call of the gRPC API has its REST form (#347)
 
 23 calls had none. They have their `google.api.http` rule now and are served through JSON transcoding like the
@@ -316,6 +333,14 @@ cluster has too few brokers for (`INVALID_REPLICATION_FACTOR`). A broker without
 
 <Only when real. Each change has been on a back-compat ramp through the
 prior minor and is removed in this release.>
+
+### The quorum's calls need a right on a broker with ACLs (#347)
+
+On a broker with `Surgewave:Security:AclEnabled`, `DescribeQuorum` needs `DESCRIBE` and the changes of the voters
+`ALTER` on the cluster (`kafka-cluster`); they were open to every caller. Give the principals that run
+`kafka-metadata-quorum.sh` or `surgewave cluster raft` the ACL, or make them super users.
+
+`IAuditLogger` has a new member, `LogClusterEvent`; an implementation outside the repository has to add it.
 
 ### <Title of the breaking change> (#issue)
 

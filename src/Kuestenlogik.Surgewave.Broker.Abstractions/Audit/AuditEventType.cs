@@ -113,5 +113,15 @@ public enum AuditEventType
     /// <summary>
     /// A schema was deleted.
     /// </summary>
-    SchemaDeleted
+    SchemaDeleted,
+
+    /// <summary>
+    /// A node was to be added to the voters of the metadata log (#347).
+    /// </summary>
+    VoterAdded,
+
+    /// <summary>
+    /// A node was to be removed from the voters of the metadata log (#347).
+    /// </summary>
+    VoterRemoved
 }

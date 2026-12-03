@@ -58,18 +58,29 @@ public enum VoterChangeStatus
 
     /// <summary>The change names what cannot be.</summary>
     Invalid,
+
+    /// <summary>The caller may not change the voters.</summary>
+    NotAuthorized,
 }
+
+/// <summary>Who calls: the authenticated user, null for none, and the address the call came from.</summary>
+public readonly record struct QuorumCallerDto(string? User, string? Host);
+
+/// <summary>The quorum as the leader knows it, or why the caller may not have it described.</summary>
+/// <param name="Quorum">The quorum; null where no leader answered or the caller may not know it.</param>
+/// <param name="Denied">The reason, for a caller that may not.</param>
+public record QuorumDescribedDto(QuorumDto? Quorum, string? Denied = null);
 
 /// <summary>The answer to a change of the voters.</summary>
 public record VoterChangeResultDto(VoterChangeStatus Status, string? Message, int LeaderId, int LeaderEpoch);
 
 /// <summary>
-/// Describes the quorum of the metadata log from its leader's view; null where no leader answered.
+/// Describes the quorum of the metadata log from its leader's view for a caller that may know it.
 /// </summary>
-public delegate Task<QuorumDto?> DescribeQuorumDelegate(CancellationToken ct);
+public delegate Task<QuorumDescribedDto> DescribeQuorumDelegate(QuorumCallerDto caller, CancellationToken ct);
 
-/// <summary>Has the leader of the metadata log make a change of its voters.</summary>
-public delegate Task<VoterChangeResultDto> ChangeVoterDelegate(VoterChangeDto change, CancellationToken ct);
+/// <summary>Has the leader of the metadata log make a change of its voters, for a caller that may ask for it.</summary>
+public delegate Task<VoterChangeResultDto> ChangeVoterDelegate(VoterChangeDto change, QuorumCallerDto caller, CancellationToken ct);
 
 /// <summary>
 /// The quorum of the metadata log and the changes of its voters (#343): what Kafka's DescribeQuorum, AddRaftVoter and
@@ -85,14 +96,19 @@ public partial class ClusterServiceImpl
     /// <inheritdoc />
     public override async Task<DescribeQuorumResponse> DescribeQuorum(DescribeQuorumRequest request, ServerCallContext context)
     {
-        var quorum = _describeQuorum is null ? null : await _describeQuorum(context.CancellationToken).ConfigureAwait(false);
+        var described = _describeQuorum is null
+            ? new QuorumDescribedDto(null)
+            : await _describeQuorum(CallerOf(context), context.CancellationToken).ConfigureAwait(false);
+        var quorum = described.Quorum;
         if (quorum is null)
         {
             return new DescribeQuorumResponse
             {
-                Status = ResponseStatusFactory.Error(
-                    ErrorCode.NotLeaderForPartition,
-                    _describeQuorum is null ? NoQuorum : "No leader of the metadata log answered."),
+                Status = described.Denied is { } denied
+                    ? ResponseStatusFactory.Error(ErrorCode.AclDenied, denied)
+                    : ResponseStatusFactory.Error(
+                        ErrorCode.NotLeaderForPartition,
+                        _describeQuorum is null ? NoQuorum : "No leader of the metadata log answered."),
                 LeaderId = -1,
                 LeaderEpoch = -1,
                 HighWatermark = -1,
@@ -128,7 +144,7 @@ public partial class ClusterServiceImpl
                 [.. request.Listeners.Select(l => new RaftListenerDto(l.Name, l.Host, l.Port))],
                 TimeSpan.FromMilliseconds(request.TimeoutMs),
                 AwaitCommit: !request.HasAckWhenCommitted || request.AckWhenCommitted),
-            context.CancellationToken);
+            context);
     }
 
     /// <inheritdoc />
@@ -140,15 +156,26 @@ public partial class ClusterServiceImpl
         return ChangeAsync(
             new VoterChangeDto(
                 Add: false, request.NodeId, directoryId, [], TimeSpan.FromMilliseconds(request.TimeoutMs), AwaitCommit: true),
-            context.CancellationToken);
+            context);
     }
 
-    private async Task<ChangeRaftVoterResponse> ChangeAsync(VoterChangeDto change, CancellationToken ct)
+    // The user the host has authenticated and the address of the peer. A call that did not come over HTTP — one a
+    // test makes of the service — has neither.
+    private static QuorumCallerDto CallerOf(ServerCallContext context)
     {
+        var http = context.UserState.ContainsKey("__HttpContext") ? context.GetHttpContext() : null;
+        return new QuorumCallerDto(
+            http?.User.Identity is { IsAuthenticated: true } identity ? identity.Name : null,
+            http?.Connection.RemoteIpAddress?.ToString());
+    }
+
+    private async Task<ChangeRaftVoterResponse> ChangeAsync(VoterChangeDto change, ServerCallContext context)
+    {
+        var ct = context.CancellationToken;
         if (_changeVoter is null)
             return Refused(ErrorCode.NotLeaderForPartition, NoQuorum);
 
-        var result = await _changeVoter(change, ct).ConfigureAwait(false);
+        var result = await _changeVoter(change, CallerOf(context), ct).ConfigureAwait(false);
         var code = result.Status switch
         {
             VoterChangeStatus.Done => ErrorCode.None,
@@ -156,6 +183,7 @@ public partial class ClusterServiceImpl
             VoterChangeStatus.TimedOut => ErrorCode.RequestTimedOut,
             VoterChangeStatus.DuplicateVoter => ErrorCode.DuplicateVoter,
             VoterChangeStatus.VoterNotFound => ErrorCode.VoterNotFound,
+            VoterChangeStatus.NotAuthorized => ErrorCode.AclDenied,
             _ => ErrorCode.InvalidRequest,
         };
 

@@ -165,6 +165,35 @@ public sealed class AuditLogger : IAsyncDisposable, IAuditLogger
     }
 
     /// <summary>
+    /// Log an operation on the cluster itself.
+    /// </summary>
+    public void LogClusterEvent(
+        AuditEventType eventType,
+        string resourceName,
+        string? principal,
+        string? clientAddress,
+        string? clientId,
+        bool success = true,
+        string? errorMessage = null,
+        Dictionary<string, string>? details = null)
+    {
+        Log(new AuditEvent
+        {
+            EventId = Guid.NewGuid().ToString("N"),
+            EventType = eventType,
+            Principal = principal,
+            ClientAddress = clientAddress,
+            ClientId = clientId,
+            BrokerId = BrokerId,
+            ResourceType = "cluster",
+            ResourceName = resourceName,
+            Success = success,
+            ErrorMessage = errorMessage,
+            Details = details
+        });
+    }
+
+    /// <summary>
     /// Log an authentication event.
     /// </summary>
     public void LogAuthenticationEvent(

@@ -30,6 +30,17 @@ public interface IAuditLogger
         string? errorMessage = null,
         Dictionary<string, string>? details = null);
 
+    /// <summary>Records an operation on the cluster itself, such as a change of the metadata log's voters (#347).</summary>
+    void LogClusterEvent(
+        AuditEventType eventType,
+        string resourceName,
+        string? principal,
+        string? clientAddress,
+        string? clientId,
+        bool success = true,
+        string? errorMessage = null,
+        Dictionary<string, string>? details = null);
+
     /// <summary>Records a SASL authentication attempt/result (Kafka Security handler).</summary>
     void LogAuthenticationEvent(
         AuditEventType eventType,

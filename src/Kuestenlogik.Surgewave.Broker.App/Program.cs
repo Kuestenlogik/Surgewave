@@ -1318,6 +1318,11 @@ var clusterView = new Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView(
     clusterState, config.BrokerId, heartbeatManager.IsBrokerAlive, () => raftNode.CurrentTerm);
 
 // Register ClusterServiceImpl with delegates
+// The rights to the quorum of the metadata log and the record of its changes (#347): the authorizer and the audit
+// log Kafka's requests are held against, where the broker has them.
+var quorumAccess = new Kuestenlogik.Surgewave.Broker.Security.QuorumAccess(
+    app.Services.GetService<Kuestenlogik.Surgewave.Broker.Security.IAuthorizer>(),
+    app.Services.GetService<Kuestenlogik.Surgewave.Broker.Audit.IAuditLogger>());
 ClusterServiceImplHolder.Instance = new ClusterServiceImpl(
     getClusterInfo: () =>
     {
@@ -1431,9 +1436,11 @@ ClusterServiceImplHolder.Instance = new ClusterServiceImpl(
         return result;
     },
     // The quorum of the metadata log and the changes of its voters (#343): the leader's, whichever broker is asked.
-    describeQuorum: ct => Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.DescribeAsync(clusterController, clusterState, ct),
-    changeVoter: (change, ct) =>
-        Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.ChangeAsync(clusterController, clusterState, change, ct));
+    // Asked for the right and recorded as Kafka's requests are (#347).
+    describeQuorum: (caller, ct) =>
+        Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.DescribeAsync(clusterController, clusterState, quorumAccess, caller, ct),
+    changeVoter: (change, caller, ct) =>
+        Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.ChangeAsync(clusterController, clusterState, quorumAccess, change, caller, ct));
 
 var producerStateManager = app.Services.GetRequiredService<ProducerStateManager>();
 var transactionIndex = app.Services.GetRequiredService<TransactionIndex>();

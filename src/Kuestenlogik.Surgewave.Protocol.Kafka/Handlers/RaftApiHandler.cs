@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Broker.Security;
 using Kuestenlogik.Surgewave.Clustering;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.Raft;
@@ -35,6 +36,16 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
     /// which asks the leader where this broker is none. Without it the handler answers only where this node leads.
     /// </summary>
     public void SetQuorumDescriber(IQuorumDescriber quorum) => _quorum = quorum;
+
+    // The rights to the quorum and the record of its changes (#347); one that allows everything and records nothing
+    // in a host that has set none.
+    private QuorumAccess _access = new(authorizer: null, audit: null);
+
+    /// <summary>Sets the rights to the quorum and the audit log its changes are recorded in.</summary>
+    public void SetQuorumAccess(QuorumAccess access) => _access = access;
+
+    private static QuorumCaller CallerOf(RequestContext context) =>
+        new(context.ConnectionState.AuthenticatedUser, context.ConnectionState.ClientHost, context.ClientId);
 
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
@@ -85,9 +96,14 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
         // asked, as Kafka's brokers forward them to the active controller.
         switch (request)
         {
-            case AddRaftVoterRequest addRaftVoterRequest: return await HandleAddRaftVoterAsync(addRaftVoterRequest, cancellationToken).ConfigureAwait(false);
-            case RemoveRaftVoterRequest removeRaftVoterRequest: return await HandleRemoveRaftVoterAsync(removeRaftVoterRequest, cancellationToken).ConfigureAwait(false);
-            case UpdateRaftVoterRequest updateRaftVoterRequest: return await HandleUpdateRaftVoterAsync(updateRaftVoterRequest, cancellationToken).ConfigureAwait(false);
+            case AddRaftVoterRequest addRaftVoterRequest:
+                return await HandleAddRaftVoterAsync(addRaftVoterRequest, CallerOf(context), cancellationToken).ConfigureAwait(false);
+            case RemoveRaftVoterRequest removeRaftVoterRequest:
+                return await HandleRemoveRaftVoterAsync(removeRaftVoterRequest, CallerOf(context), cancellationToken).ConfigureAwait(false);
+            case UpdateRaftVoterRequest updateRaftVoterRequest:
+                return await HandleUpdateRaftVoterAsync(updateRaftVoterRequest, CallerOf(context), cancellationToken).ConfigureAwait(false);
+            case DescribeQuorumRequest describeQuorumRequest when !_access.MayDescribe(CallerOf(context)):
+                return DescribeQuorumRefused(describeQuorumRequest, QuorumAccess.Refusal(CallerOf(context), change: false));
         }
 
         // Raft consensus APIs require consensus to be enabled
@@ -110,7 +126,7 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
     // The changes of the metadata log's voters (KIP-853, #341). A request is checked for its shape here and handed
     // to the leader of the log, which answers when the new voter set is committed.
 
-    private async Task<AddRaftVoterResponse> HandleAddRaftVoterAsync(AddRaftVoterRequest request, CancellationToken ct)
+    private async Task<AddRaftVoterResponse> HandleAddRaftVoterAsync(AddRaftVoterRequest request, QuorumCaller caller, CancellationToken ct)
     {
         AddRaftVoterResponse Answer(ErrorCode error, string? message) => new()
         {
@@ -121,6 +137,8 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
             ErrorMessage = message,
         };
 
+        if (Denied(add: true, request.VoterId, caller) is { } denied)
+            return Answer(ErrorCode.ClusterAuthorizationFailed, denied);
         if (OtherCluster(request.ClusterId))
             return Answer(ErrorCode.InconsistentClusterId, $"The request is for cluster {request.ClusterId}.");
         if (request.VoterId < 0)
@@ -137,10 +155,11 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
             request.AckWhenCommitted), ct).ConfigureAwait(false);
 
         LogVoterChange(nameof(ApiKey.AddRaftVoter), request.VoterId, result.Outcome);
+        Record(add: true, request.VoterId, caller, result);
         return Answer(ErrorOf(result.Outcome), result.Message);
     }
 
-    private async Task<RemoveRaftVoterResponse> HandleRemoveRaftVoterAsync(RemoveRaftVoterRequest request, CancellationToken ct)
+    private async Task<RemoveRaftVoterResponse> HandleRemoveRaftVoterAsync(RemoveRaftVoterRequest request, QuorumCaller caller, CancellationToken ct)
     {
         RemoveRaftVoterResponse Answer(ErrorCode error, string? message) => new()
         {
@@ -151,6 +170,8 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
             ErrorMessage = message,
         };
 
+        if (Denied(add: false, request.VoterId, caller) is { } denied)
+            return Answer(ErrorCode.ClusterAuthorizationFailed, denied);
         if (OtherCluster(request.ClusterId))
             return Answer(ErrorCode.InconsistentClusterId, $"The request is for cluster {request.ClusterId}.");
         if (request.VoterId < 0)
@@ -161,10 +182,11 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
             new VoterChange(VoterChangeKind.Remove, request.VoterId, request.VoterDirectoryId, [], TimeSpan.Zero), ct).ConfigureAwait(false);
 
         LogVoterChange(nameof(ApiKey.RemoveRaftVoter), request.VoterId, result.Outcome);
+        Record(add: false, request.VoterId, caller, result);
         return Answer(ErrorOf(result.Outcome), result.Message);
     }
 
-    private async Task<UpdateRaftVoterResponse> HandleUpdateRaftVoterAsync(UpdateRaftVoterRequest request, CancellationToken ct)
+    private async Task<UpdateRaftVoterResponse> HandleUpdateRaftVoterAsync(UpdateRaftVoterRequest request, QuorumCaller caller, CancellationToken ct)
     {
         UpdateRaftVoterResponse Answer(ErrorCode error, VoterChangeResult? result = null) => new()
         {
@@ -183,6 +205,9 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
                 : null,
         };
 
+        // The response has no place for a reason.
+        if (!_access.MayChange(caller))
+            return Answer(ErrorCode.ClusterAuthorizationFailed);
         if (OtherCluster(request.ClusterId))
             return Answer(ErrorCode.InconsistentClusterId);
         if (request.VoterId < 0 || request.Listeners.Count == 0)
@@ -198,6 +223,22 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
         LogVoterChange(nameof(ApiKey.UpdateRaftVoter), request.VoterId, result.Outcome);
         return Answer(ErrorOf(result.Outcome), result);
     }
+
+    // A caller without the right to change the voters is told so, and that it asked is recorded: null for one that
+    // has it. Asked before anything else of the request is looked at, so that a caller without it learns nothing.
+    private string? Denied(bool add, int nodeId, QuorumCaller caller)
+    {
+        if (_access.MayChange(caller))
+            return null;
+
+        var refusal = QuorumAccess.Refusal(caller, change: true);
+        _access.RecordChange(add, nodeId, caller, nameof(ErrorCode.ClusterAuthorizationFailed), done: false, refusal);
+        return refusal;
+    }
+
+    private void Record(bool add, int nodeId, QuorumCaller caller, VoterChangeResult result) =>
+        _access.RecordChange(
+            add, nodeId, caller, result.Outcome.ToString(), result.Outcome == VoterChangeOutcome.Done, result.Message);
 
     // By the cluster controller, which hands the change to the leader where this broker is none; by this node
     // alone in a host that has set none.
@@ -505,6 +546,23 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
             Nodes = [.. (quorum?.Voters ?? []).Select(voter => VoterNode(voter.NodeId))],
         };
     }
+
+    private static DescribeQuorumResponse DescribeQuorumRefused(DescribeQuorumRequest request, string message) => new()
+    {
+        CorrelationId = request.CorrelationId,
+        ApiVersion = request.ApiVersion,
+        ErrorCode = ErrorCode.ClusterAuthorizationFailed,
+        ErrorMessage = message,
+        Topics =
+        [
+            .. request.Topics.Select(topic => new DescribeQuorumResponse.TopicData
+            {
+                TopicName = topic.TopicName,
+                Partitions = [.. topic.Partitions.Select(p => Refused(p.PartitionIndex, ErrorCode.ClusterAuthorizationFailed, message))],
+            }),
+        ],
+        Nodes = [],
+    };
 
     private static DescribeQuorumResponse.PartitionData Refused(int partition, ErrorCode error, string message) => new()
     {

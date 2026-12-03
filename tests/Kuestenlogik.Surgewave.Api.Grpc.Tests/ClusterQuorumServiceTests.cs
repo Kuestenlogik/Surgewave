@@ -16,7 +16,7 @@ public sealed class ClusterQuorumServiceTests
     [Fact]
     public async Task TheQuorumIsDescribedAsTheLeaderKnowsIt()
     {
-        var service = Service(describe: _ => Task.FromResult<QuorumDto?>(new QuorumDto(
+        var service = Service(describe: (_, _) => Task.FromResult(new QuorumDescribedDto(new QuorumDto(
             LeaderId: 2,
             LeaderEpoch: 7,
             HighWatermark: 41,
@@ -25,7 +25,7 @@ public sealed class ClusterQuorumServiceTests
                 new QuorumReplicaDto(2, Guid.Empty, 41, -1, 1000, []),
                 new QuorumReplicaDto(4, Directory, 40, 900, 800, [new RaftListenerDto("REPLICATION", "node-4", 9004)]),
             ],
-            Observers: [new QuorumReplicaDto(5, Guid.Empty, -1, -1, -1, [])])));
+            Observers: [new QuorumReplicaDto(5, Guid.Empty, -1, -1, -1, [])]))));
 
         var answer = await service.DescribeQuorum(new DescribeQuorumRequest(), new TestServerCallContext());
 
@@ -43,7 +43,7 @@ public sealed class ClusterQuorumServiceTests
     [Fact]
     public async Task WithoutALeaderTheDescriptionSaysSo()
     {
-        var noLeader = await Service(describe: _ => Task.FromResult<QuorumDto?>(null))
+        var noLeader = await Service(describe: (_, _) => Task.FromResult(new QuorumDescribedDto(null)))
             .DescribeQuorum(new DescribeQuorumRequest(), new TestServerCallContext());
         var noLog = await Service().DescribeQuorum(new DescribeQuorumRequest(), new TestServerCallContext());
 
@@ -58,7 +58,7 @@ public sealed class ClusterQuorumServiceTests
     public async Task AnAdditionIsHandedOnAsItWasAsked()
     {
         VoterChangeDto? handed = null;
-        var service = Service(change: (asked, _) =>
+        var service = Service(change: (asked, _, _) =>
         {
             handed = asked;
             return Task.FromResult(new VoterChangeResultDto(VoterChangeStatus.Done, null, 2, 7));
@@ -93,7 +93,7 @@ public sealed class ClusterQuorumServiceTests
     public async Task ARemovalIsHandedOnAsItWasAsked()
     {
         VoterChangeDto? handed = null;
-        var service = Service(change: (asked, _) =>
+        var service = Service(change: (asked, _, _) =>
         {
             handed = asked;
             return Task.FromResult(new VoterChangeResultDto(VoterChangeStatus.Done, null, 2, 7));
@@ -116,7 +116,7 @@ public sealed class ClusterQuorumServiceTests
     [InlineData(VoterChangeStatus.Invalid, ErrorCode.InvalidRequest)]
     public async Task AChangeThatWasNotMadeIsAnsweredWithItsReason(VoterChangeStatus status, ErrorCode expected)
     {
-        var service = Service(change: (_, _) => Task.FromResult(new VoterChangeResultDto(status, "why", 2, 7)));
+        var service = Service(change: (_, _, _) => Task.FromResult(new VoterChangeResultDto(status, "why", 2, 7)));
 
         var answer = await service.RemoveRaftVoter(new RemoveRaftVoterRequest { NodeId = 3 }, new TestServerCallContext());
 
@@ -129,7 +129,7 @@ public sealed class ClusterQuorumServiceTests
     public async Task ARequestThatNamesWhatCannotBeIsRefusedBeforeTheLeaderIsAsked()
     {
         var asked = 0;
-        var service = Service(change: (_, _) =>
+        var service = Service(change: (_, _, _) =>
         {
             asked++;
             return Task.FromResult(new VoterChangeResultDto(VoterChangeStatus.Done, null, 2, 7));
@@ -160,6 +160,25 @@ public sealed class ClusterQuorumServiceTests
         // And a broker without a metadata log makes no change.
         var none = await Service().AddRaftVoter(new AddRaftVoterRequest { NodeId = 4 }, context);
         Assert.Equal(ErrorCode.NotLeaderForPartition, none.Status.ErrorCode);
+    }
+
+    [Fact]
+    public async Task ACallerWithoutTheRightIsToldSo()
+    {
+        // The host asks for the right (#347); the service says how it was answered, by the API's own code.
+        var service = Service(
+            describe: (_, _) => Task.FromResult(new QuorumDescribedDto(null, "User:a has no DESCRIBE right on the cluster.")),
+            change: (_, _, _) => Task.FromResult(
+                new VoterChangeResultDto(VoterChangeStatus.NotAuthorized, "User:a has no ALTER right on the cluster.", -1, -1)));
+
+        var described = await service.DescribeQuorum(new DescribeQuorumRequest(), new TestServerCallContext());
+        var changed = await service.AddRaftVoter(new AddRaftVoterRequest { NodeId = 4 }, new TestServerCallContext());
+
+        Assert.Equal(ErrorCode.AclDenied, described.Status.ErrorCode);
+        Assert.Equal("User:a has no DESCRIBE right on the cluster.", described.Status.ErrorMessage);
+        Assert.Empty(described.Voters);
+        Assert.Equal(ErrorCode.AclDenied, changed.Status.ErrorCode);
+        Assert.Equal("User:a has no ALTER right on the cluster.", changed.Status.ErrorMessage);
     }
 
     [Theory]

@@ -2,6 +2,7 @@ using Kuestenlogik.Surgewave.Api.Grpc.Server;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.Raft;
 using Kuestenlogik.Surgewave.Clustering.Replication;
+using Kuestenlogik.Surgewave.Broker.Security;
 
 namespace Kuestenlogik.Surgewave.Broker.Hosting;
 
@@ -14,12 +15,21 @@ internal static class QuorumApi
     // The name Kafka's tools and the broker's registration give the endpoint the metadata log is replicated over.
     private const string ReplicationListener = "REPLICATION";
 
-    /// <summary>The quorum as the leader knows it, null where no leader answered.</summary>
-    public static async Task<QuorumDto?> DescribeAsync(IQuorumDescriber quorum, ClusterState cluster, CancellationToken ct)
+    private static QuorumCaller CallerOf(QuorumCallerDto caller) => new(caller.User, caller.Host);
+
+    /// <summary>
+    /// The quorum as the leader knows it, for a caller that may have it described (#347); no quorum where no leader
+    /// answered.
+    /// </summary>
+    public static async Task<QuorumDescribedDto> DescribeAsync(
+        IQuorumDescriber quorum, ClusterState cluster, QuorumAccess access, QuorumCallerDto caller, CancellationToken ct)
     {
+        if (!access.MayDescribe(CallerOf(caller)))
+            return new QuorumDescribedDto(null, QuorumAccess.Refusal(CallerOf(caller), change: false));
+
         var description = await quorum.DescribeQuorumAsync(ct).ConfigureAwait(false);
         if (description is null)
-            return null;
+            return new QuorumDescribedDto(null);
 
         // The directory ids and endpoints are those of the voter set in the leader's log, which comes with its
         // description; a node the voter set names no directory for has the one its broker registered with (#347).
@@ -36,16 +46,37 @@ internal static class QuorumApi
                 ? [.. voter.Listeners.Select(l => new RaftListenerDto(l.Name, l.Host, l.Port))]
                 : []);
 
-        return new QuorumDto(
+        return new QuorumDescribedDto(new QuorumDto(
             description.LeaderId,
             description.LeaderEpoch,
             description.HighWatermark,
             [.. description.Voters.Select(Replica)],
-            [.. description.Observers.Select(r => Replica(r) with { Listeners = [] })]);
+            [.. description.Observers.Select(r => Replica(r) with { Listeners = [] })]));
     }
 
-    /// <summary>Has the leader make <paramref name="change"/>, and says how it ended.</summary>
+    /// <summary>
+    /// Has the leader make <paramref name="change"/> for a caller that may ask for it, says how it ended, and records
+    /// that it was asked for (#347).
+    /// </summary>
     public static async Task<VoterChangeResultDto> ChangeAsync(
+        IQuorumDescriber quorum, ClusterState cluster, QuorumAccess access, VoterChangeDto change, QuorumCallerDto caller,
+        CancellationToken ct)
+    {
+        var who = CallerOf(caller);
+        if (!access.MayChange(who))
+        {
+            var refusal = QuorumAccess.Refusal(who, change: true);
+            access.RecordChange(change.Add, change.NodeId, who, nameof(VoterChangeStatus.NotAuthorized), done: false, refusal);
+            return new VoterChangeResultDto(VoterChangeStatus.NotAuthorized, refusal, -1, -1);
+        }
+
+        var result = await MakeAsync(quorum, cluster, change, ct).ConfigureAwait(false);
+        access.RecordChange(
+            change.Add, change.NodeId, who, result.Status.ToString(), result.Status == VoterChangeStatus.Done, result.Message);
+        return result;
+    }
+
+    private static async Task<VoterChangeResultDto> MakeAsync(
         IQuorumDescriber quorum, ClusterState cluster, VoterChangeDto change, CancellationToken ct)
     {
         IReadOnlyList<RaftListener> listeners =

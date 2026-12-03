@@ -241,6 +241,9 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             // DescribeQuorum is answered with the leader's view from every broker (#340).
             if (sp.GetService<ClusterController>() is { } controller)
                 raftApiHandler.SetQuorumDescriber(controller);
+
+            // The rights to the quorum and the record of its changes (#347), the same as the gRPC API asks.
+            raftApiHandler.SetQuorumAccess(new QuorumAccess(sp.GetService<IAuthorizer>(), sp.GetService<IAuditLogger>()));
             return raftApiHandler;
         });
 
