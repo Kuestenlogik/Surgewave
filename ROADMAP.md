@@ -129,6 +129,7 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [Kuestenlogik/Surgewave.Bootcamp#2](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/2) **unit-11 lesson-6 has never compiled: SurgewaveAdminClient does not exist** 
 - [Kuestenlogik/Surgewave.Connectors#33](https://github.com/Kuestenlogik/Surgewave.Connectors/issues/33) **Package icon: use Surgewave's generated icon.png instead of the old black-disc copy** 
 - [Kuestenlogik/Surgewave.Governance#4](https://github.com/Kuestenlogik/Surgewave.Governance/issues/4) **The broker plugin is never packaged — only the Control UI plugin is** 
+- [#361](https://github.com/Kuestenlogik/Surgewave/issues/361) **Keep Z.Blazor.Diagrams below 3.0.5 until the SDK moves to 11: 3.0.5's static web assets are lost to a 10.0 SDK** 
 
 ---
 
