@@ -39,6 +39,9 @@ public sealed partial class HeartbeatManager : IAsyncDisposable
 
     // The heartbeat under way to each peer, if any: the next one to a peer is sent when this one is done.
     private readonly ConcurrentDictionary<int, Task> _heartbeatsUnderWay = new();
+
+    // The failure handlers under way, which no health check waits for (#257).
+    private readonly ConcurrentDictionary<Task, byte> _failuresUnderWay = new();
     private readonly Kuestenlogik.Surgewave.Core.Util.ChangeSignal _healthChanged = new();
 
     private CancellationTokenSource? _cts;
@@ -145,6 +148,9 @@ public sealed partial class HeartbeatManager : IAsyncDisposable
             try { await _monitorTask; } catch (OperationCanceledException) { }
         }
 
+        // A failure that was reported is handled to its end, as when the monitor awaited it. Each logs its own error.
+        await Task.WhenAll(_failuresUnderWay.Keys).ConfigureAwait(false);
+
         // Cancelled above; each ends by recording its failure.
         await Task.WhenAll(_heartbeatsUnderWay.Values).ConfigureAwait(false);
 
@@ -217,7 +223,9 @@ public sealed partial class HeartbeatManager : IAsyncDisposable
             try
             {
                 await Task.Delay(1000, ct); // Check every second
-                await CheckBrokerHealthAsync(ct);
+                // Not awaited: the task is the handling of the failures found, and the next check must find a
+                // further one while that runs (#257).
+                _ = CheckBrokerHealthAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -404,34 +412,64 @@ public sealed partial class HeartbeatManager : IAsyncDisposable
     /// One health check: every watched peer that has not answered for the heartbeat timeout, or has failed
     /// <see cref="ClusteringConfig.MaxHeartbeatFailures"/> times in a row, is marked failed and reported.
     /// </summary>
+    /// <returns>
+    /// The handling of the failures this check found. The check itself is over when the method returns.
+    /// </returns>
     /// <remarks>
-    /// Ends with the manager, between two peers as well as between two checks. The handler of a failure is awaited
-    /// here and can run for as long as the controller needs to decide; a check that was in it when the manager was
-    /// stopped used to go on to the next peer afterwards and report that one failed too, on a broker whose shutdown
-    /// had by then taken down what handles a failure.
+    /// Detection does not wait for handling (#257). The handler of a failure can run for as long as the controller
+    /// needs to decide, one commit per partition; it used to be awaited before the next peer was looked at, so a
+    /// second broker that failed meanwhile was found only when the first was dealt with. The controller handles one
+    /// failure after the other all the same, in a queue of its own.
+    /// A manager that has been stopped finds nothing further: its broker is shutting down, and has by then taken down
+    /// what handles a failure.
     /// </remarks>
-    internal async Task CheckBrokerHealthAsync(CancellationToken ct)
+    internal Task CheckBrokerHealthAsync(CancellationToken ct)
     {
+        if (ct.IsCancellationRequested)
+            return Task.FromCanceled(ct);
+
+        var found = new List<Task>();
         foreach (var (brokerId, state) in _brokerHealth)
         {
-            ct.ThrowIfCancellationRequested();
-
-            if (state.ShouldMarkFailed(_config.HeartbeatTimeoutMs) ||
-                state.ConsecutiveFailures >= _config.MaxHeartbeatFailures)
+            if (state.IsAlive &&
+                (state.ShouldMarkFailed(_config.HeartbeatTimeoutMs) ||
+                 state.ConsecutiveFailures >= _config.MaxHeartbeatFailures))
             {
-                if (state.IsAlive)
-                {
-                    state.MarkFailed();
-                    _healthChanged.Notify();
-                    LogBrokerFailed(brokerId, state.TimeSinceLastHeartbeatMs, state.ConsecutiveFailures);
+                state.MarkFailed();
+                _healthChanged.Notify();
+                LogBrokerFailed(brokerId, state.TimeSinceLastHeartbeatMs, state.ConsecutiveFailures);
 
-                    if (OnBrokerFailed != null)
-                    {
-                        await OnBrokerFailed(this, new BrokerHealthEventArgs(brokerId));
-                    }
-                }
+                if (OnBrokerFailed is { } report)
+                    found.Add(ReportFailure(report, brokerId));
             }
         }
+
+        return Task.WhenAll(found);
+    }
+
+    private Task ReportFailure(AsyncEventHandler<BrokerHealthEventArgs> report, int brokerId)
+    {
+        // On a thread of its own: what a handler does before its first await is not to hold up the check either.
+        var handling = Task.Run(async () =>
+        {
+            try
+            {
+                // Every handler's task: awaiting the event itself waits for the last one only.
+                var args = new BrokerHealthEventArgs(brokerId);
+                await Task.WhenAll(report.GetInvocationList()
+                    .Select(handler => ((AsyncEventHandler<BrokerHealthEventArgs>)handler)(this, args))).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                LogFailureHandlingError(brokerId, ex);
+            }
+        }, CancellationToken.None);
+
+        _failuresUnderWay[handling] = 0;
+        _ = handling.ContinueWith(
+            done => _failuresUnderWay.TryRemove(done, out _),
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return handling;
     }
 
     private byte[] SerializeHeartbeatRequest(HeartbeatRequest request, int correlationId)
@@ -547,6 +585,9 @@ public sealed partial class HeartbeatManager : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Error in heartbeat loop")]
     private partial void LogHeartbeatLoopError(Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Error handling the failure of broker {BrokerId}")]
+    private partial void LogFailureHandlingError(int brokerId, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Error in monitor loop")]
     private partial void LogMonitorLoopError(Exception ex);
