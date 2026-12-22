@@ -40,7 +40,10 @@ public sealed class MetadataSnapshotClusterTests(ITestOutputHelper output) : IDi
 
         await admin.CreateTopicsAsync([Topic("kept"), Topic("gone")]);
         await producer.ProduceAsync("kept", new Message<Null, string> { Value = "before" }, ct);
-        await producer.ProduceAsync("gone", new Message<Null, string> { Value = "before" }, ct);
+        // A producer of its own, closed before the topic is deleted: one that knows a topic asks for it again when it is
+        // gone, and the broker makes it anew for a producer that asks.
+        using (var other = new ProducerBuilder<Null, string>(new ProducerConfig { BootstrapServers = bootstrap, Acks = Acks.All }).Build())
+            await other.ProduceAsync("gone", new Message<Null, string> { Value = "before" }, ct);
         Assert.True(await cluster.Brokers.WaitForAsync(() => InSync(cluster, "kept") == 3 && away.LogManager.GetTopicPartitions("gone").Count == 1, Bound));
 
         await cluster.StopAsync(away);
