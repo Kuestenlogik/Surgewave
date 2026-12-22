@@ -115,6 +115,7 @@
     <Project Path="tests/Kuestenlogik.Surgewave.Core.Tests/Kuestenlogik.Surgewave.Core.Tests.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.Protocol.Kafka.Tests/Kuestenlogik.Surgewave.Protocol.Kafka.Tests.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.Transport.Tests/Kuestenlogik.Surgewave.Transport.Tests.csproj" />
+    <Project Path="tests/Kuestenlogik.Surgewave.Client.TrimmedApp/Kuestenlogik.Surgewave.Client.TrimmedApp.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.Protocol.Native.Tests/Kuestenlogik.Surgewave.Protocol.Native.Tests.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.Protocol.Mqtt.Tests/Kuestenlogik.Surgewave.Protocol.Mqtt.Tests.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.Protocol.WebSocket.Tests/Kuestenlogik.Surgewave.Protocol.WebSocket.Tests.csproj" />

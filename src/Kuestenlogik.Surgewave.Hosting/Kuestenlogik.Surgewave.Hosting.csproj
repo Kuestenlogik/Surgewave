@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <Description>ASP.NET Core hosting extensions for Surgewave broker. Provides AddSurgewave() extension methods and appsettings.json configuration binding.</Description>
     <PackageTags>surgewave;kafka;messaging;hosting;aspnetcore;di;dependency-injection</PackageTags>
+    <!-- Carries the embedded broker, which offers the Kafka protocol as well (#130) -->
+    <CarriesKafkaProtocol>true</CarriesKafkaProtocol>
   </PropertyGroup>
 
   <ItemGroup>

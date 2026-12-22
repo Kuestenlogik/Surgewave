@@ -43,6 +43,9 @@ it holds no entries of its own.
    - Recreates `upcoming.md` from `_template.md` for the next round.
    - Re-runs `node scripts/ci/generate-release-notes.mjs` to refresh
      the `RELEASE_NOTES.md` mirror.
+   - Runs `node scripts/public-api.mjs ship`: the public API of the
+     contract assemblies that was new is now the shipped one
+     ([how it works](../contributing/public-api.md)).
 
 ## Front-matter
 

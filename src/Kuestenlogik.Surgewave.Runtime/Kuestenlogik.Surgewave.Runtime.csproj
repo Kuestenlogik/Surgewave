@@ -4,6 +4,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>Surgewave broker runtime - unified startup for embedded and standalone modes. Use for testing or running Surgewave embedded in your application.</Description>
     <PackageTags>surgewave;kafka;streaming;runtime;broker;embedded</PackageTags>
+    <!-- The embedded broker offers the Kafka protocol as well (#130) -->
+    <CarriesKafkaProtocol>true</CarriesKafkaProtocol>
   </PropertyGroup>
 
   <ItemGroup>
