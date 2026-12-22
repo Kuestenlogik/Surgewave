@@ -386,6 +386,13 @@ The failure detector waited for the controller to have dealt with a failed broke
 looked at the next peer. It now reports every failure when it finds it; the controller goes on handling them one after
 the other. A handler that throws is logged and does not end the detector.
 
+### An ACL's host can be a network (#128)
+
+The host of an ACL is matched as a network where it is written as one: `10.0.0.0/8`, `2001:db8::/32`. It was compared
+as text, so such an ACL never matched anybody, and a deny on a network denied nobody. An IPv4 client of a dual-stack
+listener is matched by its IPv4 address. An ACL whose network cannot be read is refused over Kafka, the native protocol
+and REST; one already stored allows nobody and denies everybody. See `docs/security/acl.md`.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

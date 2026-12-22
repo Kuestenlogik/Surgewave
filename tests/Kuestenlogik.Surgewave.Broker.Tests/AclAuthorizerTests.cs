@@ -10,6 +10,78 @@ namespace Kuestenlogik.Surgewave.Broker.Tests;
 [Trait("Category", TestCategories.Unit)]
 public class AclAuthorizerTests
 {
+    #region Host Pattern Tests
+
+    [Theory]
+    [InlineData("10.0.0.0/8", "10.1.2.3", true)]
+    [InlineData("10.0.0.0/8", "11.0.0.1", false)]
+    // The network's own address and the broadcast address are in the range, as in Kafka (KIP-1276).
+    [InlineData("192.168.1.0/24", "192.168.1.0", true)]
+    [InlineData("192.168.1.0/24", "192.168.1.255", true)]
+    [InlineData("192.168.1.0/24", "192.168.2.0", false)]
+    [InlineData("192.168.1.7/32", "192.168.1.7", true)]
+    [InlineData("192.0.0.0/2", "203.0.113.9", true)]
+    // IPv6, and an IPv4 client in the mapped form a dual-stack listener names it by.
+    [InlineData("::1/128", "::1", true)]
+    [InlineData("fd00::/8", "fd12:3456::1", true)]
+    [InlineData("fd00::/8", "fe80::1", false)]
+    [InlineData("10.0.0.0/8", "::ffff:10.1.2.3", true)]
+    [InlineData("10.0.0.0/8", "::ffff:11.0.0.1", false)]
+    [InlineData("10.1.2.3", "::ffff:10.1.2.3", true)]
+    [InlineData("10.0.0.0/8", "::1", false)]
+    // What is no address is in no network.
+    [InlineData("10.0.0.0/8", "*", false)]
+    public void Authorize_HostPattern_HoldsTheClientAgainstIt(string pattern, string client, bool allowed)
+    {
+        var authorizer = new AclAuthorizer(allowIfNoAclFound: false);
+        authorizer.AddAcl(HostAcl(pattern, AclPermission.Allow));
+
+        Assert.Equal(allowed, ReadFrom(authorizer, client));
+    }
+
+    [Theory]
+    [InlineData("10.0.0.0/33")]
+    [InlineData("10.0.0/8/8")]
+    [InlineData("pods/8")]
+    [InlineData("/")]
+    public void Authorize_HostPatternThatIsNoNetwork_FailsClosed(string pattern)
+    {
+        Assert.NotNull(HostAcl(pattern, AclPermission.Allow).Validate());
+
+        var allowing = new AclAuthorizer(allowIfNoAclFound: false);
+        allowing.AddAcl(HostAcl(pattern, AclPermission.Allow));
+        Assert.False(ReadFrom(allowing, "10.1.2.3"));
+
+        // A denial that cannot be held to a host is not dropped: it denies everybody.
+        var denying = new AclAuthorizer(allowIfNoAclFound: false);
+        denying.AddAcl(HostAcl("*", AclPermission.Allow));
+        denying.AddAcl(HostAcl(pattern, AclPermission.Deny));
+        Assert.False(ReadFrom(denying, "10.1.2.3"));
+    }
+
+    [Theory]
+    [InlineData("*")]
+    [InlineData("10.1.2.3")]
+    [InlineData("10.0.0.0/8")]
+    [InlineData("fd00::/8")]
+    public void Validate_HostPattern_Accepted(string pattern) =>
+        Assert.Null(HostAcl(pattern, AclPermission.Allow).Validate());
+
+    private static AclEntry HostAcl(string host, AclPermission permission) => new()
+    {
+        Principal = "User:alice",
+        Host = host,
+        ResourceType = AclResourceType.Topic,
+        ResourceName = "test-topic",
+        Operation = AclOperation.Read,
+        Permission = permission
+    };
+
+    private static bool ReadFrom(AclAuthorizer authorizer, string client) =>
+        authorizer.Authorize("User:alice", client, AclResourceType.Topic, "test-topic", AclOperation.Read).IsAllowed;
+
+    #endregion
+
     #region Basic Authorization Tests
 
     [Fact]

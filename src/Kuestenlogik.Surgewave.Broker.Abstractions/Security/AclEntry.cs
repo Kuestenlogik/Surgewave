@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Text.RegularExpressions;
 
 namespace Kuestenlogik.Surgewave.Broker.Security;
@@ -20,12 +21,18 @@ public sealed record AclEntry
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
+    /// The networks parsed from <see cref="Host"/>, <c>null</c> for one that is none.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, IPNetwork?> NetworkCache = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The principal this ACL applies to (e.g., "User:alice", "User:*")
     /// </summary>
     public required string Principal { get; init; }
 
     /// <summary>
-    /// The host from which access is allowed/denied ("*" for any host)
+    /// The host from which access is allowed/denied: an IP address, a network in CIDR notation
+    /// ("10.0.0.0/8", "fd00::/8"; KIP-1276), or "*" for any host
     /// </summary>
     public string Host { get; init; } = "*";
 
@@ -66,7 +73,7 @@ public sealed record AclEntry
         if (!MatchesPrincipal(principal))
             return false;
 
-        if (Host != "*" && !string.Equals(Host, host, StringComparison.OrdinalIgnoreCase))
+        if (!MatchesHost(host))
             return false;
 
         if (ResourceType != resourceType)
@@ -84,6 +91,41 @@ public sealed record AclEntry
     private bool MatchesPrincipal(string principal) =>
         Principal is "User:*" or "*" ||
         string.Equals(Principal, principal, StringComparison.OrdinalIgnoreCase);
+
+    private bool MatchesHost(string host)
+    {
+        if (Host == "*" || string.Equals(Host, host, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (!Host.Contains('/', StringComparison.Ordinal))
+        {
+            // A listener on both address families names an IPv4 client by its mapped address.
+            return host.StartsWith("::ffff:", StringComparison.OrdinalIgnoreCase)
+                && TryParseClient(host, out var mapped)
+                && IPAddress.TryParse(Host, out var configured)
+                && configured.Equals(mapped);
+        }
+
+        // A network nobody can read restricts nothing it could be held to, so it fails closed: a rule that allows
+        // does not apply, and one that denies applies to every host. Validate refuses it when the rule is made.
+        if (NetworkCache.GetOrAdd(Host, ParseNetwork) is not { } network)
+            return Permission == AclPermission.Deny;
+
+        // As in Kafka, the whole range counts, the network's own address and the broadcast address included.
+        return TryParseClient(host, out var client) && network.Contains(client);
+    }
+
+    private static IPNetwork? ParseNetwork(string text) =>
+        IPNetwork.TryParse(text, out var network) ? network : null;
+
+    private static bool TryParseClient(string host, out IPAddress address)
+    {
+        if (!IPAddress.TryParse(host, out address!))
+            return false;
+        if (address.IsIPv4MappedToIPv6)
+            address = address.MapToIPv4();
+        return true;
+    }
 
     private bool MatchesResource(string resourceName) =>
         PatternType switch
@@ -126,6 +168,9 @@ public sealed record AclEntry
 
         if (string.IsNullOrWhiteSpace(ResourceName))
             return "ResourceName is required";
+
+        if (Host.Contains('/', StringComparison.Ordinal) && ParseNetwork(Host) is null)
+            return $"Invalid host '{Host}': not a network in CIDR notation, such as 10.0.0.0/8 or fd00::/8";
 
         if (PatternType == AclPatternType.Regex)
         {
