@@ -25,8 +25,10 @@ public sealed class WebSocketConsumeLoopTests : IDisposable
         var endpoint = WebSocketAdapterTestHost.GetEndpoint(WebSocketAdapterTestHost.MapEndpoints(adapter), "/consume/");
         var socket = new ScriptedWebSocket();
         var context = WebSocketAdapterTestHost.CreateWebSocketContext(socket, topic);
+        // The client closes once it has both messages.
+        socket.EnqueueText("", gate: socket.WaitForSentFramesAsync(2));
 
-        // The handler runs synchronously up to its first poll delay, so by the time the
+        // The handler runs synchronously up to its first wait, so by the time the
         // invocation returns it has captured start offset 0 (topic does not exist yet).
         var handler = endpoint(context);
 
@@ -34,8 +36,6 @@ public sealed class WebSocketConsumeLoopTests : IDisposable
         await _logManager.AppendBatchAsync(tp, RecordBatchBuilder.BuildAsciiRecordBatch("TAIL-MARKER-A"));
         await _logManager.AppendBatchAsync(tp, RecordBatchBuilder.BuildAsciiRecordBatch("TAIL-MARKER-B"));
 
-        await socket.WaitForSentFramesAsync(2).WaitAsync(TestTimeout);
-        socket.MarkClosed();
         await handler.WaitAsync(TestTimeout);
 
         var frames = socket.SentFrames.Select(WebSocketAdapterTestHost.ParseFrame).ToList();
@@ -79,6 +79,8 @@ public sealed class WebSocketConsumeLoopTests : IDisposable
         var endpoint = WebSocketAdapterTestHost.GetEndpoint(WebSocketAdapterTestHost.MapEndpoints(adapter), "/consume/");
         var socket = new ScriptedWebSocket();
         var context = WebSocketAdapterTestHost.CreateWebSocketContext(socket, "ws-consume-broken");
+        // The client does not close by itself.
+        socket.EnqueueText("", gate: new TaskCompletionSource().Task);
 
         await endpoint(context).WaitAsync(TestTimeout);
 

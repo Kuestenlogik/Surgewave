@@ -11,7 +11,7 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public static class MessageBrowserRestApi
 {
-    public static IEndpointRouteBuilder MapMessageBrowser(this IEndpointRouteBuilder app, LogManager logManager, RecordBatchSerializer serializer)
+    public static IEndpointRouteBuilder MapMessageBrowser(this IEndpointRouteBuilder app, LogManager logManager, IPayloadProducer producer)
     {
         var group = app.MapGroup("/admin/messages")
             .WithTags("Message Browser");
@@ -37,14 +37,14 @@ public static class MessageBrowserRestApi
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapPost("/{topic}", (string topic, ProduceMessageRequest request, CancellationToken ct) =>
-            ProduceMessage(logManager, serializer, topic, request, ct))
+            ProduceMessage(logManager, producer, topic, request, ct))
             .WithName("ProduceMessage")
             .WithSummary("Produce a single message to a topic")
             .Produces<ProduceResultResponse>()
             .ProducesProblem(StatusCodes.Status500InternalServerError);
 
         group.MapPost("/{topic}/batch", (string topic, List<ProduceMessageRequest> requests, CancellationToken ct) =>
-            ProduceBatch(logManager, serializer, topic, requests, ct))
+            ProduceBatch(logManager, producer, topic, requests, ct))
             .WithName("ProduceMessageBatch")
             .WithSummary("Produce a batch of messages to a topic")
             .Produces<List<ProduceResultResponse>>()
@@ -62,7 +62,7 @@ public static class MessageBrowserRestApi
 
     private static async Task<IResult> ProduceMessage(
         LogManager logManager,
-        RecordBatchSerializer serializer,
+        IPayloadProducer producer,
         string topic,
         ProduceMessageRequest request,
         CancellationToken ct)
@@ -72,8 +72,8 @@ public static class MessageBrowserRestApi
             if (RefusalFor(logManager, topic, [request]) is { } refusal)
                 return refusal;
 
-            var result = await ProduceSingleAsync(logManager, serializer, topic, request, ct);
-            return Results.Ok(result);
+            var produced = await ProduceSingleAsync(logManager, producer, topic, request, ct);
+            return produced.IsAppended ? Results.Ok(ResultOf(topic, produced)) : RefusalOf(topic, produced);
         }
         catch (Exception ex)
         {
@@ -83,7 +83,7 @@ public static class MessageBrowserRestApi
 
     private static async Task<IResult> ProduceBatch(
         LogManager logManager,
-        RecordBatchSerializer serializer,
+        IPayloadProducer producer,
         string topic,
         List<ProduceMessageRequest> requests,
         CancellationToken ct)
@@ -97,7 +97,10 @@ public static class MessageBrowserRestApi
             var results = new List<ProduceResultResponse>(requests.Count);
             foreach (var request in requests)
             {
-                results.Add(await ProduceSingleAsync(logManager, serializer, topic, request, ct));
+                var produced = await ProduceSingleAsync(logManager, producer, topic, request, ct);
+                if (!produced.IsAppended)
+                    return RefusalOf(topic, produced);
+                results.Add(ResultOf(topic, produced));
             }
             return Results.Ok(results);
         }
@@ -113,12 +116,13 @@ public static class MessageBrowserRestApi
     {
         foreach (var request in requests)
         {
-            var size = (long)Encoding.UTF8.GetByteCount(request.Key ?? "") + Encoding.UTF8.GetByteCount(request.Value ?? "");
+            var size = (long)Encoding.UTF8.GetByteCount(request.Key ?? "") + Encoding.UTF8.GetByteCount(request.Value ?? "")
+                + RecordHeaders.EncodeText(request.Headers).Length;
             if (logManager.RefusalForSize(topic, size) is { } tooLarge)
                 return Results.Problem(detail: tooLarge, statusCode: StatusCodes.Status413PayloadTooLarge, title: "Message too large");
         }
 
-        if (!CompactedTopicKeys.AreRequiredBy(logManager.GetTopicMetadata(topic)))
+        if (!CompactedTopicKeys.AreRequiredBy(logManager.KnownTopic(topic)))
             return null;
 
         for (var i = 0; i < requests.Count; i++)
@@ -135,35 +139,42 @@ public static class MessageBrowserRestApi
         return null;
     }
 
-    private static async Task<ProduceResultResponse> ProduceSingleAsync(
-        LogManager logManager,
-        RecordBatchSerializer serializer,
-        string topic,
-        ProduceMessageRequest request,
-        CancellationToken ct)
+    // To the leader of the partition, whichever broker is asked (#335). The key chooses the partition as a Kafka
+    // producer's does; records without one are spread.
+    private static ValueTask<PayloadProduceResult> ProduceSingleAsync(
+        LogManager logManager, IPayloadProducer producer, string topic, ProduceMessageRequest request, CancellationToken ct)
     {
-        var metadata = logManager.GetTopicMetadata(topic);
-        var partitionCount = metadata?.PartitionCount ?? 1;
-        var partition = request.Partition is int explicitPartition && explicitPartition >= 0
-            ? explicitPartition
-            : PickPartition(request.Key, partitionCount);
+        var partition = request.Partition is >= 0 ? request.Partition : null;
+        if (partition is null && string.IsNullOrEmpty(request.Key) && logManager.KnownTopic(topic) is { PartitionCount: > 1 } known)
+            partition = Random.Shared.Next(known.PartitionCount);
 
-        var log = logManager.GetOrCreateLog(new TopicPartition { Topic = topic, Partition = partition });
-        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        return producer.ProduceAsync(
+            new PayloadRecord
+            {
+                Topic = topic,
+                Partition = partition,
+                Key = Encoding.UTF8.GetBytes(request.Key ?? ""),
+                Value = Encoding.UTF8.GetBytes(request.Value ?? ""),
+                Headers = RecordHeaders.EncodeText(request.Headers),
+            },
+            ct);
+    }
 
-        var message = new Message
+    private static ProduceResultResponse ResultOf(string topic, PayloadProduceResult produced) =>
+        new(topic, produced.Partition, produced.Offset, DateTimeOffset.FromUnixTimeMilliseconds(produced.Timestamp));
+
+    private static IResult RefusalOf(string topic, PayloadProduceResult produced)
+    {
+        var (status, title) = produced.Status switch
         {
-            Offset = 0,
-            Timestamp = timestamp,
-            Key = request.Key is null ? ReadOnlyMemory<byte>.Empty : Encoding.UTF8.GetBytes(request.Key),
-            Value = request.Value is null ? ReadOnlyMemory<byte>.Empty : Encoding.UTF8.GetBytes(request.Value),
-            Headers = SerializeHeaders(request.Headers)
+            PayloadProduceStatus.UnknownTopic => (StatusCodes.Status404NotFound, "Topic not found"),
+            PayloadProduceStatus.UnknownPartition => (StatusCodes.Status404NotFound, "Partition not found"),
+            PayloadProduceStatus.InvalidRecord => (StatusCodes.Status400BadRequest, "Invalid record"),
+            PayloadProduceStatus.TooLarge => (StatusCodes.Status413PayloadTooLarge, "Message too large"),
+            // The leader may be back, or another one elected, by the next request.
+            _ => (StatusCodes.Status503ServiceUnavailable, "Partition leader not available"),
         };
-
-        var recordBatch = serializer.SerializeMessages([message]);
-        var baseOffset = await log.AppendBatchAsync(recordBatch, ct);
-
-        return new ProduceResultResponse(topic, partition, baseOffset, DateTimeOffset.FromUnixTimeMilliseconds(timestamp));
+        return Results.Problem(detail: produced.Describe(topic), statusCode: status, title: title);
     }
 
     private static IResult GetOffsetForTimestamp(LogManager logManager, string topic, int partition, long timestamp)
@@ -177,65 +188,6 @@ public static class MessageBrowserRestApi
         // A timestamp after the last message → NextOffset, so the UI jumps to the end of the log.
         var offset = log.FindOffsetByTimestamp(timestamp) ?? log.NextOffset;
         return Results.Ok(new OffsetForTimestampResponse(topic, partition, timestamp, offset));
-    }
-
-    /// <summary>
-    /// Deterministic keyed partitioning (FNV-1a over the UTF-8 key) so the same
-    /// key always lands on the same partition across broker restarts —
-    /// string.GetHashCode is randomized per process and unsuitable here.
-    /// Null keys spread randomly like Kafka's round-robin default.
-    /// </summary>
-    private static int PickPartition(string? key, int partitionCount)
-    {
-        if (partitionCount <= 1)
-            return 0;
-
-        if (string.IsNullOrEmpty(key))
-            return Random.Shared.Next(partitionCount);
-
-        var hash = 2166136261u;
-        foreach (var b in Encoding.UTF8.GetBytes(key))
-        {
-            hash ^= b;
-            hash *= 16777619;
-        }
-        return (int)(hash % (uint)partitionCount);
-    }
-
-    /// <summary>
-    /// Serializes string headers into the native-wire header block format
-    /// ([count:int32][keyLen:int32][key][valueLen:int32][value]..., BIG-endian)
-    /// that <see cref="RecordBatchSerializer"/> expects on <see cref="Message.Headers"/>
-    /// (see WriteHeadersFromNativeBlock).
-    /// </summary>
-    private static byte[] SerializeHeaders(Dictionary<string, string>? headers)
-    {
-        if (headers == null || headers.Count == 0)
-            return [];
-
-        var size = 4;
-        foreach (var (key, value) in headers)
-        {
-            size += 8 + Encoding.UTF8.GetByteCount(key) + Encoding.UTF8.GetByteCount(value);
-        }
-
-        var block = new byte[size];
-        var pos = 0;
-        BinaryPrimitives.WriteInt32BigEndian(block.AsSpan(pos), headers.Count);
-        pos += 4;
-
-        foreach (var (key, value) in headers)
-        {
-            var keyLen = Encoding.UTF8.GetBytes(key, block.AsSpan(pos + 4));
-            BinaryPrimitives.WriteInt32BigEndian(block.AsSpan(pos), keyLen);
-            pos += 4 + keyLen;
-
-            var valueLen = Encoding.UTF8.GetBytes(value, block.AsSpan(pos + 4));
-            BinaryPrimitives.WriteInt32BigEndian(block.AsSpan(pos), valueLen);
-            pos += 4 + valueLen;
-        }
-
-        return block;
     }
 
     private static async Task<IResult> GetMessages(

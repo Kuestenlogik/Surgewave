@@ -36,7 +36,9 @@ namespace Kuestenlogik.Surgewave.Protocol.Amqp;
 ///   <item>Channel.Open / OpenOk / Close / CloseOk</item>
 ///   <item>Exchange.Declare / DeclareOk</item>
 ///   <item>Queue.Declare / DeclareOk / Bind / BindOk</item>
-///   <item>Basic.Publish / Consume / ConsumeOk / Deliver / Ack / Nack / Reject</item>
+///   <item>Confirm.Select / SelectOk — a publish is then answered with Basic.Ack once the partition's leader has
+///   appended it, and with Basic.Nack when it was refused</item>
+///   <item>Basic.Qos / QosOk (the prefetch count is not applied) / Publish / Consume / ConsumeOk / Cancel / CancelOk / Deliver / Ack / Nack / Reject</item>
 ///   <item>Heartbeat (both directions)</item>
 /// </list>
 /// </remarks>
@@ -51,6 +53,7 @@ public sealed class AmqpBrokerAdapter : BackgroundService
     private const ushort ClassExchange = 40;
     private const ushort ClassQueue = 50;
     private const ushort ClassBasic = 60;
+    private const ushort ClassConfirm = 85;
 
     private const ushort MethodConnectionStartOk = 11;
     private const ushort MethodConnectionTuneOk = 31;
@@ -66,6 +69,10 @@ public sealed class AmqpBrokerAdapter : BackgroundService
     private const ushort MethodQueueDeclare = 10;
     private const ushort MethodQueueBind = 20;
 
+    private const ushort MethodConfirmSelect = 10;
+
+    private const ushort MethodBasicQos = 10;
+    private const ushort MethodBasicCancel = 30;
     private const ushort MethodBasicPublish = 40;
     private const ushort MethodBasicConsume = 20;
     private const ushort MethodBasicAck = 80;
@@ -76,7 +83,9 @@ public sealed class AmqpBrokerAdapter : BackgroundService
     private readonly LogManager _logManager;
     private readonly IPayloadProducer _producer;
     private readonly IQueueViewManager? _queueViewManager;
+    private readonly ITransactionOutcomes? _outcomes;
     private readonly ILogger<AmqpBrokerAdapter> _logger;
+    private readonly TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TcpListener? _listener;
     private int _activeConnections;
 
@@ -85,8 +94,10 @@ public sealed class AmqpBrokerAdapter : BackgroundService
         LogManager logManager,
         IPayloadProducer producer,
         ILogger<AmqpBrokerAdapter> logger,
-        IQueueViewManager? queueViewManager = null)
+        IQueueViewManager? queueViewManager = null,
+        ITransactionOutcomes? outcomes = null)
     {
+        _outcomes = outcomes;
         _config = config.Value;
         _logManager = logManager;
         _producer = producer;
@@ -99,6 +110,9 @@ public sealed class AmqpBrokerAdapter : BackgroundService
     /// </summary>
     public int ActiveConnections => _activeConnections;
 
+    /// <summary>Completes once the adapter accepts connections on its port; never for a disabled adapter.</summary>
+    public Task Listening => _listening.Task;
+
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -110,6 +124,7 @@ public sealed class AmqpBrokerAdapter : BackgroundService
 
         _listener = new TcpListener(IPAddress.Any, _config.Port);
         _listener.Start();
+        _listening.TrySetResult();
 
         _logger.LogInformation(
             "AMQP 0.9.1 protocol adapter listening on port {Port} (max connections: {MaxConnections})",
@@ -207,16 +222,29 @@ public sealed class AmqpBrokerAdapter : BackgroundService
         }
 
         var reader = new AmqpFrameReader(stream, _config.MaxFrameSize);
-        var writer = new AmqpFrameWriter(stream);
+        var writer = new AmqpFrameWriter(stream, _config.MaxFrameSize);
 
         // Initiate handshake: send Connection.Start
         await writer.WriteConnectionStartAsync(0, ct).ConfigureAwait(false);
 
-        // Per-connection channel map and in-progress publish state
+        // Per-connection channel map; what a channel started ends with it, and with the connection.
         var channels = new Dictionary<ushort, AmqpChannelState>();
-        var pending = new AmqpPendingPublish();
-        var deliveryTagCounter = new AmqpDeliveryTagCounter();
+        using var closing = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            await ServeFramesAsync(reader, writer, channels, closing.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            await closing.CancelAsync().ConfigureAwait(false);
+            foreach (var channel in channels.Values)
+                await CloseChannelAsync(channel).ConfigureAwait(false);
+        }
+    }
 
+    private async Task ServeFramesAsync(
+        AmqpFrameReader reader, AmqpFrameWriter writer, Dictionary<ushort, AmqpChannelState> channels, CancellationToken ct)
+    {
         while (!ct.IsCancellationRequested)
         {
             var frame = await reader.ReadFrameAsync(ct).ConfigureAwait(false);
@@ -230,40 +258,11 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                 continue;
             }
 
-            // Content body frame: accumulate body for the pending publish
-            if (frame.Type == AmqpFrameType.Body && pending.IsActive && pending.Body is not null)
+            // Content header and body frames: the publish of their channel is complete with its last byte
+            if (frame.Type is AmqpFrameType.Header or AmqpFrameType.Body)
             {
-                var bodyOffset = (int)(pending.Body.Length - pending.RemainingBytes);
-                frame.Payload.AsSpan().CopyTo(pending.Body.AsSpan(bodyOffset));
-                pending.RemainingBytes -= frame.Payload.Length;
-
-                if (pending.RemainingBytes <= 0)
-                {
-                    await ProduceToSurgewaveAsync(channels, pending.Channel,
-                        pending.Exchange!, pending.RoutingKey!, pending.Body, ct)
-                        .ConfigureAwait(false);
-                    pending.Reset();
-                }
-                continue;
-            }
-
-            // Content header frame: determine body size for the pending publish
-            if (frame.Type == AmqpFrameType.Header && pending.IsActive)
-            {
-                if (frame.Payload.Length >= 12)
-                {
-                    var bodySize = (long)BinaryPrimitives.ReadUInt64BigEndian(frame.Payload.AsSpan(4, 8));
-                    pending.Body = new byte[bodySize];
-                    pending.RemainingBytes = bodySize;
-
-                    if (bodySize == 0)
-                    {
-                        await ProduceToSurgewaveAsync(channels, pending.Channel,
-                            pending.Exchange!, pending.RoutingKey!, [], ct)
-                            .ConfigureAwait(false);
-                        pending.Reset();
-                    }
-                }
+                if (channels.TryGetValue(frame.Channel, out var publishing) && TakeContent(publishing.Pending, frame))
+                    await ProduceToSurgewaveAsync(publishing, writer, ct).ConfigureAwait(false);
                 continue;
             }
 
@@ -300,11 +299,43 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                     break;
 
                 case ClassBasic:
-                    await HandleBasicMethodAsync(
-                        methodId, frame.Channel, args, channels, writer, pending,
-                        deliveryTagCounter, ct).ConfigureAwait(false);
+                    await HandleBasicMethodAsync(methodId, frame.Channel, args, channels, writer, ct).ConfigureAwait(false);
+                    break;
+
+                case ClassConfirm when methodId == MethodConfirmSelect && channels.TryGetValue(frame.Channel, out var confirming):
+                    // Selecting it again changes nothing.
+                    confirming.Confirmed ??= 0;
+                    // no-wait(1): the client expects no answer
+                    if (args.Length == 0 || (args[0] & 1) == 0)
+                        await writer.WriteConfirmSelectOkAsync(frame.Channel, ct).ConfigureAwait(false);
                     break;
             }
+        }
+    }
+
+    // Whether the publish is complete with this frame. A content frame without a publish before it is passed over.
+    private static bool TakeContent(AmqpPendingPublish pending, AmqpFrame frame)
+    {
+        if (frame.Type == AmqpFrameType.Body)
+            return pending.RemainingBytes > 0 && pending.TakeBody(frame.Payload);
+
+        // class-id(2) + weight(2) + body-size(8) + property flags(2) + property list
+        return pending.AwaitsHeader
+            && frame.Payload.Length >= 14
+            && pending.TakeHeader(
+                BinaryPrimitives.ReadUInt64BigEndian(frame.Payload.AsSpan(4, 8)),
+                AmqpBasicProperties.ToRecordHeaders(frame.Payload.AsMemory(12)));
+    }
+
+    // Ends the channel's consumers and gives back what they were delivered and did not acknowledge, as AMQP says.
+    private async Task CloseChannelAsync(AmqpChannelState channel)
+    {
+        using (channel)
+        {
+            await channel.Closing.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(channel.Consumers.Values.Select(c => c.StopAsync())).ConfigureAwait(false);
+            foreach (var messageId in channel.DeliveryTagToMessageId.Values)
+                _queueViewManager?.Get(ExtractTopicFromMessageId(messageId))?.Nack(messageId, requeue: true);
         }
     }
 
@@ -356,12 +387,13 @@ public sealed class AmqpBrokerAdapter : BackgroundService
         switch (methodId)
         {
             case MethodChannelOpen:
-                channels[channel] = new AmqpChannelState(channel);
+                channels[channel] = new AmqpChannelState(channel, ct);
                 await writer.WriteChannelOpenOkAsync(channel, ct).ConfigureAwait(false);
                 break;
 
             case MethodChannelClose:
-                channels.Remove(channel);
+                if (channels.Remove(channel, out var closed))
+                    await CloseChannelAsync(closed).ConfigureAwait(false);
                 await writer.WriteChannelCloseOkAsync(channel, ct).ConfigureAwait(false);
                 break;
         }
@@ -441,8 +473,6 @@ public sealed class AmqpBrokerAdapter : BackgroundService
         ushort methodId, ushort channel, byte[] args,
         Dictionary<ushort, AmqpChannelState> channels,
         AmqpFrameWriter writer,
-        AmqpPendingPublish pending,
-        AmqpDeliveryTagCounter deliveryTagCounter,
         CancellationToken ct)
     {
         switch (methodId)
@@ -451,10 +481,11 @@ public sealed class AmqpBrokerAdapter : BackgroundService
             {
                 // ticket(2) + exchange(short-string) + routing-key(short-string) + flags(1)
                 var offset = 2;
-                pending.Exchange = ReadShortString(args, offset, out int len1);
+                var exchange = ReadShortString(args, offset, out int len1);
                 offset += 1 + len1;
-                pending.RoutingKey = ReadShortString(args, offset, out _);
-                pending.Channel = channel;
+                var routingKey = ReadShortString(args, offset, out _);
+                if (channels.TryGetValue(channel, out var publishing))
+                    publishing.Pending.Begin(exchange, routingKey);
                 // Header + Body frames follow
                 break;
             }
@@ -465,19 +496,40 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                 var offset = 2;
                 var queueName = ReadShortString(args, offset, out int len1);
                 offset += 1 + len1;
-                var consumerTag = ReadShortString(args, offset, out _);
+                var consumerTag = ReadShortString(args, offset, out int len2);
+                offset += 1 + len2;
+                // no-local(bit 0) + no-ack(bit 1) + exclusive(bit 2) + no-wait(bit 3)
+                var noAck = offset < args.Length && (args[offset] & 0x02) != 0;
 
                 if (string.IsNullOrEmpty(consumerTag))
                     consumerTag = $"amq.ctag.{Guid.NewGuid():N}";
 
-                if (channels.TryGetValue(channel, out var ch))
-                    ch.Consumers[consumerTag] = queueName;
+                if (!channels.TryGetValue(channel, out var ch))
+                    break;
 
                 _logger.LogDebug("AMQP Basic.Consume: tag={Tag} queue={Queue}", consumerTag, queueName);
                 await writer.WriteBasicConsumeOkAsync(channel, consumerTag, ct).ConfigureAwait(false);
 
-                _ = ConsumeLoopAsync(channel, consumerTag, queueName,
-                    channels, writer, deliveryTagCounter.Current, ct);
+                ch.Consumers[consumerTag] = new AmqpConsumer(
+                    ch.Closing.Token, stopping => ConsumeLoopAsync(ch, consumerTag, queueName, noAck, writer, stopping));
+                break;
+            }
+
+            case MethodBasicQos:
+                // prefetch-size(4) + prefetch-count(2) + global(1); a client waits for the answer.
+                await writer.WriteBasicQosOkAsync(channel, ct).ConfigureAwait(false);
+                break;
+
+            case MethodBasicCancel:
+            {
+                // consumer-tag(short-string) + no-wait(1)
+                var consumerTag = ReadShortString(args, 0, out var length);
+                var noWait = args.Length > 1 + length && (args[1 + length] & 0x01) != 0;
+                // What it was delivered stays the channel's, to be acknowledged still.
+                if (channels.TryGetValue(channel, out var ch) && ch.Consumers.Remove(consumerTag, out var cancelled))
+                    await cancelled.StopAsync().ConfigureAwait(false);
+                if (!noWait)
+                    await writer.WriteBasicCancelOkAsync(channel, consumerTag, ct).ConfigureAwait(false);
                 break;
             }
 
@@ -502,10 +554,10 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                                 var view = _queueViewManager.Get(
                                     ExtractTopicFromMessageId(kv.Value));
                                 view?.Ack(kv.Value);
-                                ackCh.DeliveryTagToMessageId.Remove(kv.Key);
+                                ackCh.DeliveryTagToMessageId.TryRemove(kv.Key, out _);
                             }
                         }
-                        else if (ackCh.DeliveryTagToMessageId.Remove(deliveryTag, out var msgId))
+                        else if (ackCh.DeliveryTagToMessageId.TryRemove(deliveryTag, out var msgId))
                         {
                             var view = _queueViewManager.Get(ExtractTopicFromMessageId(msgId));
                             view?.Ack(msgId);
@@ -522,10 +574,10 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                             foreach (var kv in toRemove)
                             {
                                 ackCh.CommittedOffsets[(kv.Value.Topic, kv.Value.Partition)] = kv.Value.Offset;
-                                ackCh.DeliveryTagToOffset.Remove(kv.Key);
+                                ackCh.DeliveryTagToOffset.TryRemove(kv.Key, out _);
                             }
                         }
-                        else if (ackCh.DeliveryTagToOffset.Remove(deliveryTag, out var mapped))
+                        else if (ackCh.DeliveryTagToOffset.TryRemove(deliveryTag, out var mapped))
                         {
                             ackCh.CommittedOffsets[(mapped.Topic, mapped.Partition)] = mapped.Offset;
                         }
@@ -549,7 +601,7 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                     if (_queueViewManager != null)
                     {
                         // QueueView path: nack with or without requeue
-                        if (nackCh.DeliveryTagToMessageId.Remove(deliveryTag, out var msgId))
+                        if (nackCh.DeliveryTagToMessageId.TryRemove(deliveryTag, out var msgId))
                         {
                             var view = _queueViewManager.Get(ExtractTopicFromMessageId(msgId));
                             view?.Nack(msgId, requeue);
@@ -576,7 +628,7 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                                 deliveryTag, channel);
                         }
 
-                        nackCh.DeliveryTagToOffset.Remove(deliveryTag);
+                        nackCh.DeliveryTagToOffset.TryRemove(deliveryTag, out _);
                     }
                 }
                 break;
@@ -592,7 +644,7 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                 {
                     if (_queueViewManager != null)
                     {
-                        if (rejectCh.DeliveryTagToMessageId.Remove(deliveryTag, out var msgId))
+                        if (rejectCh.DeliveryTagToMessageId.TryRemove(deliveryTag, out var msgId))
                         {
                             var view = _queueViewManager.Get(ExtractTopicFromMessageId(msgId));
                             if (view != null)
@@ -629,7 +681,7 @@ public sealed class AmqpBrokerAdapter : BackgroundService
                                 deliveryTag, channel);
                         }
 
-                        rejectCh.DeliveryTagToOffset.Remove(deliveryTag);
+                        rejectCh.DeliveryTagToOffset.TryRemove(deliveryTag, out _);
                     }
                 }
                 break;
@@ -641,169 +693,144 @@ public sealed class AmqpBrokerAdapter : BackgroundService
     // Surgewave produce / consume
     // -------------------------------------------------------------------------
 
-    private async Task ProduceToSurgewaveAsync(
-        Dictionary<ushort, AmqpChannelState> channels,
-        ushort channel,
-        string exchangeName,
-        string routingKey,
-        byte[] body,
-        CancellationToken ct)
+    private async Task ProduceToSurgewaveAsync(AmqpChannelState channel, AmqpFrameWriter writer, CancellationToken ct)
     {
-        if (body.Length == 0) return;
-
-        var exchangeType = AmqpExchangeType.Direct;
-        if (channels.TryGetValue(channel, out var ch) &&
-            ch.Exchanges.TryGetValue(exchangeName, out var et))
-        {
-            exchangeType = et;
-        }
-
+        var (exchangeName, routingKey, body) = (channel.Pending.Exchange, channel.Pending.RoutingKey, channel.Pending.Body);
+        var exchangeType = channel.Exchanges.GetValueOrDefault(exchangeName, AmqpExchangeType.Direct);
         var surgewaveTopic = AmqpTopicMapper.MapToSurgewaveTopic(exchangeName, routingKey, exchangeType);
 
+        var appended = false;
         try
         {
-            // The body is the value of a record, and the routing key its key (#333).
-            var result = await _producer
-                .ProduceAsync(surgewaveTopic, Encoding.UTF8.GetBytes(routingKey), body, ct)
-                .ConfigureAwait(false);
-            if (!result.IsAppended)
+            // The body is the value of a record, and the routing key its key (#333); the properties its headers (#335).
+            var result = await _producer.ProduceAsync(
+                new PayloadRecord
+                {
+                    Topic = surgewaveTopic,
+                    Key = Encoding.UTF8.GetBytes(routingKey),
+                    Value = body,
+                    Headers = channel.Pending.Headers,
+                },
+                ct).ConfigureAwait(false);
+            appended = result.IsAppended;
+            if (appended)
             {
-                // AMQP 0.9.1 answers a publish only on a channel in confirm mode, which this adapter does not have.
+                _logger.LogDebug(
+                    "AMQP PUBLISH {Exchange}/{RoutingKey} → Surgewave topic {Topic} ({Bytes} bytes)",
+                    exchangeName, routingKey, surgewaveTopic, body.Length);
+            }
+            else
+            {
                 _logger.LogWarning(
                     "AMQP PUBLISH {Exchange}/{RoutingKey} refused: {Reason}",
                     exchangeName, routingKey, result.Describe(surgewaveTopic));
-                return;
             }
-
-            _logger.LogDebug(
-                "AMQP PUBLISH {Exchange}/{RoutingKey} → Surgewave topic {Topic} ({Bytes} bytes)",
-                exchangeName, routingKey, surgewaveTopic, body.Length);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             _logger.LogError(ex,
                 "Failed to produce AMQP message to Surgewave topic {Topic}", surgewaveTopic);
         }
+
+        // AMQP 0.9.1 answers a publish only on a channel in confirm mode.
+        if (channel.Confirmed is not { } last)
+            return;
+        channel.Confirmed = last + 1;
+        if (appended)
+            await writer.WriteBasicAckAsync(channel.ChannelNumber, last + 1, ct: ct).ConfigureAwait(false);
+        else
+            await writer.WriteBasicNackAsync(channel.ChannelNumber, last + 1, ct).ConfigureAwait(false);
     }
 
     private async Task ConsumeLoopAsync(
-        ushort channel,
-        string consumerTag,
-        string queueName,
-        Dictionary<ushort, AmqpChannelState> channels,
-        AmqpFrameWriter writer,
-        ulong startDeliveryTag,
-        CancellationToken ct)
+        AmqpChannelState channel, string consumerTag, string queueName, bool noAck, AmqpFrameWriter writer, CancellationToken ct)
     {
         // Resolve Surgewave topic: queue → consumer group → use group name as topic
-        var surgewaveTopic = queueName;
-        if (channels.TryGetValue(channel, out var ch) &&
-            ch.Queues.TryGetValue(queueName, out var mapped))
-        {
-            surgewaveTopic = mapped;
-        }
-
-        var tp = new TopicPartition { Topic = surgewaveTopic, Partition = 0 };
-        var deliveryTag = startDeliveryTag;
+        var surgewaveTopic = channel.Queues.GetValueOrDefault(queueName, queueName);
+        // The rest not on the caller, which reads the connection's frames.
+        await Task.Yield();
 
         _logger.LogDebug("AMQP consume loop started: tag={Tag} topic={Topic}", consumerTag, surgewaveTopic);
 
-        // QueueView path: use visibility-timeout + requeue semantics
-        if (_queueViewManager != null)
+        // QueueView path: visibility-timeout + requeue semantics. Fallback path: direct log reads (no requeue support).
+        var view = _queueViewManager?.GetOrCreate(surgewaveTopic);
+        var reader = view is null ? new TopicReader(_logManager, surgewaveTopic, outcomes: _outcomes) : null;
+        while (!ct.IsCancellationRequested)
         {
-            var log = _logManager.GetOrCreateLog(tp);
-            var view = _queueViewManager.GetOrCreate(surgewaveTopic, log);
-
-            while (!ct.IsCancellationRequested)
+            try
             {
-                try
-                {
-                    var messages = await view.ReceiveAsync(
-                        partition: 0,
-                        maxMessages: 10,
-                        consumerId: consumerTag,
-                        ct: ct).ConfigureAwait(false);
-
-                    if (messages.Count == 0)
-                    {
-                        await Task.Delay(100, ct).ConfigureAwait(false);
-                        continue;
-                    }
-
-                    foreach (var msg in messages)
-                    {
-                        deliveryTag++;
-
-                        // Map deliveryTag → QueueView messageId for Ack/Nack/Reject
-                        if (channels.TryGetValue(channel, out var chState))
-                            chState.DeliveryTagToMessageId[deliveryTag] = msg.MessageId;
-
-                        await writer.WriteBasicDeliverAsync(
-                            channel, consumerTag, deliveryTag,
-                            redelivered: msg.DeliveryCount > 1,
-                            exchange: "",
-                            routingKey: queueName,
-                            body: msg.Body,
-                            ct: ct).ConfigureAwait(false);
-                    }
-                }
-                catch (OperationCanceledException) { break; }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "AMQP consume loop (QueueView) error: tag={Tag}", consumerTag);
-                    await Task.Delay(1000, ct).ConfigureAwait(false);
-                }
+                if (view is not null)
+                    await DeliverFromViewAsync(channel, view, consumerTag, queueName, noAck, writer, ct).ConfigureAwait(false);
+                else
+                    await DeliverFromLogAsync(channel, reader!, surgewaveTopic, consumerTag, queueName, noAck, writer, ct).ConfigureAwait(false);
             }
-        }
-        else
-        {
-            // Fallback path: direct log reads with offset tracking (no requeue support)
-            long readOffset = 0;
-
-            while (!ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
             {
-                try
-                {
-                    var batches = await _logManager
-                        .ReadBatchesAsync(tp, readOffset, maxBytes: 65536, cancellationToken: ct)
-                        .ConfigureAwait(false);
-
-                    if (batches.Count == 0)
-                    {
-                        await Task.Delay(100, ct).ConfigureAwait(false);
-                        continue;
-                    }
-
-                    // A delivery is a record's value, not a batch of the log (#333).
-                    foreach (var record in LogRecords.From(batches, readOffset))
-                    {
-                        deliveryTag++;
-
-                        // Track deliveryTag → Surgewave offset for Ack-based offset commit
-                        if (channels.TryGetValue(channel, out var chState))
-                            chState.DeliveryTagToOffset[deliveryTag] = (surgewaveTopic, 0, record.Offset);
-
-                        await writer.WriteBasicDeliverAsync(
-                            channel, consumerTag, deliveryTag,
-                            redelivered: false,
-                            exchange: "",
-                            routingKey: queueName,
-                            body: record.Value.ToArray(),
-                            ct: ct).ConfigureAwait(false);
-                    }
-
-                    readOffset = LogRecords.NextOffset(batches, readOffset);
-                }
+                // The connection is gone, or the broker's logs are; the connection's own loop ends the channel.
+                _logger.LogDebug(ex, "AMQP consume loop has nobody to deliver to: tag={Tag}", consumerTag);
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "AMQP consume loop error: tag={Tag}", consumerTag);
+                try { await Task.Delay(1000, ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) { break; }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "AMQP consume loop (fallback) error: tag={Tag}", consumerTag);
-                    await Task.Delay(1000, ct).ConfigureAwait(false);
-                }
             }
         }
 
         _logger.LogDebug("AMQP consume loop ended: tag={Tag}", consumerTag);
+    }
+
+    private static async Task DeliverFromViewAsync(
+        AmqpChannelState channel, IQueueView view, string consumerTag, string queueName, bool noAck, AmqpFrameWriter writer, CancellationToken ct)
+    {
+        var messages = await view.ReceiveNextAsync(maxMessages: 10, consumerId: consumerTag, ct: ct).ConfigureAwait(false);
+        // Mapped before the first is sent, so a channel that closes meanwhile gives them all back. A consumer cancelled
+        // meanwhile gets them still: only the channel's end stops the sending.
+        var deliveries = messages.Select(m => (Tag: channel.DeliveryTags.Next(), Message: m)).ToList();
+        foreach (var (tag, message) in deliveries)
+            channel.DeliveryTagToMessageId[tag] = message.MessageId;
+
+        foreach (var (tag, message) in deliveries)
+        {
+            await writer.WriteBasicDeliverAsync(
+                channel.ChannelNumber, consumerTag, tag,
+                redelivered: message.DeliveryCount > 1,
+                exchange: "",
+                routingKey: queueName,
+                body: message.Body,
+                properties: AmqpBasicProperties.FromRecordHeaders(message.Headers, message.Timestamp),
+                ct: channel.Closing.Token).ConfigureAwait(false);
+
+            // A consumer that asked for no acknowledgements sends none: the message is done with its delivery.
+            if (noAck && channel.DeliveryTagToMessageId.TryRemove(tag, out _))
+                view.Ack(message.MessageId);
+        }
+    }
+
+    // A delivery is a record's value, not a batch of the log (#333).
+    private static async Task DeliverFromLogAsync(
+        AmqpChannelState channel, TopicReader reader, string topic, string consumerTag, string queueName, bool noAck,
+        AmqpFrameWriter writer, CancellationToken ct)
+    {
+        var (partition, records) = await reader.ReadAsync(cancellationToken: ct).ConfigureAwait(false);
+        foreach (var record in records)
+        {
+            // Track deliveryTag → Surgewave offset for Ack-based offset commit
+            var tag = channel.DeliveryTags.Next();
+            if (!noAck)
+                channel.DeliveryTagToOffset[tag] = (topic, partition, record.Offset);
+
+            await writer.WriteBasicDeliverAsync(
+                channel.ChannelNumber, consumerTag, tag,
+                redelivered: false,
+                exchange: "",
+                routingKey: queueName,
+                body: record.Value,
+                properties: AmqpBasicProperties.FromRecordHeaders(record.Headers, record.Timestamp),
+                ct: channel.Closing.Token).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

@@ -21,6 +21,12 @@ public interface IQueueViewManager
     IQueueView GetOrCreate(string topic, IPartitionLog log);
 
     /// <summary>
+    /// Gets or creates the <see cref="IQueueView"/> of a topic over the partitions this broker holds of it (#335),
+    /// those it gets later included; the topic need not exist yet.
+    /// </summary>
+    IQueueView GetOrCreate(string topic);
+
+    /// <summary>
     /// Returns the <see cref="IQueueView"/> for <paramref name="topic"/>, or <c>null</c> if none exists.
     /// </summary>
     IQueueView? Get(string topic);

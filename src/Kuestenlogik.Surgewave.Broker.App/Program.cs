@@ -692,8 +692,9 @@ builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Clustering.Reassi
     sp.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentConfig>()));
 builder.Services.AddSingleton(sp => new RecordBatchSerializer(
     sp.GetRequiredService<ILogger<RecordBatchSerializer>>()));
-// #333 — the produce path of the adapters that are handed a payload and not a record batch (MQTT, AMQP, WebSocket),
-// with what the other produce paths are told: who leads a partition and whether a topic is created on first use.
+// #333 — the produce path of those that are handed a payload and not a record batch (MQTT, AMQP, WebSocket, gRPC, REST,
+// GraphQL), with what the other produce paths are told: who leads a partition and whether a topic is created on first
+// use. A client of theirs knows no leaders, so a record for a partition led elsewhere is handed on (#335).
 builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Storage.IPayloadProducer>(sp =>
 {
     var brokerConfig = sp.GetRequiredService<BrokerConfig>();
@@ -706,6 +707,10 @@ builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Storage.IPayloadProduc
             DefaultNumPartitions = brokerConfig.DefaultNumPartitions,
             DefaultReplicationFactor = brokerConfig.DefaultReplicationFactor,
             IsNotLedHere = leadership.IsNotLedHere,
+            AppendAtLeader = new NativeRecordForwarder(
+                sp.GetRequiredService<ConnectionPool>(), sp.GetRequiredService<ClusterState>(),
+                sp.GetRequiredService<ClusteringConfig>().BrokerId,
+                sp.GetRequiredService<ILogger<NativeRecordForwarder>>()).AppendAsync,
         },
         sp.GetRequiredService<RecordBatchSerializer>(),
         sp.GetService<TimeProvider>());
@@ -830,6 +835,8 @@ builder.Services.AddSingleton(sp =>
     return new ProducerStateManager(new ProducerIdBlocks(config.BrokerId, config.DataDirectory));
 });
 builder.Services.AddSingleton(sp => new TransactionIndex());
+// #335 — the queue view and the AMQP and WebSocket adapters hand out committed records alone.
+builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes>(sp => sp.GetRequiredService<TransactionIndex>());
 // Transaction state lives in __transaction_state (#197): this broker coordinates the transactional ids of the
 // partitions it leads, read when it takes a partition over.
 builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Broker.Transactions.TransactionStateLog(
@@ -1206,7 +1213,8 @@ var recordBatchSerializer = app.Services.GetRequiredService<RecordBatchSerialize
 var offsetStore = app.Services.GetRequiredService<OffsetStore>();
 
 // Register gRPC service implementations with required dependencies
-ProducerServiceImplHolder.Instance = new ProducerServiceImpl(logManager, recordBatchSerializer.SerializeMessages);
+var payloadProducer = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Storage.IPayloadProducer>();
+ProducerServiceImplHolder.Instance = new ProducerServiceImpl(payloadProducer);
 // Offsets through the group's coordinator, as the Kafka path's OffsetCommit and OffsetFetch (#221).
 var grpcGroupOffsets = new Kuestenlogik.Surgewave.Api.Grpc.Server.GroupOffsets(
     app.Services.GetRequiredService<Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupCoordinator>(),
@@ -1894,7 +1902,7 @@ if (activatedFeatures.Contains("Surgewave.Api.GraphQL"))
     var graphqlBrokerServiceLogger = app.Services.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Api.GraphQL.Services.GraphQLBrokerService>>();
     var graphqlBrokerService = new Kuestenlogik.Surgewave.Api.GraphQL.Services.GraphQLBrokerService(
         logManager,
-        serializeMessages: recordBatchSerializer.SerializeMessages,
+        payloadProducer,
         listGroups: () => nativeGroupCoordinator.ListGroups()
             .Select(g => new Kuestenlogik.Surgewave.Api.GraphQL.Services.GroupInfoDto(g.GroupId, g.State, 0, g.ProtocolType))
             .ToList(),
@@ -2097,7 +2105,7 @@ logger.LogInformation("  - Bandwidth Quota API: {Host}:{GrpcPort}/api/quotas/ban
     config.Host, config.GrpcPort, config.BandwidthQuota.Enabled ? "" : " (disabled)");
 
 // Map Message Browser REST API (read + produce + offset-for-timestamp)
-app.MapMessageBrowser(logManager, recordBatchSerializer);
+app.MapMessageBrowser(logManager, payloadProducer);
 logger.LogInformation("  - Message Browser:     {Host}:{GrpcPort}/admin/messages", config.Host, config.GrpcPort);
 
 // Map Queue Inspector REST API (QueueViewManager is always-on)

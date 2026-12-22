@@ -1,98 +1,47 @@
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
-using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
-using Google.Protobuf;
-using CoreTopicPartition = Kuestenlogik.Surgewave.Core.Models.TopicPartition;
 
 namespace Kuestenlogik.Surgewave.Api.Grpc.Server;
 
 /// <summary>
-/// Delegate for serializing messages to Kafka record batch format.
-/// </summary>
-public delegate byte[] SerializeMessagesDelegate(List<Message> messages);
-
-/// <summary>
-/// gRPC ProducerService implementation
+/// gRPC ProducerService implementation. A record goes to the leader of its partition, whichever broker is asked (#335).
 /// </summary>
 public class ProducerServiceImpl : ProducerService.ProducerServiceBase
 {
-    private readonly LogManager _logManager;
-    private readonly SerializeMessagesDelegate _serializeMessages;
+    private readonly IPayloadProducer _producer;
 
-    public ProducerServiceImpl(LogManager logManager, SerializeMessagesDelegate serializeMessages)
+    public ProducerServiceImpl(IPayloadProducer producer)
     {
-        _logManager = logManager;
-        _serializeMessages = serializeMessages;
+        _producer = producer;
     }
 
     public override async Task<ProduceResponse> Produce(ProduceRequest request, ServerCallContext context)
     {
         try
         {
-            var topicPartition = new CoreTopicPartition
-            {
-                Topic = request.Topic,
-                Partition = request.Partition
-            };
-
-            // A compacted topic takes no record without a key (#329): asked before the log is touched, because the
-            // batch is written here and not by the client, whose batch the Kafka path checks (#323).
-            if (CompactedTopicKeys.Refuses(_logManager.GetTopicMetadata(request.Topic), request.Record?.Key?.Memory ?? default))
-            {
-                return new ProduceResponse
-                {
-                    Topic = request.Topic,
-                    Partition = request.Partition,
-                    Offset = -1,
-                    Status = ResponseStatusFactory.Error(ErrorCode.InvalidRecord, CompactedTopicKeys.Refusal)
-                };
-            }
-
-            if (_logManager.RefusalForSize(request.Topic, (request.Record?.Key?.Length ?? 0L) + (request.Record?.Value?.Length ?? 0)) is { } tooLarge)
-            {
-                return new ProduceResponse
-                {
-                    Topic = request.Topic,
-                    Partition = request.Partition,
-                    Offset = -1,
-                    Status = ResponseStatusFactory.Error(ErrorCode.MessageTooLarge, tooLarge)
-                };
-            }
-
-            var log = _logManager.GetOrCreateLog(topicPartition);
-
-            if (log == null)
-            {
-                return new ProduceResponse
-                {
-                    Topic = request.Topic,
-                    Partition = request.Partition,
-                    Offset = -1,
-                    Status = ResponseStatusFactory.TopicNotFound(request.Topic, request.Partition)
-                };
-            }
-
             var record = request.Record;
-            var message = new Message
-            {
-                Offset = 0,
-                Timestamp = record?.Timestamp > 0 ? record.Timestamp : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                Key = record?.Key?.ToByteArray() ?? [],
-                Value = record?.Value?.ToByteArray() ?? [],
-                Headers = record?.Headers != null ? HeaderSerializer.Serialize(record.Headers) : []
-            };
-
-            var recordBatch = _serializeMessages([message]);
-            var baseOffset = await log.AppendBatchAsync(recordBatch, context.CancellationToken);
+            var result = await _producer.ProduceAsync(
+                new PayloadRecord
+                {
+                    Topic = request.Topic,
+                    Partition = request.Partition,
+                    Key = record?.Key?.ToByteArray() ?? [],
+                    Value = record?.Value?.ToByteArray() ?? [],
+                    Headers = record?.Headers != null ? HeaderSerializer.Serialize(record.Headers) : [],
+                    Timestamp = record?.Timestamp > 0 ? record.Timestamp : null,
+                },
+                context.CancellationToken);
 
             return new ProduceResponse
             {
                 Topic = request.Topic,
                 Partition = request.Partition,
-                Offset = baseOffset,
-                Timestamp = message.Timestamp,
-                Status = ResponseStatusFactory.Success
+                Offset = result.Offset,
+                Timestamp = result.Timestamp,
+                Status = result.IsAppended
+                    ? ResponseStatusFactory.Success
+                    : ResponseStatusFactory.Error(ErrorCodeOf(result.Status), result.Describe(request.Topic))
             };
         }
         catch (Exception ex)
@@ -106,6 +55,15 @@ public class ProducerServiceImpl : ProducerService.ProducerServiceBase
             };
         }
     }
+
+    private static ErrorCode ErrorCodeOf(PayloadProduceStatus status) => status switch
+    {
+        PayloadProduceStatus.UnknownTopic or PayloadProduceStatus.UnknownPartition => ErrorCode.UnknownTopicOrPartition,
+        PayloadProduceStatus.NotLeader => ErrorCode.NotLeaderForPartition,
+        PayloadProduceStatus.InvalidRecord => ErrorCode.InvalidRecord,
+        PayloadProduceStatus.TooLarge => ErrorCode.MessageTooLarge,
+        _ => ErrorCode.Unknown,
+    };
 
     public override async Task<ProduceBatchResponse> ProduceBatch(
         IAsyncStreamReader<ProduceRequest> requestStream,

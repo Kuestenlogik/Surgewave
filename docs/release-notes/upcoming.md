@@ -972,6 +972,36 @@ A writer goes on in the call of the write worker that tells it the outcome. One 
 there — an embedded broker stopped right after a produce — made the worker wait for itself until 30 seconds were over.
 It no longer does.
 
+### MQTT, AMQP, WebSocket, gRPC, REST and GraphQL write and read whole topics (#335)
+
+The adapters of these protocols wrote every record to partition 0, and read no other. They share one producer now,
+with these rules:
+
+- A record with a key goes to the partition Kafka's own clients choose for the key; one without a key to partition 0.
+- Where another broker leads the partition, the record is handed on to it over the inter-broker port, with the new
+  request `InterBrokerForwardRecords`. Before, it was refused, or written to a follower's log.
+- A topic that does not exist is created only where `AutoCreateTopics` is on, a partition the topic does not have is
+  refused, and so is a record larger than the topic allows. gRPC, REST and GraphQL did not ask.
+
+AMQP and WebSocket consumers, and queue views, get the records of all partitions. They wait for the next record
+instead of polling for it, hold back the records of an open transaction, and do not deliver those of an aborted one.
+
+What else changed by protocol:
+
+- **AMQP**: message properties and the `headers` table are record headers, and arrive with the message. Publisher
+  confirms (`confirm.select`) are answered with `basic.ack` or `basic.nack`. `basic.qos` and `basic.cancel` are
+  answered; a client waited for that forever. What a consumer did not acknowledge is redelivered when its channel
+  closes. A body larger than the frame size arrives, and so does an empty one.
+- **MQTT**: user properties, content type, response topic and correlation data are record headers.
+- **WebSocket**: a consumed message has its `headers`, `topic:partition` names one partition's start in `offsets`,
+  and a client that closes is noticed at once.
+- **Queue views**: a dead letter keeps the key and the headers of its message.
+
+**What to look at when upgrading.** Records with a key that these protocols write to a topic of several partitions no
+longer all land in partition 0, so a consumer that read only that partition misses some. REST placed keys with a hash
+of its own, and uses Kafka's now: a key may go to another partition than before. During a rolling upgrade, a broker
+of the earlier release does not take records handed on to it, and the publish is refused.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

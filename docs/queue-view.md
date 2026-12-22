@@ -52,8 +52,10 @@ and by AMQP clients (using ack/nack/visibility) simultaneously.
 ### What a message is
 
 A message is one record of the log: its body is the record's value, and its offset the record's. Every record of
-a batch is a message of its own, and a transaction's markers are none. A message that goes to the dead-letter
-topic is written there as a record with the same value.
+a batch is a message of its own, and a transaction's markers are none. A queue holds the records of every partition of
+its topic, in order within a partition. The records of an open transaction become messages once it commits, and those
+of an aborted one never do. A message that goes to the dead-letter topic is written there as a record with the same
+key, value and headers.
 
 ### Visibility Timeout
 
@@ -209,7 +211,7 @@ The following AMQP features are not currently supported:
 | Per-message TTL | Not supported — visibility timeout applies globally to all messages on the topic |
 | Exchange routing (fanout, topic, headers) | Exchanges are accepted and mapped to Surgewave topics; full routing-key pattern matching is not implemented |
 | Queue TTL / auto-delete | Not supported |
-| Publisher confirms (`Basic.Confirm`) | Not supported |
+| Publisher confirms (`Confirm.Select`) | Supported by the adapter, see [AMQP adapter](amqp-adapter.md#publisher-confirms) |
 | Per-consumer prefetch (`Basic.Qos`) | Not enforced — `MaxInFlightPerConsumer` is a soft cap |
 | Multiple queues on one channel | The adapter tracks one active consumer tag per channel |
 | Transaction semantics (`Tx.*`) | Not supported |
@@ -293,13 +295,13 @@ flowchart TB
     Client["AMQP Client<br/>(RabbitMQ SDK, etc.)"]
     Adapter["AmqpBrokerAdapter<br/>(Protocol.Amqp)<br/>BackgroundService, one per connection"]
     Manager["QueueViewManager<br/>(Broker.Queue)<br/>Registry: ConcurrentDictionary&lt;topic, QueueView&gt;<br/>IAsyncDisposable"]
-    View["QueueView (Broker.Queue)<br/>IQueueView implementation<br/>_inFlight: ConcurrentDictionary&lt;messageId, InFlightMessage&gt;<br/>_redeliveryQueue: ConcurrentQueue&lt;InFlightMessage&gt;<br/>_committedOffsets: ConcurrentDictionary&lt;partition, long&gt;<br/>_readOffsets: ConcurrentDictionary&lt;partition, long&gt;<br/>_cleanupTimer: System.Threading.Timer"]
+    View["QueueView (Broker.Queue)<br/>IQueueView implementation<br/>_inFlight: ConcurrentDictionary&lt;messageId, InFlightMessage&gt;<br/>_redeliveryQueues: ConcurrentDictionary&lt;partition, ConcurrentQueue&lt;InFlightMessage&gt;&gt;<br/>_committedOffsets: ConcurrentDictionary&lt;partition, long&gt;<br/>_readOffsets: ConcurrentDictionary&lt;partition, long&gt;<br/>_cleanupTimer: System.Threading.Timer"]
     Log["Surgewave Partition Log (Core.Storage)<br/>Immutable append-only log<br/>Unchanged by QueueView operations"]
 
     Client -->|AMQP 0.9.1 over TCP (port 5672)| Adapter
-    Adapter -->|GetOrCreate(topic, log)<br/>ReceiveAsync / Ack / Nack / RejectAsync| Manager
+    Adapter -->|GetOrCreate(topic)<br/>ReceiveNextAsync / Ack / Nack / RejectAsync| Manager
     Manager -->|one QueueView per enrolled topic| View
-    View -->|IPartitionLog.ReadBatchesAsync<br/>LogManager.AppendBatchAsync (DLQ writes)| Log
+    View -->|IPartitionLog.ReadBatchesAsync<br/>IPayloadProducer.ProduceAsync (DLQ writes)| Log
 ```
 
 ### Internal Data Structures
@@ -307,7 +309,7 @@ flowchart TB
 | Field | Type | Purpose |
 |-------|------|---------|
 | `_inFlight` | `ConcurrentDictionary<string, InFlightMessage>` | Tracks all messages currently delivered but not yet acknowledged. Keyed by `{topic}-{partition}-{offset}`. |
-| `_redeliveryQueue` | `ConcurrentQueue<InFlightMessage>` | FIFO queue of messages eligible for immediate redelivery (nacked with requeue or returned from visibility timeout). Drained before reading new messages from the log. |
+| `_redeliveryQueues` | `ConcurrentDictionary<int, ConcurrentQueue<InFlightMessage>>` | Per-partition FIFO queue of messages eligible for immediate redelivery (nacked with requeue or returned from visibility timeout). Drained before reading new messages from the log. |
 | `_committedOffsets` | `ConcurrentDictionary<int, long>` | Per-partition highest acknowledged offset. Only moves forward. |
 | `_readOffsets` | `ConcurrentDictionary<int, long>` | Per-partition next log offset to read. Starts at `LogStartOffset`. |
 
@@ -318,7 +320,7 @@ A `System.Threading.Timer` fires every `CleanupInterval` (default 10 s). On each
 1. Snapshot all keys from `_inFlight` where `ExpiresAt <= UtcNow`.
 2. For each expired key, remove from `_inFlight` atomically.
 3. If `DeliveryCount >= MaxDeliveryCount`, add to a DLQ candidate list.
-4. Otherwise, enqueue back into `_redeliveryQueue`.
+4. Otherwise, enqueue back into the redelivery queue of its partition.
 5. Route DLQ candidates to the dead-letter topic via a fire-and-forget `Task.Run`.
 
 The snapshot-then-remove pattern avoids modifying the dictionary while enumerating it.
@@ -328,7 +330,7 @@ The snapshot-then-remove pattern avoids modifying the dictionary while enumerati
 All public methods are safe to call from concurrent request handlers:
 
 - `_inFlight` and `_committedOffsets` use `ConcurrentDictionary` with lock-free read paths.
-- `_redeliveryQueue` is a `ConcurrentQueue` — all enqueue/dequeue operations are atomic.
+- The redelivery queues are `ConcurrentQueue`s — all enqueue/dequeue operations are atomic.
 - `_readOffsets` updates are per-partition; concurrent single-partition access from the same consumer
   tag is single-threaded by design (one consume loop per consumer tag).
 - `QueueViewManager._views` is a `ConcurrentDictionary` — `GetOrCreate` is atomic.
