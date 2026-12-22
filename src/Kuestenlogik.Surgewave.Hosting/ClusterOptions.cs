@@ -6,7 +6,8 @@ namespace Kuestenlogik.Surgewave.Hosting;
 public sealed class ClusterOptions
 {
     /// <summary>
-    /// Enable cluster mode.
+    /// Whether the broker is one of a cluster: <see cref="Nodes"/>, <see cref="ControllerQuorumVoters"/> and
+    /// <see cref="ReplicationPort"/> are used only then.
     /// </summary>
     public bool Enabled { get; set; }
 
@@ -16,10 +17,15 @@ public sealed class ClusterOptions
     public string? ClusterId { get; set; }
 
     /// <summary>
-    /// Other broker nodes in the cluster.
-    /// Format: "brokerId:host:port" or "host:port".
+    /// The other brokers of the cluster, each as "brokerId:host:port:replicationPort".
     /// </summary>
     public List<string> Nodes { get; set; } = [];
+
+    /// <summary>
+    /// The brokers that vote on metadata, each as "brokerId@host:replicationPort", the same on every broker. Required
+    /// as soon as <see cref="Nodes"/> names another broker.
+    /// </summary>
+    public List<string> ControllerQuorumVoters { get; set; } = [];
 
     /// <summary>
     /// Replication port for inter-broker communication.

@@ -253,6 +253,8 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     public void SetRaftNode(RaftNode raftNode)
     {
         _raftNode = raftNode;
+        if (_clusterIdentity is { } identity)
+            raftNode.SetClusterIdentity(identity);
 
         // Subscribe to quorum lost event for controller-level handling
         _raftNode.OnQuorumLost += HandleRaftQuorumLost;

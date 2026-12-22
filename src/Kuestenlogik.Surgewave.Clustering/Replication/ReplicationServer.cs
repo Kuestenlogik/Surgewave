@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Net;
+using System.Text;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.InterBroker;
 using Kuestenlogik.Surgewave.Clustering.Raft;
@@ -313,13 +314,23 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         var lastLogIndex = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset, 8));
         offset += 8;
         var lastLogTerm = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
+        var clusterId = ReadClusterId(data, offset + 4);
 
         return new ReplicationRequest
         {
             ApiKey = RequestVoteApiKey,
             CorrelationId = correlationId,
-            RequestVoteRequest = new RequestVoteRequest(term, candidateId, lastLogIndex, lastLogTerm)
+            RequestVoteRequest = new RequestVoteRequest(term, candidateId, lastLogIndex, lastLogTerm, clusterId)
         };
+    }
+
+    // What follows a vote request's fields: nothing from a broker of a version before #245, which names no cluster.
+    private static string? ReadClusterId(byte[] data, int offset)
+    {
+        if (data.Length < offset + 2)
+            return null;
+        var length = BinaryPrimitives.ReadInt16BigEndian(data.AsSpan(offset, 2));
+        return length < 0 || data.Length < offset + 2 + length ? null : Encoding.UTF8.GetString(data, offset + 2, length);
     }
 
     private static ReplicationRequest ParsePreVoteRequest(byte[] data, int offset, int correlationId)
@@ -331,12 +342,13 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         var lastLogIndex = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset, 8));
         offset += 8;
         var lastLogTerm = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
+        var clusterId = ReadClusterId(data, offset + 4);
 
         return new ReplicationRequest
         {
             ApiKey = PreVoteApiKey,
             CorrelationId = correlationId,
-            PreVoteRequest = new PreVoteRequest(proposedTerm, candidateId, lastLogIndex, lastLogTerm)
+            PreVoteRequest = new PreVoteRequest(proposedTerm, candidateId, lastLogIndex, lastLogTerm, clusterId)
         };
     }
 

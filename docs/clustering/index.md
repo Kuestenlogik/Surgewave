@@ -93,6 +93,10 @@ after `initial.broker.registration.timeout.ms`. Mind that a broker that exits is
 metadata log for `BrokerSessionTimeoutMs`: the controller fences it by then, and what the broker still knows may be
 out of date. It is ready again as soon as it follows a leader and is unfenced.
 
+A broker belongs to one cluster. The id of the cluster is in the metadata log, and every broker keeps it in
+`cluster.id` in its data directory; a broker that brings another id is refused when it registers, and the voters
+refuse it their vote. A broker that has no id yet takes the one it finds.
+
 ## Cluster Settings
 
 | Setting | Default | Description |
