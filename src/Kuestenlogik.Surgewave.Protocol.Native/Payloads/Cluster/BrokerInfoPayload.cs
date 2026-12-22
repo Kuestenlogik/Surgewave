@@ -11,6 +11,12 @@ public readonly record struct BrokerInfoPayload
     public int ReplicationPort { get; init; }
     public bool IsController { get; init; }
     public bool IsAlive { get; init; }
+
+    /// <summary>
+    /// Whether the broker is fenced (#336). Written behind the list (<see cref="ListBrokersPayload"/>), where a client of
+    /// an earlier release does not look.
+    /// </summary>
+    public bool IsFenced { get; init; }
     public string? Rack { get; init; }
 
     /// <summary>
@@ -68,6 +74,7 @@ public readonly record struct BrokerInfoPayload
         4 +                                                      // ReplicationPort
         1 +                                                      // IsController
         1 +                                                      // IsAlive
+        1 +                                                      // IsFenced, behind the list
         2 + (Rack != null ? System.Text.Encoding.UTF8.GetByteCount(Rack) : 0); // Rack
 }
 
@@ -91,6 +98,12 @@ public readonly record struct ListBrokersPayload
             brokers[i] = BrokerInfoPayload.Read(ref reader);
         }
 
+        // One flag for each broker behind the list (#336); a broker of an earlier release ends with the list.
+        for (int i = 0; i < count && reader.Remaining > 0; i++)
+        {
+            brokers[i] = brokers[i] with { IsFenced = reader.ReadUInt8() != 0 };
+        }
+
         return new ListBrokersPayload { Brokers = brokers };
     }
 
@@ -104,6 +117,10 @@ public readonly record struct ListBrokersPayload
         {
             broker.Write(ref writer);
         }
+        foreach (var broker in Brokers)
+        {
+            writer.WriteUInt8(broker.IsFenced ? (byte)1 : (byte)0);
+        }
     }
 
     /// <summary>
@@ -115,6 +132,10 @@ public readonly record struct ListBrokersPayload
         foreach (var broker in Brokers)
         {
             broker.WriteTo(writer);
+        }
+        foreach (var broker in Brokers)
+        {
+            writer.WriteUInt8(broker.IsFenced ? (byte)1 : (byte)0);
         }
     }
 }

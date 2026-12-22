@@ -46,6 +46,11 @@ message BrokerInfo {
   // ("tcp", "quic"). Self-reported; peers may use different transports on
   // a heterogeneous cluster.
   string peer_transport = 5;
+  // Whether the broker asked hears this one.
+  bool is_alive = 6;
+  // Whether this broker is fenced: registered, but it leads nothing and clients
+  // are not sent to it.
+  bool is_fenced = 7;
 }
 
 message ResponseStatus {

@@ -328,12 +328,18 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     private async Task WriteFenceAsync(int brokerId, long brokerEpoch, bool fenced, CancellationToken ct)
     {
         if (!_isController)
+        {
+            _membership?.FenceNotWritten(brokerId, brokerEpoch);
             return;
+        }
 
         var data = JsonSerializer.SerializeToUtf8Bytes(
             new BrokerFenceChangedCommand(brokerId, brokerEpoch, fenced), ClusteringJsonContext.Default.BrokerFenceChangedCommand);
         if (await ProposeAsync(MetadataCommandType.BrokerFenceChanged, data, ct).ConfigureAwait(false) < 0)
+        {
+            _membership?.FenceNotWritten(brokerId, brokerEpoch);
             LogNotController("BrokerFenceChanged (Raft propose failed)");
+        }
     }
 
     /// <summary>

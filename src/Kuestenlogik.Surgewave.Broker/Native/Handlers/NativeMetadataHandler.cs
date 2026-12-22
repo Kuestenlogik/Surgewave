@@ -72,10 +72,10 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
             }
         }
 
-        // The live brokers of the cluster and who leads each partition (#299). A broker that runs alone is the only one and
+        // The brokers a client may be sent to, neither dead nor fenced (#336), and who leads each partition (#299). A broker that runs alone is the only one and
         // leads everything, which is what this answered in a cluster of three as well.
         var cluster = _cluster?.Invoke();
-        var brokers = cluster?.Brokers.Where(b => b.IsAlive).ToList() is { Count: > 0 } live
+        var brokers = cluster?.Brokers.Where(b => b.IsAlive && !b.IsFenced).ToList() is { Count: > 0 } live
             ? live.Select(b => (b.Broker.BrokerId, b.Broker.Host, b.Broker.Port)).ToList()
             : [(context.Config.BrokerId, context.Config.Host, context.Config.Port)];
         writer.Write((short)brokers.Count);

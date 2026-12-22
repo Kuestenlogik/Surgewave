@@ -916,6 +916,20 @@ New broker setting `UncleanLeaderElectionEnable` (default `false`): what holds f
 `unclean.leader.election.enable`. `DescribeConfigs` answers it for brokers and topics. The native metadata names a
 partition without a leader with the error `NotLeader`. See `docs/clustering/failover.md`.
 
+### Fenced brokers are left out where clients are routed, and out of balance plans (#336)
+
+The native metadata and gRPC `GetMetadata` sent clients to fenced brokers; they name only live, unfenced ones now, as
+Kafka's Metadata does. The operator's lists name every broker and say which are fenced: `surgewave cluster nodes`, the
+native broker list and gRPC `BrokerInfo` (`is_alive`, `is_fenced`).
+
+Balance plans moved replicas onto fenced brokers. They leave them out now, and leave the partitions such a broker holds
+where they are, so a restart during an analysis moves no data. A decommission plan could name a broker twice, and was
+refused as invalid; it does not any more.
+
+While every broker is fenced, creating a topic answers `INVALID_REPLICATION_FACTOR` ("All brokers are currently fenced"),
+as Kafka does, instead of asking the client to retry. On the controller, an older fence entry of the metadata log no
+longer takes back a newer decision for a moment.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

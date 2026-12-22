@@ -20,15 +20,19 @@ public sealed class ClusterView : IPartitionViews
     private readonly Func<int, bool> _isAlive;
     private readonly Func<int> _raftTerm;
     private readonly NativeLeaderOffsets? _leaderOffsets;
+    private readonly Func<int, bool> _isFenced;
 
     /// <param name="state">The cluster state the metadata log is applied to.</param>
     /// <param name="localBrokerId">This broker.</param>
     /// <param name="isAlive">Whether this broker holds a broker to be alive: its failure detector.</param>
     /// <param name="raftTerm">The term this broker's Raft node is in.</param>
     /// <param name="leaderOffsets">How the other brokers are asked for the offsets of the partitions they lead (#299).</param>
+    /// <param name="isFenced">Whether the metadata log has a broker fenced (#336).</param>
     public ClusterView(
-        ClusterState state, int localBrokerId, Func<int, bool> isAlive, Func<int> raftTerm, NativeLeaderOffsets? leaderOffsets = null)
+        ClusterState state, int localBrokerId, Func<int, bool> isAlive, Func<int> raftTerm, NativeLeaderOffsets? leaderOffsets = null,
+        Func<int, bool>? isFenced = null)
     {
+        _isFenced = isFenced ?? (_ => false);
         _leaderOffsets = leaderOffsets;
         _state = state;
         LocalBrokerId = localBrokerId;
@@ -58,7 +62,7 @@ public sealed class ClusterView : IPartitionViews
     public IReadOnlyList<BrokerView> Brokers =>
         [.. _state.Brokers.Values
             .OrderBy(b => b.BrokerId)
-            .Select(b => new BrokerView(b, IsController: b.BrokerId == ControllerId, IsAlive: _isAlive(b.BrokerId)))];
+            .Select(b => new BrokerView(b, IsController: b.BrokerId == ControllerId, IsAlive: _isAlive(b.BrokerId), IsFenced: _isFenced(b.BrokerId)))];
 
     /// <summary>The topic as the cluster knows it, null when it does not.</summary>
     public TopicMetadata? Topic(string name) => _state.GetTopic(name);
@@ -85,4 +89,8 @@ public sealed class ClusterView : IPartitionViews
 }
 
 /// <summary>A broker of the cluster as another broker sees it.</summary>
-public readonly record struct BrokerView(BrokerNode Broker, bool IsController, bool IsAlive);
+/// <param name="Broker">The broker.</param>
+/// <param name="IsController">Whether it is the controller.</param>
+/// <param name="IsAlive">Whether the asked broker's failure detector hears it.</param>
+/// <param name="IsFenced">Whether the metadata log has it fenced: it leads nothing, and clients are not sent to it (#336).</param>
+public readonly record struct BrokerView(BrokerNode Broker, bool IsController, bool IsAlive, bool IsFenced);

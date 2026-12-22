@@ -13,13 +13,16 @@ public sealed partial class BundleRebalancer
     private readonly BundleManager _bundleManager;
     private readonly ClusterState _clusterState;
     private readonly BundleConfig _config;
+    private readonly Func<int, bool>? _isFenced;
 
     public BundleRebalancer(
         ILogger<BundleRebalancer> logger,
         BundleManager bundleManager,
         ClusterState clusterState,
-        BundleConfig? config = null)
+        BundleConfig? config = null,
+        Func<int, bool>? isFenced = null)
     {
+        _isFenced = isFenced;
         _logger = logger;
         _bundleManager = bundleManager;
         _clusterState = clusterState;
@@ -56,7 +59,8 @@ public sealed partial class BundleRebalancer
     /// </summary>
     public List<BundleTransfer> GenerateTransferPlan()
     {
-        var aliveBrokerIds = _clusterState.Brokers.Keys.ToList();
+        // A fenced broker takes no bundle over (#336).
+        var aliveBrokerIds = _clusterState.Brokers.Keys.Where(id => !(_isFenced?.Invoke(id) ?? false)).ToList();
         if (aliveBrokerIds.Count < 2)
             return [];
 
