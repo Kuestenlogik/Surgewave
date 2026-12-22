@@ -28,6 +28,9 @@ public sealed class NativeDataHandler : INativeRequestHandler
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<NativeDataHandler> _logger;
 
+    /// <summary>How long a request waits for a topic the cluster has and this broker is about to.</summary>
+    private static readonly TimeSpan TopicArrival = TimeSpan.FromSeconds(5);
+
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
         SurgewaveOpCode.Produce,
@@ -148,6 +151,41 @@ public sealed class NativeDataHandler : INativeRequestHandler
             context, payload[reader.Position..], new ProducerTransaction(transactionalId, producerId, producerEpoch), cancellationToken);
     }
 
+    /// <summary>
+    /// Creates a topic a request names and this broker does not know. Another client may have created it a moment before: the
+    /// cluster has it then and it is on its way to this broker, which is waited for. The request was answered
+    /// <see cref="SurgewaveErrorCode.InternalError"/>. Null where it does not come — this broker has no replica of it — for
+    /// which the client asks the cluster anew.
+    /// </summary>
+    private async Task<TopicMetadata?> AutoCreateAsync(string topic, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _logManager.CreateTopicAsync(
+                topic, _config.DefaultNumPartitions, _config.DefaultReplicationFactor, config: null, cancellationToken);
+        }
+        catch (TopicExistsException)
+        {
+            using var bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            bound.CancelAfter(TopicArrival);
+            try
+            {
+                while (true)
+                {
+                    // Taken before the look, so that a topic that comes between the two is not missed.
+                    var changed = _logManager.TopicsChanged;
+                    if (_logManager.GetTopicMetadata(topic) is { } arrived)
+                        return arrived;
+                    await changed.WaitAsync(bound.Token);
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+        }
+    }
+
     private async Task HandleProduceAsync(
         NativeRequestContext context, ReadOnlyMemory<byte> payload, ProducerTransaction? transaction, CancellationToken cancellationToken)
     {
@@ -192,12 +230,13 @@ public sealed class NativeDataHandler : INativeRequestHandler
             if (_config.AutoCreateTopics)
             {
                 _logger.LogInformation("Auto-creating topic {Topic} with {Partitions} partitions", topic, _config.DefaultNumPartitions);
-                topicMetadata = await _logManager.CreateTopicAsync(
-                    topic,
-                    _config.DefaultNumPartitions,
-                    _config.DefaultReplicationFactor,
-                    config: null,
-                    cancellationToken);
+                topicMetadata = await AutoCreateAsync(topic, cancellationToken);
+                if (topicMetadata == null)
+                {
+                    await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                        SurgewaveErrorCode.NotLeader, $"{topic} has not reached this broker", cancellationToken);
+                    return;
+                }
             }
             else
             {
@@ -443,12 +482,8 @@ public sealed class NativeDataHandler : INativeRequestHandler
                 if (topicMetadata == null && !ledElsewhere && _config.AutoCreateTopics)
                 {
                     _logger.LogInformation("Auto-creating topic {Topic} with {Partitions} partitions", topicBatch.Topic, _config.DefaultNumPartitions);
-                    topicMetadata = await _logManager.CreateTopicAsync(
-                        topicBatch.Topic,
-                        _config.DefaultNumPartitions,
-                        _config.DefaultReplicationFactor,
-                        config: null,
-                        cancellationToken);
+                    topicMetadata = await AutoCreateAsync(topicBatch.Topic, cancellationToken);
+                    ledElsewhere = topicMetadata == null;
                 }
 
                 foreach (var partitionBatch in topicBatch.Partitions)
@@ -672,12 +707,13 @@ public sealed class NativeDataHandler : INativeRequestHandler
             if (_config.AutoCreateTopics)
             {
                 _logger.LogInformation("Auto-creating topic {Topic} on fetch with {Partitions} partitions", topic, _config.DefaultNumPartitions);
-                topicMetadata = await _logManager.CreateTopicAsync(
-                    topic,
-                    _config.DefaultNumPartitions,
-                    _config.DefaultReplicationFactor,
-                    config: null,
-                    cancellationToken);
+                topicMetadata = await AutoCreateAsync(topic, cancellationToken);
+                if (topicMetadata == null)
+                {
+                    await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                        SurgewaveErrorCode.NotLeader, $"{topic} has not reached this broker", cancellationToken);
+                    return;
+                }
             }
             else
             {
@@ -935,12 +971,13 @@ public sealed class NativeDataHandler : INativeRequestHandler
             if (_config.AutoCreateTopics)
             {
                 _logger.LogInformation("Auto-creating topic {Topic} on ListOffsets with {Partitions} partitions", topic, _config.DefaultNumPartitions);
-                topicMetadata = await _logManager.CreateTopicAsync(
-                    topic!,
-                    _config.DefaultNumPartitions,
-                    _config.DefaultReplicationFactor,
-                    config: null,
-                    cancellationToken);
+                topicMetadata = await AutoCreateAsync(topic!, cancellationToken);
+                if (topicMetadata == null)
+                {
+                    await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                        SurgewaveErrorCode.NotLeader, $"{topic} has not reached this broker", cancellationToken);
+                    return;
+                }
             }
             else
             {
