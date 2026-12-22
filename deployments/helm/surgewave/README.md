@@ -33,16 +33,16 @@ starts or rejoins at any time. The chart is built around that:
 | Startup and liveness probe on `/health/live`, readiness probe on `/health/ready` | Liveness never fails for want of a quorum, so a broker that waits for its peers is not restarted; a broker that is not ready is only taken out of the client service. |
 | PodDisruptionBudget, `maxUnavailable: 1` | Two of three brokers keep the quorum. |
 
-A broker that finds no peer when it starts waits for one for 30 s before it binds its HTTP endpoint,
-and every broker of a new cluster starts that way: a fresh install takes about half a minute to
-become ready. `startupProbe.periodSeconds × failureThreshold` has to cover that wait plus the start
-itself; raise it for pods with a small CPU limit.
+The broker binds its HTTP endpoint a few seconds after its process starts, whether or not it finds
+another broker, and is ready once a majority of the brokers runs.
+`startupProbe.periodSeconds × failureThreshold` has to cover the start; raise it for pods with a
+small CPU limit.
 
 Clients in the cluster bootstrap from the client service (`<release>:9092`) and are then told the
 pod names.
 
 The broker's two HTTP endpoints are on the headless, the client and the external service as well.
-They are served without TLS, and a cleartext endpoint serves HTTP/2, which gRPC needs, or HTTP/1.1:
+They are served without TLS unless `security.tls.http.enabled` is set, and a cleartext endpoint serves HTTP/2, which gRPC needs, or HTTP/1.1:
 gRPC is on `<release>:9094` (`broker.ports.grpcHttp2`), and REST, `/health` and `/metrics` are on
 `<release>:9093` (`broker.ports.grpc`), which the probes, the ServiceMonitor and the Control UI use.
 
@@ -54,7 +54,9 @@ All configuration is done via `values.yaml` or `--set` flags.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `broker.replicaCount` | Number of brokers; all of them vote on metadata | `3` |
+| `broker.replicaCount` | Number of brokers, see [Number of brokers](#number-of-brokers) | `3` |
+| `broker.initialVoters` | Number of brokers the cluster was formed with; empty is read from the installed release | `""` |
+| `broker.confirmRemoval` | The brokers a smaller `replicaCount` takes away hold no partitions and no vote | `false` |
 | `broker.image.repository` | Broker image repository | `ghcr.io/kuestenlogik/surgewave-broker` |
 | `broker.image.tag` | Broker image tag; empty is the chart's `appVersion` | `""` |
 | `broker.resources.requests.cpu` | CPU request | `500m` |
@@ -112,8 +114,10 @@ All configuration is done via `values.yaml` or `--set` flags.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `security.tls.enabled` | Enable TLS | `false` |
-| `security.tls.certSecret` | TLS certificate Secret name | `""` |
+| `security.tls.certSecret` | Kubernetes TLS secret with the brokers' certificate | `""` |
+| `security.tls.caKey` | Key of that secret with a private certificate authority, `ca.crt` with cert-manager | `""` |
+| `security.tls.http.enabled` | REST, gRPC, health and metrics over HTTPS; needs `certSecret` | `false` |
+| `security.tls.enabled` | TLS on the listener of the Kafka and the native protocol | `false` |
 | `security.sasl.enabled` | Enable SASL authentication | `false` |
 | `security.rbac.create` | Create RBAC resources | `true` |
 
@@ -176,8 +180,11 @@ monitoring:
 
 security:
   tls:
+    certSecret: surgewave-tls   # names surgewave.surgewave.svc and *.surgewave-headless.surgewave.svc.cluster.local
+    caKey: ca.crt
     enabled: true
-    certSecret: surgewave-tls
+    http:
+      enabled: true
 ```
 
 ```bash
@@ -214,16 +221,39 @@ helm install surgewave deployments/helm/surgewave/ \
 
 ## Number of brokers
 
-`broker.replicaCount` is written into every broker's `ClusterNodes` and `ControllerQuorumVoters`.
-Changing it on an installed release changes the quorum of a running cluster and restarts every
-broker; choose it at install time and use an odd number. `kubectl scale` alone does not add a broker
-to the cluster: the new pod is not in the lists of the others.
+`broker.replicaCount` brokers form a new cluster, and every one of them votes on metadata; use an odd
+number.
+
+**More brokers.** Raise the number on the running release. The new brokers join, hold replicas of new
+topics, and follow the metadata log without a vote; the others restart one at a time. Then give them
+their votes, one after the other, and move partitions to them:
+
+```bash
+helm upgrade surgewave deployments/helm/surgewave --namespace surgewave \
+  --reset-then-reuse-values --set broker.replicaCount=5 --wait
+surgewave cluster raft add-voter 3 --broker-url http://surgewave.surgewave.svc:9093
+surgewave cluster raft add-voter 4 --broker-url http://surgewave.surgewave.svc:9093
+```
+
+The upgrade keeps `ControllerQuorumVoters` as it was: from the start of the cluster on the metadata log
+says who votes, and brokers restarted with other voters would let two halves each elect a leader. The
+chart reads the number from the installed ConfigMap. Tools that render it without the cluster, Argo CD
+or `helm template`, need it said: set `broker.initialVoters` to the number the cluster was formed with.
+
+**Fewer brokers.** The brokers with the highest numbers go. Move their partitions to the others, take
+their votes (`surgewave cluster raft remove-voter 4`), and only then lower the number, with
+`broker.confirmRemoval=true`; without it the chart refuses. Topics that have more replicas than brokers
+are left cannot get all of them.
+
+`kubectl scale` alone adds no broker to the lists of the others and is undone by the next upgrade.
 
 ## Upgrading
 
 ```bash
 # Rolling upgrade: one broker at a time, each ready before the next
-helm upgrade surgewave deployments/helm/surgewave/ \
+# --reset-then-reuse-values keeps what the release was installed with; without it every value
+# that is not named, the number of brokers among them, is the default again
+helm upgrade surgewave deployments/helm/surgewave/ --reset-then-reuse-values \
   --set broker.image.tag=0.6.1
 
 # Or use the upgrade script

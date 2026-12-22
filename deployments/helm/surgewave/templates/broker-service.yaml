@@ -7,6 +7,8 @@ metadata:
   name: {{ include "surgewave.fullname" . }}-headless
   labels:
     {{- include "surgewave.labels" . | nindent 4 }}
+    # The one the ServiceMonitor selects: every service holds the same pods, each scraped once.
+    surgewave.kuestenlogik.de/scrape: "true"
 spec:
   clusterIP: None
   publishNotReadyAddresses: true

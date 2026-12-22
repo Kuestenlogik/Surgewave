@@ -111,6 +111,7 @@ spec:
             httpGet:
               path: /health/live
               port: grpc
+              scheme: {{ include "surgewave.httpScheme" . | upper }}
             periodSeconds: {{ .Values.startupProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.startupProbe.timeoutSeconds }}
             failureThreshold: {{ .Values.startupProbe.failureThreshold }}
@@ -118,6 +119,7 @@ spec:
             httpGet:
               path: /health/live
               port: grpc
+              scheme: {{ include "surgewave.httpScheme" . | upper }}
             periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
             failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
@@ -125,18 +127,31 @@ spec:
             httpGet:
               path: /health/ready
               port: grpc
+              scheme: {{ include "surgewave.httpScheme" . | upper }}
             periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
             failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- if .Values.security.tls.certSecret }}
+            - name: tls
+              mountPath: /certs
+              readOnly: true
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-      {{- with .Values.extraVolumes }}
+      {{- if or .Values.extraVolumes .Values.security.tls.certSecret }}
       volumes:
+        {{- with .Values.security.tls.certSecret }}
+        - name: tls
+          secret:
+            secretName: {{ . }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
   volumeClaimTemplates:
     - metadata:

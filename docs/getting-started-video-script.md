@@ -16,9 +16,9 @@
 dotnet run --project src/Kuestenlogik.Surgewave.Broker.App
 ```
 
-**Screen:** Terminal showing broker startup with ports (9092, 9093, 1883, 5050)
+**Screen:** Terminal showing broker startup with ports (9092, 9093, 9094, 1883, 5050)
 
-**Voiceover:** "That's it. Kafka protocol on 9092, gRPC on 9093, MQTT for IoT on 1883, and the Control UI on port 5050."
+**Voiceover:** "That's it. Kafka protocol on 9092, REST on 9093, gRPC on 9094, MQTT for IoT on 1883, and the Control UI on port 5050."
 
 ---
 

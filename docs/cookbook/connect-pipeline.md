@@ -40,7 +40,7 @@ Collect connector DLLs into the plugins directory:
 Create a file source connector that reads CSV files and publishes records to a topic.
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "csv-source",
@@ -62,7 +62,7 @@ curl -X POST https://localhost:9093/connectors \
 Read from a topic and insert rows into a database table.
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "postgres-sink",
@@ -88,7 +88,7 @@ This example reads from PostgreSQL CDC, transforms the records, and writes to El
 
 ```bash
 # Step 1: Create CDC source
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "pg-cdc-source",
@@ -106,7 +106,7 @@ curl -X POST https://localhost:9093/connectors \
   }'
 
 # Step 2: Create transform pipeline (via Pipeline API)
-curl -X POST https://localhost:9093/api/pipelines \
+curl -X POST http://localhost:9093/api/pipelines \
   -H "Content-Type: application/json" \
   -d '{
     "name": "cdc-to-elasticsearch",
@@ -150,7 +150,7 @@ curl -X POST https://localhost:9093/api/pipelines \
   }'
 
 # Step 3: Start the pipeline
-curl -X POST https://localhost:9093/api/pipelines/{id}/start
+curl -X POST http://localhost:9093/api/pipelines/{id}/start
 ```
 
 ---
@@ -175,20 +175,20 @@ Navigate to `http://localhost:5050/pipelines` to:
 
 ```bash
 # List all connectors
-curl https://localhost:9093/connectors
+curl http://localhost:9093/connectors
 
 # Get status
-curl https://localhost:9093/connectors/csv-source/status
+curl http://localhost:9093/connectors/csv-source/status
 
 # Pause / resume
-curl -X PUT https://localhost:9093/connectors/csv-source/pause
-curl -X PUT https://localhost:9093/connectors/csv-source/resume
+curl -X PUT http://localhost:9093/connectors/csv-source/pause
+curl -X PUT http://localhost:9093/connectors/csv-source/resume
 
 # Restart a failed task
-curl -X POST https://localhost:9093/connectors/csv-source/tasks/0/restart
+curl -X POST http://localhost:9093/connectors/csv-source/tasks/0/restart
 
 # Delete connector
-curl -X DELETE https://localhost:9093/connectors/csv-source
+curl -X DELETE http://localhost:9093/connectors/csv-source
 ```
 
 ---

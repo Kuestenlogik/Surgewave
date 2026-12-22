@@ -317,6 +317,19 @@
 
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            var topics = await ApiClient.ListTopicsAsync(ClusterState.SelectedClusterId, includeInternal: false);
+            _availableTopics = topics.Select(t => t.Name).OrderBy(n => n).ToList();
+        }
+        catch { /* ignore */ }
+    }
+
+    // The browser's storage: not there while the page is prerendered.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
         var stored = await LocalStorage.GetItemAsync<UserPreferences>("surgewave-user-preferences");
         if (stored != null) _prefs = stored;
 
@@ -327,12 +340,7 @@
             ApplyAssistantSettings();
         }
 
-        try
-        {
-            var topics = await ApiClient.ListTopicsAsync(ClusterState.SelectedClusterId, includeInternal: false);
-            _availableTopics = topics.Select(t => t.Name).OrderBy(n => n).ToList();
-        }
-        catch { /* ignore */ }
+        StateHasChanged();
     }
 
     private async Task SavePreferencesAsync()

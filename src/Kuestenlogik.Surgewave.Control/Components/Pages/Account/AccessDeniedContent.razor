@@ -1,3 +1,5 @@
+@using Kuestenlogik.Surgewave.Control.Security
+@inject Microsoft.Extensions.Options.IOptions<SurgewaveAuthConfig> AuthConfig
 @namespace Kuestenlogik.Surgewave.Control.Components.Pages.Account
 
 <MudContainer MaxWidth="MaxWidth.Small" Class="d-flex flex-column align-center justify-center" Style="min-height: 60vh;">
@@ -5,8 +7,16 @@
         <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Large" Color="Color.Error" Class="mb-4" />
         <PageHead Title="Access Denied" />
         <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">
-            You do not have permission to access this resource.
-            Contact your administrator to request the required role.
+            @if (AuthConfig.Value.Enabled)
+            {
+                <text>You do not have permission to access this resource.
+                Contact your administrator to request the required role.</text>
+            }
+            else
+            {
+                <text>This page needs a role, and nobody can sign in while authentication is off.
+                Configure a provider and set Auth:Enabled.</text>
+            }
         </MudText>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/">
             Back to Dashboard

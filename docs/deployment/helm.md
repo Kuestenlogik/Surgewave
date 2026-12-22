@@ -85,21 +85,43 @@ A cleartext endpoint serves HTTP/2, which gRPC needs, or HTTP/1.1, so without TL
 ports: a gRPC client in the cluster connects to `http://<release>:9094`, and REST clients, the
 probes, the ServiceMonitor and the Control UI use port 9093.
 
-The chart has no value that switches the endpoints to TLS, and its probes ask over HTTP; see
+`security.tls.http.enabled` with a TLS secret in `security.tls.certSecret` switches the endpoints,
+the probes, the ServiceMonitor and the Control UI to HTTPS; see
 [TLS on Kubernetes](tls.md#on-kubernetes).
 
 ### Startup probe
 
-A broker that finds no peer when it starts waits for one for 30 s before it binds its HTTP endpoint,
-and every broker of a new cluster starts that way. `startupProbe.periodSeconds × failureThreshold`
-(five minutes by default) has to cover that wait plus the start itself. Raise it for pods with a
-small CPU limit rather than lowering it.
+The broker binds its HTTP endpoint a few seconds after its process starts, whether or not it finds
+another broker. `startupProbe.periodSeconds × failureThreshold` (five minutes by default) has to
+cover that start; raise it for pods with a small CPU limit rather than lowering it.
 
 ### Number of brokers
 
-`broker.replicaCount` is written into every broker's `ClusterNodes` and `ControllerQuorumVoters`.
-Changing it on an installed release changes the quorum of a running cluster and restarts every
-broker; use an odd number.
+`broker.replicaCount` brokers form a new cluster, and every one of them votes on metadata; use an odd
+number.
+
+**More brokers.** Raise the number on the running release. The new brokers join, hold replicas of new
+topics, and follow the metadata log without a vote; the others restart one at a time. Then give them
+their votes, one after the other, and move partitions to them:
+
+```bash
+helm upgrade surgewave deployments/helm/surgewave --namespace surgewave \
+  --reset-then-reuse-values --set broker.replicaCount=5 --wait
+surgewave cluster raft add-voter 3 --broker-url http://surgewave.surgewave.svc:9093
+surgewave cluster raft add-voter 4 --broker-url http://surgewave.surgewave.svc:9093
+```
+
+The upgrade keeps `ControllerQuorumVoters` as it was: from the start of the cluster on the metadata log
+says who votes, and brokers restarted with other voters would let two halves each elect a leader. The
+chart reads the number from the installed ConfigMap. Tools that render it without the cluster, Argo CD
+or `helm template`, need it said: set `broker.initialVoters` to the number the cluster was formed with.
+
+**Fewer brokers.** The brokers with the highest numbers go. Move their partitions to the others, take
+their votes (`surgewave cluster raft remove-voter 4`), and only then lower the number, with
+`broker.confirmRemoval=true`; without it the chart refuses. Topics that have more replicas than brokers
+are left cannot get all of them.
+
+`kubectl scale` alone adds no broker to the lists of the others and is undone by the next upgrade.
 
 ### Kafka Connect
 

@@ -15,6 +15,13 @@
         if (HttpContext is null)
             return;
 
+        if (!AuthOptions.Value.Enabled)
+        {
+            // Nobody is signed in, and nothing is registered that could sign out.
+            HttpContext.Response.Redirect("/");
+            return;
+        }
+
         // Read the provider name from the surgewave:idp claim to determine correct sign-out flow
         var providerName = HttpContext.User.FindFirst(SchemeNames.ProviderClaimType)?.Value;
 

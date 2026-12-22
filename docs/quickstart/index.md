@@ -8,16 +8,10 @@ The fastest way to get started:
 
 ```bash
 # Start Surgewave broker
-docker run -d --name surgewave -p 9092:9092 -p 9093:9093 kuestenlogik/surgewave
+docker run -d --name surgewave -p 9092:9092 -p 9093:9093 -p 9094:9094 ghcr.io/kuestenlogik/surgewave-broker
 
 # Verify it's running
-docker logs surgewave
-```
-
-You should see:
-```
-Surgewave broker started on 0.0.0.0:9092
-gRPC server started on 0.0.0.0:9093
+curl http://localhost:9093/health/ready
 ```
 
 ## Option 2: Download Binary

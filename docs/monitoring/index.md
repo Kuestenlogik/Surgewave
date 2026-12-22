@@ -17,7 +17,7 @@ surgewave health
 surgewave health -f json
 ```
 
-Endpoint: `https://localhost:9093/health`
+Endpoint: `http://localhost:9093/health`
 
 ## Quick Setup
 

@@ -33,7 +33,7 @@ internal static class RepoClientFactory
 {
     public static BrokerRepositoryClient Create(ParseResult parseResult)
     {
-        var url = parseResult.GetValue(GlobalOptions.BrokerUrl) ?? "https://localhost:9093";
+        var url = parseResult.GetValue(GlobalOptions.BrokerUrl)!;
         return new BrokerRepositoryClient(url);
     }
 }

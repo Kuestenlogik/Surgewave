@@ -12,11 +12,11 @@ internal static class PipelineCli
 {
     /// <summary>
     /// Creates a publisher for the broker admin endpoint from <c>--broker-url</c>
-    /// (or SURGEWAVE_BROKER_URL, default https://localhost:9093).
+    /// (or SURGEWAVE_BROKER_URL, default port 9093 of this machine).
     /// </summary>
     public static PipelinePublisher CreatePublisher(ParseResult parseResult)
     {
-        var brokerUrl = parseResult.GetValue(GlobalOptions.BrokerUrl) ?? "https://localhost:9093";
+        var brokerUrl = parseResult.GetValue(GlobalOptions.BrokerUrl)!;
 
         // "localhost:9093" parses as a URI with scheme "localhost" — catch that early
         // instead of failing with a raw HttpClient exception at send time.
@@ -24,7 +24,7 @@ internal static class PipelineCli
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
             throw new PipelinePublishException(
-                $"'{brokerUrl}' is not a broker URL — expected http(s)://host:port (default https://localhost:9093).");
+                $"'{brokerUrl}' is not a broker URL — expected http(s)://host:port.");
         }
 
         return new PipelinePublisher(uri);

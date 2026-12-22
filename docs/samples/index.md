@@ -99,7 +99,7 @@ import grpc
 import surgewave_pb2
 import surgewave_pb2_grpc
 
-channel = grpc.insecure_channel('localhost:9093')
+channel = grpc.insecure_channel('localhost:9094')
 stub = surgewave_pb2_grpc.ProducerServiceStub(channel)
 
 response = stub.Produce(surgewave_pb2.ProduceRequest(

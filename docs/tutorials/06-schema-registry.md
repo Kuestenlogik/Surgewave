@@ -61,7 +61,7 @@ Schema registered: subject=users-value, id=1, version=1
 ### Using the REST API
 
 ```bash
-curl -X POST https://localhost:9093/subjects/users-value/versions \
+curl -X POST http://localhost:9093/subjects/users-value/versions \
   -H "Content-Type: application/json" \
   -d '{
     "schemaType": "JSON",
@@ -118,7 +118,7 @@ await using var producer = new SurgewaveProducer<string, User>(options =>
     options.AsyncValueSerializer = new SchemaRegistryJsonSerializer<User>(
         new JsonSchemaSerializerConfig
         {
-            SchemaRegistryUrl = "https://localhost:9093",
+            SchemaRegistryUrl = "http://localhost:9093",
             AutoRegisterSchemas = true,   // Register schema if not exists
             SubjectNameStrategy = SubjectNameStrategy.TopicName
         });
@@ -167,7 +167,7 @@ await using var consumer = new SurgewaveConsumer<string, User>(options =>
     options.AsyncValueDeserializer = new SchemaRegistryJsonDeserializer<User>(
         new JsonSchemaSerializerConfig
         {
-            SchemaRegistryUrl = "https://localhost:9093"
+            SchemaRegistryUrl = "http://localhost:9093"
         });
 });
 
@@ -289,7 +289,7 @@ await using var producer = new SurgewaveProducer<string, Order>(options =>
     options.AsyncValueSerializer = new SchemaRegistryAvroSerializer<Order>(
         new AvroSerializerConfig
         {
-            SchemaRegistryUrl = "https://localhost:9093"
+            SchemaRegistryUrl = "http://localhost:9093"
         });
 });
 ```

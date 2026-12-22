@@ -12,6 +12,8 @@ on:
       - 'deployments/**'
       - 'scripts/ci/compose-cluster-smoke.sh'
       - 'scripts/ci/kubernetes-cluster-smoke.sh'
+      - 'scripts/ci/helm-release-smoke.sh'
+      - 'scripts/ci/compose-services-smoke.sh'
       - 'scripts/ci/image-smoke.sh'
       - 'scripts/ci/image-smoke.compose.yml'
       - 'scripts/ci/build-images.sh'
@@ -25,12 +27,16 @@ on:
       - 'src/Kuestenlogik.Surgewave.Broker.App/**'
       - 'src/Kuestenlogik.Surgewave.Broker/BrokerConfig.cs'
       - 'src/Kuestenlogik.Surgewave.Clustering/**'
+      - 'src/Kuestenlogik.Surgewave.Gateway/**'
+      - 'src/Kuestenlogik.Surgewave.Connect.Worker/**'
   pull_request:
     branches: [main]
     paths:
       - 'deployments/**'
       - 'scripts/ci/compose-cluster-smoke.sh'
       - 'scripts/ci/kubernetes-cluster-smoke.sh'
+      - 'scripts/ci/helm-release-smoke.sh'
+      - 'scripts/ci/compose-services-smoke.sh'
       - 'scripts/ci/image-smoke.sh'
       - 'scripts/ci/image-smoke.compose.yml'
       - 'scripts/ci/build-images.sh'
@@ -44,6 +50,8 @@ on:
       - 'src/Kuestenlogik.Surgewave.Broker.App/**'
       - 'src/Kuestenlogik.Surgewave.Broker/BrokerConfig.cs'
       - 'src/Kuestenlogik.Surgewave.Clustering/**'
+      - 'src/Kuestenlogik.Surgewave.Gateway/**'
+      - 'src/Kuestenlogik.Surgewave.Connect.Worker/**'
   workflow_dispatch:
 
 concurrency:
@@ -98,7 +106,9 @@ jobs:
               --set tieredStorage.enabled=true \
               --set tieredStorage.provider=$provider \
               --set antiAffinity=hard \
-              --set broker.replicaCount=5 \
+              --set broker.replicaCount=5 --set broker.initialVoters=3 \
+              --set security.tls.enabled=true --set security.tls.http.enabled=true \
+              --set security.tls.certSecret=surgewave-tls --set security.tls.caKey=ca.crt \
               > "$RUNNER_TEMP/chart-all-$provider.yaml"
           done
 
@@ -157,10 +167,10 @@ jobs:
           done
 
   # ================================================================
-  # images: broker and CLI from this commit, for both smoke jobs
+  # images: broker, CLI and Control from this commit, for the smoke jobs
   # ================================================================
   images:
-    name: Build broker and CLI images
+    name: Build broker, CLI and Control images
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -182,8 +192,14 @@ jobs:
             -p:GeneratePackageOnBuild=false \
             -p:ContainerRepository=surgewave-cli -p:ContainerImageTag=ci
 
+      - name: Build the Control image
+        run: |
+          dotnet publish src/Kuestenlogik.Surgewave.Control -c Release -t:PublishContainer \
+            -p:GeneratePackageOnBuild=false \
+            -p:ContainerRepository=surgewave-control -p:ContainerImageTags=ci
+
       - name: Save the images
-        run: docker save "$BROKER_IMAGE" "$CLI_IMAGE" | gzip > "$RUNNER_TEMP/images.tar.gz"
+        run: docker save "$BROKER_IMAGE" "$CLI_IMAGE" "$CONTROL_IMAGE" | gzip > "$RUNNER_TEMP/images.tar.gz"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -293,6 +309,47 @@ jobs:
         run: scripts/ci/compose-cluster-smoke.sh together restart-one restart-all alone late-1 late-3
 
   # ================================================================
+  # compose-services: every service of docker-compose.yml
+  # ================================================================
+  # The gateway, the Connect worker and the marketplace have no published image, and until
+  # #274 nobody had started them from the Compose file: none of the three could be reached.
+  compose-services:
+    name: Compose, every service
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: deployment-images
+          path: ${{ runner.temp }}
+
+      - name: Load the images
+        run: |
+          docker load < "$RUNNER_TEMP/images.tar.gz"
+          docker tag "$CLI_IMAGE" surgewave/surgewave-cli:ci
+
+      - name: Build the images of the other services
+        run: |
+          for project in Gateway Connect.Worker Marketplace; do
+            dotnet publish "src/Kuestenlogik.Surgewave.$project" -c Release -t:PublishContainer \
+              -p:GeneratePackageOnBuild=false -p:ContainerImageTag=ci
+          done
+
+      - name: Start every service and ask it
+        env:
+          SURGEWAVE_BROKER_IMAGE: ${{ env.BROKER_IMAGE }}
+          SURGEWAVE_CONTROL_IMAGE: ${{ env.CONTROL_IMAGE }}
+          SURGEWAVE_LOCAL_TAG: ci
+        run: scripts/ci/compose-services-smoke.sh
+
+  # ================================================================
   # kubernetes: the Helm chart and the plain manifests on kind
   # ================================================================
   kubernetes:
@@ -317,7 +374,7 @@ jobs:
         run: |
           kind create cluster --name surgewave --wait 120s
           docker load < "$RUNNER_TEMP/images.tar.gz"
-          kind load docker-image --name surgewave "$BROKER_IMAGE" "$CLI_IMAGE"
+          kind load docker-image --name surgewave "$BROKER_IMAGE" "$CLI_IMAGE" "$CONTROL_IMAGE"
           kubectl create namespace surgewave-smoke
 
       - name: Install the Helm chart
@@ -343,3 +400,10 @@ jobs:
         env:
           SURGEWAVE_CLI_IMAGE: ${{ env.CLI_IMAGE }}
         run: scripts/ci/kubernetes-cluster-smoke.sh surgewave-smoke "$STATEFULSET" "$HEADLESS_SERVICE"
+
+      - name: Add and remove brokers, switch to HTTPS
+        if: matrix.manifests == 'helm'
+        env:
+          SURGEWAVE_CLI_IMAGE: ${{ env.CLI_IMAGE }}
+          SURGEWAVE_CONTROL_IMAGE: ${{ env.CONTROL_IMAGE }}
+        run: scripts/ci/helm-release-smoke.sh surgewave-smoke surgewave

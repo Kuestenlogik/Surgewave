@@ -65,6 +65,16 @@ A single broker is its own quorum and is ready alone. The file publishes the ima
 are: 9092 for the Kafka wire protocol and the native protocol, 9093 for REST, `/health` and
 `/metrics`, 9094 for gRPC.
 
+Without a service name the command starts the Control UI on port 5050 as well. The file holds three more
+services under the profile `local`, whose images no release publishes; its header says how to build
+them:
+
+| Service | Port | The broker is named in |
+|---------|------|------------------------|
+| Gateway | 8082; HTTPS on 8443 with `Kestrel__Endpoints__Https__Certificate__Path` | `Gateway__Clusters__<cluster>__BrokerHost` and `__BrokerPort` |
+| Connect worker | 8083 on this machine alone, or `ASPNETCORE_URLS` | `Surgewave__Connect__BootstrapServers` |
+| Marketplace | 8081 | - |
+
 ## 3-node cluster
 
 `deployments/docker/docker-compose.cluster.yml`:

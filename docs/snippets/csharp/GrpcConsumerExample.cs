@@ -11,7 +11,7 @@ public class GrpcConsumerExample
     {
         Console.WriteLine("=== gRPC Consumer Example ===\n");
 
-        await using var consumer = new GrpcConsumer("https://localhost:9093");
+        await using var consumer = new GrpcConsumer("http://localhost:9094");
 
         Console.WriteLine("Consuming messages via gRPC streaming...\n");
 

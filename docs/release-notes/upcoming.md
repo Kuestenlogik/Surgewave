@@ -1084,8 +1084,48 @@ keeps your changes to it.
 - The systemd units give broker and Control UI a `/tmp` of their own; with a read-only one the broker stopped at its start.
 - The packages name OpenSSL and ICU as dependencies.
 - A broker with the default listener starts on a host without IPv6.
-- The Control UI has `/health/live` and `/health/ready`, which the Helm chart's probes now ask.
 - CI installs all three packages and checks the running broker.
+
+### TLS from PEM files, a switch in the Helm chart, and a CLI that finds a broker without TLS (#280, #284)
+
+- **PEM certificates.** `Surgewave:GrpcCertificateKeyPath` and `Surgewave:Security:CertificateKeyPath` name the key of a PEM
+  certificate, as certbot, cert-manager and a Kubernetes TLS secret hold it. Before, only a PFX was read.
+- **Helm.** `security.tls.http.enabled` with `security.tls.certSecret` serves REST and gRPC over HTTPS and switches the
+  probes, the ServiceMonitor and the Control UI with it; `security.tls.caKey` names a private authority. `certSecret` was used
+  by nothing before.
+- **The container's health check** accepts the certificate the broker is configured with. Under a self-signed certificate or
+  a private authority the container was unhealthy while the broker served its clients.
+- **The CLI** asks port 9093 over HTTPS or HTTP, whichever the broker serves, where no `--broker-url` is given. It asked over
+  HTTPS only, so every command that uses REST failed on a broker without a certificate, which is how brokers are shipped.
+- The page Settings / Config Validation of the Control UI asks the broker at `Broker:ApiUrl`.
+- **Pages of the Control UI that answered 500.** SQL, Settings and Connector Health read the browser's storage before there
+  was a browser. Roles, Create Topic and Intent Topic answered 500 with authentication off; they now say that they need a
+  role. Signing out with authentication off returns to the start page.
+- **The Control UI's plugin pages find the broker.** They took `localhost` for its host, whatever `Broker:ApiUrl` said, and
+  uploads went to port 5000. The native protocol is now expected at the host of `Broker:ApiUrl` on port 9092 unless
+  `Surgewave:Host` and `Surgewave:Port` say otherwise. Without a broker the pages answer after five seconds; they took a minute.
+- The code editor of the pipeline designer loads its modules; they were asked for at an address that does not exist.
+- A broker with TLS on a host without QUIC says that HTTP/3 is not served. The image no longer names port `9094/udp`: it holds
+  no `libmsquic`.
+- The docs give port 9093 for REST, health and metrics and 9094 for gRPC.
+
+### Growing a cluster with Helm, and the Compose services that could not be reached (#274)
+
+- **Raising `broker.replicaCount` on a running release is safe.** It restarted the brokers with a longer list of voters, so
+  that two old brokers and three new ones could each elect a leader. The chart now keeps the voters the cluster was formed
+  with; the new brokers get a vote with `surgewave cluster raft add-voter`. Taking brokers away needs
+  `broker.confirmRemoval=true`. Where the chart is rendered without the cluster (Argo CD, `helm template`), set
+  `broker.initialVoters` before you change the number.
+- **`deployments/scripts/upgrade.sh` keeps the values of the release.** With one `--set` it put all others back to their
+  defaults, the number of brokers among them. It needs Helm 3.14.
+- **Compose.** Gateway, Connect worker and marketplace of `docker-compose.yml` start and answer: the gateway stopped for want of
+  a certificate and looked for the broker on `localhost`, as the worker did, and the marketplace listened on another port than
+  the one published. They are under the profile `local`, since no release publishes their images; the broker and the Control UI
+  come from the published ones.
+- The gateway serves HTTPS on 8443 where a certificate is configured. The Connect worker reads
+  `Surgewave:Connect:BootstrapServers` and `ASPNETCORE_URLS`.
+- The Control UI's probes ask `/health/live` and `/health/ready` instead of a page that asks the broker.
+- The ServiceMonitor scrapes each broker once; it selected every service of the release.
 
 ### <Grouped fix headline> (#issue, #issue)
 
