@@ -43,20 +43,9 @@ public sealed class RequestDispatcher
             return handler.HandleAsync(request, context, cancellationToken);
         }
 
-        // Return a minimal error response for unsupported API keys rather than throwing.
-        // Confluent.Kafka 2.14+ sends GetTelemetrySubscriptions (KIP-714) and other new
-        // API keys that Surgewave does not implement yet. Throwing here would kill the
-        // connection and surface as "Broker transport failure" on the client — which
-        // masks the real problem and breaks unrelated subsequent requests on the same
-        // socket. A clean error response lets the client handle the unsupported-API
-        // gracefully (log + skip) without tearing down the connection.
-        if (_logger is not null)
-            Log.NoHandlerForApiKey(_logger, request.ApiKey);
-        return Task.FromResult<KafkaResponse>(new UnsupportedApiKeyResponse
-        {
-            CorrelationId = request.CorrelationId,
-            ApiVersion = request.ApiVersion,
-        });
+        // Without a handler there is no answer in the API's own form. A frame with the correlation id alone was sent
+        // for it, which a Java client reads as "Buffer underflow" and keeps failing on (#249).
+        throw new UnansweredApiException(request.ApiKey);
     }
 
     /// <summary>

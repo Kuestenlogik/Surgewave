@@ -96,6 +96,10 @@ public sealed partial class NativeInterBrokerServer
                 return await HandleAsync<CreatePartitionsPayload>(
                     opcode, payload, static (s, p, ct) => s.ApplyCreatePartitionsAsync(p, ct), ct).ConfigureAwait(false);
 
+            case SurgewaveOpCode.InterBrokerDeleteTopic:
+                return await HandleAsync<DeleteTopicPayload>(
+                    opcode, payload, static (s, p, ct) => s.ApplyDeleteTopicAsync(p, ct), ct).ConfigureAwait(false);
+
             case SurgewaveOpCode.InterBrokerElectLeader:
                 return await HandleAsync<ElectLeaderPayload>(
                     opcode, payload, static (s, p, ct) => s.ApplyElectLeaderAsync(p, ct), ct).ConfigureAwait(false);

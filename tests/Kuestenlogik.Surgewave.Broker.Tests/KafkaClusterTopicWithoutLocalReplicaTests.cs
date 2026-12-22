@@ -186,6 +186,10 @@ public sealed class KafkaClusterTopicWithoutLocalReplicaTests : IDisposable
             string topicName, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
             => throw new NotSupportedException();
 
+        public Task DeleteTopicAsync(string topicName, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public TopicMetadata? KnownTopic(Guid topicId) => null;
+
         public TopicMetadata? KnownTopic(string topicName) => null;
     }
 }

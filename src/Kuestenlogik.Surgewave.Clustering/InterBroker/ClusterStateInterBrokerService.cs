@@ -166,6 +166,17 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return added ? ClusterRpcStatus.None : ClusterRpcStatus.Unknown;
     }
 
+    public async ValueTask<ClusterRpcStatus> ApplyDeleteTopicAsync(DeleteTopicPayload payload, CancellationToken ct = default)
+    {
+        // As ApplyCreateTopicAsync: only the controller writes to the metadata log.
+        if (_topicCreator is null || !_topicCreator.IsController)
+            return ClusterRpcStatus.NotController;
+
+        return await _topicCreator.DeleteTopicAsync(payload.Topic, payload.TopicId, ct).ConfigureAwait(false)
+            ? ClusterRpcStatus.None
+            : ClusterRpcStatus.Unknown;
+    }
+
     public async ValueTask<ClusterRpcStatus> ApplyElectLeaderAsync(ElectLeaderPayload payload, CancellationToken ct = default)
     {
         // Asked only as the controller: a broker that is not it would hand the request on, back to the one that asked.

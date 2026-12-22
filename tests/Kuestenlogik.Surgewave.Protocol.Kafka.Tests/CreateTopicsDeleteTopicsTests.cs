@@ -161,9 +161,9 @@ public sealed class CreateTopicsDeleteTopicsTests
 
         // Assert
         Assert.Equal(1, request.CorrelationId);
-        Assert.NotNull(request.TopicNames);
-        Assert.Single(request.TopicNames);
-        Assert.Equal("topic-to-delete", request.TopicNames[0]);
+        Assert.NotNull(request.Topics);
+        Assert.Single(request.Topics);
+        Assert.Equal("topic-to-delete", request.Topics[0].Name);
         Assert.Equal(5000, request.TimeoutMs);
     }
 
@@ -186,11 +186,9 @@ public sealed class CreateTopicsDeleteTopicsTests
         var request = (DeleteTopicsRequest)_handler.ParseRequest(writer.ToArray());
 
         // Assert
-        Assert.NotNull(request.TopicNames);
-        Assert.Equal(3, request.TopicNames.Count);
-        Assert.Contains("topic-a", request.TopicNames);
-        Assert.Contains("topic-b", request.TopicNames);
-        Assert.Contains("topic-c", request.TopicNames);
+        Assert.NotNull(request.Topics);
+        Assert.Equal(3, request.Topics.Count);
+        Assert.Equal(["topic-a", "topic-b", "topic-c"], request.Topics.Select(t => t.Name));
     }
 
     #endregion

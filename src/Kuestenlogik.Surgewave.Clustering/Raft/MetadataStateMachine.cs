@@ -230,7 +230,12 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         var cmd = JsonSerializer.Deserialize(data, ClusteringJsonContext.Default.TopicDeletedCommand);
         if (cmd == null) return;
 
+        // The topic that was asked to be deleted, and not one created since under its name.
+        if (_clusterState.GetTopic(cmd.Name) is not { } topic || (cmd.TopicId != Guid.Empty && cmd.TopicId != topic.TopicId))
+            return;
+
         _clusterState.RemoveTopic(cmd.Name);
+        _transitions?.EnqueueTopicDeletion(cmd.Name, topic.TopicId);
         LogTopicDeleted(cmd.Name);
     }
 
@@ -254,8 +259,34 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         var cmd = JsonSerializer.Deserialize(data, ClusteringJsonContext.Default.PartitionAssignedCommand);
         if (cmd == null) return;
 
-        Assign(cmd.Topic, cmd.Partition, cmd.Replicas, cmd.MinIsr, cmd.Isr, cmd.Leader);
+        if (cmd.Adding is not null)
+            Reassign(cmd);
+        else
+            Assign(cmd.Topic, cmd.Partition, cmd.Replicas, cmd.MinIsr, cmd.Isr, cmd.Leader);
     }
+
+    // The replicas of a partition that has some (#249): the leader and its epoch stay, so only the brokers that come
+    // in or go out have anything to do.
+    private void Reassign(PartitionAssignedCommand cmd)
+    {
+        var tp = new TopicPartition { Topic = cmd.Topic, Partition = cmd.Partition };
+        if (_clusterState.ReassignReplicas(tp, cmd.Replicas, cmd.Adding ?? [], cmd.Removing ?? []) is not { } before
+            || _clusterState.GetPartitionState(tp) is not { } state)
+        {
+            LogReassignmentNotApplied(cmd.Topic, cmd.Partition, string.Join(",", cmd.Replicas));
+            return;
+        }
+
+        _transitions?.EnqueueReplicaChange(tp, state.LeaderBrokerId, state.LeaderEpoch, before, cmd.Replicas);
+        LogPartitionReassigned(
+            cmd.Topic, cmd.Partition, string.Join(",", cmd.Replicas), string.Join(",", cmd.Adding ?? []), string.Join(",", cmd.Removing ?? []));
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Partition {Topic}-{Partition} has the replicas [{Replicas}] now, adding [{Adding}], removing [{Removing}]")]
+    private partial void LogPartitionReassigned(string topic, int partition, string replicas, string adding, string removing);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The replicas [{Replicas}] of {Topic}-{Partition} are not taken: the partition is unknown, or its leader is not one of them")]
+    private partial void LogReassignmentNotApplied(string topic, int partition, string replicas);
 
     // A partition's replicas, from a topic's creation or a later assignment.
     private void Assign(string topic, int partition, List<int> replicas, int minIsr, List<int>? isr, int? leader)
@@ -272,11 +303,18 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         var state = _clusterState.GetPartitionState(tp);
         if (state is not null)
         {
-            _transitions?.EnqueueLeadershipChange(tp, state.LeaderBrokerId, state.LeaderEpoch, state.Replicas);
+            _transitions?.EnqueueLeadershipChange(tp, state.LeaderBrokerId, state.LeaderEpoch, state.Replicas, TopicIdOf(topic));
         }
 
         LogPartitionAssigned(topic, partition, string.Join(",", replicas));
     }
+
+    private Guid TopicIdOf(string topic) => _clusterState.GetTopic(topic)?.TopicId ?? Guid.Empty;
+
+    // A decision about a partition that was proposed before its topic was deleted and committed after it: there is
+    // nothing left to decide, and taking it would bring the partition back.
+    private bool IsOfADeletedTopic(TopicPartition tp)
+        => _clusterState.GetTopic(tp.Topic) is null && _clusterState.GetPartitionState(tp) is null;
 
     private void ApplyIsrChanged(byte[] data)
     {
@@ -284,7 +322,15 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         if (cmd == null) return;
 
         var tp = new TopicPartition { Topic = cmd.Topic, Partition = cmd.Partition };
-        _clusterState.UpdateIsr(tp, cmd.Isr);
+
+        if (IsOfADeletedTopic(tp))
+            return;
+
+        // Proposed before a broker was taken out of the partition and committed after it (#249): that broker is not
+        // put back.
+        var replicas = _clusterState.ReplicasOf(tp);
+        var isr = cmd.Isr.Where(broker => replicas.Contains(broker)).ToList();
+        _clusterState.UpdateIsr(tp, isr.Count > 0 ? isr : cmd.Isr);
         LogIsrChanged(cmd.Topic, cmd.Partition, string.Join(",", cmd.Isr));
     }
 
@@ -294,6 +340,9 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         if (cmd == null) return;
 
         var tp = new TopicPartition { Topic = cmd.Topic, Partition = cmd.Partition };
+
+        if (IsOfADeletedTopic(tp))
+            return;
 
         // No leader is a decision as any other (#253), not a request to find one: the state's own election would
         // take the first ISR member, which is the broker that just failed.
@@ -310,7 +359,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         // Replicas come from cluster state rather than the command, because LeaderChanged
         // carries only the new leader — the assignment was committed separately.
         var replicas = _clusterState.GetPartitionState(tp)?.Replicas ?? [];
-        _transitions?.EnqueueLeadershipChange(tp, cmd.NewLeader, cmd.LeaderEpoch, replicas);
+        _transitions?.EnqueueLeadershipChange(tp, cmd.NewLeader, cmd.LeaderEpoch, replicas, TopicIdOf(cmd.Topic));
 
         LogLeaderChanged(cmd.Topic, cmd.Partition, cmd.NewLeader, cmd.LeaderEpoch);
     }
@@ -446,7 +495,9 @@ public sealed record PartitionAssignment(
 /// <summary>
 /// Command to delete a topic.
 /// </summary>
-public sealed record TopicDeletedCommand(string Name);
+/// <param name="Name">The topic's name.</param>
+/// <param name="TopicId">Its id: a topic created again under the name is another one, and stays.</param>
+public sealed record TopicDeletedCommand(string Name, Guid TopicId = default);
 
 /// <summary>
 /// Command to give a topic more partitions (#321): the topic's new partition count and the replicas of each new
@@ -465,7 +516,11 @@ public sealed record PartitionAssignedCommand(
     // As PartitionAssignment.Isr: where a new partition starts, null in an entry written before 0.8.0.
     List<int>? Isr = null,
     // As PartitionAssignment.Leader.
-    int? Leader = null
+    int? Leader = null,
+    // The replicas a reassignment brings in and takes out (#249), both empty in the entry that ends it. Null in the
+    // assignment of a new partition, and in every entry written before 0.8.0.
+    List<int>? Adding = null,
+    List<int>? Removing = null
 );
 
 /// <summary>

@@ -19,6 +19,15 @@ public sealed class UnsupportedApiVersionException(ApiKey apiKey, short apiVersi
 }
 
 /// <summary>
+/// A request of an API this broker has no handler for (#249). As with Kafka's broker, its connection is closed: a
+/// client that asked which APIs the broker takes does not send it.
+/// </summary>
+public sealed class UnansweredApiException(ApiKey apiKey) : Exception($"{apiKey} request: this broker does not serve the API")
+{
+    public ApiKey ApiKey { get; } = apiKey;
+}
+
+/// <summary>
 /// Centralized Kafka protocol version information and feature detection.
 /// This class provides a single source of truth for protocol version thresholds
 /// to avoid scattered version checks throughout the codebase.

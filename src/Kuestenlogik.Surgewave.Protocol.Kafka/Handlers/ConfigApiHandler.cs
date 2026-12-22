@@ -29,6 +29,9 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
         "preallocate", "unclean.leader.election.enable"
     ];
 
+    private static readonly HashSet<string> ReplicationThrottles =
+        ["leader.replication.throttled.replicas", "follower.replication.throttled.replicas"];
+
     public IEnumerable<ApiKey> SupportedApiKeys => [ApiKey.DescribeConfigs, ApiKey.AlterConfigs, ApiKey.IncrementalAlterConfigs];
 
     private ClusterState? _clusterState;
@@ -463,6 +466,12 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
 
                     foreach (var config in resource.Configs)
                     {
+                        // A topic here never has a replication throttle, so taking it away is done already:
+                        // kafka-reassign-partitions does that once a reassignment is over (#249). Setting one is
+                        // refused as before, because nothing would be throttled.
+                        if (config.ConfigOperation == 1 && ReplicationThrottles.Contains(config.Name))
+                            continue;
+
                         if (!ValidTopicConfigs.Contains(config.Name))
                         {
                             errors.Add($"Unknown topic config: {config.Name}");

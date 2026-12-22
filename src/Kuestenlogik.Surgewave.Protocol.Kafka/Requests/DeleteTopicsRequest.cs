@@ -6,8 +6,13 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class DeleteTopicsRequest : KafkaRequest
 {
-    public required List<string> TopicNames { get; init; }
+    /// <summary>The topics to delete, each by its name or, from version 6 on, by its id.</summary>
+    public required List<TopicState> Topics { get; init; }
+
     public required int TimeoutMs { get; init; }
+
+    /// <summary>A topic to delete: its name, or null and its id.</summary>
+    public readonly record struct TopicState(string? Name, Guid TopicId = default);
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
@@ -16,17 +21,16 @@ public sealed class DeleteTopicsRequest : KafkaRequest
         WriteHeader(writer);
         if (ApiVersion >= 6)
         {
-            // v6+: a topic is named by its name or its id; the id is left empty because the name is given
-            writer.WriteArray(TopicNames, flexible, topic =>
+            writer.WriteArray(Topics, flexible, topic =>
             {
-                writer.WriteString(topic, flexible);
-                writer.WriteUuid(Guid.Empty);
+                writer.WriteString(topic.Name, flexible);
+                writer.WriteUuid(topic.TopicId);
                 writer.WriteNoTaggedFields(flexible);
             });
         }
         else
         {
-            writer.WriteArray(TopicNames, flexible, topic => writer.WriteString(topic, flexible));
+            writer.WriteArray(Topics, flexible, topic => writer.WriteString(topic.Name, flexible));
         }
 
         writer.WriteInt32(TimeoutMs);
@@ -36,7 +40,7 @@ public sealed class DeleteTopicsRequest : KafkaRequest
     public static DeleteTopicsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 4;
-        var topicNames = new List<string>();
+        var topics = new List<TopicState>();
 
         if (isFlexible)
         {
@@ -45,7 +49,7 @@ public sealed class DeleteTopicsRequest : KafkaRequest
             stream.ReadExactly(remainingBytes, 0, remainingBytes.Length);
             var protocolReader = new KafkaProtocolReader(remainingBytes);
 
-            // v6+ has TopicNames as nullable and adds Topics array with TopicId
+            // v6+: Topics, each by a name or an id, in place of TopicNames
             if (apiVersion >= 6)
             {
                 // Topics array (COMPACT_ARRAY)
@@ -53,13 +57,8 @@ public sealed class DeleteTopicsRequest : KafkaRequest
                 for (int i = 0; i < topicCount; i++)
                 {
                     var name = protocolReader.ReadCompactString();
-                    // Skip TopicId (16 bytes UUID) - we use name
-                    protocolReader.Skip(16);
+                    topics.Add(new TopicState(name, protocolReader.ReadUuid()));
                     protocolReader.ReadVarInt(); // tagged fields
-                    if (name != null)
-                    {
-                        topicNames.Add(name);
-                    }
                 }
             }
             else
@@ -71,7 +70,7 @@ public sealed class DeleteTopicsRequest : KafkaRequest
                     var name = protocolReader.ReadCompactString();
                     if (name != null)
                     {
-                        topicNames.Add(name);
+                        topics.Add(new TopicState(name));
                     }
                 }
             }
@@ -85,7 +84,7 @@ public sealed class DeleteTopicsRequest : KafkaRequest
                 ApiVersion = apiVersion,
                 CorrelationId = correlationId,
                 ClientId = clientId,
-                TopicNames = topicNames,
+                Topics = topics,
                 TimeoutMs = timeoutMs
             };
         }
@@ -95,7 +94,7 @@ public sealed class DeleteTopicsRequest : KafkaRequest
             var topicCount = BinaryHelpers.ReadInt32BigEndian(reader);
             for (int i = 0; i < topicCount; i++)
             {
-                topicNames.Add(BinaryHelpers.ReadString(reader));
+                topics.Add(new TopicState(BinaryHelpers.ReadString(reader)));
             }
             var timeoutMs = BinaryHelpers.ReadInt32BigEndian(reader);
 
@@ -105,7 +104,7 @@ public sealed class DeleteTopicsRequest : KafkaRequest
                 ApiVersion = apiVersion,
                 CorrelationId = correlationId,
                 ClientId = clientId,
-                TopicNames = topicNames,
+                Topics = topics,
                 TimeoutMs = timeoutMs
             };
         }
@@ -122,7 +121,10 @@ public sealed class DeleteTopicsResponse : KafkaResponse
 
     public sealed class TopicResult
     {
-        public required string Name { get; init; }
+        /// <summary>The topic's name; null only from version 6 on, for an id no topic has.</summary>
+        public required string? Name { get; init; }
+
+        public Guid TopicId { get; init; } // v6+
         public required ErrorCode ErrorCode { get; init; }
         public string? ErrorMessage { get; init; } // v5+
     }
@@ -153,7 +155,7 @@ public sealed class DeleteTopicsResponse : KafkaResponse
                 // TopicId (v6+, 16 bytes UUID)
                 if (ApiVersion >= 6)
                 {
-                    writer.WriteRawBytes(Guid.Empty.ToByteArray());
+                    writer.WriteUuid(result.TopicId);
                 }
                 writer.WriteInt16((short)result.ErrorCode);
                 // ErrorMessage (v5+)

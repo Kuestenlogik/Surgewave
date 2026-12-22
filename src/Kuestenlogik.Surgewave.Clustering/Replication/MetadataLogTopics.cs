@@ -5,7 +5,7 @@ using Kuestenlogik.Surgewave.Core.Storage;
 namespace Kuestenlogik.Surgewave.Clustering.Replication;
 
 /// <summary>
-/// Creates topics and changes their configs through the controller in the metadata log — directly on the controller,
+/// Creates and deletes topics and changes their configs through the controller in the metadata log — directly on the controller,
 /// through it from any other broker (#207) — and completes once the change has reached this broker. A topic created
 /// this way is on every broker and survives a restart (#214); a config changed this way reaches every broker hosting
 /// the topic's replicas, and a broker that takes a partition over runs it with the topic's config (#119).
@@ -76,6 +76,37 @@ public sealed class MetadataLogTopics(
 
     /// <inheritdoc />
     public TopicMetadata? KnownTopic(string topicName) => clusterState.GetTopic(topicName) ?? logManager.GetTopicMetadata(topicName);
+
+    /// <inheritdoc />
+    public TopicMetadata? KnownTopic(Guid topicId) => clusterState.GetTopicById(topicId) ?? logManager.GetTopicMetadataById(topicId);
+
+    /// <inheritdoc />
+    public async Task DeleteTopicAsync(string topicName, CancellationToken cancellationToken)
+    {
+        await WaitForTheClusterAsync(cancellationToken).ConfigureAwait(false);
+
+        if (clusterState.GetTopic(topicName) is not { } known)
+        {
+            // Known to this broker alone, and so to no metadata log.
+            if (logManager.GetTopicMetadata(topicName) is not { } local)
+                throw new UnknownTopicException(topicName);
+            await logManager.DeleteLocalTopicAsync(topicName, local.TopicId, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (!await creator.DeleteTopicAsync(topicName, known.TopicId, cancellationToken).ConfigureAwait(false))
+            throw new TopicNotDeletedException(topicName);
+
+        // The controller committed it; this broker applies the metadata log on its own time, and deletes its replicas.
+        while (true)
+        {
+            var clusterChanged = clusterState.TopicsChanged;
+            var localChanged = logManager.TopicsChanged;
+            if (clusterState.GetTopic(topicName)?.TopicId != known.TopicId && logManager.GetTopicMetadata(topicName)?.TopicId != known.TopicId)
+                return;
+            await Task.WhenAny(clusterChanged, localChanged).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <inheritdoc />
     public async Task AddPartitionsAsync(

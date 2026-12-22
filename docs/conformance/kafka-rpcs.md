@@ -92,13 +92,13 @@ in the repository root.
 | Key | API | Surgewave | Status | Handler | Notes |
 |---:|-----|-------|--------|---------|-------|
 | 19 | CreateTopics       | 2–7 | Wired | `TopicAdminHandler` | |
-| 20 | DeleteTopics       | 1–6 | Wired | `TopicAdminHandler` | |
+| 20 | DeleteTopics       | 1–6 | Wired | `TopicAdminHandler` → `ClusterController.DeleteTopicAsync` | An entry of the metadata log; every broker deletes its replicas. By name, or by topic id from v6 (`UNKNOWN_TOPIC_ID` for an unknown one). `NOT_CONTROLLER` (retriable) while no controller takes it. |
 | 21 | DeleteRecords      | 0–2 | Wired | `TopicAdminHandler` | Truncate at offset. |
 | 37 | CreatePartitions   | 0–3 | Wired | `TopicAdminHandler` | |
 | 75 | DescribeTopicPartitions | 0 | Wired | `MetadataApiHandler` | KIP-966 paginated metadata fetch — used by Java Kafka client 4.0+ to walk large clusters in bounded chunks. Honours `ResponsePartitionLimit` and `StartingCursor`; emits `NextCursor` when truncated. |
 | 43 | ElectLeaders            | 0–2 | Wired | `ClusterAdminHandler` → `ClusterController.ElectLeaderAsync` | KIP-460. Per-partition: elects a live in-sync replica; election type `UNCLEAN` falls back to any live replica where no in-sync replica can lead, which then is the whole ISR. A preferred election elects nobody there (`PREFERRED_LEADER_NOT_AVAILABLE`). Top-level error = `NotController` when this broker isn't the cluster controller. |
-| 45 | AlterPartitionReassignments | 0–1 | Wired | `ClusterAdminHandler` → `PartitionReassignmentManager.ExecuteReassignmentAsync` | KIP-455. Builds a `ReassignmentPlan` and hands it to the manager's 4-state machine (Pending → Adding → Syncing → Completing → Completed). Cancel-via-empty-Replicas surfaces as `InvalidRequest` per partition — the manager doesn't expose a cancel API yet. |
-| 46 | ListPartitionReassignments  | 0   | Wired | `ClusterAdminHandler` → `PartitionReassignmentManager.GetActiveReassignments` | Filters by topic if specified; returns active state with `TargetReplicas` / `AddingReplicas` / `RemovingReplicas`. |
+| 45 | AlterPartitionReassignments | 0–1 | Wired | `ClusterAdminHandler` → `PartitionReassignmentManager.ReassignAsync` → `ClusterController.ReassignPartitionAsync` | KIP-455. The move is written to the metadata log: first the old and new replicas together, then the new ones alone once all of them are in sync. Null replicas cancel a move (`NO_REASSIGNMENT_IN_PROGRESS` where there is none). `INVALID_REPLICA_ASSIGNMENT` for an unknown or repeated broker. Top-level `NOT_CONTROLLER` on any broker but the controller. A broker without a cluster answers as a cluster of one. |
+| 46 | ListPartitionReassignments  | 0   | Wired | `ClusterAdminHandler` → `ClusterState.PartitionsInReassignment` | The moves in the metadata log with `Replicas` / `AddingReplicas` / `RemovingReplicas`, the same on every broker. Filters by topic partitions if specified. |
 
 ## Configuration
 

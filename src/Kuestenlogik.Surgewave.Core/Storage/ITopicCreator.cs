@@ -67,10 +67,21 @@ public interface ITopicCreator
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Deletes the topic from the cluster and completes once it is gone from this broker, its data included. The other
+    /// brokers let it go as they learn of it.
+    /// </summary>
+    /// <exception cref="UnknownTopicException">The topic does not exist.</exception>
+    /// <exception cref="TopicNotDeletedException">No controller took the deletion now; asking again may.</exception>
+    Task DeleteTopicAsync(string topicName, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The topic as the cluster knows it, null when it does not: a broker that hosts no replica of a topic has no
     /// metadata of its own for it.
     /// </summary>
     TopicMetadata? KnownTopic(string topicName);
+
+    /// <summary>The topic with this id as the cluster knows it, null when it does not.</summary>
+    TopicMetadata? KnownTopic(Guid topicId);
 }
 
 /// <summary>
@@ -190,3 +201,10 @@ public sealed class InvalidReplicaAssignmentException(string message) : Exceptio
         return null;
     }
 }
+
+/// <summary>
+/// The controller did not delete the topic: it was changing hands or not reachable. The topic is there still, and
+/// asking again may delete it.
+/// </summary>
+public sealed class TopicNotDeletedException(string topicName)
+    : Exception($"The controller did not delete the topic '{topicName}'; retry");

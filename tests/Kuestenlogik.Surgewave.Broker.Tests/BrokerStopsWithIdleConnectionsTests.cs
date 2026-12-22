@@ -146,9 +146,11 @@ public sealed class BrokerStopsWithIdleConnectionsTests
         await client.ConnectAsync(ct);
         await client.Topics.CreateAsync(topic, 1, cancellationToken: ct).WaitAsync(Bound, ct);
 
-        // Asks for a wait far longer than the bound; a request behind it shows that the broker has taken it.
+        // Asks for a wait far longer than the bound, twice; the answer to a request behind them shows that the broker
+        // has read both.
         var fetch = client.Messaging.ReceiveAsync(topic, 0, offset: 0, maxWaitMs: 240_000, cancellationToken: ct);
         var second = client.Messaging.ReceiveAsync(topic, 0, offset: 0, maxWaitMs: 240_000, cancellationToken: ct);
+        await client.Topics.ListAsync(ct).WaitAsync(Bound, ct);
 
         await broker.DisposeAsync().AsTask().WaitAsync(Bound, ct);
 

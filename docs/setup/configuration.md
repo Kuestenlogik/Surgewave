@@ -190,8 +190,8 @@ Ephemeral topics store messages in a fixed-size ring buffer. When full, oldest m
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `ReassignmentThrottleBytesPerSec` | long | 52428800 | Throttle rate (50MB/s) |
-| `ReassignmentMaxConcurrent` | int | 4 | Max concurrent reassignments |
+| `ReassignmentThrottleBytesPerSec` | long | 50000000 | Not applied: replication is not throttled |
+| `ReassignmentMaxConcurrent` | int | 5 | Most partitions one automatic rebalance moves |
 
 ## Auto-Rebalancing
 

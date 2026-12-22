@@ -1387,25 +1387,17 @@ ClusterServiceImplHolder.Instance = new ClusterServiceImpl(
         // Real execution through the PartitionReassignmentManager (the same
         // path as the Kafka wire ClusterAdminHandler) instead of a fake success.
         var manager = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager>();
-        var plan = new Kuestenlogik.Surgewave.Clustering.Cluster.ReassignmentPlan
+        var results = new List<ReassignmentResultDto>();
+        foreach (var r in reassignments)
         {
-            Version = 1,
-            Partitions = [.. reassignments.Select(r => new Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignment
-            {
-                Topic = r.Topic,
-                Partition = r.Partition,
-                Replicas = r.Replicas
-            })]
-        };
-        try
-        {
-            manager.ExecuteReassignmentAsync(plan, CancellationToken.None).GetAwaiter().GetResult();
-            return reassignments.Select(r => new ReassignmentResultDto(r.Topic, r.Partition, true, null)).ToList();
+            var tp = new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = r.Topic, Partition = r.Partition };
+            var status = manager.ReassignAsync(tp, r.Replicas, CancellationToken.None).GetAwaiter().GetResult();
+            var done = status == Kuestenlogik.Surgewave.Clustering.Replication.ClusterRpcStatus.None;
+            results.Add(new ReassignmentResultDto(r.Topic, r.Partition, done,
+                done ? null : manager.GetReassignment(tp)?.ErrorMessage ?? $"The reassignment was refused: {status}"));
         }
-        catch (Exception ex)
-        {
-            return reassignments.Select(r => new ReassignmentResultDto(r.Topic, r.Partition, false, ex.Message)).ToList();
-        }
+
+        return results;
     },
     listReassignments: () =>
     {
@@ -2096,6 +2088,7 @@ var reassignmentConfig = app.Services.GetRequiredService<Kuestenlogik.Surgewave.
 var reassignmentPlanner = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentPlanner>();
 var reassignmentManagerForApi = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager>();
 var reassignmentExecutor = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentExecutor>();
+_ = reassignmentManagerForApi.StartAsync(app.Lifetime.ApplicationStopping);
 _ = reassignmentExecutor.StartAsync(app.Lifetime.ApplicationStopping);
 app.MapSurgewaveReassignment(reassignmentExecutor, reassignmentPlanner, reassignmentConfig);
 logger.LogInformation("  - Reassignment API:    {Host}:{GrpcPort}/api/partitions/reassign, /balance, /decommission/*", config.Host, config.GrpcPort);

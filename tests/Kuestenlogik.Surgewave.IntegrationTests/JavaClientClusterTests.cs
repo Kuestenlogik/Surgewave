@@ -212,6 +212,37 @@ public sealed class JavaClientClusterTests(JavaClusterFixture fixture, ITestOutp
         Assert.Contains("DuplicateVoterException", again.Stdout + again.Stderr, StringComparison.Ordinal);
     }
 
+    [Fact(Timeout = 240_000)]
+    public async Task KafkaReassignPartitionsMovesAPartitionWithItsRecords()
+    {
+        // #249: the tool's --execute was accepted, and its --verify said "still in progress" for good.
+        var cluster = fixture.ClusterOrSkip();
+        var (topic, group) = Names("move");
+        var bootstrap = cluster.Running.First();
+        var plan = $$"""{"version":1,"partitions":[{"topic":"{{topic}}","partition":0,"replicas":[3,1]}]}""";
+        await RunOkAsync($"kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --topic {topic} --replica-assignment 1:2", bootstrap);
+        await RunOkAsync($"seq 1 {Records} | kafka-console-producer.sh --bootstrap-server $BOOTSTRAP --topic {topic}", bootstrap);
+
+        var begun = await RunOkAsync(
+            $"echo '{plan}' > /tmp/{topic}.json && kafka-reassign-partitions.sh --bootstrap-server $BOOTSTRAP --reassignment-json-file /tmp/{topic}.json --execute",
+            bootstrap);
+        output.WriteLine(begun.Stdout);
+        Assert.Contains("Successfully started partition reassignment", begun.Stdout, StringComparison.Ordinal);
+
+        var tp = new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = topic, Partition = 0 };
+        Assert.True(await bootstrap.WaitForAsync(
+            () => bootstrap.ClusterState!.ReplicasOf(tp).SequenceEqual([3, 1]), TimeSpan.FromSeconds(60)), "the partition did not move");
+        var verified = await RunOkAsync(
+            $"kafka-reassign-partitions.sh --bootstrap-server $BOOTSTRAP --reassignment-json-file /tmp/{topic}.json --verify", bootstrap);
+        output.WriteLine(verified.Stdout);
+        Assert.Contains($"Reassignment of partition {topic}-0 is completed", verified.Stdout, StringComparison.Ordinal);
+
+        var consumed = await fixture.RunAsync(
+            $"kafka-console-consumer.sh --bootstrap-server $BOOTSTRAP --topic {topic} --group {group} --from-beginning --max-messages {Records} --timeout-ms 60000",
+            bootstrap, TestContext.Current.CancellationToken);
+        Assert.Equal(Records, Lines(consumed.Stdout));
+    }
+
     // Whether a list of `describe --status` names the node: {"id": 3} or {"id": 3, "directoryId": ..., ...}.
     private static bool NamesNode(string list, string id) =>
         System.Text.RegularExpressions.Regex.IsMatch(list, $"\"id\": {id}[,}}]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -269,7 +300,7 @@ public sealed class JavaClientClusterTests(JavaClusterFixture fixture, ITestOutp
     private async Task<ExecResult> RunOkAsync(string command, SurgewaveRuntime bootstrap)
     {
         var result = await fixture.RunAsync(command, bootstrap, TestContext.Current.CancellationToken);
-        Assert.True(result.ExitCode == 0, $"`{command}` exited with {result.ExitCode}:\n{result.Stderr}");
+        Assert.True(result.ExitCode == 0, $"`{command}` exited with {result.ExitCode}:\n{result.Stdout}\n{result.Stderr}");
         return result;
     }
 }
@@ -349,7 +380,7 @@ public sealed class JavaClientClusterFailoverTests(JavaClusterFixture fixture, I
     private async Task<ExecResult> RunOkAsync(string command, SurgewaveRuntime bootstrap)
     {
         var result = await fixture.RunAsync(command, bootstrap, TestContext.Current.CancellationToken);
-        Assert.True(result.ExitCode == 0, $"`{command}` exited with {result.ExitCode}:\n{result.Stderr}");
+        Assert.True(result.ExitCode == 0, $"`{command}` exited with {result.ExitCode}:\n{result.Stdout}\n{result.Stderr}");
         return result;
     }
 }

@@ -107,6 +107,18 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
                 }
             };
         }
+        catch (TopicNotDeletedException ex)
+        {
+            // Retriable: the controller was changing hands or not reachable.
+            return new DeleteTopicResponse
+            {
+                Status = new ResponseStatus
+                {
+                    ErrorCode = ErrorCode.LeaderNotAvailable,
+                    ErrorMessage = ex.Message
+                }
+            };
+        }
         catch (Exception ex)
         {
             return new DeleteTopicResponse

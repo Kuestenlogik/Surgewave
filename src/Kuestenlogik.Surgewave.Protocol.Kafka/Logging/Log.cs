@@ -36,8 +36,8 @@ internal static partial class Log
     [LoggerMessage(Level = LogLevel.Debug, Message = "Dispatching request: ApiKey={ApiKey}, CorrelationId={CorrelationId}")]
     public static partial void DispatchingRequest(ILogger logger, ApiKey apiKey, int correlationId);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "No handler for API key {ApiKey} — returning UnsupportedVersion error response")]
-    public static partial void NoHandlerForApiKey(ILogger logger, ApiKey apiKey);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The broker offers the Kafka APIs {ApiKeys} and has no handler for them; a request of one closes its connection")]
+    public static partial void OfferedWithoutHandler(ILogger logger, string apiKeys);
 
     // ── Metadata handling ────────────────────────────────────────────────────
     [LoggerMessage(Level = LogLevel.Debug, Message = "Metadata request for ALL topics, found {TopicCount} topics")]

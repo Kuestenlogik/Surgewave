@@ -192,7 +192,9 @@ public sealed class AlterPartitionReassignmentsOperation
         CancellationToken cancellationToken)
     {
         var success = _reassignmentManager != null
-            && await _reassignmentManager.ExecuteReassignmentAsync(request.Plan, cancellationToken);
+            && await _reassignmentManager.ExecuteReassignmentAsync(request.Plan, cancellationToken)
+            && !request.Plan.Partitions.Exists(p => _reassignmentManager.GetReassignment(
+                new TopicPartition { Topic = p.Topic, Partition = p.Partition })?.Status == Kuestenlogik.Surgewave.Clustering.Cluster.ReassignmentStatus.Failed);
 
         return new AlterPartitionReassignmentsResult
         {

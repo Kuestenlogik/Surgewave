@@ -311,6 +311,52 @@ public sealed class MetadataLogTopicsTests : IDisposable
         Assert.False(_logManager.GetTopicMetadata("orders")!.Config.ContainsKey("retention.ms"));
     }
 
+    [Fact]
+    public async Task ADeletionGoesToTheControllerAndCompletesOnceTheTopicIsGoneFromThisBroker()
+    {
+        JoinTheCluster();
+        Apply("orders", 1, replicas: [BrokerId]);
+        var id = _clusterState.GetTopic("orders")!.TopicId;
+
+        var deleting = _logManager.DeleteTopicAsync("orders", _ct);
+
+        // Not deleted here alone: the controller is asked, for the topic with this id.
+        await _controller.FirstDeletion.Task.WaitAsync(_ct);
+        Assert.Equal([("orders", id)], _controller.Deleted);
+        Assert.NotNull(_logManager.GetTopicMetadata("orders"));
+
+        _clusterState.RemoveTopic("orders");
+        Assert.False(deleting.IsCompleted);
+        Assert.True(await _logManager.DeleteLocalTopicAsync("orders", id, _ct));
+        await deleting;
+    }
+
+    [Fact]
+    public async Task ATopicThisBrokerHostsNoReplicaOfIsDeletedToo_AndAnUnknownOneIsNot()
+    {
+        JoinTheCluster();
+        Apply("orders", 1, replicas: [2]);
+
+        var deleting = _logManager.DeleteTopicAsync("orders", _ct);
+        await _controller.FirstDeletion.Task.WaitAsync(_ct);
+        _clusterState.RemoveTopic("orders");
+        await deleting;
+
+        await Assert.ThrowsAsync<UnknownTopicException>(() => _logManager.DeleteTopicAsync("orders", _ct));
+        Assert.Single(_controller.Deleted);
+    }
+
+    [Fact]
+    public async Task ADeletionNoControllerTookIsRetriable()
+    {
+        JoinTheCluster();
+        Apply("orders", 1, replicas: [BrokerId]);
+        _controller.Takes = false;
+
+        await Assert.ThrowsAsync<TopicNotDeletedException>(() => _logManager.DeleteTopicAsync("orders", _ct));
+        Assert.NotNull(_logManager.GetTopicMetadata("orders"));
+    }
+
     // The metadata log's TopicCreated, as this broker applies it.
     private void Apply(string topic, int partitions, List<int> replicas)
     {
@@ -357,6 +403,18 @@ public sealed class MetadataLogTopicsTests : IDisposable
 
         /// <summary>Completes at the first time the controller is asked for more partitions.</summary>
         public TaskCompletionSource FirstGrowth { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public List<(string Topic, Guid TopicId)> Deleted { get; } = [];
+
+        /// <summary>Completes at the first deletion the controller is asked for.</summary>
+        public TaskCompletionSource FirstDeletion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<bool> DeleteTopicAsync(string topic, Guid topicId, CancellationToken ct)
+        {
+            Deleted.Add((topic, topicId));
+            FirstDeletion.TrySetResult();
+            return Task.FromResult(Takes);
+        }
 
         public Task<bool> AddPartitionsAsync(
             string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)

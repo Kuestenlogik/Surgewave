@@ -596,7 +596,8 @@ public sealed class LogManager : IDisposable
 
         if (topicId != Guid.Empty && metadata.TopicId == topicId)
         {
-            _topicIdToName[topicId] = topicName;
+            if (_topicIdToName.TryAdd(topicId, topicName) && _segmentFactory.IsPersistent)
+                TopicIdFile.Write(_dataDirectory, topicName, topicId);
         }
 
         _topicsChanged.Notify();
@@ -758,18 +759,33 @@ public sealed class LogManager : IDisposable
     }
 
     /// <summary>
-    /// Delete a topic
+    /// Deletes a topic and its data — the one way to, whatever the entry point. In a cluster it goes through the
+    /// controller into the metadata log (<see cref="RouteTopicCreation"/>), so the topic is gone from every broker and
+    /// stays gone after a restart, and completes once it is gone from this one; without a cluster it is deleted here.
     /// </summary>
-    public async Task DeleteTopicAsync(string topicName, CancellationToken cancellationToken = default)
+    /// <exception cref="UnknownTopicException">The topic does not exist.</exception>
+    /// <exception cref="TopicNotDeletedException">In a cluster: no controller took the deletion now; asking again may.</exception>
+    public Task DeleteTopicAsync(string topicName, CancellationToken cancellationToken = default)
     {
-        if (!_topics.TryRemove(topicName, out var metadata))
-        {
-            throw new UnknownTopicException(topicName);
-        }
+        if (_topicCreator is { } creator)
+            return creator.DeleteTopicAsync(topicName, cancellationToken);
 
-        // Remove from TopicId mapping
-        _topicIdToName.TryRemove(metadata.TopicId, out _);
-        _topicsChanged.Notify();
+        return _topics.TryGetValue(topicName, out var metadata)
+            ? DeleteLocalTopicAsync(topicName, metadata.TopicId, cancellationToken)
+            : Task.FromException(new UnknownTopicException(topicName));
+    }
+
+    /// <summary>
+    /// Deletes what this broker holds of the topic with this id: its metadata, its logs and their files. False, with
+    /// nothing deleted, where what it holds under the name belongs to another topic (<see cref="HoldsAnotherTopic"/>).
+    /// </summary>
+    public async Task<bool> DeleteLocalTopicAsync(string topicName, Guid topicId, CancellationToken cancellationToken = default)
+    {
+        if (HoldsAnotherTopic(topicName, topicId))
+            return false;
+
+        _topics.TryRemove(topicName, out var metadata);
+        _topicIdToName.TryRemove(metadata?.TopicId ?? topicId, out _);
 
         // Remove all partition logs
         var partitionsToRemove = _logs.Keys.Where(tp => tp.Topic == topicName).ToList();
@@ -790,7 +806,32 @@ public sealed class LogManager : IDisposable
 
         _metadataPersistence.Save(_topics);
 
-        await FireTopicDeletedAsync(metadata, cancellationToken).ConfigureAwait(false);
+        // Told once the files are gone: a topic of the same name can be created from here on.
+        _topicsChanged.Notify();
+
+        if (metadata is not null)
+            await FireTopicDeletedAsync(metadata, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether what this broker holds under the topic's name belongs to a topic with another id: one that was deleted
+    /// and created again.
+    /// </summary>
+    /// <remarks>
+    /// A broker that starts reads its metadata log from the front, and comes past every topic there ever was. The data
+    /// on its disk is the last one's, so the id is kept beside it: without it the deletion of the first topic, read
+    /// again, would delete the data of the second.
+    /// </remarks>
+    public bool HoldsAnotherTopic(string topicName, Guid topicId)
+    {
+        if (topicId == Guid.Empty)
+            return false;
+
+        var held = GetTopicId(topicName);
+        if (held == Guid.Empty)
+            held = TopicIdFile.Read(_dataDirectory, topicName);
+        return held != Guid.Empty && held != topicId;
     }
 
     /// <summary>
@@ -819,6 +860,10 @@ public sealed class LogManager : IDisposable
     /// </summary>
     public TopicMetadata? KnownTopic(string topicName)
         => _topicCreator?.KnownTopic(topicName) ?? GetTopicMetadata(topicName);
+
+    /// <summary>The topic with this id, as <see cref="KnownTopic(string)"/> finds it by its name.</summary>
+    public TopicMetadata? KnownTopic(Guid topicId)
+        => _topicCreator?.KnownTopic(topicId) ?? GetTopicMetadataById(topicId);
 
     /// <summary>
     /// Gives a topic more partitions — the one way to, whatever the entry point (#321). In a cluster it goes through

@@ -195,6 +195,9 @@ var reassignments = new List<PartitionReassignmentRequest>
 await client.Cluster.AlterPartitionReassignmentsAsync(reassignments);
 ```
 
+The call returns once the controller has written the moves; the data follows in the background. See
+[Reassignment](../clustering/replication.md#reassignment).
+
 ## Quota Management
 
 ### Get Quotas

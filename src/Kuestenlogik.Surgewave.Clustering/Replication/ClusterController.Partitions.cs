@@ -17,39 +17,13 @@ public sealed partial class ClusterController
     /// one entry of the metadata log, which carries the topic's new partition count and the replicas of every new
     /// partition, so the count and the assignments arrive together or not at all.
     /// </remarks>
-    public async Task<bool> AddPartitionsAsync(
+    public Task<bool> AddPartitionsAsync(
         string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)
-    {
-        while (true)
-        {
-            var asked = FollowedLeadership();
-            TopicCreationAnswer answer;
-            if (_isController)
-            {
-                answer = await _topicCreation.RunAsync(() => AddPartitionsInTurnAsync(topic, totalPartitions, replicaAssignment, ct))
-                    ? TopicCreationAnswer.Created
-                    : TopicCreationAnswer.NotCreated;
-            }
-            else if (_topicCreationRequester is null)
-            {
-                LogNotController("CreatePartitions");
-                return false;
-            }
-            else
-            {
-                answer = await _topicCreationRequester.RequestCreatePartitionsAsync(topic, totalPartitions, replicaAssignment, ct);
-            }
-
-            if (answer == TopicCreationAnswer.Created)
-                return true;
-            if (answer != TopicCreationAnswer.NotController && FollowedLeadership() == asked)
-                return false;
-
-            LogTopicCreationAsksNextController(topic);
-            if (!await NextLeaderAsync(asked, ct))
-                return false;
-        }
-    }
+        => ThroughTheControllerAsync(
+            "CreatePartitions", topic,
+            () => AddPartitionsInTurnAsync(topic, totalPartitions, replicaAssignment, ct),
+            requester => requester.RequestCreatePartitionsAsync(topic, totalPartitions, replicaAssignment, ct),
+            ct);
 
     private async Task<bool> AddPartitionsInTurnAsync(
         string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)

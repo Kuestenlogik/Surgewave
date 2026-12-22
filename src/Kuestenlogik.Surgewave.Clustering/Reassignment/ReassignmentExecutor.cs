@@ -137,7 +137,7 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
     /// <summary>
     /// Cancel a running reassignment plan.
     /// </summary>
-    public Task CancelAsync(string planId, CancellationToken ct = default)
+    public async Task CancelAsync(string planId, CancellationToken ct = default)
     {
         if (_plans.TryGetValue(planId, out var plan))
         {
@@ -150,8 +150,8 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
                         or ReassignmentStatus.Syncing)
                     {
                         var tp = new TopicPartition { Topic = assignment.Topic, Partition = assignment.Partition };
-                        _partitionReassignmentManager.CancelReassignment(tp);
-                        assignment.Status = ReassignmentStatus.Cancelled;
+                        if (await _partitionReassignmentManager.CancelReassignmentAsync(tp, ct).ConfigureAwait(false))
+                            assignment.Status = ReassignmentStatus.Cancelled;
                     }
                 }
 
@@ -160,8 +160,6 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
                 LogPlanCancelled(planId);
             }
         }
-
-        return Task.CompletedTask;
     }
 
     /// <summary>

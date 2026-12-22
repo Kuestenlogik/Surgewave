@@ -102,23 +102,11 @@ public sealed class PartitionReassignmentState
     public long TotalBytes { get; set; }
 
     /// <summary>
-    /// Leader's log end offset when syncing started.
-    /// Used as the target for new replicas to catch up to.
-    /// </summary>
-    public long TargetLeaderOffset { get; set; }
-
-    /// <summary>
-    /// Starting offsets for each adding replica when syncing began.
-    /// Key: broker ID, Value: starting LEO
-    /// </summary>
-    public Dictionary<int, long> AddingReplicaStartOffsets { get; } = [];
-
-    /// <summary>
     /// Progress percentage (0-100).
     /// </summary>
     public int ProgressPercent => TotalBytes > 0
         ? (int)(BytesReplicated * 100 / TotalBytes)
-        : 0;
+        : Status == ReassignmentStatus.Completed ? 100 : 0;
 
     /// <summary>
     /// Error message if the reassignment failed.

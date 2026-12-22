@@ -81,6 +81,53 @@ public sealed class TopicSurvivesRestartTests
     }
 
     [Fact(Timeout = 240_000)]
+    public async Task ADeletedTopicStaysGoneAfterARestart_AndOneCreatedAgainKeepsItsRecords()
+    {
+        // A deletion went past the metadata log, which had the topic back at the next start (empty), and refused to
+        // create one of the same name until then.
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var dataDir = Path.Combine(Path.GetTempPath(), "surgewave-boottest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dataDir);
+        const string gone = "gone";
+        const string again = "again";
+
+        try
+        {
+            await using (var first = await BrokerProcess.StartAsync(dataDir, cancellationToken, "--Surgewave:Connect:Enabled=false"))
+            {
+                using var admin = Admin(first);
+                using var producer = new ProducerBuilder<Null, string>(new ProducerConfig { BootstrapServers = first.BootstrapServers }).Build();
+                await admin.CreateTopicsAsync([Topic(gone, 1), Topic(again, 3)]);
+                await producer.ProduceAsync(new TopicPartition(again, 0), new Message<Null, string> { Value = "of the first" }, cancellationToken);
+
+                await admin.DeleteTopicsAsync([gone, again]);
+                Assert.Equal(0, PartitionsOf(admin, gone));
+
+                await admin.CreateTopicsAsync([Topic(again, 1)]);
+                var written = await producer.ProduceAsync(new TopicPartition(again, 0), new Message<Null, string> { Value = "of the second" }, cancellationToken);
+                Assert.Equal(0, written.Offset.Value);
+            }
+
+            await using var second = await BrokerProcess.StartAsync(dataDir, cancellationToken, "--Surgewave:Connect:Enabled=false");
+            using var afterwards = Admin(second);
+            Assert.True(PartitionsOf(afterwards, gone) == 0, $"topic {gone} is back after the restart\n{second.Dump()}");
+            Assert.True(PartitionsOf(afterwards, again) == 1, $"topic {again} did not survive the restart\n{second.Dump()}");
+
+            using var consumer = new ConsumerBuilder<Ignore, string>(new ConsumerConfig { BootstrapServers = second.BootstrapServers, GroupId = "reader" }).Build();
+            consumer.Assign(new TopicPartitionOffset(again, 0, Offset.Beginning));
+            var read = consumer.Consume(TimeSpan.FromSeconds(30));
+            Assert.True(read is not null, $"the record is gone\n{second.Dump()}");
+            Assert.Equal("of the second", read!.Message.Value);
+        }
+        finally
+        {
+            BrokerProcess.TryDelete(dataDir);
+        }
+
+        static TopicSpecification Topic(string name, int partitions) => new() { Name = name, NumPartitions = partitions, ReplicationFactor = 1 };
+    }
+
+    [Fact(Timeout = 240_000)]
     public async Task AConfigChangedOverKafkaIsThereAfterARestart()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

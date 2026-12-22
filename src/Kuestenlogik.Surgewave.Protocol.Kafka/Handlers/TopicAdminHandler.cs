@@ -330,35 +330,52 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
     {
         var results = new List<DeleteTopicsResponse.TopicResult>();
 
-        foreach (var topicName in request.TopicNames)
+        foreach (var topic in request.Topics)
         {
+            // By its id from version 6 on: one that is not known, or not any more, is not another topic of that name.
+            var known = topic.Name is { } name ? _logManager.KnownTopic(name) : _logManager.KnownTopic(topic.TopicId);
+            DeleteTopicsResponse.TopicResult Answer(ErrorCode code, string? message = null)
+                => new() { Name = topic.Name ?? known?.Name, TopicId = known?.TopicId ?? topic.TopicId, ErrorCode = code, ErrorMessage = message };
+
+            if (known is null)
+            {
+                results.Add(topic.Name is null
+                    ? Answer(ErrorCode.UnknownTopicId, "This server does not host this topic ID.")
+                    : Answer(ErrorCode.UnknownTopicOrPartition, "This server does not host this topic-partition."));
+                continue;
+            }
+
             try
             {
-                var metadata = _logManager.GetTopicMetadata(topicName);
-                if (metadata == null)
-                {
-                    results.Add(new DeleteTopicsResponse.TopicResult { Name = topicName, ErrorCode = ErrorCode.UnknownTopicOrPartition, ErrorMessage = $"Topic '{topicName}' does not exist" });
-                    continue;
-                }
-
-                await _logManager.DeleteTopicAsync(topicName, cancellationToken);
-                Log.TopicDeleted(_logger, topicName);
+                // In a cluster through the controller, so every broker lets the topic go.
+                await _logManager.DeleteTopicAsync(known.Name, cancellationToken);
+                Log.TopicDeleted(_logger, known.Name);
 
                 // Audit log the topic deletion
                 _auditLogger?.LogTopicEvent(
                     AuditEventType.TopicDeleted,
-                    topicName,
+                    known.Name,
                     context.ConnectionState.AuthenticatedUser,
                     context.ConnectionState.ClientHost,
                     request.ClientId,
                     success: true);
 
-                results.Add(new DeleteTopicsResponse.TopicResult { Name = topicName, ErrorCode = ErrorCode.None });
+                results.Add(Answer(ErrorCode.None));
             }
-            catch (Exception ex)
+            catch (UnknownTopicException)
             {
-                Log.DeleteTopicError(_logger, ex, topicName);
-                results.Add(new DeleteTopicsResponse.TopicResult { Name = topicName, ErrorCode = ErrorCode.Unknown, ErrorMessage = ex.Message });
+                // Deleted by somebody else in the meantime.
+                results.Add(Answer(ErrorCode.UnknownTopicOrPartition, "This server does not host this topic-partition."));
+            }
+            catch (TopicNotDeletedException)
+            {
+                // Retriable: the controller was changing hands or not reachable; the admin client asks again.
+                results.Add(Answer(ErrorCode.NotController, "The controller did not delete the topic; retry"));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.DeleteTopicError(_logger, ex, known.Name);
+                results.Add(Answer(ErrorCode.Unknown, ex.Message));
             }
         }
 

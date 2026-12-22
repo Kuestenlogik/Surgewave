@@ -127,10 +127,13 @@ public static class RollingUpgradeRestApi
                 : $"{underReplicatedPartitions.Count} under-replicated partitions: {string.Join(", ", underReplicatedPartitions.Take(10))}"));
 
         // Check 3: No active reassignments
+        var moving = clusterState.PartitionsInReassignment();
         checks.Add(new PreFlightCheck(
             "NoActiveReassignments",
-            true, // Would check reassignment manager if available
-            "No active partition reassignments"));
+            moving.Count == 0,
+            moving.Count == 0
+                ? "No active partition reassignments"
+                : $"{moving.Count} partitions are being reassigned: {string.Join(", ", moving.Take(10).Select(m => m.Partition))}"));
 
         // Check 4: Controller is available
         var controllerAvailable = clusterState.ControllerId >= 0;

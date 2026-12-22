@@ -196,7 +196,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
     /// </param>
     public async Task BecomeLeaderAsync(TopicPartition tp, int leaderEpoch, CancellationToken ct, Guid topicId = default)
     {
-        if (RefuseTransitionForOfflineLog(tp))
+        if (RefuseTransitionForOfflineLog(tp) || RefuseTransitionForAnotherTopicsData(tp, topicId))
             return;
 
         var replica = GetOrCreateLocalReplica(tp);
@@ -272,7 +272,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
     /// <inheritdoc cref="BecomeLeaderAsync" path="/param[@name='topicId']"/>
     public async Task BecomeFollowerAsync(TopicPartition tp, int leaderId, int leaderEpoch, CancellationToken ct, Guid topicId = default)
     {
-        if (RefuseTransitionForOfflineLog(tp))
+        if (RefuseTransitionForOfflineLog(tp) || RefuseTransitionForAnotherTopicsData(tp, topicId))
             return;
 
         var replica = GetOrCreateLocalReplica(tp);
@@ -422,6 +422,100 @@ public sealed partial class ReplicaManager : IAsyncDisposable
 
         RaiseLeadershipChanged(tp, isLeader: false);
     }
+
+    /// <summary>Whether the topic with this id is no more: deleted, or deleted and created again under another one.</summary>
+    internal bool IsGone(string topic, Guid topicId)
+        => topicId != Guid.Empty && _clusterState.GetTopic(topic)?.TopicId != topicId;
+
+    /// <summary>
+    /// Called when a topic was deleted: this broker stops leading and following its partitions, and deletes what it
+    /// holds of them.
+    /// </summary>
+    /// <remarks>
+    /// At once, unlike the log of a partition this broker was taken out of (<see cref="RetireReplica"/>): the topic's
+    /// id tells the data of the deleted topic from that of one created since under the same name.
+    /// </remarks>
+    public async Task LetTopicGoAsync(string topic, Guid topicId, CancellationToken ct)
+    {
+        foreach (var tp in _localReplicas.Keys.Where(tp => tp.Topic == topic).ToList())
+            StopReplica(tp);
+
+        if (await _logManager.DeleteLocalTopicAsync(topic, topicId, ct).ConfigureAwait(false))
+        {
+            foreach (var tp in _retired.Keys.Where(tp => tp.Topic == topic).ToList())
+                _retired.TryRemove(tp, out _);
+        }
+
+        // A transition that was under way when the deletion was applied has written the partition's state again.
+        if (_clusterState.GetTopic(topic) is not { } known || known.TopicId == topicId)
+            _clusterState.RemoveTopic(topic);
+        LogTopicLetGo(topic, topicId);
+    }
+
+    // What is on this broker's disk under the topic's name is another topic's. While the metadata log is read from the
+    // front that is an older topic of the name, whose deletion follows. Kafka refuses the partition as well.
+    private bool RefuseTransitionForAnotherTopicsData(TopicPartition tp, Guid topicId)
+    {
+        if (topicId == Guid.Empty)
+            topicId = _clusterState.GetTopic(tp.Topic)?.TopicId ?? Guid.Empty;
+        if (!_logManager.HoldsAnotherTopic(tp.Topic, topicId))
+            return false;
+
+        LogDataOfAnotherTopic(tp.Topic, tp.Partition, topicId);
+        return true;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Topic {Topic} ({TopicId}) was deleted; this broker holds nothing of it any more")]
+    private partial void LogTopicLetGo(string topic, Guid topicId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Takes no part in {Topic}-{Partition} of the topic {TopicId}: the data here belongs to another topic of that name")]
+    private partial void LogDataOfAnotherTopic(string topic, int partition, Guid topicId);
+
+    /// <summary>
+    /// How long the log of a partition this broker is no longer a replica of stays on its disk: Kafka's default
+    /// <c>file.delete.delay.ms</c>.
+    /// </summary>
+    internal TimeSpan RetiredLogDelay { get; set; } = TimeSpan.FromMinutes(1);
+
+    // The partitions this broker was taken out of, and since when (#249).
+    private readonly ConcurrentDictionary<TopicPartition, DateTimeOffset> _retired = new();
+
+    /// <summary>
+    /// Called when this broker is no replica of the partition any more (#249): it stops replicating it at once, and
+    /// its log is deleted after <see cref="RetiredLogDelay"/>.
+    /// </summary>
+    /// <remarks>
+    /// Not at once, because a broker that starts reads its metadata log from the front: a partition taken out and
+    /// brought back later is taken out again on the way, and its log is one the cluster counts on. By the time the
+    /// delay is over the broker knows how that ended.
+    /// </remarks>
+    public void RetireReplica(TopicPartition tp)
+    {
+        StopReplica(tp);
+        _retired[tp] = DateTimeOffset.UtcNow;
+        LogReplicaRetired(tp.Topic, tp.Partition);
+    }
+
+    /// <summary>Deletes the logs of the partitions this broker was taken out of long enough ago and is no replica of.</summary>
+    internal async Task DeleteRetiredLogsAsync(CancellationToken ct)
+    {
+        foreach (var (tp, since) in _retired)
+        {
+            if (DateTimeOffset.UtcNow - since < RetiredLogDelay || !_retired.TryRemove(tp, out _))
+                continue;
+            if (_localReplicas.ContainsKey(tp) || _clusterState.ReplicasOf(tp).Contains(_config.BrokerId))
+                continue;
+
+            await _logManager.DeleteLogAsync(tp, ct).ConfigureAwait(false);
+            LogRetiredLogDeleted(tp.Topic, tp.Partition);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "No longer a replica of {Topic}-{Partition}; its log is deleted later")]
+    private partial void LogReplicaRetired(string topic, int partition);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Deleted the log of {Topic}-{Partition}, which this broker is no replica of any more")]
+    private partial void LogRetiredLogDeleted(string topic, int partition);
 
     /// <summary>
     /// Append fetched data to the local follower log. Returns the log-end offset after the append
@@ -646,6 +740,16 @@ public sealed partial class ReplicaManager : IAsyncDisposable
         => _logManager.GetLog(tp)?.NextOffset ?? replica.LogEndOffset;
 
     /// <summary>
+    /// How far a follower's log and this leader's reach, for the progress of a replica that is brought in (#249); null
+    /// where this broker does not lead the partition, or has not heard of the follower since it does.
+    /// </summary>
+    public (long Follower, long Leader)? LogEndOffsets(TopicPartition tp, int followerId)
+        => IsLeader(tp) && GetReplica(tp) is { } replica
+           && _followerLeos.TryGetValue(tp, out var followers) && followers.TryGetValue(followerId, out var follower)
+            ? (follower.Leo, LeaderLogEndOffset(tp, replica))
+            : null;
+
+    /// <summary>
     /// Update the high watermark based on ISR acknowledgments.
     /// High watermark = min(LEO of all ISR replicas)
     /// </summary>
@@ -771,6 +875,8 @@ public sealed partial class ReplicaManager : IAsyncDisposable
                 {
                     CheckIsrForPartition(tp);
                 }
+
+                await DeleteRetiredLogsAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

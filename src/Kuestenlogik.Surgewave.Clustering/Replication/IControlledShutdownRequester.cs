@@ -82,12 +82,18 @@ public interface ITopicCreationRequester
     /// </summary>
     Task<TopicCreationAnswer> RequestCreatePartitionsAsync(
         string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct = default);
+
+    /// <summary>
+    /// Asks the controller to delete the topic with this id, and says what it answered:
+    /// <see cref="TopicCreationAnswer.Created"/> where the deletion is in the metadata log.
+    /// </summary>
+    Task<TopicCreationAnswer> RequestDeleteTopicAsync(string topic, Guid topicId, CancellationToken ct = default);
 }
 
 /// <summary>What the broker asked for a topic as the controller answered (#268).</summary>
 public enum TopicCreationAnswer
 {
-    /// <summary>The controller wrote the topic to the metadata log.</summary>
+    /// <summary>The controller wrote the change to the metadata log.</summary>
     Created,
 
     /// <summary>
@@ -97,7 +103,7 @@ public enum TopicCreationAnswer
     NotController,
 
     /// <summary>
-    /// The controller did not create the topic, or could not be reached: the client is answered with a retriable
+    /// The controller did not make the change, or could not be reached: the client is answered with a retriable
     /// error and asks again.
     /// </summary>
     NotCreated,

@@ -54,6 +54,9 @@ public sealed class BrokerBootSmokeTests
             // to stage the plugin itself, which hid that the build put it where the broker never looks.
             Assert.Contains(KafkaPluginActivatedLine, broker.Log, StringComparison.Ordinal);
 
+            // Every Kafka API the shipped host offers has a handler (#249); it says so in a warning where one has none.
+            Assert.DoesNotContain("has no handler for them", broker.Log, StringComparison.Ordinal);
+
             // The worker starts once the broker accepts clients (#268) and stops the broker if it cannot: its line,
             // not the ready line, is what says the Connect closure loaded and ran.
             await broker.WaitForLineAsync(BrokerProcess.ConnectStartedLine, cancellationToken);
