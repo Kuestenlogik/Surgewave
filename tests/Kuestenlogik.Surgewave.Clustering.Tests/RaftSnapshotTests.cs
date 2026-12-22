@@ -65,13 +65,14 @@ public sealed class RaftSnapshotTests : IAsyncDisposable
         // More than one request carries.
         _machines[1].Ballast = _machines[2].Ballast = 2_500_000;
         await ProposeAsync(leader, 40, ct);
-        // The last snapshot is due no more: the node is sent this one, and none that is newer.
+        // The last snapshot is due no more: there is none that is newer.
         await UntilAsync(() => leader.CommitIndex - leader.SnapshotIndex < _every && leader.LogStartIndex > leader.SnapshotIndex - _retained, ct);
 
         await StartedAsync(3, ct);
         await UntilAsync(() => _machines[3].Applied.Count == 40, ct);
         Assert.Equal(_machines[1].Applied, _machines[3].Applied);
-        Assert.Equal(1, _machines[3].Restored);
+        // Twice where the leader had read the one before already when the node came back.
+        Assert.InRange(_machines[3].Restored, 1, 2);
         Assert.True(_network.Pieces >= 3, $"the snapshot came in {_network.Pieces} pieces");
 
         // It goes on as any other, is part of the majority, and starts on what it was sent.
