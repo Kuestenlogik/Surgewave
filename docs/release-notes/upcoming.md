@@ -406,6 +406,15 @@ At runtime a setting is changed by its own name (`DefaultNumPartitions`) or by K
 without the Kafka protocol lists the settings by their own names. `surgewave broker config alter` works now; the native
 protocol refused every change (#70).
 
+### A small package for libraries that use a client
+
+`Kuestenlogik.Surgewave.Client.Abstractions` has the contracts of the .NET client: `ISurgewaveClient`, producer and consumer, options, results,
+serializers, exceptions and `SurgewaveClientBuilder`. A library references it, the application that uses the library references
+`Kuestenlogik.Surgewave.Client` in whatever version it wants, and the builder finds the client at run time. So a library no longer has to
+be rebuilt for each release of the client. `Kuestenlogik.Surgewave.Schema.Registry.Client` needs no more than the contracts either. The types
+keep their namespaces, and the client forwards them: an application that was compiled before keeps running, and it needs no new
+reference. See [.NET client](../clients/dotnet.md#using-a-client-in-a-library). (#115)
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1424,6 +1433,12 @@ The full list is in the `PublicAPI.Unshipped.txt` of each assembly (#130).
 version is read. A broker of an earlier version ignores the new names: after a downgrade, make the changes again.
 `log.retention.ms` is refused unless it is a whole number of hours. With `Surgewave:Kafka:Enabled=false` the list of the
 broker's settings has their own names.
+
+### `NativeClient` is no longer a member of `ISurgewaveClient`
+
+The interface moved to a package that does not know the native client. `client.NativeClient` still works, as an extension
+property of `Kuestenlogik.Surgewave.Client`, and takes `using Kuestenlogik.Surgewave.Client.Native;`. Code that calls it has to be compiled again. An own
+implementation of `ISurgewaveClient` drops the property, or implements `INativeClientSource` if it has a native client. (#115)
 
 ### <Title of the breaking change> (#issue)
 

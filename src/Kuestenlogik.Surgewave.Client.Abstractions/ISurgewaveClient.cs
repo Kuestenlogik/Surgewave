@@ -1,5 +1,3 @@
-using Kuestenlogik.Surgewave.Client.Native;
-
 namespace Kuestenlogik.Surgewave.Client.Abstractions;
 
 /// <summary>
@@ -27,12 +25,6 @@ public interface ISurgewaveClient : IAsyncDisposable
     /// Gets the client ID used for this client.
     /// </summary>
     string? ClientId { get; }
-
-    /// <summary>
-    /// Gets the underlying native client for advanced operations like transactions.
-    /// Returns null if not connected or if using Kafka protocol.
-    /// </summary>
-    SurgewaveNativeClient? NativeClient { get; }
 
     /// <summary>
     /// Connect to the broker(s).
