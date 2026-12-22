@@ -291,6 +291,16 @@ internal sealed class DroppingNativeServer : IAsyncDisposable
             else
             {
                 stream.CompleteWrites();
+
+                // A closed QUIC connection drops what is still on the way, unlike a closed socket: wait until the
+                // client's side has acknowledged the end of the stream. A client that went first never does.
+                try
+                {
+                    await stream.WritesClosed.WaitAsync(TimeSpan.FromSeconds(5));
+                }
+                catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException)
+                {
+                }
             }
 
             await connection.CloseAsync(0);
