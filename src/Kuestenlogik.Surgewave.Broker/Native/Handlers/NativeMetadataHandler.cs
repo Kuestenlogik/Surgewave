@@ -96,10 +96,12 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
 
             for (int i = 0; i < topic.PartitionCount; i++)
             {
-                writer.Write((short)0); // partition error
+                // A partition without a leader is told as one (#298): nobody takes a request for it now.
+                var leader = cluster?.Partition(new TopicPartition { Topic = topic.Name, Partition = i })?.Leader
+                    ?? context.Config.BrokerId;
+                writer.Write((short)(leader < 0 ? SurgewaveErrorCode.NotLeader : SurgewaveErrorCode.None)); // partition error
                 writer.Write(i); // partition id
-                var partition = cluster?.Partition(new TopicPartition { Topic = topic.Name, Partition = i });
-                writer.Write(partition?.Leader ?? context.Config.BrokerId); // leader id, -1 without one
+                writer.Write(leader); // leader id, -1 without one
             }
         }
 

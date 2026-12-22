@@ -507,7 +507,8 @@ builder.Services.AddSingleton(sp =>
         raftIsolationTimeoutMs: c.RaftIsolationTimeoutMs,
         raftVoterChangeTimeoutMs: c.RaftVoterChangeTimeoutMs,
         raftConnectTimeoutMs: c.RaftConnectTimeoutMs,
-        raftRequestTimeoutMs: c.RaftRequestTimeoutMs);
+        raftRequestTimeoutMs: c.RaftRequestTimeoutMs,
+        uncleanLeaderElectionEnable: c.UncleanLeaderElectionEnable);
 });
 // Inter-broker transport (TCP by default, QUIC when Surgewave:InterBrokerTransport=quic).
 // Explicitly invoke both registrations so the module initializers run even if no

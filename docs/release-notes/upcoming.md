@@ -902,6 +902,20 @@ The offsets of a described partition are its leader's. A broker asks the leaders
 (`InterBrokerLeaderOffsets`, at most three seconds); where a leader does not answer, it falls back to its own copy.
 A leader of an earlier release does not know the request, so that is the case for its partitions until it is upgraded.
 
+### An unclean election is one decision, and a cluster-wide default for it (#298)
+
+The new leader of an unclean election and the ISR it alone is were two entries of the metadata log; a controller that
+lost its office between them left the ISR changed and the old leader named. They are one now. A broker of an earlier
+release reads the leader of such an entry and keeps the old members in its view of the ISR until the leader reports the
+next change, so finish the upgrade before you rely on it.
+
+The log alone says who leads: a leader it names that a reassignment has taken out of the partition meanwhile changes
+nothing, where each broker elected some other replica by itself before.
+
+New broker setting `UncleanLeaderElectionEnable` (default `false`): what holds for the topics that do not set
+`unclean.leader.election.enable`. `DescribeConfigs` answers it for brokers and topics. The native metadata names a
+partition without a leader with the error `NotLeader`. See `docs/clustering/failover.md`.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

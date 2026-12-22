@@ -101,8 +101,10 @@ An unclean election lets a live replica that is not in sync lead such a partitio
 acknowledged and this replica had not fetched is lost, and the new leader becomes the whole ISR. It happens only
 where it is asked for:
 
-- for a topic, with the topic config `unclean.leader.election.enable=true` (default `false`): the controller then
-  elects a live replica by itself when the last in-sync replica fails;
+- for a topic, with the topic config `unclean.leader.election.enable=true`: the controller then elects a live replica
+  by itself when the last in-sync replica fails;
+- for every topic that does not set it, with the broker setting `UncleanLeaderElectionEnable=true` (default `false`).
+  The active controller's setting decides, so give every broker that can be the controller the same one;
 - for single partitions without a live leader, with an election of the unclean type:
 
 ```bash

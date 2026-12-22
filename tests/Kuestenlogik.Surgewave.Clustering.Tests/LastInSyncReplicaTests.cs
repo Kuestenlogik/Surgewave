@@ -45,6 +45,7 @@ public sealed class LastInSyncReplicaTests : IAsyncLifetime
     private readonly ClusteringConfig _config;
     private readonly ClusterState _state = new();
     private readonly LogManager _logs;
+    private readonly ReplicaManager _replicaManager;
     private readonly ClusterController _controller;
     private readonly HeartbeatManager _heartbeats;
     private readonly RaftNode _raftNode;
@@ -65,10 +66,10 @@ public sealed class LastInSyncReplicaTests : IAsyncLifetime
         };
 
         _logs = new LogManager(_logDir, new MemoryLogSegmentFactory());
-        var replicaManager = new ReplicaManager(
+        _replicaManager = new ReplicaManager(
             NullLogger<ReplicaManager>.Instance, _state, _logs, _config,
             new Kuestenlogik.Surgewave.Transport.Tcp.TcpPeerTransport());
-        _controller = new ClusterController(NullLogger<ClusterController>.Instance, _state, replicaManager, _config);
+        _controller = new ClusterController(NullLogger<ClusterController>.Instance, _state, _replicaManager, _config);
         _raftNode = new RaftNode(
             NullLogger<RaftNode>.Instance, _config,
             new RaftPersistence(NullLogger<RaftPersistence>.Instance, _config),
@@ -87,6 +88,7 @@ public sealed class LastInSyncReplicaTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await _controller.DisposeAsync();
+        await _replicaManager.DisposeAsync();
         await _heartbeats.DisposeAsync();
         await _raftNode.DisposeAsync();
         _logs.Dispose();
@@ -141,6 +143,87 @@ public sealed class LastInSyncReplicaTests : IAsyncLifetime
 
         // The broker that was in sync is not any more: what it has and the new leader has not is no longer the log.
         await PartitionAsync(_ => _state.GetIsrSnapshot(Tp) is [Self], ct);
+    }
+
+    /// <summary>The controller's own setting is the default of the topics that set none; a topic's own goes first (#298).</summary>
+    [Theory]
+    [InlineData(null, Self)]
+    [InlineData("false", -1)]
+    public async Task WhenTheClusterAllowsUncleanElections_ATopicThatSetsNothingFollowsIt(string? topicSetting, int expectedLeader)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _config.UncleanLeaderElectionEnable = true;
+        GivenThePartitionLedByTheOtherBrokerAlone(topicSetting);
+        await TakeOfficeAsync(ct);
+
+        await FailTheOtherBrokerAsync(ct);
+        await PartitionAsync(state => state.LeaderBrokerId != Other, ct);
+
+        Assert.Equal(expectedLeader, _state.GetPartitionState(Tp)!.LeaderBrokerId);
+        Assert.Equal([expectedLeader < 0 ? Other : Self], _state.GetIsrSnapshot(Tp));
+    }
+
+    /// <summary>
+    /// The new leader and the ISR it alone is are one entry of the log (#298): nobody sees the one without the other.
+    /// </summary>
+    [Fact]
+    public async Task AnUncleanElectionIsOneEntryOfTheLog()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        GivenThePartitionLedByTheOtherBrokerAlone();
+        await TakeOfficeAsync(ct);
+        await FailTheOtherBrokerAsync(ct);
+        await PartitionAsync(state => state.LeaderBrokerId == -1, ct);
+        var before = _raftNode.LastAppliedIndex;
+
+        Assert.True(await _controller.ElectLeaderAsync(Tp, preferredLeader: null, unclean: true, ct));
+
+        Assert.Equal(before + 1, _raftNode.LastAppliedIndex);
+        Assert.Equal(Self, _state.GetPartitionState(Tp)!.LeaderBrokerId);
+        Assert.Equal([Self], _state.GetIsrSnapshot(Tp));
+    }
+
+    /// <summary>
+    /// The log says who leads; the state elects nobody of its own (#298). An election committed after a reassignment
+    /// took the elected broker out changes nothing, where any other replica was given the leadership before.
+    /// </summary>
+    [Fact]
+    public async Task ALeaderInTheLogThatIsNoReplicaAnyMoreChangesNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        GivenThePartitionLedByTheOtherBrokerAlone();
+        await TakeOfficeAsync(ct);
+        var epoch = _state.GetPartitionState(Tp)!.LeaderEpoch;
+
+        var data = JsonSerializer.SerializeToUtf8Bytes(
+            new LeaderChangedCommand(Topic, 0, 42, epoch + 1), ClusteringJsonContext.Default.LeaderChangedCommand);
+        var index = await _raftNode.ProposeAsync(MetadataCommandType.LeaderChanged, data, ct);
+        Assert.True(await _raftNode.WaitForCommitOfAsync(index, data, Bound, ct));
+        while (_raftNode.LastAppliedIndex < index)
+            await Task.Yield();
+
+        Assert.Equal(Other, _state.GetPartitionState(Tp)!.LeaderBrokerId);
+        Assert.Equal(epoch, _state.GetPartitionState(Tp)!.LeaderEpoch);
+        Assert.Equal([Other], _state.GetIsrSnapshot(Tp));
+    }
+
+    /// <summary>A replica of a partition without a leader neither leads nor follows, and says so (#298).</summary>
+    [Fact]
+    public async Task AReplicaOfAPartitionWithoutALeaderLetsGoOfTheLeadership()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        GivenThePartitionLedByTheOtherBrokerAlone();
+        await _replicaManager.BecomeLeaderAsync(Tp, 4, ct);
+        Assert.True(_replicaManager.IsLeader(Tp));
+        var told = new List<bool>();
+        _replicaManager.LeadershipChanged += (_, isLeader) => told.Add(isLeader);
+
+        _replicaManager.HaveNoLeader(Tp, 5);
+
+        Assert.False(_replicaManager.IsLeader(Tp));
+        Assert.Equal([false], told);
+        Assert.Equal(-1, _state.GetPartitionState(Tp)!.LeaderBrokerId);
+        Assert.Equal(5, _state.GetPartitionState(Tp)!.LeaderEpoch);
     }
 
     [Fact]

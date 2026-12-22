@@ -20,6 +20,7 @@ public sealed class CoordinatorCluster : IAsyncDisposable
     private readonly ITestOutputHelper _output;
     private readonly ILoggerFactory _loggerFactory;
     private readonly HashSet<SurgewaveRuntime> _stopped = [];
+    private readonly List<SurgewaveRuntimeOptions> _options = [];
     private readonly string _host;
     private readonly Func<SurgewaveRuntimeBuilder, int, SurgewaveRuntimeBuilder>? _configure;
 
@@ -102,6 +103,21 @@ public sealed class CoordinatorCluster : IAsyncDisposable
         _output.WriteLine($"broker {broker.BrokerId} stopped at once");
     }
 
+    /// <summary>
+    /// Starts a stopped broker again, on its ports and with its configuration, and waits until it has caught up with the
+    /// metadata log. It has its records again only where the test gave it a data directory and a storage that keeps them.
+    /// </summary>
+    public async Task<SurgewaveRuntime> StartAgainAsync(SurgewaveRuntime stopped, CancellationToken ct)
+    {
+        var index = Brokers.IndexOf(stopped);
+        var again = await SurgewaveRuntime.StartAsync(_options[index], ct);
+        _stopped.Remove(stopped);
+        Brokers[index] = again;
+        await again.WaitForMetadataCaughtUpAsync(ct);
+        _output.WriteLine($"broker {again.BrokerId} started again");
+        return again;
+    }
+
     private async Task HasAnInSyncSuccessorForWhatItLeadsAsync(SurgewaveRuntime broker)
     {
         var state = Running.First(b => b != broker).ClusterState!;
@@ -144,7 +160,6 @@ public sealed class CoordinatorCluster : IAsyncDisposable
         var quorum = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@{_host}:{ports[3 + i]}"));
         var nodes = Enumerable.Range(0, 3).Select(i => $"{i + 1}:{_host}:{ports[i]}:{ports[3 + i]}").ToArray();
 
-        var options = new List<SurgewaveRuntimeOptions>();
         for (var i = 0; i < 3; i++)
         {
             var self = i;
@@ -161,13 +176,13 @@ public sealed class CoordinatorCluster : IAsyncDisposable
                 .WithStorageEngine(StorageEngines.Memory)
                 .WithLogging(_loggerFactory)
                 .WithShutdownTimeout(10);
-            options.Add((_configure?.Invoke(builder, i + 1) ?? builder).Build());
+            _options.Add((_configure?.Invoke(builder, i + 1) ?? builder).Build());
         }
 
         // Started together and handed back ready (#264): each broker has caught up with the metadata log and is
         // registered, so each knows the controller and the others. This used to start them one after the other, tell
         // each about the others by hand and look at the cluster every 100 ms until it had one controller.
-        Brokers.AddRange(await SurgewaveRuntime.StartClusterAsync(options));
+        Brokers.AddRange(await SurgewaveRuntime.StartClusterAsync(_options));
 
         // Every broker has to know the coordinator topics and a leader for each partition.
         foreach (var topic in new[] { CoordinatorPartitioner.GroupTopic, CoordinatorPartitioner.TransactionTopic, CoordinatorPartitioner.ShareStateTopic })
