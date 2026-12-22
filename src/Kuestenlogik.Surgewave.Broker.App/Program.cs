@@ -642,6 +642,13 @@ builder.Services.AddSingleton(sp => new BrokerRegistrationCoordinator(
     sp.GetRequiredService<ClusteringConfig>().BrokerId,
     sp.GetRequiredService<ILogger<BrokerRegistrationCoordinator>>()));
 
+builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders>(sp => new ClusterPartitionLeaders(
+    sp.GetRequiredService<ClusteringConfig>().BrokerId,
+    sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>(),
+    new NativeRecordForwarder(
+        sp.GetRequiredService<ConnectionPool>(), sp.GetRequiredService<ClusterState>(),
+        sp.GetRequiredService<ClusteringConfig>().BrokerId,
+        sp.GetRequiredService<ILogger<NativeRecordForwarder>>())));
 builder.Services.AddSingleton(sp =>
 {
     var controller = new ClusterController(
@@ -657,6 +664,8 @@ builder.Services.AddSingleton(sp =>
         controller.IsFencedBroker);
     logManager.RouteTopicCreation(topics);
     logManager.RouteTopicConfigChanges(topics);
+    // The broker's own records go to the leaders of their partitions (#233).
+    logManager.RouteAppends(sp.GetRequiredService<Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders>());
     return controller;
 });
 builder.Services.AddSingleton(sp => new ReplicationServer(
@@ -707,10 +716,7 @@ builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Storage.IPayloadProduc
             DefaultNumPartitions = brokerConfig.DefaultNumPartitions,
             DefaultReplicationFactor = brokerConfig.DefaultReplicationFactor,
             IsNotLedHere = leadership.IsNotLedHere,
-            AppendAtLeader = new NativeRecordForwarder(
-                sp.GetRequiredService<ConnectionPool>(), sp.GetRequiredService<ClusterState>(),
-                sp.GetRequiredService<ClusteringConfig>().BrokerId,
-                sp.GetRequiredService<ILogger<NativeRecordForwarder>>()).AppendAsync,
+            AppendAtLeader = sp.GetRequiredService<Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders>().AppendAtLeaderAsync,
         },
         sp.GetRequiredService<RecordBatchSerializer>(),
         sp.GetService<TimeProvider>());

@@ -77,7 +77,7 @@ public sealed class TelemetryTopicSink
 
             var batchBytes = _serializer.SerializeMessages([message]);
             var topicPartition = new TopicPartition { Topic = _config.TopicName, Partition = 0 };
-            return await _logManager.AppendBatchAsync(topicPartition, batchBytes, cancellationToken).ConfigureAwait(false);
+            return await _logManager.AppendAtLeaderAsync(topicPartition, batchBytes, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

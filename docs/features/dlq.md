@@ -40,6 +40,9 @@ Consumer                    Broker (DlqManager)                DLQ Topic
    |                              |   (add surgewave-retry-count)    |
 ```
 
+In a cluster the message is appended by the broker that leads the partition of the DLQ topic, whichever broker the
+nack was sent to.
+
 ## Configuration
 
 ### Broker Configuration

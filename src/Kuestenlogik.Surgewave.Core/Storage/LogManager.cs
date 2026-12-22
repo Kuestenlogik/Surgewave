@@ -39,6 +39,7 @@ public sealed class LogManager : IDisposable
     private readonly ChangeSignal _topicsChanged = new();
     private volatile ITopicCreator? _topicCreator;
     private volatile ITopicConfigWriter? _topicConfigWriter;
+    private volatile IPartitionLeaders? _partitionLeaders;
     private readonly ConcurrentDictionary<Guid, string> _topicIdToName = new(); // TopicId → TopicName mapping
 
     // Channel-based write pipeline
@@ -151,6 +152,38 @@ public sealed class LogManager : IDisposable
     /// configs are changed here.
     /// </summary>
     public void RouteTopicConfigChanges(ITopicConfigWriter writer) => _topicConfigWriter = writer;
+
+    /// <summary>
+    /// Hands the broker's own records to the leaders of the cluster from now on (<see cref="AppendAtLeaderAsync"/>,
+    /// #233). A broker in a cluster sets it at its start; without it, it leads all it has.
+    /// </summary>
+    public void RouteAppends(IPartitionLeaders leaders) => _partitionLeaders = leaders;
+
+    /// <summary>
+    /// Appends a record batch of the broker's own where the partition is led (#233): here, or on the broker that leads
+    /// it. <see cref="AppendBatchAsync(TopicPartition, byte[], CancellationToken)"/> writes to the local log whoever
+    /// leads the partition, and what is written so to another's is on no replica and read by no consumer.
+    /// </summary>
+    /// <exception cref="NotAppendedAtLeaderException">Another broker leads the partition and did not take the records.</exception>
+    public async ValueTask<long> AppendAtLeaderAsync(TopicPartition partition, byte[] recordBatch, CancellationToken cancellationToken = default)
+    {
+        if (_partitionLeaders is not { } leaders || !leaders.IsNotLedHere(partition))
+            return await AppendBatchAsync(partition, recordBatch, cancellationToken).ConfigureAwait(false);
+
+        return await leaders.AppendAtLeaderAsync(partition, recordBatch, cancellationToken).ConfigureAwait(false)
+            ?? throw new NotAppendedAtLeaderException(partition);
+    }
+
+    /// <summary>
+    /// Creates a topic whose partitions this broker leads (#233), as <see cref="CreateTopicAsync"/> does otherwise: for
+    /// what is served from the broker's own log.
+    /// </summary>
+    public Task<TopicMetadata> CreateTopicLedHereAsync(
+        string topicName, int partitionCount, Dictionary<string, string>? config = null, CancellationToken cancellationToken = default)
+        => RoutesTopicCreation && _partitionLeaders is { } leaders
+            ? CreateTopicWithReplicaAssignmentAsync(
+                topicName, [.. Enumerable.Repeat<IReadOnlyList<int>>([leaders.LocalBrokerId], partitionCount)], config, cancellationToken)
+            : CreateTopicAsync(topicName, partitionCount, config: config, cancellationToken: cancellationToken);
 
     /// <summary>
     /// Creates a topic — the one way to, whatever the entry point (#214). In a cluster it goes through the controller

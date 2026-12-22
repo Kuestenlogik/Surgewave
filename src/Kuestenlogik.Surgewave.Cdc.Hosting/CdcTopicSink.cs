@@ -73,7 +73,7 @@ public sealed class CdcTopicSink : ICdcSink
         var batchBytes = _serializer.SerializeMessages([message]);
         var topicPartition = new TopicPartition { Topic = topic, Partition = 0 };
 
-        await _logManager.AppendBatchAsync(topicPartition, batchBytes, cancellationToken)
+        await _logManager.AppendAtLeaderAsync(topicPartition, batchBytes, cancellationToken)
             .ConfigureAwait(false);
     }
 

@@ -95,7 +95,7 @@ public sealed class AuditTopicSink
             var partition = ChoosePartition(events[^1].EventId);
             var topicPartition = new TopicPartition { Topic = _config.TopicName, Partition = partition };
 
-            return await _logManager.AppendBatchAsync(topicPartition, batchBytes, cancellationToken)
+            return await _logManager.AppendAtLeaderAsync(topicPartition, batchBytes, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

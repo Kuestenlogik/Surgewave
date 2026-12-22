@@ -145,7 +145,7 @@ public sealed class CrossTopicTransactionManager : IAsyncDisposable
                 }
 
                 var batch = _serializer.SerializeMessages(messages);
-                var baseOffset = await _logManager.AppendBatchAsync(topicPartition, batch, ct);
+                var baseOffset = await _logManager.AppendAtLeaderAsync(topicPartition, batch, ct);
 
                 offsets[$"{topic}-{partition}"] = baseOffset;
                 topicsWritten.Add(topic);
@@ -173,7 +173,7 @@ public sealed class CrossTopicTransactionManager : IAsyncDisposable
                         }
                     };
                     var logBatch = _serializer.SerializeMessages(logMessages);
-                    await _logManager.AppendBatchAsync(logTp, logBatch, ct);
+                    await _logManager.AppendAtLeaderAsync(logTp, logBatch, ct);
                 }
                 catch (Exception ex)
                 {
