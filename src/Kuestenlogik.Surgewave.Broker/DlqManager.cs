@@ -148,7 +148,8 @@ public sealed class DlqManager : IDisposable
     {
         var dlqTopicName = _config.GetDlqTopicName(topic);
 
-        var dlqMetadata = _logManager.GetTopicMetadata(dlqTopicName);
+        // As the cluster knows it: this broker may hold no replica of it (#233).
+        var dlqMetadata = _logManager.KnownTopic(dlqTopicName);
         if (dlqMetadata == null)
         {
             if (!_config.AutoCreateTopics)
@@ -178,12 +179,12 @@ public sealed class DlqManager : IDisposable
                     cancellationToken);
 
                 _logger.LogInformation("Auto-created DLQ topic: {DlqTopic}", dlqTopicName);
-                dlqMetadata = _logManager.GetTopicMetadata(dlqTopicName);
+                dlqMetadata = _logManager.KnownTopic(dlqTopicName);
             }
             catch (InvalidOperationException)
             {
                 // Topic already exists (race condition) -- that's fine
-                dlqMetadata = _logManager.GetTopicMetadata(dlqTopicName);
+                dlqMetadata = _logManager.KnownTopic(dlqTopicName);
             }
         }
 
@@ -207,7 +208,7 @@ public sealed class DlqManager : IDisposable
 
                 // Add retry count header to the batch
                 var batchWithHeader = AddRetryCountHeader(batches[0], retryCount);
-                await _logManager.AppendBatchAsync(dlqTp, batchWithHeader, cancellationToken);
+                await _logManager.AppendAtLeaderAsync(dlqTp, batchWithHeader, cancellationToken);
             }
         }
         catch (Exception ex)

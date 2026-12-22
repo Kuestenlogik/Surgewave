@@ -70,7 +70,8 @@ public sealed class KvBucket : IDisposable
     }
 
     /// <summary>
-    /// Create the backing compacted topic if it does not already exist.
+    /// Create the backing compacted topic if it does not already exist. A bucket is served by the broker it was created
+    /// on, from its memory and that broker's log, so that broker leads the topic (#233).
     /// </summary>
     public async Task EnsureBackingTopicAsync(CancellationToken cancellationToken = default)
     {
@@ -86,7 +87,7 @@ public sealed class KvBucket : IDisposable
             [ConfigTopicKey] = JsonSerializer.Serialize(_config),
         };
 
-        await _logManager.CreateTopicAsync(_backingTopic, partitionCount: 1, config: topicConfig, cancellationToken: cancellationToken);
+        await _logManager.CreateTopicLedHereAsync(_backingTopic, partitionCount: 1, topicConfig, cancellationToken);
         _logger?.LogInformation("Created backing topic {Topic} for KV bucket {Bucket}", LogSanitizer.Sanitize(_backingTopic), LogSanitizer.Sanitize(_name));
     }
 
