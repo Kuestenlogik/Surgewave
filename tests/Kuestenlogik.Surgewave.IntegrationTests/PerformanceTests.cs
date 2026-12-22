@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Confluent.Kafka;
+using Confluent.Kafka.Admin;
 using Kuestenlogik.Surgewave.IntegrationTests.Fixtures;
 using Kuestenlogik.Surgewave.Testing;
 using Xunit;
@@ -179,6 +180,9 @@ public class PerformanceTests
         using var producer = new ProducerBuilder<string, string>(producerConfig).Build();
         using var consumer = new ConsumerBuilder<string, string>(consumerConfig).Build();
 
+        // The topic first: a consumer that subscribes to one that does not exist is told so.
+        using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = BrokerFixture.BootstrapServers }).Build())
+            await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 1 }]);
         consumer.Subscribe(topic);
 
         // Warm up
