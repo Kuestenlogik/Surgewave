@@ -154,19 +154,83 @@ public sealed class OfflineLogDirControllerTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 60_000)]
-    public async Task APartitionWithoutAnInSyncSuccessorStaysWithTheBroker()
+    public async Task APartitionWithoutAnInSyncSuccessorHasNoLeaderUntilTheBrokerIsBack()
     {
         var ct = TestContext.Current.CancellationToken;
         var tp = Partition("only-in-sync-on-failed", leader: FailedBrokerId, FailedBrokerId);
         ReportOffline();
 
-        // Called directly as well: it is idempotent, and its answer names what could not move.
-        var stillLed = await _controller.MoveReplicasOffOfflineLogDirAsync(FailedBrokerId, ct);
-
-        // The controller's internal topics have replicas on the broker too; this test is about its own partition.
-        Assert.Equal([tp], stillLed.Where(p => p.Topic == tp.Topic));
-        Assert.Equal(FailedBrokerId, _state.GetPartitionState(tp)!.LeaderBrokerId);
+        // It stayed with the broker, and Metadata sent every client to a storage error (#244).
+        await UntilAsync(() => _state.GetPartitionState(tp)!.LeaderBrokerId == -1, ct);
         Assert.Equal([FailedBrokerId], _state.GetIsrSnapshot(tp));
+
+        // The broker is restarted with a working directory: registered anew, and unfenced.
+        await _controller.RegisterBrokerViaRaftAsync(
+            FailedBrokerId, "10.0.0.7", 9092, rack: null, Guid.NewGuid(), InterBrokerProtocolFeature.Native, 9092, Guid.NewGuid(), ct);
+        Assert.True(_membership.TryGetBrokerEpoch(FailedBrokerId, out _failedBrokerEpoch));
+        Assert.Equal(
+            ClusterRpcStatus.None,
+            _membership.Heartbeat(new BrokerHeartbeatInput(
+                FailedBrokerId, _failedBrokerEpoch, CurrentMetadataOffset: _failedBrokerEpoch,
+                WantFence: false, WantShutDown: false, OfflineLogDirs: [])).Status);
+        await UntilAsync(() => _state.GetPartitionState(tp)!.LeaderBrokerId == FailedBrokerId, ct);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task ATopicThatAllowsAnUncleanElectionIsLedByTheReplicaThatIsLeft()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Assert.True(await _controller.CreateTopicAsync(
+            "unclean", 1, 2, new Dictionary<string, string> { ["unclean.leader.election.enable"] = "true" },
+            replicaAssignment: [[FailedBrokerId, SurvivorBrokerId]], ct));
+        var tp = new TopicPartition { Topic = "unclean", Partition = 0 };
+        _state.UpdateIsr(tp, [FailedBrokerId]);
+
+        ReportOffline();
+
+        await UntilAsync(() => _state.GetPartitionState(tp)!.LeaderBrokerId == SurvivorBrokerId, ct);
+        Assert.Equal([SurvivorBrokerId], _state.GetIsrSnapshot(tp));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task ANewTopicIsPlacedOnTheBrokersWithAWorkingDirectory()
+    {
+        // A broker with a failed directory was placed as any other, first replicas among them (#244).
+        var ct = TestContext.Current.CancellationToken;
+        ReportOffline();
+
+        Assert.True(await _controller.CreateTopicAsync("two", 6, 2, config: null, replicaAssignment: null, ct));
+        Assert.True(await _controller.CreateTopicAsync("three", 6, 3, config: null, replicaAssignment: null, ct));
+
+        for (var partition = 0; partition < 6; partition++)
+        {
+            var two = _state.GetPartitionState(new TopicPartition { Topic = "two", Partition = partition })!;
+            Assert.Equal([SelfBrokerId, SurvivorBrokerId], two.Replicas.Order());
+
+            // Where the others do not carry the replication factor it is the last, and not in sync.
+            var three = _state.GetPartitionState(new TopicPartition { Topic = "three", Partition = partition })!;
+            Assert.Equal(FailedBrokerId, three.Replicas[2]);
+            Assert.NotEqual(FailedBrokerId, three.LeaderBrokerId);
+            Assert.DoesNotContain(FailedBrokerId, _state.GetIsrSnapshot(new TopicPartition { Topic = "three", Partition = partition }));
+        }
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task ADirectoryTheBrokerIsNotRegisteredWithTakesNothingOffIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var registered = Guid.NewGuid();
+        await _controller.RegisterBrokerViaRaftAsync(
+            FailedBrokerId, "10.0.0.7", 9092, rack: null, Guid.NewGuid(), InterBrokerProtocolFeature.Native, 9092, registered, ct);
+        Assert.True(_membership.TryGetBrokerEpoch(FailedBrokerId, out _failedBrokerEpoch));
+        var tp = Partition("another-directory", leader: FailedBrokerId, FailedBrokerId, SurvivorBrokerId);
+
+        ReportOffline(Guid.NewGuid());
+        Assert.False(_membership.HasOfflineLogDirs(FailedBrokerId));
+
+        ReportOffline(registered);
+        Assert.True(_membership.HasOfflineLogDirs(FailedBrokerId));
+        await UntilAsync(() => _state.GetPartitionState(tp)!.LeaderBrokerId == SurvivorBrokerId, ct);
     }
 
     // The directory had failed before the successor was back in sync: the next heartbeat moves what the first could not
@@ -181,7 +245,7 @@ public sealed class OfflineLogDirControllerTests : IAsyncLifetime
         ReportOffline(directory);
         await UntilAsync(() => _state.GetPartitionState(other)!.LeaderBrokerId == SurvivorBrokerId, ct);
         await _controller.MoveReplicasOffOfflineLogDirAsync(FailedBrokerId, ct); // the first attempt is over for `tp` too
-        Assert.Equal(FailedBrokerId, _state.GetPartitionState(tp)!.LeaderBrokerId);
+        Assert.Equal(-1, _state.GetPartitionState(tp)!.LeaderBrokerId);
 
         _state.UpdateIsr(tp, [FailedBrokerId, SurvivorBrokerId]);
         while (_state.GetPartitionState(tp)!.LeaderBrokerId != SurvivorBrokerId || _state.GetIsrSnapshot(tp).Contains(FailedBrokerId))

@@ -342,7 +342,8 @@ public sealed partial class ClusterMembershipService
         // frame from a zombie does not keep a session alive.
         registration.LastContactUtc = now;
         registration.CurrentMetadataOffset = input.CurrentMetadataOffset;
-        var newlyOffline = RecordOfflineLogDirs(registration, input.OfflineLogDirs);
+        var offline = RegisteredLogDirs(input.BrokerId, input.OfflineLogDirs);
+        var newlyOffline = RecordOfflineLogDirs(registration, offline);
 
         // Kafka's rule (#160). The broker epoch IS the committed index of this broker's own
         // registration entry (#171), which is exactly Kafka's registerBrokerRecordOffset — so
@@ -401,7 +402,7 @@ public sealed partial class ClusterMembershipService
             shouldShutDown = true;
         }
 
-        AnnounceOfflineLogDirs(input.BrokerId, input.OfflineLogDirs, newlyOffline);
+        AnnounceOfflineLogDirs(input.BrokerId, offline, newlyOffline);
 
         return new BrokerHeartbeatOutcome(ClusterRpcStatus.None, registration.IsFenced, isCaughtUp, shouldShutDown);
     }
@@ -432,6 +433,30 @@ public sealed partial class ClusterMembershipService
             return;
 
         AnnounceOfflineLogDirs(_localBrokerId, offline, RecordOfflineLogDirs(registration, offline));
+    }
+
+    /// <summary>
+    /// Of the directories a broker reports offline, those it is registered with (#244): Kafka's controller goes by
+    /// the ones it knows, too. A report that names another one is of a directory the broker has replaced since, or
+    /// of none of its own, and takes nothing off it.
+    /// </summary>
+    /// <remarks>
+    /// Asked of a Surgewave broker, which has one log directory and registers it. A Kafka broker has several, of which
+    /// the registration keeps the first, and a broker of an older version registered none: they are believed.
+    /// </remarks>
+    private IReadOnlyList<Guid> RegisteredLogDirs(int brokerId, IReadOnlyList<Guid> reported)
+    {
+        if (reported.Count == 0
+            || _clusterState.GetBroker(brokerId) is not { } broker
+            || broker.DirectoryId == Guid.Empty
+            || broker.InterBrokerProtocol < InterBrokerProtocolFeature.Native
+            || (reported.Count == 1 && reported[0] == broker.DirectoryId))
+        {
+            return reported;
+        }
+
+        LogUnregisteredLogDirs(brokerId, string.Join(",", reported.Where(dir => dir != broker.DirectoryId)), broker.DirectoryId);
+        return reported.Contains(broker.DirectoryId) ? [broker.DirectoryId] : [];
     }
 
     private void AnnounceOfflineLogDirs(int brokerId, IReadOnlyList<Guid> offline, List<Guid>? newlyOffline)
@@ -693,6 +718,10 @@ public sealed partial class ClusterMembershipService
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Broker {BrokerId} reports log directories offline: {Directories}")]
     private partial void LogLogDirsOffline(int brokerId, string directories);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Broker {BrokerId} reports log directories offline it is not registered with: {Directories}; its own is {Registered}")]
+    private partial void LogUnregisteredLogDirs(int brokerId, string directories, Guid registered);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Handling the offline log directories of broker {BrokerId} failed")]
     private partial void LogLogDirsOfflineHandlerFailed(Exception ex, int brokerId);

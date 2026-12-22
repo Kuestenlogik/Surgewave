@@ -71,6 +71,14 @@ not follow the metadata log. Either is enough for a broker to lose what it leads
 }
 ```
 
+### Failed Log Directory
+
+A broker whose log directory fails stays up and reports it to the controller with its heartbeats. The controller moves
+what the broker leads to another in-sync replica and takes it out of the other partitions' ISR. A partition without
+another in-sync replica has no leader until the broker is restarted with a working directory, unless the topic allows an
+unclean election. While the directory is offline the broker is elected for nothing, and new topics are placed on it only
+where the other brokers do not carry the replication factor.
+
 ### Session Timeout
 
 Consumer groups use session timeout:

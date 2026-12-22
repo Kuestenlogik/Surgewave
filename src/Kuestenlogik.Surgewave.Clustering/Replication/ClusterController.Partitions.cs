@@ -47,7 +47,7 @@ public sealed partial class ClusterController
             return false;
         }
 
-        var brokerIds = UnfencedBrokers();
+        var brokerIds = PlaceableBrokers();
         if (replicationFactor > _clusterState.Brokers.Count)
         {
             LogReplicationFactorExceedsBrokers(topic, replicationFactor, _clusterState.Brokers.Count);
