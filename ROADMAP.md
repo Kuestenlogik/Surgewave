@@ -30,10 +30,7 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 
 ### v0.8 — Streams & client parity
 
-- [#42](https://github.com/Kuestenlogik/Surgewave/issues/42) **Streams: cross-instance rebalancing for StreamsConsumer** 
-- [#43](https://github.com/Kuestenlogik/Surgewave/issues/43) **Native client: multi-broker bootstrap & failover** 
 - [#44](https://github.com/Kuestenlogik/Surgewave/issues/44) **StreamsProducer: transactional changelog writes** 
-- [#45](https://github.com/Kuestenlogik/Surgewave/issues/45) **Confluent compat: real partition assignment callbacks in Consumer** 
 - [#173](https://github.com/Kuestenlogik/Surgewave/issues/173) **deps: the same package is pinned at different versions across the repos** `area:multi`
 - [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
 - [#178](https://github.com/Kuestenlogik/Surgewave/issues/178) **Keep the licence assignment per project and check it in CI** `area:multi`
@@ -42,8 +39,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#192](https://github.com/Kuestenlogik/Surgewave/issues/192) **feat(streams): Streams groups v1 — StreamsGroupHeartbeat/Describe v1, API 93, AssignorName, MISSING_CLIENT_TAGS (KIP-1331, KIP-1357)** 
 - [#193](https://github.com/Kuestenlogik/Surgewave/issues/193) **feat(share-groups): share.version 2 dead-letter queue and the AlterOffsets epoch bump (KIP-1191, KAFKA-20910)** 
 - [#239](https://github.com/Kuestenlogik/Surgewave/issues/239) **chore(kafka): StreamsGroup RPCs are offered without a streams.version feature** 
-- [#241](https://github.com/Kuestenlogik/Surgewave/issues/241) **fix(client): the connection retry loop has no overall limit and no exception type of its own** 
-- [#242](https://github.com/Kuestenlogik/Surgewave/issues/242) **fix(client): blocking waits left in the Confluent compatibility builders and in ComputeAssignments** 
 - [#258](https://github.com/Kuestenlogik/Surgewave/issues/258) **bug(clustering): __share_group_state is created again after a controller change** 
 - [#263](https://github.com/Kuestenlogik/Surgewave/issues/263) **feat(broker): a broker that falls behind its metadata log, or never gets a quorum — decide the behaviour** 
 - [#273](https://github.com/Kuestenlogik/Surgewave/issues/273) **feat(broker): separate advertised listeners for clients inside and outside the cluster network** 
@@ -57,8 +52,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#286](https://github.com/Kuestenlogik/Surgewave/issues/286) **feat(groups): initial rebalance delay for a new group, and leftovers from the consumer-close investigation** 
 - [#288](https://github.com/Kuestenlogik/Surgewave/issues/288) **feat(kafka): answer a failed request with UNKNOWN_SERVER_ERROR instead of closing the connection** 
 - [#293](https://github.com/Kuestenlogik/Surgewave/issues/293) **bug(endpoints): listeners that ignore the address they are given** 
-- [#294](https://github.com/Kuestenlogik/Surgewave/issues/294) **chore(tests): Cli.IntegrationTests does not build the Tool it runs, and two container fixtures are unused** 
-- [#295](https://github.com/Kuestenlogik/Surgewave/issues/295) **feat(raft): directory flush on Linux and the refusal of a 0.6.0 metadata log are not verified on a running broker** 
 - [#296](https://github.com/Kuestenlogik/Surgewave/issues/296) **feat(clustering): a starting broker knows its controller before startup returns, and the cluster fixture waits for every broker to know it** 
 - [#298](https://github.com/Kuestenlogik/Surgewave/issues/298) **feat(clustering): leftovers of the leaderless partition (#253)** 
 - [#299](https://github.com/Kuestenlogik/Surgewave/issues/299) **bug(admin): other answers that describe only the broker asked, left by #272** 
@@ -74,8 +67,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#81](https://github.com/Kuestenlogik/Surgewave/issues/81) **perf(transport): sendfile (SendFileAsync) for closed-segment fetch via the dormant DataSource seam** 
 - [#115](https://github.com/Kuestenlogik/Surgewave/issues/115) **Split the Surgewave client SDK into a stable contract layer + separable impl (so downstream plugins bind only to the contract)** 
 - [#130](https://github.com/Kuestenlogik/Surgewave/issues/130) **chore(api): declare and enforce the public contract surface for the plugin ecosystem** 
-- [#135](https://github.com/Kuestenlogik/Surgewave/issues/135) **test(plugins): recommended-plugin catalog, plugins recommend CLI and Control banner ship with zero tests** 
-- [#136](https://github.com/Kuestenlogik/Surgewave/issues/136) **test(broker): cover the RequiresLicense activation gate, /api/license and the Control license client** 
 - [#244](https://github.com/Kuestenlogik/Surgewave/issues/244) **feat(clustering): gaps left by offline log directories (#162)** 
 - [#245](https://github.com/Kuestenlogik/Surgewave/issues/245) **feat(clustering): check the cluster id on Raft RPCs too (#203)** 
 - [#247](https://github.com/Kuestenlogik/Surgewave/issues/247) **docs(kafka): conformance page and KIP-951 leader hints** 
