@@ -703,4 +703,125 @@ public sealed class QueueViewTests : IAsyncLifetime, IDisposable
         Assert.Equal(TimeSpan.FromSeconds(10), config.CleanupInterval);
         Assert.Equal(1000, config.MaxInFlightPerConsumer);
     }
+
+    // -------------------------------------------------------------------------
+    // The topic as a whole (#335)
+    // -------------------------------------------------------------------------
+
+    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public async Task ReceiveNext_DeliversFromEveryPartition_AndAWaitingReceiverIsTold()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var view = new QueueView(TestTopic, _config, NullLogger.Instance, _logManager);
+        await GetLog(0).AppendBatchAsync(CreateMinimalRecordBatch(), ct);
+        await GetLog(2).AppendBatchAsync(CreateMinimalRecordBatch(), ct);
+
+        var delivered = new List<int>();
+        for (var i = 0; i < 2; i++)
+            delivered.Add(Assert.Single(await view.ReceiveNextAsync(ct: ct).WaitAsync(Bound, ct)).Partition);
+        Assert.Equal([0, 2], delivered.Order());
+
+        var waiting = view.ReceiveNextAsync(ct: ct);
+        Assert.False(waiting.IsCompleted);
+        await GetLog(1).AppendBatchAsync(CreateMinimalRecordBatch(), ct);
+        var message = Assert.Single(await waiting.WaitAsync(Bound, ct));
+        Assert.Equal(1, message.Partition);
+
+        // Given back, it is there again for who waits.
+        waiting = view.ReceiveNextAsync(ct: ct);
+        Assert.False(waiting.IsCompleted);
+        view.Nack(message.MessageId);
+        Assert.Equal((message.MessageId, 2), Assert.Single(await waiting.WaitAsync(Bound, ct)) is var again ? (again.MessageId, again.DeliveryCount) : default);
+    }
+
+    [Fact]
+    public async Task ReceiveNext_ByTwoAtOnce_HandsEachMessageToOne()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var view = new QueueView(TestTopic, _config, NullLogger.Instance, _logManager);
+        const int messages = 200;
+        for (var i = 0; i < messages; i++)
+            await GetLog(i % 3).AppendBatchAsync(CreateMinimalRecordBatch(), ct);
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var delivered = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    foreach (var message in await view.ReceiveNextAsync(ct: stop.Token))
+                    {
+                        view.Ack(message.MessageId);
+                        delivered.Enqueue(message.MessageId);
+                    }
+
+                    if (delivered.Count >= messages)
+                        await stop.CancelAsync();
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                // All of them are delivered.
+            }
+        }, ct))).WaitAsync(Bound, ct);
+
+        Assert.Equal(messages, delivered.Count);
+        Assert.Equal(messages, delivered.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Receive_LeavesOutAnAbortedTransactionAndWaitsForAnOpenOne()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const short transactional = 0x10;
+        const short marker = 0x10 | 0x20;
+        var partition = new TopicPartition { Topic = TestTopic, Partition = 0 };
+        var transactions = new TransactionIndex();
+        await using var view = new QueueView(TestTopic, _config, NullLogger.Instance, _logManager, transactions);
+
+        // Producer 1 aborts, producer 2 is not done.
+        await GetLog(0).AppendBatchAsync(TestRecordBatch.Create(producerId: 1, attributes: transactional), ct);
+        transactions.RecordTransactionalBatch(partition, 1, 0);
+        await GetLog(0).AppendBatchAsync(TestRecordBatch.Create(producerId: 1, attributes: marker), ct);
+        transactions.AbortTransaction(1, [partition], 1);
+        await GetLog(0).AppendBatchAsync(TestRecordBatch.Create(producerId: 2, attributes: transactional), ct);
+        transactions.RecordTransactionalBatch(partition, 2, 2);
+
+        Assert.Empty(await view.ReceiveAsync(0, maxMessages: 10, ct: ct));
+        var waiting = view.ReceiveNextAsync(ct: ct);
+        await GetLog(0).AppendBatchAsync(TestRecordBatch.Create(producerId: 2, attributes: marker), ct);
+        Assert.False(waiting.IsCompleted);
+        transactions.CommitTransaction(2, [partition], 3);
+
+        Assert.Equal(2, Assert.Single(await waiting.WaitAsync(Bound, ct)).Offset);
+    }
+
+    [Fact]
+    public async Task Reject_KeepsTheRecordsKeyAndHeaders()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var view = new QueueView(TestTopic, _config, NullLogger.Instance, _logManager);
+        await new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = false }).ProduceAsync(
+            new PayloadRecord
+            {
+                Topic = TestTopic,
+                Partition = 1,
+                Key = "order-7"u8.ToArray(),
+                Value = "broken"u8.ToArray(),
+                Headers = RecordHeaders.EncodeText([new("trace", "a1")]),
+            }, ct);
+        var message = Assert.Single(await view.ReceiveNextAsync(ct: ct).WaitAsync(Bound, ct));
+
+        Assert.True(await view.RejectAsync(message.MessageId, ct));
+
+        var deadLetters = _logManager.GetLog(new TopicPartition { Topic = $"{TestTopic}.dlq", Partition = 0 })!;
+        var letter = Assert.Single(LogRecords.From(await deadLetters.ReadBatchesAsync(0, cancellationToken: ct), 0));
+        Assert.Equal(("order-7", "broken"), (System.Text.Encoding.UTF8.GetString(letter.Key.Span), System.Text.Encoding.UTF8.GetString(letter.Value.Span)));
+        var header = Assert.Single(RecordHeaders.Decode(letter.Headers));
+        Assert.Equal(("trace", "a1"), (header.Key, System.Text.Encoding.UTF8.GetString(header.Value.Span)));
+    }
 }

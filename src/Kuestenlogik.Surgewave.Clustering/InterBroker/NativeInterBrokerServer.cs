@@ -110,6 +110,9 @@ public sealed partial class NativeInterBrokerServer
             case SurgewaveOpCode.InterBrokerLeaderOffsets:
                 return HandleLeaderOffsets(payload);
 
+            case SurgewaveOpCode.InterBrokerForwardRecords:
+                return await HandleForwardRecordsAsync(payload, ct).ConfigureAwait(false);
+
             case SurgewaveOpCode.InterBrokerShareState:
                 return await HandleShareStateAsync(payload, ct).ConfigureAwait(false);
 
@@ -303,6 +306,28 @@ public sealed partial class NativeInterBrokerServer
 
         return InterBrokerFrameCodec.EncodeFrame(
             SurgewaveOpCode.InterBrokerLeaderOffsets, new LeaderOffsetsResponsePayload(_service.LeaderOffsets(request)));
+    }
+
+    // #335 — the answer is where the records were appended, or that they were not.
+    private async ValueTask<byte[]> HandleForwardRecordsAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
+    {
+        if (_service is null)
+            return ErrorFrame(ClusterRpcStatus.UnsupportedVersion);
+
+        ForwardRecordsPayload request;
+        try
+        {
+            var reader = new SurgewavePayloadReader(payload.Span);
+            request = ForwardRecordsPayload.Read(ref reader);
+        }
+        catch (Exception ex)
+        {
+            LogDecodeError(SurgewaveOpCode.InterBrokerForwardRecords, ex);
+            return ErrorFrame(ClusterRpcStatus.Unknown);
+        }
+
+        var response = await _service.AppendForwardedAsync(request, ct).ConfigureAwait(false);
+        return InterBrokerFrameCodec.EncodeFrame(SurgewaveOpCode.InterBrokerForwardRecords, response);
     }
 
     // #197 — the answer is a transaction status, not a cluster RPC status: its own response payload.

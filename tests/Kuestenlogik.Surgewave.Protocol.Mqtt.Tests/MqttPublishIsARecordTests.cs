@@ -87,6 +87,30 @@ public sealed class MqttPublishIsARecordTests : IAsyncLifetime
         Assert.Null(_logManager.GetLog(new TopicPartition { Topic = "mqtt.led.elsewhere", Partition = 0 }));
     }
 
+    [Fact]
+    public async Task UserPropertiesAndWhatAMessageSaysAboutItsPayloadAreHeaders()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        await _client.PublishAsync(
+            new MqttApplicationMessageBuilder()
+                .WithTopic("sensors/pressure")
+                .WithPayload("1013")
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                .WithUserProperty("unit", Encoding.UTF8.GetBytes("hPa"))
+                .WithContentType("text/plain")
+                .WithResponseTopic("sensors/pressure/answers")
+                .WithCorrelationData([1, 2])
+                .Build(),
+            ct).WaitAsync(Bound, ct);
+
+        var partition = new TopicPartition { Topic = "mqtt.sensors.pressure", Partition = 0 };
+        var record = Assert.Single(LogRecords.From(await _logManager.ReadBatchesAsync(partition, 0, cancellationToken: ct), 0));
+        Assert.Equal(
+            [("unit", "hPa"), ("mqtt.content-type", "text/plain"), ("mqtt.response-topic", "sensors/pressure/answers"), ("mqtt.correlation-data", "\u0001\u0002")],
+            RecordHeaders.Decode(record.Headers).Select(h => (h.Key, Encoding.UTF8.GetString(h.Value.Span))));
+    }
+
     private Task<MqttClientPublishResult> PublishAsync(string topic, string payload, CancellationToken ct) =>
         _client.PublishAsync(
             new MqttApplicationMessageBuilder()

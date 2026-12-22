@@ -71,6 +71,13 @@ public interface IQueueView : IAsyncDisposable
         CancellationToken ct = default);
 
     /// <summary>
+    /// Delivers the next available messages of any partition of the topic (#335), the partitions taking turns; waits
+    /// until there is one.
+    /// </summary>
+    Task<IReadOnlyList<IInFlightMessage>> ReceiveNextAsync(
+        int maxMessages = 1, string? consumerId = null, CancellationToken ct = default);
+
+    /// <summary>
     /// Acknowledges successful processing of a message.
     /// Removes the message from in-flight tracking and advances the committed offset.
     /// </summary>

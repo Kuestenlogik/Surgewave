@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Queue;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Core.Util;
 using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Broker.Queue;
@@ -21,7 +22,10 @@ namespace Kuestenlogik.Surgewave.Broker.Queue;
 /// </summary>
 public sealed class QueueView : IQueueView
 {
-    private readonly IPartitionLog _log;
+    private readonly string _topic;
+    private readonly IPartitionLog? _log;
+    private readonly ITransactionOutcomes? _outcomes;
+    private readonly IPayloadProducer? _deadLetters;
     private readonly LogManager? _logManager;
     private readonly QueueViewConfig _config;
     private readonly ILogger _logger;
@@ -29,8 +33,13 @@ public sealed class QueueView : IQueueView
     // In-flight messages keyed by MessageId
     private readonly ConcurrentDictionary<string, InFlightMessage> _inFlight = new();
 
-    // Messages waiting for re-delivery (timed-out or nacked-with-requeue)
-    private readonly ConcurrentQueue<InFlightMessage> _redeliveryQueue = new();
+    // Messages waiting for re-delivery (timed-out or nacked-with-requeue), by partition
+    private readonly ConcurrentDictionary<int, ConcurrentQueue<InFlightMessage>> _redeliveryQueues = new();
+    private readonly ChangeSignal _redelivery = new();
+
+    // One receive at a time: two at once read the same records, and handed one out twice.
+    private readonly SemaphoreSlim _receiving = new(1, 1);
+    private int _lastPartition = -1;
 
     // Per-partition committed offsets (highest successfully acked)
     private readonly ConcurrentDictionary<int, long> _committedOffsets = new();
@@ -52,25 +61,55 @@ public sealed class QueueView : IQueueView
     private bool _disposed;
 
     /// <summary>
-    /// Initialises a QueueView for a single topic's partition log.
+    /// Initialises a QueueView over <paramref name="log"/> and, with a <paramref name="logManager"/>, the topic's
+    /// other partitions.
     /// </summary>
-    /// <param name="log">The partition log to read from.</param>
+    /// <param name="log">A partition log of the topic.</param>
     /// <param name="config">QueueView configuration.</param>
     /// <param name="logger">Logger instance.</param>
     /// <param name="logManager">
-    /// Optional LogManager used to auto-create the DLQ topic and write rejected messages.
-    /// When null, <see cref="RejectAsync"/> simply removes the message without writing to a DLQ.
+    /// Optional LogManager used to reach the topic's other partitions, to auto-create the DLQ topic and to write
+    /// rejected messages. When null, <see cref="RejectAsync"/> simply removes the message without writing to a DLQ.
+    /// </param>
+    /// <param name="outcomes">How transactions ended (#335): messages of an open or aborted one are not delivered.</param>
+    /// <param name="deadLetters">
+    /// Writes rejected messages, to another broker where that one leads the DLQ topic; absent, this broker's own log.
     /// </param>
     public QueueView(
         IPartitionLog log,
         QueueViewConfig config,
         ILogger logger,
-        LogManager? logManager = null)
+        LogManager? logManager = null,
+        ITransactionOutcomes? outcomes = null,
+        IPayloadProducer? deadLetters = null)
+        : this(log.TopicPartition.Topic, log, config, logger, logManager, outcomes, deadLetters)
     {
+    }
+
+    /// <summary>Initialises a QueueView over the partitions <paramref name="logManager"/> has of a topic (#335).</summary>
+    public QueueView(
+        string topic,
+        QueueViewConfig config,
+        ILogger logger,
+        LogManager logManager,
+        ITransactionOutcomes? outcomes = null,
+        IPayloadProducer? deadLetters = null)
+        : this(topic, log: null, config, logger, logManager, outcomes, deadLetters)
+    {
+    }
+
+    private QueueView(
+        string topic, IPartitionLog? log, QueueViewConfig config, ILogger logger, LogManager? logManager,
+        ITransactionOutcomes? outcomes, IPayloadProducer? deadLetters)
+    {
+        _topic = topic;
         _log = log;
         _config = config;
         _logger = logger;
         _logManager = logManager;
+        _outcomes = outcomes;
+        _deadLetters = deadLetters
+            ?? (logManager is null ? null : new PayloadProducer(logManager, new PayloadProducerOptions { AutoCreateTopics = false }));
 
         _cleanupTimer = new Timer(
             OnCleanupTick,
@@ -78,6 +117,12 @@ public sealed class QueueView : IQueueView
             config.CleanupInterval,
             config.CleanupInterval);
     }
+
+    // The logs of the topic's partitions this broker has.
+    private IEnumerable<IPartitionLog> Logs() =>
+        (_logManager is null ? [] : TopicReader.PartitionsOf(_logManager, _topic))
+            .Where(l => l.TopicPartition.Partition != _log?.TopicPartition.Partition)
+            .Concat(_log is null ? [] : [_log]);
 
     /// <summary>Gets the number of messages currently in-flight (delivered, awaiting ack).</summary>
     public int InFlightCount => _inFlight.Count;
@@ -128,78 +173,132 @@ public sealed class QueueView : IQueueView
         CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-
-        var result = new List<IInFlightMessage>(maxMessages);
-
-        // 1. Drain re-delivery queue first
-        while (result.Count < maxMessages && _redeliveryQueue.TryDequeue(out var redelivered))
-        {
-            if (redelivered.Partition != partition)
-            {
-                // Put it back — wrong partition (shouldn't happen in practice but guard anyway)
-                _redeliveryQueue.Enqueue(redelivered);
-                break;
-            }
-
-            redelivered.DeliveryCount++;
-            redelivered.ExpiresAt = DateTimeOffset.UtcNow + _config.VisibilityTimeout;
-            redelivered.ConsumerId = consumerId;
-            _inFlight[redelivered.MessageId] = redelivered;
-            Interlocked.Increment(ref _totalRedelivered);
-            Interlocked.Increment(ref _totalReceived);
-            result.Add(redelivered);
-        }
-
-        if (result.Count >= maxMessages)
-            return result;
-
-        // 2. Read fresh messages from the log
-        var nextOffset = _readOffsets.GetOrAdd(partition, _ =>
-        {
-            // Start reading from the beginning of what is available
-            return _log.LogStartOffset;
-        });
-
+        if (Logs().FirstOrDefault(l => l.TopicPartition.Partition == partition) is not { } log)
+            return [];
+        await _receiving.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var batches = await _log.ReadBatchesAsync(nextOffset, maxBytes: 1_048_576, ct);
-            // A message is a record's value, not a batch of the log (#333): a batch was handed out whole, header and
-            // all, and counted as one offset however many records it held.
-            var records = LogRecords.From(batches, nextOffset);
-            if (records.Count == 0)
-                _readOffsets[partition] = LogRecords.NextOffset(batches, nextOffset);
+            return (await ReceiveFromAsync(log, maxMessages, consumerId, ct).ConfigureAwait(false)).Messages;
+        }
+        finally
+        {
+            _receiving.Release();
+        }
+    }
 
-            foreach (var record in records)
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<IInFlightMessage>> ReceiveNextAsync(
+        int maxMessages = 1, string? consumerId = null, CancellationToken ct = default)
+    {
+        while (true)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            ct.ThrowIfCancellationRequested();
+
+            // Taken before looking, so what changes meanwhile is not missed.
+            var redelivery = _redelivery.Next;
+            var signals = new List<Task> { redelivery };
+            if (_logManager is not null)
+                signals.Add(_logManager.TopicsChanged);
+            var ended = _outcomes?.Ended;
+
+            var waitFrom = new List<(IPartitionLog Log, long Offset)>();
+            await _receiving.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                if (result.Count >= maxMessages)
-                    break;
-
-                nextOffset = record.Offset;
-                var messageId = $"{_log.TopicPartition.Topic}-{partition}-{nextOffset}";
-
-                // Skip if already in-flight
-                if (_inFlight.ContainsKey(messageId))
+                var logs = Logs().OrderBy(l => l.TopicPartition.Partition <= _lastPartition).ThenBy(l => l.TopicPartition.Partition).ToList();
+                foreach (var log in logs)
                 {
-                    _readOffsets[partition] = nextOffset + 1;
-                    continue;
+                    var seen = log.HighWatermark;
+                    var (messages, next, awaitsOutcome) = await ReceiveFromAsync(log, maxMessages, consumerId, ct).ConfigureAwait(false);
+                    if (messages.Count > 0)
+                    {
+                        _lastPartition = log.TopicPartition.Partition;
+                        return messages;
+                    }
+
+                    if (awaitsOutcome && ended is not null)
+                        signals.Add(ended);
+                    // Past the high watermark seen: the records of an open transaction are there already.
+                    waitFrom.Add((log, Math.Max(next, seen)));
+                }
+            }
+            finally
+            {
+                _receiving.Release();
+            }
+
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            signals.AddRange(waitFrom.Select(w => (Task)w.Log.WaitForDataAsync(w.Offset, Timeout.InfiniteTimeSpan, waiting.Token)));
+            // A view of no partition yet has only the signals, which a cancellation does not complete.
+            await Task.WhenAny(signals).WaitAsync(ct).ConfigureAwait(false);
+            await waiting.CancelAsync().ConfigureAwait(false);
+        }
+    }
+
+    // The next messages of one partition; the caller holds _receiving.
+    private async Task<(List<IInFlightMessage> Messages, long Next, bool AwaitsOutcome)> ReceiveFromAsync(
+        IPartitionLog log, int maxMessages, string? consumerId, CancellationToken ct)
+    {
+        var partition = log.TopicPartition.Partition;
+        var result = new List<IInFlightMessage>();
+
+        // 1. Drain re-delivery queue first
+        if (_redeliveryQueues.TryGetValue(partition, out var redeliveries))
+        {
+            while (result.Count < maxMessages && redeliveries.TryDequeue(out var redelivered))
+            {
+                redelivered.DeliveryCount++;
+                redelivered.ExpiresAt = DateTimeOffset.UtcNow + _config.VisibilityTimeout;
+                redelivered.ConsumerId = consumerId;
+                _inFlight[redelivered.MessageId] = redelivered;
+                Interlocked.Increment(ref _totalRedelivered);
+                Interlocked.Increment(ref _totalReceived);
+                result.Add(redelivered);
+            }
+        }
+
+        // 2. Read fresh messages from the log, from the beginning of what is available
+        var nextOffset = _readOffsets.GetOrAdd(partition, static (_, l) => l.LogStartOffset, log);
+        var awaitsOutcome = false;
+        try
+        {
+            while (result.Count < maxMessages)
+            {
+                // A message is a record's value, not a batch of the log (#333), and none of a transaction that was
+                // aborted or is open still (#335).
+                var read = await LogRecords.ReadCommittedAsync(log, nextOffset, maxBytes: 1_048_576, _outcomes, ct).ConfigureAwait(false);
+                awaitsOutcome = read.AwaitsOutcome;
+                foreach (var record in read.Records)
+                {
+                    if (result.Count >= maxMessages)
+                        break;
+
+                    var msg = new InFlightMessage
+                    {
+                        MessageId = $"{_topic}-{partition}-{record.Offset}",
+                        Topic = _topic,
+                        Partition = partition,
+                        Offset = record.Offset,
+                        Body = record.Value.ToArray(),
+                        Key = record.Key.ToArray(),
+                        Headers = record.Headers.ToArray(),
+                        Timestamp = record.Timestamp,
+                        DeliveryCount = 1,
+                        ExpiresAt = DateTimeOffset.UtcNow + _config.VisibilityTimeout,
+                        ConsumerId = consumerId
+                    };
+
+                    _inFlight[msg.MessageId] = msg;
+                    _readOffsets[partition] = nextOffset = record.Offset + 1;
+                    Interlocked.Increment(ref _totalReceived);
+                    result.Add(msg);
                 }
 
-                var msg = new InFlightMessage
-                {
-                    MessageId = messageId,
-                    Topic = _log.TopicPartition.Topic,
-                    Partition = partition,
-                    Offset = nextOffset,
-                    Body = record.Value.ToArray(),
-                    DeliveryCount = 1,
-                    ExpiresAt = DateTimeOffset.UtcNow + _config.VisibilityTimeout,
-                    ConsumerId = consumerId
-                };
-
-                _inFlight[messageId] = msg;
-                _readOffsets[partition] = nextOffset + 1;
-                Interlocked.Increment(ref _totalReceived);
-                result.Add(msg);
+                if (result.Count > 0 || read.NextOffset <= nextOffset)
+                    break;
+                // Nothing but markers and aborted records: on to what follows them.
+                _readOffsets[partition] = nextOffset = read.NextOffset;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -209,7 +308,13 @@ public sealed class QueueView : IQueueView
                 partition, nextOffset);
         }
 
-        return result;
+        return (result, nextOffset, awaitsOutcome);
+    }
+
+    private void Requeue(InFlightMessage message)
+    {
+        _redeliveryQueues.GetOrAdd(message.Partition, static _ => new ConcurrentQueue<InFlightMessage>()).Enqueue(message);
+        _redelivery.Notify();
     }
 
     // -------------------------------------------------------------------------
@@ -264,7 +369,7 @@ public sealed class QueueView : IQueueView
 
         if (requeue)
         {
-            _redeliveryQueue.Enqueue(msg);
+            Requeue(msg);
             _logger.LogDebug(
                 "QueueView Nack (requeue): {MessageId} delivery={Count}",
                 messageId, msg.DeliveryCount);
@@ -315,25 +420,22 @@ public sealed class QueueView : IQueueView
     // Reject (→ DLQ)
     // -------------------------------------------------------------------------
 
-    private static readonly RecordBatchSerializer DlqSerializer =
-        new(Microsoft.Extensions.Logging.Abstractions.NullLogger<RecordBatchSerializer>.Instance);
-
-    // A message's body is a record's value (#333), so what goes to the dead-letter topic is a record with that
-    // value: the body was appended as if it were a record batch.
-    private static async Task AppendToDlqAsync(LogManager logManager, TopicPartition dlq, byte[] body, CancellationToken ct)
+    // The record as it was, its key and headers included (#335), in a topic of one partition.
+    private static async Task AppendToDlqAsync(
+        IPayloadProducer deadLetters, string dlqTopic, InFlightMessage message, CancellationToken ct)
     {
-        var batch = DlqSerializer.SerializeMessages(
-        [
-            new Message
+        var result = await deadLetters.ProduceAsync(
+            new PayloadRecord
             {
-                Offset = 0,
-                Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                Key = ReadOnlyMemory<byte>.Empty,
-                Value = body,
-                Headers = ReadOnlyMemory<byte>.Empty,
+                Topic = dlqTopic,
+                Partition = 0,
+                Key = message.Key,
+                Value = message.Body,
+                Headers = message.Headers,
             },
-        ]);
-        await logManager.AppendBatchAsync(dlq, batch, BatchCrcMode.Trusted, ct).ConfigureAwait(false);
+            ct).ConfigureAwait(false);
+        if (!result.IsAppended)
+            throw new InvalidOperationException(result.Describe(dlqTopic));
     }
 
     /// <summary>
@@ -349,15 +451,14 @@ public sealed class QueueView : IQueueView
 
         Interlocked.Increment(ref _totalRejected);
 
-        if (_logManager != null && !string.IsNullOrEmpty(_config.DlqTopicSuffix))
+        if (_deadLetters is not null && !string.IsNullOrEmpty(_config.DlqTopicSuffix))
         {
             var dlqTopic = _config.GetDlqTopicName(msg.Topic);
             await EnsureDlqTopicAsync(dlqTopic, ct);
 
             try
             {
-                var dlqTp = new TopicPartition { Topic = dlqTopic, Partition = 0 };
-                await AppendToDlqAsync(_logManager, dlqTp, msg.Body, ct);
+                await AppendToDlqAsync(_deadLetters, dlqTopic, msg, ct);
 
                 _logger.LogWarning(
                     "QueueView Reject: {MessageId} routed to DLQ topic '{DlqTopic}' after {Count} deliveries",
@@ -414,7 +515,7 @@ public sealed class QueueView : IQueueView
                 }
                 else
                 {
-                    _redeliveryQueue.Enqueue(removed);
+                    Requeue(removed);
                     _logger.LogDebug(
                         "QueueView: visibility timeout for {MessageId}, re-queued (delivery {Count}/{Max})",
                         removed.MessageId, removed.DeliveryCount, _config.MaxDeliveryCount);
@@ -438,13 +539,11 @@ public sealed class QueueView : IQueueView
                 {
                     foreach (var msg in dlqCandidates)
                     {
-                        if (_logManager != null && !string.IsNullOrEmpty(_config.DlqTopicSuffix))
+                        if (_deadLetters is not null && !string.IsNullOrEmpty(_config.DlqTopicSuffix))
                         {
                             var dlqTopic = _config.GetDlqTopicName(msg.Topic);
                             await EnsureDlqTopicAsync(dlqTopic, CancellationToken.None);
-
-                            var dlqTp = new TopicPartition { Topic = dlqTopic, Partition = 0 };
-                            await AppendToDlqAsync(_logManager, dlqTp, msg.Body, CancellationToken.None);
+                            await AppendToDlqAsync(_deadLetters, dlqTopic, msg, CancellationToken.None);
                         }
 
                         _logger.LogWarning(
@@ -465,7 +564,7 @@ public sealed class QueueView : IQueueView
         if (_logManager == null)
             return;
 
-        if (_logManager.GetTopicMetadata(dlqTopic) != null)
+        if (_logManager.KnownTopic(dlqTopic) != null)
             return;
 
         try
@@ -501,5 +600,8 @@ public sealed class QueueView : IQueueView
 
         _disposed = true;
         await _cleanupTimer.DisposeAsync();
+        // Wakes the receivers that wait, which find the view disposed.
+        _redelivery.Notify();
+        _receiving.Dispose();
     }
 }

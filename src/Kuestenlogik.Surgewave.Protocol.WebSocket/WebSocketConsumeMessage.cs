@@ -38,6 +38,14 @@ public sealed class WebSocketConsumeMessage
     public object? Value { get; set; }
 
     /// <summary>
+    /// The message's headers, their values as text; absent when it has none. Of a name that is there more than once,
+    /// the last value.
+    /// </summary>
+    [JsonPropertyName("headers")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Headers { get; set; }
+
+    /// <summary>
     /// Timestamp of the message in milliseconds since epoch.
     /// </summary>
     [JsonPropertyName("timestamp")]

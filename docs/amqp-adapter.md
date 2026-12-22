@@ -77,13 +77,38 @@ with hyphens (`-`).
 
 ### What a published message becomes
 
-A published message is one record of the topic's partition 0: the body is the record's value and the routing key
-its key, so a consumer of any protocol reads it, and a compacted topic keeps the last message of each routing key.
-A delivery is a record's value — every record of a batch a Kafka producer wrote is a delivery of its own.
+A published message is one record: the body is the record's value and the routing key its key, so a consumer of any
+protocol reads it, and a compacted topic keeps the last message of each routing key. An empty body is a message too.
 
-A publish is not stored, and logged as refused, where the topic does not exist and `AutoCreateTopics` is off, or
-where another broker leads the partition. AMQP 0.9.1 answers a publish only in confirm mode, which the adapter does
-not have, so the publisher is not told.
+A record with a key goes to the partition Kafka's own clients choose for that key, so the records of one key stay in
+order, whatever protocol they are written over. A record without a key goes to partition 0, which keeps all of them
+in order.
+
+A delivery is a record's value: every record of a batch a Kafka producer wrote is a delivery of its own. A consumer
+gets the records of all partitions of the topic, in order within a partition. Records of a transaction that is still
+open are held back until it ends, and those of an aborted one are not delivered.
+
+Where another broker leads the partition, this broker hands the record on to it. A publish is not stored where the
+topic does not exist and `AutoCreateTopics` is off, where the record is larger than the topic allows, or where no
+leader takes it.
+
+### Message properties
+
+The basic properties of a message are headers of the record, and are properties again when it is delivered:
+
+| Property | Record header |
+|----------|---------------|
+| `content-type`, `content-encoding`, `correlation-id`, `reply-to`, `message-id`, `type`, `user-id`, `app-id`, `delivery-mode`, `priority`, `expiration`, `timestamp` | `amqp.` and the property's name, e.g. `amqp.content-type` |
+| An entry of the `headers` table | The entry's own name, its value as text |
+
+Tables and arrays inside of the `headers` table are left out. A header another protocol's producer wrote is an entry
+of the `headers` table, with its value as text. A record without `amqp.timestamp` is delivered with its own.
+
+### Publisher confirms
+
+After `confirm.select`, each publish on the channel is answered: with `basic.ack` once the record is appended, with
+`basic.nack` when it is not stored. Without it a refused publish is logged by the broker, and the publisher is not
+told.
 
 ## Queue to Consumer Group Mapping
 
@@ -97,6 +122,10 @@ AMQP Queue "audit.log"        →  Surgewave consumer group "audit-log"
 ```
 
 ## Delivery Semantics
+
+What a consumer was delivered and did not acknowledge is redelivered at once when its channel or connection closes. A
+consumer that `Basic.Cancel` ends gets nothing more, and may acknowledge what it has. A consumer that asked for no
+acknowledgements (`no-ack`) is done with a message once it is sent.
 
 ### With QueueView
 
@@ -223,11 +252,8 @@ services:
 - **Mandatory/immediate flags** — accepted but silently ignored.
 - **Transactions (`tx.*`)** — AMQP transaction methods are not implemented; use Surgewave's native
   transaction API for exactly-once semantics.
-- **QoS prefetch count** — `Basic.Qos` is accepted but the prefetch count is not enforced;
+- **QoS prefetch count** — `Basic.Qos` is answered but the prefetch count is not enforced;
   use `MaxBytesPerPush` on the streaming consumer instead.
-- **Partition 0** — messages are written to and delivered from partition 0 of a topic, whatever its partition
-  count.
-- **Publisher confirms (`confirm.select`)** — not implemented; a publish the broker refuses is not answered.
 - **SSL/TLS** — the adapter currently accepts plain TCP only; place a TLS-terminating proxy
   (e.g., nginx, Envoy) in front for encrypted connections.
 

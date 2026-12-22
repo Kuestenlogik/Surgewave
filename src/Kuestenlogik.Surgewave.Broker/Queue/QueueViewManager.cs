@@ -15,6 +15,8 @@ public sealed class QueueViewManager : IQueueViewManager, IAsyncDisposable
     private readonly QueueViewConfig _config;
     private readonly LogManager? _logManager;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly ITransactionOutcomes? _outcomes;
+    private readonly IPayloadProducer? _producer;
     private readonly ConcurrentDictionary<string, QueueView> _views = new(StringComparer.Ordinal);
     private bool _disposed;
 
@@ -24,8 +26,12 @@ public sealed class QueueViewManager : IQueueViewManager, IAsyncDisposable
     public QueueViewManager(
         QueueViewConfig config,
         ILoggerFactory loggerFactory,
-        LogManager? logManager = null)
+        LogManager? logManager = null,
+        ITransactionOutcomes? outcomes = null,
+        IPayloadProducer? producer = null)
     {
+        _outcomes = outcomes;
+        _producer = producer;
         _config = config;
         _loggerFactory = loggerFactory;
         _logManager = logManager;
@@ -52,8 +58,17 @@ public sealed class QueueViewManager : IQueueViewManager, IAsyncDisposable
         return _views.GetOrAdd(topic, _ =>
         {
             var logger = _loggerFactory.CreateLogger<QueueView>();
-            return new QueueView(log, _config, logger, _logManager);
+            return new QueueView(log, _config, logger, _logManager, _outcomes, _producer);
         });
+    }
+
+    /// <inheritdoc />
+    public IQueueView GetOrCreate(string topic)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var logManager = _logManager ?? throw new InvalidOperationException("A queue view of a topic needs the broker's logs");
+        return _views.GetOrAdd(topic, name => new QueueView(
+            name, _config, _loggerFactory.CreateLogger<QueueView>(), logManager, _outcomes, _producer));
     }
 
     /// <summary>

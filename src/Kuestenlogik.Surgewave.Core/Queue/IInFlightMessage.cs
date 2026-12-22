@@ -23,8 +23,17 @@ public interface IInFlightMessage
     /// <summary>Log offset of the message.</summary>
     long Offset { get; }
 
-    /// <summary>Raw bytes of the record batch containing this message.</summary>
+    /// <summary>The record's value.</summary>
     byte[] Body { get; }
+
+    /// <summary>The record's key; of no bytes when it has none.</summary>
+    ReadOnlyMemory<byte> Key { get; }
+
+    /// <summary>The record's headers, as <see cref="Storage.RecordHeaders.Decode"/> reads them.</summary>
+    ReadOnlyMemory<byte> Headers { get; }
+
+    /// <summary>The record's timestamp, in milliseconds since the epoch.</summary>
+    long Timestamp { get; }
 
     /// <summary>Number of times this message has been delivered (starts at 1).</summary>
     int DeliveryCount { get; }

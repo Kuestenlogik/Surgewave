@@ -25,8 +25,7 @@ public sealed class KeylessRecordOnCompactedTopicTests : IAsyncLifetime
     public KeylessRecordOnCompactedTopicTests()
     {
         _logManager = new LogManager(_dataDir, new MemoryLogSegmentFactory(), persistTopicsToFile: false);
-        _producer = new ProducerServiceImpl(
-            _logManager, new RecordBatchSerializer(NullLogger<RecordBatchSerializer>.Instance).SerializeMessages);
+        _producer = new ProducerServiceImpl(new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = true }));
     }
 
     public async ValueTask InitializeAsync()
@@ -50,7 +49,7 @@ public sealed class KeylessRecordOnCompactedTopicTests : IAsyncLifetime
         var response = await ProduceAsync(Compacted, key: null);
 
         Assert.Equal(ErrorCode.InvalidRecord, response.Status.ErrorCode);
-        Assert.Equal(CompactedTopicKeys.Refusal, response.Status.ErrorMessage);
+        Assert.Contains(CompactedTopicKeys.Refusal, response.Status.ErrorMessage, StringComparison.Ordinal);
         Assert.Equal(-1, response.Offset);
         Assert.Equal(0, NextOffset(Compacted));
     }

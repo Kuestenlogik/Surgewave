@@ -68,6 +68,19 @@ producer writing directly to `mqtt.sensors.temperature` is indistinguishable
 from one going through the MQTT plugin. Choose your `TopicPrefix` so that
 MQTT-sourced topics are recognisable.
 
+## Records
+
+A published message is one record: the payload is its value, and the MQTT topic its key. A record with a key goes to the partition Kafka's own clients choose for that key, so the records of one key stay in order, whatever protocol they are written over. A record without a key goes to partition 0, which keeps all of them in order. Where another broker leads the partition, the record is handed on to it.
+
+The MQTT 5 properties are headers of the record:
+
+| MQTT 5 property | Record header |
+|---|---|
+| User property | Its own name |
+| Content type | `mqtt.content-type` |
+| Response topic | `mqtt.response-topic` |
+| Correlation data | `mqtt.correlation-data`, its bytes |
+
 ## Operations
 
 ```bash

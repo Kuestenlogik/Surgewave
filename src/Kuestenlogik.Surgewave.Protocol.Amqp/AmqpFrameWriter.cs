@@ -11,11 +11,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Amqp;
 internal sealed class AmqpFrameWriter
 {
     private readonly Stream _stream;
+    private readonly int _maxFrameSize;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
-    public AmqpFrameWriter(Stream stream)
+    // Type, channel, size and end of a frame.
+    private const int FrameOverhead = 8;
+
+    public AmqpFrameWriter(Stream stream, int maxFrameSize = int.MaxValue)
     {
         _stream = stream;
+        _maxFrameSize = maxFrameSize;
     }
 
     // -------------------------------------------------------------------------
@@ -25,23 +30,34 @@ internal sealed class AmqpFrameWriter
     /// <summary>
     /// Writes a raw AMQP frame to the stream.
     /// </summary>
-    public async ValueTask WriteFrameAsync(byte type, ushort channel, ReadOnlyMemory<byte> payload, CancellationToken ct = default)
+    public ValueTask WriteFrameAsync(byte type, ushort channel, ReadOnlyMemory<byte> payload, CancellationToken ct = default) =>
+        WriteFramesAsync(channel, [(type, payload)], ct);
+
+    // The frames of one message without another's in between: a client takes any other frame of the channel between a
+    // method and its content for an error.
+    private async ValueTask WriteFramesAsync(
+        ushort channel, IReadOnlyList<(byte Type, ReadOnlyMemory<byte> Payload)> frames, CancellationToken ct)
     {
         // Frame: type(1) + channel(2) + size(4) + payload(N) + frame-end(1)
-        var size = payload.Length;
-        var buf = ArrayPool<byte>.Shared.Rent(7 + size + 1);
+        var total = frames.Sum(f => FrameOverhead + f.Payload.Length);
+        var buf = ArrayPool<byte>.Shared.Rent(total);
         try
         {
-            buf[0] = type;
-            BinaryPrimitives.WriteUInt16BigEndian(buf.AsSpan(1), channel);
-            BinaryPrimitives.WriteUInt32BigEndian(buf.AsSpan(3), (uint)size);
-            payload.Span.CopyTo(buf.AsSpan(7));
-            buf[7 + size] = AmqpFrameType.FrameEnd;
+            var at = 0;
+            foreach (var (type, payload) in frames)
+            {
+                buf[at] = type;
+                BinaryPrimitives.WriteUInt16BigEndian(buf.AsSpan(at + 1), channel);
+                BinaryPrimitives.WriteUInt32BigEndian(buf.AsSpan(at + 3), (uint)payload.Length);
+                payload.Span.CopyTo(buf.AsSpan(at + 7));
+                buf[at + 7 + payload.Length] = AmqpFrameType.FrameEnd;
+                at += FrameOverhead + payload.Length;
+            }
 
             await _writeLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                await _stream.WriteAsync(buf.AsMemory(0, 7 + size + 1), ct).ConfigureAwait(false);
+                await _stream.WriteAsync(buf.AsMemory(0, total), ct).ConfigureAwait(false);
                 await _stream.FlushAsync(ct).ConfigureAwait(false);
             }
             finally
@@ -69,8 +85,8 @@ internal sealed class AmqpFrameWriter
         // version-major, version-minor
         ms.WriteByte(0);
         ms.WriteByte(9);
-        // server-properties (empty table)
-        WriteTable(ms, new Dictionary<string, string>());
+        // server-properties: a client asks here whether it may select confirm mode and nack
+        WriteServerProperties(ms);
         // mechanisms
         WriteLongString(ms, "PLAIN AMQPLAIN"u8.ToArray());
         // locales
@@ -181,8 +197,27 @@ internal sealed class AmqpFrameWriter
         return WriteFrameAsync(AmqpFrameType.Method, channel, ms.ToArray(), ct);
     }
 
+    /// <summary>Writes Basic.QosOk (class 60, method 11).</summary>
+    public ValueTask WriteBasicQosOkAsync(ushort channel, CancellationToken ct = default)
+    {
+        using var ms = new MemoryStream(4);
+        WriteShort(ms, 60);
+        WriteShort(ms, 11);
+        return WriteFrameAsync(AmqpFrameType.Method, channel, ms.ToArray(), ct);
+    }
+
+    /// <summary>Writes Basic.CancelOk (class 60, method 31).</summary>
+    public ValueTask WriteBasicCancelOkAsync(ushort channel, string consumerTag, CancellationToken ct = default)
+    {
+        using var ms = new MemoryStream(16);
+        WriteShort(ms, 60);
+        WriteShort(ms, 31);
+        WriteShortString(ms, consumerTag);
+        return WriteFrameAsync(AmqpFrameType.Method, channel, ms.ToArray(), ct);
+    }
+
     /// <summary>Writes Basic.Deliver (class 60, method 60) + content header + body.</summary>
-    public async ValueTask WriteBasicDeliverAsync(
+    public ValueTask WriteBasicDeliverAsync(
         ushort channel,
         string consumerTag,
         ulong deliveryTag,
@@ -190,8 +225,11 @@ internal sealed class AmqpFrameWriter
         string exchange,
         string routingKey,
         ReadOnlyMemory<byte> body,
+        ReadOnlyMemory<byte> properties = default,
         CancellationToken ct = default)
     {
+        var frames = new List<(byte Type, ReadOnlyMemory<byte> Payload)>(3);
+
         // Method frame
         using (var ms = new MemoryStream(64))
         {
@@ -202,22 +240,31 @@ internal sealed class AmqpFrameWriter
             ms.WriteByte(redelivered ? (byte)1 : (byte)0);
             WriteShortString(ms, exchange);
             WriteShortString(ms, routingKey);
-            await WriteFrameAsync(AmqpFrameType.Method, channel, ms.ToArray(), ct).ConfigureAwait(false);
+            frames.Add((AmqpFrameType.Method, ms.ToArray()));
         }
 
-        // Content header frame: class-id=60, weight=0, body-size, property-flags=0
+        // Content header frame: class-id=60, weight=0, body-size, property flags and list
         using (var ms = new MemoryStream(16))
         {
             WriteShort(ms, 60);   // class-id
             WriteShort(ms, 0);    // weight (always 0)
             WriteLongLong(ms, (ulong)body.Length);
-            WriteShort(ms, 0);    // property flags (none)
-            await WriteFrameAsync(AmqpFrameType.Header, channel, ms.ToArray(), ct).ConfigureAwait(false);
+            if (properties.IsEmpty)
+                WriteShort(ms, 0);    // property flags (none)
+            else
+                ms.Write(properties.Span);
+            frames.Add((AmqpFrameType.Header, ms.ToArray()));
         }
 
-        // Body frame
-        if (body.Length > 0)
-            await WriteFrameAsync(AmqpFrameType.Body, channel, body, ct).ConfigureAwait(false);
+        // Body frames, none larger than what the connection agreed on
+        for (var rest = body; rest.Length > 0;)
+        {
+            var part = rest[..Math.Min(rest.Length, _maxFrameSize - FrameOverhead)];
+            frames.Add((AmqpFrameType.Body, part));
+            rest = rest[part.Length..];
+        }
+
+        return WriteFramesAsync(channel, frames, ct);
     }
 
     /// <summary>Writes Basic.AckOk (class 60, method 80).</summary>
@@ -228,6 +275,26 @@ internal sealed class AmqpFrameWriter
         WriteShort(ms, 80);
         WriteLongLong(ms, deliveryTag);
         ms.WriteByte(multiple ? (byte)1 : (byte)0);
+        return WriteFrameAsync(AmqpFrameType.Method, channel, ms.ToArray(), ct);
+    }
+
+    /// <summary>Writes Basic.Nack (class 60, method 120): a publish in confirm mode was not taken.</summary>
+    public ValueTask WriteBasicNackAsync(ushort channel, ulong deliveryTag, CancellationToken ct = default)
+    {
+        using var ms = new MemoryStream(13);
+        WriteShort(ms, 60);
+        WriteShort(ms, 120);
+        WriteLongLong(ms, deliveryTag);
+        ms.WriteByte(0); // neither multiple nor requeue
+        return WriteFrameAsync(AmqpFrameType.Method, channel, ms.ToArray(), ct);
+    }
+
+    /// <summary>Writes Confirm.SelectOk (class 85, method 11).</summary>
+    public ValueTask WriteConfirmSelectOkAsync(ushort channel, CancellationToken ct = default)
+    {
+        using var ms = new MemoryStream(4);
+        WriteShort(ms, 85);
+        WriteShort(ms, 11);
         return WriteFrameAsync(AmqpFrameType.Method, channel, ms.ToArray(), ct);
     }
 
@@ -272,10 +339,21 @@ internal sealed class AmqpFrameWriter
         s.Write(value);
     }
 
-    private static void WriteTable(Stream s, IReadOnlyDictionary<string, string> table)
+    // {"capabilities": {"publisher_confirms": true, "basic.nack": true}}
+    private static void WriteServerProperties(Stream s)
     {
-        // Write an empty table (4-byte length = 0)
-        WriteLong(s, 0);
-        _ = table; // future: write actual fields
+        using var capabilities = new MemoryStream();
+        foreach (var capability in (string[])["publisher_confirms", "basic.nack"])
+        {
+            WriteShortString(capabilities, capability);
+            capabilities.WriteByte((byte)'t');
+            capabilities.WriteByte(1);
+        }
+
+        using var table = new MemoryStream();
+        WriteShortString(table, "capabilities");
+        table.WriteByte((byte)'F');
+        WriteLongString(table, capabilities.ToArray());
+        WriteLongString(s, table.ToArray());
     }
 }

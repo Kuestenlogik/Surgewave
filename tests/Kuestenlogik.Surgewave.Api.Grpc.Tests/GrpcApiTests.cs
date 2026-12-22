@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text;
 using Google.Protobuf;
 using Grpc.Core;
@@ -36,7 +37,7 @@ public sealed class GrpcApiTests : IDisposable
         _logManager = new LogManager(_dataDir, new MemoryLogSegmentFactory());
 
         // Create services with simple serializers for testing
-        _producerService = new ProducerServiceImpl(_logManager, SerializeMessages);
+        _producerService = new ProducerServiceImpl(new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = true }));
         _consumerService = new ConsumerServiceImpl(
             _logManager,
             ParseRecordBatch,
@@ -353,74 +354,7 @@ public sealed class GrpcApiTests : IDisposable
         return new TestServerCallContext();
     }
 
-    /// <summary>
-    /// Simple message serialization for testing.
-    /// Produces a minimal format that the parser can understand.
-    /// </summary>
-    private static byte[] SerializeMessages(List<Message> messages)
-    {
-        using var ms = new MemoryStream();
-        using var writer = new BinaryWriter(ms);
-
-        writer.Write(messages.Count);
-        foreach (var msg in messages)
-        {
-            writer.Write(msg.Offset);
-            writer.Write(msg.Timestamp);
-
-            writer.Write(msg.Key.Length);
-            if (msg.Key.Length > 0)
-                writer.Write(msg.Key.Span);
-
-            writer.Write(msg.Value.Length);
-            if (msg.Value.Length > 0)
-                writer.Write(msg.Value.Span);
-
-            writer.Write(msg.Headers.Length);
-            if (msg.Headers.Length > 0)
-                writer.Write(msg.Headers.Span);
-        }
-
-        return ms.ToArray();
-    }
-
-    /// <summary>
-    /// Simple message parsing for testing.
-    /// </summary>
-    private static List<Message> ParseRecordBatch(byte[] recordBatch)
-    {
-        var messages = new List<Message>();
-
-        using var ms = new MemoryStream(recordBatch);
-        using var reader = new BinaryReader(ms);
-
-        var count = reader.ReadInt32();
-        for (int i = 0; i < count; i++)
-        {
-            var offset = reader.ReadInt64();
-            var timestamp = reader.ReadInt64();
-
-            var keyLen = reader.ReadInt32();
-            var key = keyLen > 0 ? reader.ReadBytes(keyLen) : [];
-
-            var valueLen = reader.ReadInt32();
-            var value = valueLen > 0 ? reader.ReadBytes(valueLen) : [];
-
-            var headersLen = reader.ReadInt32();
-            var headers = headersLen > 0 ? reader.ReadBytes(headersLen) : [];
-
-            messages.Add(new Message
-            {
-                Offset = offset,
-                Timestamp = timestamp,
-                Key = key,
-                Value = value,
-                Headers = headers
-            });
-        }
-
-        return messages;
-    }
+    private static List<Message> ParseRecordBatch(byte[] recordBatch) => new RecordBatchSerializer(NullLogger<RecordBatchSerializer>.Instance).ParseRecordBatch(recordBatch);
 
     #endregion
 }
