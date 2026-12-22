@@ -27,7 +27,8 @@ public static class PluginRestApi
     {
         Directory.CreateDirectory(packageCacheDir);
 
-        var group = app.MapGroup("/api/plugins").WithTags("Plugins");
+        var group = app.MapGroup("/api/plugins").WithTags("Plugins")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Plugins));
 
         // POST /api/plugins/upload â€” upload and install a .swpkg package
         group.MapPost("/upload", async (HttpRequest request, ILogger<PluginPackageManager> logger) =>

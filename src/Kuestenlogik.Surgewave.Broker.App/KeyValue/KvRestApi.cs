@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Kuestenlogik.Surgewave.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -23,7 +24,8 @@ public static class KvRestApi
         // KV Bucket endpoints
         // -----------------------------------------------------------------------
         var kvGroup = app.MapGroup("/api/kv/buckets")
-            .WithTags("Key-Value Store");
+            .WithTags("Key-Value Store")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Topics));
 
         // POST /api/kv/buckets — Create bucket
         kvGroup.MapPost("/", async (HttpContext ctx) =>
@@ -152,6 +154,7 @@ public static class KvRestApi
                 return Results.BadRequest(new { message = ex.Message });
             }
         })
+        .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Clients, SurgewaveRoles.Topics))
         .WithName("PutKvValue")
         .WithSummary("Put a value for a key (body = raw bytes)")
         .Produces<KvEntryResponse>()
@@ -168,6 +171,7 @@ public static class KvRestApi
             return Results.Ok(new KvEntryResponse(entry.Key, Convert.ToBase64String(entry.Value),
                 entry.Revision, entry.Created, entry.Operation.ToString()));
         })
+        .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Clients, SurgewaveRoles.Topics))
         .WithName("DeleteKvKey")
         .WithSummary("Delete a key from a KV bucket")
         .Produces<KvEntryResponse>()
@@ -195,7 +199,8 @@ public static class KvRestApi
         // Object Store endpoints
         // -----------------------------------------------------------------------
         var objGroup = app.MapGroup("/api/kv/objects")
-            .WithTags("Object Store");
+            .WithTags("Object Store")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Topics));
 
         // POST /api/kv/objects/{store} — Create object store
         objGroup.MapPost("/{store}", async (string store) =>
@@ -242,6 +247,7 @@ public static class KvRestApi
             var info = await objStore.PutObjectAsync(name, data, contentType);
             return Results.Ok(info);
         })
+        .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Clients, SurgewaveRoles.Topics))
         .WithName("PutObject")
         .WithSummary("Put an object into the store (body = raw bytes)")
         .Produces<ObjectInfo>()
@@ -275,6 +281,7 @@ public static class KvRestApi
                 ? Results.Ok(new { message = $"Object '{name}' deleted from store '{store}'" })
                 : Results.NotFound(new { message = $"Object '{name}' not found in store '{store}'" });
         })
+        .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Clients, SurgewaveRoles.Topics))
         .WithName("DeleteObject")
         .WithSummary("Delete an object from the store")
         .ProducesProblem(StatusCodes.Status404NotFound);

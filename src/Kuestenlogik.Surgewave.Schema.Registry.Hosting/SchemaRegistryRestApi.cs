@@ -19,6 +19,13 @@ namespace Kuestenlogik.Surgewave.Schema.Registry;
 /// </summary>
 public static class SchemaRegistryRestApi
 {
+    /// <summary>The names of the endpoints that are a <c>POST</c> for the schema in the body and change nothing.</summary>
+    public static IReadOnlyCollection<string> PostsThatOnlyRead { get; } =
+    [
+        "LookupSchema", "CheckCompatibility", "CheckCompatibilityLatest", "CheckSchemaImpact", "AnalyzeSchemaEvolution",
+        "GenerateModelFromSchema", "MigrateMessage", "TestMigration",
+    ];
+
     /// <summary>
     /// Adds Schema Registry services to the service collection.
     /// </summary>

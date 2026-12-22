@@ -1375,10 +1375,9 @@ public sealed class SecurityConfig
 /// true, the surface is default-deny: every request except the anonymous
 /// allowlist (<see cref="AnonymousPathPrefixes"/>) requires a valid bearer
 /// token. This covers REST (/admin, /api), gRPC-JSON transcoding (/v3), raw
-/// gRPC, Schema Registry (/subjects, …) and /bowire alike. Mutating REST
-/// requests (POST/PUT/DELETE/PATCH) additionally require <see cref="RequiredRole"/>;
-/// gRPC calls require authentication only (the method cannot distinguish
-/// read from write — fine-grained gRPC authz is a follow-up).
+/// gRPC, Schema Registry (/subjects, …) and /bowire alike. What changes
+/// something additionally requires the role of its area, such as
+/// <c>surgewave-topics</c>, or <see cref="RequiredRole"/>, over gRPC as over REST.
 /// </summary>
 public sealed class RestApiAuthConfig
 {
@@ -1388,7 +1387,7 @@ public sealed class RestApiAuthConfig
     /// <summary>OIDC issuer / authority. Falls back to <see cref="OAuth2Config.Issuer"/> when unset.</summary>
     public string? Issuer { get; set; }
 
-    /// <summary>Expected audience. Falls back to <see cref="OAuth2Config.Audience"/> when unset.</summary>
+    /// <summary>Expected audience, required with <see cref="Enabled"/>. Falls back to <see cref="OAuth2Config.Audience"/> when unset.</summary>
     public string? Audience { get; set; }
 
     /// <summary>JWKS endpoint. Falls back to <see cref="OAuth2Config.JwksUri"/>, then issuer discovery.</summary>
@@ -1397,7 +1396,7 @@ public sealed class RestApiAuthConfig
     /// <summary>Claim carrying role/group names. Default: "roles".</summary>
     public string RolesClaim { get; set; } = "roles";
 
-    /// <summary>Role required for mutating (POST/PUT/DELETE/PATCH) management calls. Default: "surgewave-admin".</summary>
+    /// <summary>The administrator's role, which may change everything. Default: "surgewave-admin".</summary>
     public string RequiredRole { get; set; } = "surgewave-admin";
 
     /// <summary>

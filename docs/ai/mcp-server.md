@@ -86,8 +86,8 @@ and answer with `messages` and whether the broker had `ended` the stream. A mess
 - **Authentication.** With `Surgewave:Security:RestApiAuth:Enabled` the server takes a bearer token, as the REST API
   does, and refuses a request without one with `401`. The token of the caller goes with every call, so the broker sees
   the agent's user, not one of the server. There is no authorization flow of MCP: the client is given the token.
-- **Rights.** A tool takes what the REST form of its call takes. With a token that has not the required role, tools
-  whose REST form is a `GET` are answered and the others refused. The quorum calls ask for `DESCRIBE` and `ALTER` on the
+- **Rights.** A tool takes what the REST form of its call takes. With a token without a role, tools that only read are
+  answered and the others refused; [a role](../security/rest-api.md) opens those of its area. The quorum calls ask for `DESCRIBE` and `ALTER` on the
   cluster, see [Rights and audit](../raft/voter-changes.md#rights-and-audit).
 - **Audit.** What the audit log records of a call, it records of the tool, with the user and the address of the caller.
 - **Errors.** A call that fails or is refused is an answer with `isError`: either the response with its `status`, or

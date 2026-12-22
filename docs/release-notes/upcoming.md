@@ -1443,7 +1443,7 @@ request limit is `MaxRequestSize`, which is read when the broker starts.
 
 With `Surgewave:Security:RestApiAuth:Enabled` a token without the required role was refused `POST` on the REST API and
 could write to any topic over `/ws/produce/{topic}`, since a WebSocket is opened with a `GET`. It is refused with `403`
-now. A client that writes there needs a token with the role `RequiredRole` names; reading over `/ws/consume` and
+now. A client that writes there needs a token with the role `surgewave-clients`; reading over `/ws/consume` and
 `/ws/subscribe` still takes any valid token.
 
 ### Plugins are rebuilt against this version
@@ -1482,6 +1482,31 @@ whole broker. The namespace stays `Kuestenlogik.Surgewave.Hosting`, and that pac
 an application without a broker replaces the package reference. The two methods for the broker in the same host,
 `AddSurgewaveProducerForEmbeddedBroker` and `AddSurgewaveConsumerForEmbeddedBroker`, moved to the class `EmbeddedBrokerClientExtensions`:
 called as extension methods they compile as before, and an assembly compiled against the last version has to be compiled again. (#146)
+
+### A token changes what its role is for, over gRPC as over REST (#66)
+
+With `Surgewave:Security:RestApiAuth:Enabled` every change over REST took the administrator's role, and gRPC took any valid
+token for everything. Now both ask the same: reading takes a token, a change the role of its area (`surgewave-topics`,
+`surgewave-acl`, `surgewave-quotas`, `surgewave-schemas`, `surgewave-connectors`, `surgewave-pipelines`,
+`surgewave-plugins`, as in Control) or the administrator's.
+
+- An application that produces, commits offsets, joins groups or runs transactions over gRPC needs the new role
+  `surgewave-clients` in its token. Without it, it is refused with `403`.
+- A `POST` that only asks something, such as looking up a schema or checking its compatibility, no longer takes a role.
+- A gRPC service of a plugin takes the administrator's role unless it says otherwise.
+- The page with a broker's configuration in Control lets the administrator change it, no longer the role for topics. The
+  broker would refuse the change.
+
+[Tokens and Roles on the REST and gRPC API](../security/rest-api.md) lists what each role may change.
+
+### Tokens on the REST and gRPC API need an audience (#68)
+
+A broker with `RestApiAuth:Enabled` and no audience took a token for any other application of the same issuer, with a
+warning in the log. It does not start any more. Set `Surgewave:Security:RestApiAuth:Audience`, or
+`Surgewave:Security:OAuth2:Audience`, to the audience the issuer writes into the tokens for the broker.
+
+Control does not start either with `Auth:Enabled` and no provider in `Auth:Providers`, where it used to answer some pages
+with an error 500.
 
 ### <Title of the breaking change> (#issue)
 

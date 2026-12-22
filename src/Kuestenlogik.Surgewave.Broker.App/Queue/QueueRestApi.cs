@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Plugins;
+
 namespace Kuestenlogik.Surgewave.Broker.Queue;
 
 /// <summary>
@@ -14,7 +16,8 @@ public static class QueueRestApi
         QueueViewManager manager)
     {
         var group = app.MapGroup("/api/queue")
-            .WithTags("Queue Semantics");
+            .WithTags("Queue Semantics")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Topics));
 
         // GET /api/queue/topics
         group.MapGet("/topics", () => ListTopics(manager))

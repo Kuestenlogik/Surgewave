@@ -2,6 +2,7 @@ using Kuestenlogik.Surgewave.Broker.Coordination;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Monitoring;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Plugins;
 
 namespace Kuestenlogik.Surgewave.Broker;
 
@@ -21,7 +22,8 @@ public static class ConsumerLagRestApi
         Func<string, int> getActiveMemberCount)
     {
         var group = app.MapGroup("/api/consumer-groups")
-            .WithTags("Consumer Lag");
+            .WithTags("Consumer Lag")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Topics));
 
         group.MapGet("/lag", () => GetAllLags(lagCalculator))
             .WithName("GetAllConsumerLags")

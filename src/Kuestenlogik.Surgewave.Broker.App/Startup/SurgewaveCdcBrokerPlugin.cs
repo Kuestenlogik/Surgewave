@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Broker.Security;
 using Kuestenlogik.Surgewave.Cdc.Hosting;
 using Kuestenlogik.Surgewave.Cdc;
 using Kuestenlogik.Surgewave.Plugins;
@@ -50,7 +51,7 @@ public sealed class SurgewaveCdcBrokerPlugin : IBrokerPlugin
     public void Configure(object host, IServiceProvider services)
     {
         var app = (WebApplication)host;
-        app.MapSurgewaveCdc(services.GetRequiredService<CdcService>());
+        app.WhereChangesTake(SurgewaveRoles.Connectors).MapSurgewaveCdc(services.GetRequiredService<CdcService>());
         app.Logger.LogInformation("CDC REST API mapped at /api/cdc/sources");
     }
 }

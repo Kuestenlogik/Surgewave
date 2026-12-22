@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.Http;
-
 namespace Kuestenlogik.Surgewave.Broker.Security;
 
 /// <summary>
@@ -10,10 +8,9 @@ namespace Kuestenlogik.Surgewave.Broker.Security;
 /// Default-deny is also what keeps plugin-mapped paths covered: the Bowire
 /// workbench moved out of this host into a plugin, and its /bowire routes stay
 /// protected without anyone remembering to add them here — an allowlist would
-/// have silently exposed them the moment the plugin was installed. Protected paths require authentication; mutating REST methods
-/// additionally require the configured role. gRPC calls (all POST) require
-/// authentication only, since the HTTP method cannot distinguish read from
-/// write.
+/// have silently exposed them the moment the plugin was installed.
+/// Protected paths require authentication, and a change takes a role as well: the
+/// administrator's, or one that <see cref="RequestRights"/> names for it.
 /// </summary>
 public sealed class RestApiAuthPolicy
 {
@@ -21,32 +18,24 @@ public sealed class RestApiAuthPolicy
 
     public RestApiAuthPolicy(RestApiAuthConfig config) => _config = config;
 
-    public RestApiAuthDecision Evaluate(string path, string method, bool isGrpc, bool isAuthenticated, bool isInRequiredRole)
+    public RestApiAuthDecision Evaluate(string path, RequestRights rights, bool isAuthenticated, Func<string, bool> isInRole)
     {
+        ArgumentNullException.ThrowIfNull(rights);
+        ArgumentNullException.ThrowIfNull(isInRole);
         if (!IsProtected(path))
             return RestApiAuthDecision.Allow;
 
         if (!isAuthenticated)
             return RestApiAuthDecision.Unauthenticated;
 
-        // gRPC is always POST; role granularity by method is impossible, so a
-        // valid token is the bar (Control performs fine-grained authz).
-        if (isGrpc)
-            return RestApiAuthDecision.Allow;
-
-        if (IsMutating(method) && !isInRequiredRole)
-            return RestApiAuthDecision.Forbidden;
-
-        return RestApiAuthDecision.Allow;
+        return !rights.Changes || isInRole(_config.RequiredRole) || rights.Roles.Any(isInRole)
+            ? RestApiAuthDecision.Allow
+            : RestApiAuthDecision.Forbidden;
     }
 
     /// <summary>Everything is protected except the explicit anonymous allowlist (default-deny).</summary>
     public bool IsProtected(string path) =>
         !_config.AnonymousPathPrefixes.Any(prefix => MatchesPrefix(path, prefix));
-
-    private static bool IsMutating(string method) =>
-        HttpMethods.IsPost(method) || HttpMethods.IsPut(method) ||
-        HttpMethods.IsDelete(method) || HttpMethods.IsPatch(method);
 
     // Segment-boundary match so "/health" matches "/health" and "/health/ready"
     // but not "/health-internal".

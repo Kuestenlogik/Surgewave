@@ -12,8 +12,8 @@ namespace Kuestenlogik.Surgewave.Broker.Tests;
 /// naive /admin+/api allowlist would have left open. /bowire is kept in the
 /// table although the broker no longer maps it: the workbench is a plugin now,
 /// and this is the assertion that a path appearing at runtime from outside this
-/// assembly is still protected. Mutating REST methods also
-/// require the role; gRPC requires authentication only.
+/// assembly is still protected. What changes something also takes a role: the
+/// administrator's, or the one of its area (#66).
 /// </summary>
 [Trait("Category", TestCategories.Unit)]
 public sealed class RestApiAuthPolicyTests
@@ -21,10 +21,10 @@ public sealed class RestApiAuthPolicyTests
     private static readonly RestApiAuthPolicy Policy = new(new RestApiAuthConfig());
 
     private static RestApiAuthDecision Rest(string path, string method, bool auth, bool role) =>
-        Policy.Evaluate(path, method, isGrpc: false, isAuthenticated: auth, isInRequiredRole: role);
+        Decide(path, new RequestRights(method != "GET", []), auth, role ? "surgewave-admin" : "another-role");
 
-    private static RestApiAuthDecision Grpc(string path, bool auth, bool role) =>
-        Policy.Evaluate(path, "POST", isGrpc: true, isAuthenticated: auth, isInRequiredRole: role);
+    private static RestApiAuthDecision Decide(string path, RequestRights rights, bool auth, string role) =>
+        Policy.Evaluate(path, rights, auth, asked => asked == role);
 
     [Theory]
     [InlineData("/health")]
@@ -84,18 +84,16 @@ public sealed class RestApiAuthPolicyTests
         Assert.Equal(RestApiAuthDecision.Allow, Rest("/admin/acls", method, auth: true, role: true));
     }
 
-    [Fact]
-    public void Grpc_NoAuth_IsUnauthenticated()
+    [Theory]
+    [InlineData("surgewave-topics", RestApiAuthDecision.Allow)]
+    [InlineData("surgewave-admin", RestApiAuthDecision.Allow)]
+    [InlineData("surgewave-acl", RestApiAuthDecision.Forbidden)]
+    [InlineData("Surgewave-Topics", RestApiAuthDecision.Forbidden)]
+    public void AChangeTakesTheRoleOfItsAreaOrTheAdministrators(string role, RestApiAuthDecision expected)
     {
-        Assert.Equal(RestApiAuthDecision.Unauthenticated, Grpc("/klsurgewave.TopicService/DeleteTopic", auth: false, role: false));
-    }
-
-    [Fact]
-    public void Grpc_Authenticated_IsAllowed_EvenWithoutRole()
-    {
-        // gRPC is always POST; method-based role granularity is impossible, so a
-        // valid token is the bar (Control does the fine-grained authz).
-        Assert.Equal(RestApiAuthDecision.Allow, Grpc("/klsurgewave.AdminService/AlterConfig", auth: true, role: false));
+        Assert.Equal(expected, Decide("/v3/topics", new RequestRights(true, ["surgewave-topics"]), auth: true, role));
+        Assert.Equal(RestApiAuthDecision.Unauthenticated,
+            Decide("/v3/topics", new RequestRights(true, ["surgewave-topics"]), auth: false, role));
     }
 
     [Fact]

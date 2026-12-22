@@ -38,7 +38,7 @@ public sealed class RightsBesideTheVerbTests : IAsyncLifetime
 
     private static readonly SymmetricSecurityKey Key = new(Encoding.UTF8.GetBytes("broker-rest-auth-tests-signing-key-0123456789"));
 
-    private readonly RestApiAuthConfig _config = new() { Enabled = true, Issuer = Issuer };
+    private readonly RestApiAuthConfig _config = new() { Enabled = true, Issuer = Issuer, Audience = "surgewave-broker" };
     private readonly WebApplication _app;
 
     public RightsBesideTheVerbTests()
@@ -152,6 +152,7 @@ public sealed class RightsBesideTheVerbTests : IAsyncLifetime
     private string Token(bool withRole) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = Issuer,
+        Audience = _config.Audience,
         Subject = new ClaimsIdentity(
         [
             new Claim("preferred_username", "agent"),

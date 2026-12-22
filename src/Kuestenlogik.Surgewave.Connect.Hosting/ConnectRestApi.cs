@@ -61,7 +61,8 @@ public static class ConnectRestApi
         });
 
         var group = app.MapGroup("")
-            .WithTags("Connect");
+            .WithTags("Connect")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Connectors));
 
         // Cluster info
         group.MapGet("/", GetClusterInfo)

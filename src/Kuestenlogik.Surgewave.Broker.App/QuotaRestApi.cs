@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Plugins;
+
 namespace Kuestenlogik.Surgewave.Broker;
 
 /// <summary>
@@ -8,7 +10,8 @@ public static class QuotaRestApi
     public static IEndpointRouteBuilder MapSurgewaveQuota(this IEndpointRouteBuilder app, QuotaManager quotaManager)
     {
         var group = app.MapGroup("/admin/quotas")
-            .WithTags("Quota Management");
+            .WithTags("Quota Management")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Quotas));
 
         group.MapGet("/config", () => GetConfig(quotaManager))
             .WithName("GetQuotaConfig")

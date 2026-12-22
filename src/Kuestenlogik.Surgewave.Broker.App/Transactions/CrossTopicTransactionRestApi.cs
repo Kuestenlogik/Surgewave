@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -17,7 +18,8 @@ public static class CrossTopicTransactionRestApi
         CrossTopicTransactionManager manager)
     {
         var group = app.MapGroup("/api/transactions")
-            .WithTags("Cross-Topic Transactions");
+            .WithTags("Cross-Topic Transactions")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Clients));
 
         // POST /api/transactions — Begin a new transaction
         group.MapPost("/", (BeginTransactionRequest? request) =>

@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Plugins;
+
 namespace Kuestenlogik.Surgewave.Broker.Quotas;
 
 /// <summary>
@@ -10,7 +12,8 @@ public static class BandwidthQuotaRestApi
         BandwidthQuotaManager manager)
     {
         var group = app.MapGroup("/api/quotas/bandwidth")
-            .WithTags("Bandwidth Quota Management");
+            .WithTags("Bandwidth Quota Management")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Quotas));
 
         group.MapGet("/", () => ListAll(manager))
             .WithName("ListBandwidthQuotas")

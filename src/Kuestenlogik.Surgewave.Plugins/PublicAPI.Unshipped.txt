@@ -11,3 +11,15 @@ override Kuestenlogik.Surgewave.Plugins.ActsAs.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Plugins.ActsAs.ToString() -> string!
 static Kuestenlogik.Surgewave.Plugins.ActsAs.operator !=(Kuestenlogik.Surgewave.Plugins.ActsAs? left, Kuestenlogik.Surgewave.Plugins.ActsAs? right) -> bool
 static Kuestenlogik.Surgewave.Plugins.ActsAs.operator ==(Kuestenlogik.Surgewave.Plugins.ActsAs? left, Kuestenlogik.Surgewave.Plugins.ActsAs? right) -> bool
+Kuestenlogik.Surgewave.Plugins.ChangesTakeRole
+Kuestenlogik.Surgewave.Plugins.ChangesTakeRole.ChangesTakeRole(params string![]! roles) -> void
+Kuestenlogik.Surgewave.Plugins.ChangesTakeRole.Roles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Plugins.SurgewaveRoles
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Acls = "surgewave-acl" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Clients = "surgewave-clients" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Connectors = "surgewave-connectors" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Pipelines = "surgewave-pipelines" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Plugins = "surgewave-plugins" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Quotas = "surgewave-quotas" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Schemas = "surgewave-schemas" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Topics = "surgewave-topics" -> string!

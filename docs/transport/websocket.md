@@ -57,7 +57,8 @@ A record that is refused does not end the call. Its `ProduceResponse` has the re
 A message has at most 4 MB, and is text.
 
 **Rights.** Where the REST API asks for a token (`Surgewave:Security:RestApiAuth:Enabled`), the WebSocket is opened with
-one in the `Authorization` header, and producing takes the required role as `POST /v3/topics/{topic}/records` does. A
+one in the `Authorization` header, and producing takes [the role](../security/rest-api.md) that
+`POST /v3/topics/{topic}/records` takes. A
 web page cannot set that header.
 
 **Web pages.** A browser lets any page open a WebSocket to any address. A page of another origin than the broker's is

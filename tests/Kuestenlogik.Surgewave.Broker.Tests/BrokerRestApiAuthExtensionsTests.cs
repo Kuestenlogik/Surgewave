@@ -36,36 +36,43 @@ public sealed class BrokerRestApiAuthExtensionsTests
     {
         var services = new ServiceCollection();
         var config = new RestApiAuthConfig { Enabled = true };
-        var oauth2 = new OAuth2Config { Issuer = "https://idp.test/realms/surgewave" };
+        var oauth2 = new OAuth2Config { Issuer = "https://idp.test/realms/surgewave", Audience = "surgewave-broker" };
 
         services.AddSurgewaveRestApiAuth(config, oauth2);
 
         Assert.Contains(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Authentication.IAuthenticationService));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void Enabled_WithoutAudience_ThrowsAtStartup(string? audience)
+    {
+        var config = new RestApiAuthConfig { Enabled = true, Issuer = "https://idp.test/realms/surgewave", Audience = audience };
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => new ServiceCollection().AddSurgewaveRestApiAuth(config, new OAuth2Config()));
+        Assert.Contains("RestApiAuth:Audience", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ATokenForAnotherApplicationOfTheIssuerIsRefused()
+    {
+        var (options, parameters, config) = Validation();
+
+        var result = await Assert.Single(options.TokenHandlers).ValidateTokenAsync(Token(config, "another-application"), parameters);
+
+        Assert.False(result.IsValid);
+        Assert.IsType<SecurityTokenInvalidAudienceException>(result.Exception);
+    }
+
     [Fact]
     public async Task TokenWithTheRolesClaim_GivesTheCallerTheRequiredRole()
     {
-        const string issuer = "https://idp.test/realms/surgewave";
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("broker-rest-auth-tests-signing-key-0123456789"));
-        var config = new RestApiAuthConfig { Enabled = true, Issuer = issuer };
-        var services = new ServiceCollection();
-        services.AddSurgewaveRestApiAuth(config, new OAuth2Config());
-        await using var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme);
-        var parameters = options.TokenValidationParameters.Clone();
-        parameters.IssuerSigningKey = key;
-
-        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = issuer,
-            Subject = new ClaimsIdentity([new Claim("preferred_username", "admin"), new Claim(config.RolesClaim, config.RequiredRole)]),
-            Expires = DateTime.UtcNow.AddMinutes(5),
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
-        });
+        var (options, parameters, config) = Validation();
 
         // The handler the broker validates with, as JwtBearer configures it.
-        var result = await Assert.Single(options.TokenHandlers).ValidateTokenAsync(token, parameters);
+        var result = await Assert.Single(options.TokenHandlers).ValidateTokenAsync(Token(config, config.Audience!), parameters);
 
         Assert.True(result.IsValid, result.Exception?.Message);
         Assert.True(new ClaimsPrincipal(result.ClaimsIdentity).IsInRole(config.RequiredRole));
@@ -80,4 +87,27 @@ public sealed class BrokerRestApiAuthExtensionsTests
 
         Assert.DoesNotContain(services, s => s.ServiceType == typeof(Microsoft.AspNetCore.Authentication.IAuthenticationService));
     }
+
+    private static readonly SymmetricSecurityKey Key = new(Encoding.UTF8.GetBytes("broker-rest-auth-tests-signing-key-0123456789"));
+
+    private static (JwtBearerOptions Options, TokenValidationParameters Parameters, RestApiAuthConfig Config) Validation()
+    {
+        var config = new RestApiAuthConfig { Enabled = true, Issuer = "https://idp.test/realms/surgewave", Audience = "surgewave-broker" };
+        var services = new ServiceCollection();
+        services.AddSurgewaveRestApiAuth(config, new OAuth2Config());
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>().Get(JwtBearerDefaults.AuthenticationScheme);
+        var parameters = options.TokenValidationParameters.Clone();
+        parameters.IssuerSigningKey = Key;
+        return (options, parameters, config);
+    }
+
+    private static string Token(RestApiAuthConfig config, string audience) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    {
+        Issuer = config.Issuer,
+        Audience = audience,
+        Subject = new ClaimsIdentity([new Claim("preferred_username", "admin"), new Claim(config.RolesClaim, config.RequiredRole)]),
+        Expires = DateTime.UtcNow.AddMinutes(5),
+        SigningCredentials = new SigningCredentials(Key, SecurityAlgorithms.HmacSha256),
+    });
 }

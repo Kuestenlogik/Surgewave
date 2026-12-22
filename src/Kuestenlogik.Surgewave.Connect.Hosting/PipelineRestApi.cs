@@ -62,6 +62,7 @@ public static class PipelineRestApi
     {
         var group = app.MapGroup("/api/pipelines")
             .WithTags("Pipelines")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Pipelines))
             .AddEndpointFilter(RefuseBeforeTheOrchestratorAsync);
 
         // List all pipelines
