@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Net;
+using System.Net.Sockets;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Microsoft.Extensions.Hosting;
@@ -51,12 +53,18 @@ public sealed class MqttProtocolAdapter : BackgroundService
             return;
         }
 
-        var serverOptions = new MqttServerOptionsBuilder()
+        var serverOptionsBuilder = new MqttServerOptionsBuilder()
             .WithDefaultEndpoint()
             .WithDefaultEndpointPort(_config.Port)
             .WithMaxPendingMessagesPerClient(_config.MaxClients)
-            .WithKeepAlive()
-            .Build();
+            .WithKeepAlive();
+
+        // The server listens on both address families, and fails to start on a host that has no IPv6: the broker went
+        // down with it.
+        if (!Socket.OSSupportsIPv6)
+            serverOptionsBuilder.WithDefaultEndpointBoundIPV6Address(IPAddress.None);
+
+        var serverOptions = serverOptionsBuilder.Build();
 
         var factory = new MqttServerFactory();
         _mqttServer = factory.CreateMqttServer(serverOptions);
