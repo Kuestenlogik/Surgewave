@@ -32,16 +32,9 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 
 - [#173](https://github.com/Kuestenlogik/Surgewave/issues/173) **deps: the same package is pinned at different versions across the repos** `area:multi`
 - [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
-- [#178](https://github.com/Kuestenlogik/Surgewave/issues/178) **Keep the licence assignment per project and check it in CI** `area:multi`
 - [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
-- [#263](https://github.com/Kuestenlogik/Surgewave/issues/263) **feat(broker): a broker that falls behind its metadata log, or never gets a quorum — decide the behaviour** 
-- [#273](https://github.com/Kuestenlogik/Surgewave/issues/273) **feat(broker): separate advertised listeners for clients inside and outside the cluster network** 
 - [#274](https://github.com/Kuestenlogik/Surgewave/issues/274) **bug(deploy): Control UI liveness, scaling a live release, and what was rendered but not run** 
-- [#279](https://github.com/Kuestenlogik/Surgewave/issues/279) **bug(packaging): the installed broker reads no appsettings.json (.deb and MSI)** 
-- [#280](https://github.com/Kuestenlogik/Surgewave/issues/280) **bug(image): no HTTP/3 in the broker image, and its health check fails under a private certificate** 
 - [#282](https://github.com/Kuestenlogik/Surgewave/issues/282) **bug(connect): the embedded Connect worker is usable on one broker of a cluster only** 
-- [#284](https://github.com/Kuestenlogik/Surgewave/issues/284) **bug(deploy): the Helm chart cannot enable TLS, and docs outside the deployment pages still describe the ports wrongly** 
-- [#293](https://github.com/Kuestenlogik/Surgewave/issues/293) **bug(endpoints): listeners that ignore the address they are given** 
 
 ### v0.9 — Protocol plugins & transport
 
@@ -53,8 +46,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#81](https://github.com/Kuestenlogik/Surgewave/issues/81) **perf(transport): sendfile (SendFileAsync) for closed-segment fetch via the dormant DataSource seam** 
 - [#115](https://github.com/Kuestenlogik/Surgewave/issues/115) **Split the Surgewave client SDK into a stable contract layer + separable impl (so downstream plugins bind only to the contract)** 
 - [#130](https://github.com/Kuestenlogik/Surgewave/issues/130) **chore(api): declare and enforce the public contract surface for the plugin ecosystem** 
-- [#244](https://github.com/Kuestenlogik/Surgewave/issues/244) **feat(clustering): gaps left by offline log directories (#162)** 
-- [#245](https://github.com/Kuestenlogik/Surgewave/issues/245) **feat(clustering): check the cluster id on Raft RPCs too (#203)** 
 
 ### v0.10 — Multi-tenancy & data mesh
 
@@ -77,7 +68,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#145](https://github.com/Kuestenlogik/Surgewave/issues/145) **Gateway duplicates the gRPC contract of Api.Grpc.Server — with visible semantic drift** 
 - [#146](https://github.com/Kuestenlogik/Surgewave/issues/146) **Move the client DI extensions out of the server hosting package** 
 - [#206](https://github.com/Kuestenlogik/Surgewave/issues/206) **SurgewaveRuntime as a first-class host: one composition root shared with the broker app, documented for in-process hosting** 
-- [#238](https://github.com/Kuestenlogik/Surgewave/issues/238) **feat(clustering): fence a broker the controller sees not making replication progress (#162 option 2)** 
 
 ### Later
 
