@@ -92,6 +92,18 @@ public sealed class KafkaRequestAnswerTests
         Assert.False(handled);
     }
 
+    /// <summary>An API without a handler closes the connection (#249); it was answered with a frame of the correlation id alone.</summary>
+    [Fact]
+    public async Task ARequestOfAnApiWithoutAHandlerClosesTheConnection()
+    {
+        await using var connection = await KafkaConnection.OpenAsync(
+            new Handler(ApiKey.Metadata, (_, _) => throw new InvalidOperationException("not reached")));
+
+        await connection.SendAsync(Request(ApiKey.ApiVersions, correlationId: 1));
+
+        Assert.Null(await connection.ReadFrameAsync());
+    }
+
     /// <summary>A broker that stops cancels its handlers; the connection is closed, and nothing is written for the request.</summary>
     [Fact]
     public async Task ABrokerThatStopsClosesTheConnection()

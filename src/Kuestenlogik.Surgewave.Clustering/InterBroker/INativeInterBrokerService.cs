@@ -65,6 +65,12 @@ public interface INativeInterBrokerService
     ValueTask<ClusterRpcStatus> ApplyCreatePartitionsAsync(CreatePartitionsPayload payload, CancellationToken ct = default);
 
     /// <summary>
+    /// Delete a topic another broker was asked to delete. <see cref="ClusterRpcStatus.NotController"/> when this
+    /// broker is not the controller, so the caller asks the real one.
+    /// </summary>
+    ValueTask<ClusterRpcStatus> ApplyDeleteTopicAsync(DeleteTopicPayload payload, CancellationToken ct = default);
+
+    /// <summary>
     /// Elect the leader of a partition another broker was asked to have elected (#297).
     /// <see cref="ClusterRpcStatus.NotController"/> when this broker is not the controller.
     /// </summary>

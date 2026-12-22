@@ -45,4 +45,10 @@ public enum ClusterRpcStatus : short
     PreferredLeaderNotAvailable = 80,
     EligibleLeadersNotAvailable = 83,
     ElectionNotNeeded = 84,
+
+    // #249: what a reassignment of a partition's replicas is refused with. Pinned to the matching Kafka ErrorCode
+    // members, which AlterPartitionReassignments answers with.
+    RequestTimedOut = 7,
+    InvalidReplicaAssignment = 39,
+    NoReassignmentInProgress = 85,
 }

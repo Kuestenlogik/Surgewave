@@ -186,6 +186,18 @@ produce; a record outside is refused with `INVALID_TIMESTAMP`, by its index. The
 `log.message.timestamp.before.max.ms` and `log.message.timestamp.after.max.ms` at runtime. Neither bounds anything
 by default; Kafka's default for the future is one hour since 4.0.
 
+### Partitions really move between brokers (#249)
+
+`AlterPartitionReassignments`, `surgewave partitions reassign` and the REST and gRPC calls behind them answered with
+success and moved nothing: the manager that was to carry the plan out was never started, and nothing told the other
+brokers. A move is now a change of the partition's replicas in the metadata log. The new replicas join and catch up,
+the old ones leave once all new ones are in sync, the leadership is handed over where the leader goes, and the logs left
+behind are deleted. A move survives a restart and a change of the controller, can be cancelled or replaced, and
+Kafka's own `kafka-reassign-partitions.sh` executes, verifies and cancels against a Surgewave cluster.
+
+Replication is not throttled: `ReassignmentThrottleBytesPerSec` was documented as if it were, and the documentation now
+says that it has no effect. See `docs/clustering/replication.md`.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -671,6 +683,28 @@ and took the whole broker down with it. Such a host now gets the IPv4 listener a
 With file or object storage, a batch that was larger than what a consumer asked for came back as nothing, every time:
 the consumer stood still without an error. The first batch of a fetch is now returned whatever its size, on every read
 path, as Kafka does (#303). A read over several segments no longer ends in the middle of a batch.
+
+### A Kafka API that is offered is served, and one that is not is never answered in the wrong shape (#249)
+
+A broker that runs alone advertised APIs whose handlers exist only in a cluster, and answered them with a two-byte
+error that no client can read. `AlterPartitionReassignments`, `ListPartitionReassignments` and `ElectLeaders` now
+answer there as a cluster of one does. A request no handler takes closes the connection, as a Kafka broker does, and a
+broker that offers an API without a handler says so in its log when it starts.
+
+### A deleted topic is gone from the whole cluster, and stays gone
+
+A deletion took effect on the broker that was asked, and nowhere else. The other brokers kept the topic and its data, and
+the metadata log kept the topic: it was back, empty, after a restart, and until then no topic of the same name could be
+created. This held for a single broker as well. The deletion is now an entry of the metadata log, whichever broker and
+protocol it was asked by. Every broker deletes its replicas and their files when it applies the entry, also one that was
+down at the time.
+
+Beside a topic's data there is now a file `topic.id`, as Kafka keeps `partition.metadata`: a broker that starts reads its
+metadata log from the front, and tells by it the data of a topic from that of a deleted one with the same name.
+`DeleteTopics` version 6 takes a topic by its id, which was read and ignored, so the request was answered with nothing.
+
+A topic that was deleted with an earlier version may be listed again after the upgrade, without its records on the
+broker it was deleted from. Delete it once more.
 
 ### <Grouped fix headline> (#issue, #issue)
 

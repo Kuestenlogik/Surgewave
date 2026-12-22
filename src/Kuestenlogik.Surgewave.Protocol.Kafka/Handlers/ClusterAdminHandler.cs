@@ -1,6 +1,7 @@
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.Replication;
 using Kuestenlogik.Surgewave.Core.Models;
+using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Protocol.Kafka;
 using Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 using Microsoft.Extensions.Logging;
@@ -14,10 +15,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Handlers;
 ///   <item><c>AlterPartitionReassignments</c> (45) — schedule replica moves.</item>
 ///   <item><c>ListPartitionReassignments</c> (46) — observe in-flight moves.</item>
 /// </list>
-/// All three require a running controller — when this broker is not the
-/// controller (single-broker dev mode without consensus) the handler answers
-/// with <see cref="ErrorCode.NotController"/> and the client retries against
-/// whichever broker <c>Metadata</c> currently advertises.
+/// In a cluster the first two are the controller's: another broker answers them with
+/// <see cref="ErrorCode.NotController"/>, and the client retries against the controller <c>Metadata</c> names.
+/// A broker without a cluster is its only broker and answers as a Kafka cluster of one does (#249): every partition
+/// has the one leader it can have, and there is nowhere to move a replica to.
 /// </summary>
 public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
 {
@@ -25,6 +26,8 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
     private readonly PartitionReassignmentManager? _reassignmentManager;
     private readonly ClusterState _clusterState;
     private readonly ILogger<ClusterAdminHandler> _logger;
+    private readonly LogManager? _logManager;
+    private readonly int _brokerId;
 
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
@@ -33,21 +36,26 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
         ApiKey.ListPartitionReassignments,
     ];
 
-    /// <param name="controller">The cluster's controller; null in a broker without a cluster, which answers
-    /// ListPartitionReassignments with nothing in flight and the other two with NOT_CONTROLLER.</param>
+    /// <param name="controller">The cluster's controller; null in a broker without a cluster.</param>
     /// <param name="reassignmentManager">The reassignments in flight; null where there are none to make.</param>
     /// <param name="clusterState">The cluster's partitions.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="logManager">The topics of a broker without a cluster.</param>
+    /// <param name="brokerId">The id of a broker without a cluster.</param>
     public ClusterAdminHandler(
         ClusterController? controller,
         PartitionReassignmentManager? reassignmentManager,
         ClusterState clusterState,
-        ILogger<ClusterAdminHandler> logger)
+        ILogger<ClusterAdminHandler> logger,
+        LogManager? logManager = null,
+        int brokerId = 0)
     {
         _controller = controller;
         _reassignmentManager = reassignmentManager;
         _clusterState = clusterState;
         _logger = logger;
+        _logManager = logManager;
+        _brokerId = brokerId;
     }
 
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
@@ -69,7 +77,7 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
         var unclean = request.ElectionType == 1;
 
         // A broker that is not the controller elects nobody; the client looks for the controller and asks it.
-        if (_controller is not { IsController: true })
+        if (_controller is { IsController: false })
         {
             return new ElectLeadersResponse
             {
@@ -82,6 +90,7 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
         }
 
         // Null TopicPartitionsList means "elect for all" per Kafka spec.
+        var everyPartition = request.TopicPartitionsList is not { Count: > 0 };
         var requested = ResolveRequestedTopicPartitions(request.TopicPartitionsList);
 
         // Group results by topic for the response shape.
@@ -101,8 +110,9 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
                 string? message;
                 try
                 {
-                    (error, message) = Answer(
-                        await _controller.ElectLeaderOnRequestAsync(tp, unclean, cancellationToken).ConfigureAwait(false));
+                    (error, message) = Answer(_controller is null
+                        ? IsKnownWithoutCluster(tp) ? ClusterRpcStatus.ElectionNotNeeded : ClusterRpcStatus.UnknownTopicOrPartition
+                        : await _controller.ElectLeaderOnRequestAsync(tp, unclean, cancellationToken).ConfigureAwait(false));
                 }
                 catch (Exception ex)
                 {
@@ -110,6 +120,10 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
                     error = ErrorCode.Unknown;
                     message = ex.Message;
                 }
+
+                // Asked about every partition, Kafka names those alone for which there was something to do.
+                if (everyPartition && error == ErrorCode.ElectionNotNeeded)
+                    continue;
 
                 list.Add(new ElectLeadersResponse.PartitionResult
                 {
@@ -120,7 +134,7 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
             }
         }
 
-        var results = perTopic.Select(kv => new ElectLeadersResponse.ReplicaElectionResult
+        var results = perTopic.Where(kv => kv.Value.Count > 0).Select(kv => new ElectLeadersResponse.ReplicaElectionResult
         {
             Topic = kv.Key,
             PartitionResults = kv.Value,
@@ -131,7 +145,7 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
             CorrelationId = request.CorrelationId,
             ApiVersion = request.ApiVersion,
             ThrottleTimeMs = 0,
-            ErrorCode = _controller.IsController ? ErrorCode.None : ErrorCode.NotController,
+            ErrorCode = _controller is { IsController: false } ? ErrorCode.NotController : ErrorCode.None,
             ReplicaElectionResults = results,
         };
     }
@@ -159,6 +173,13 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
             yield break;
         }
 
+        if (_controller is null)
+        {
+            foreach (var topic in _logManager?.ListTopics() ?? [])
+                yield return (topic.Name, Enumerable.Range(0, topic.PartitionCount));
+            yield break;
+        }
+
         // Null / empty → elect for every partition the cluster knows.
         var grouped = _clusterState.PartitionStates
             .GroupBy(kv => kv.Key.Topic, StringComparer.Ordinal);
@@ -172,12 +193,7 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
         AlterPartitionReassignmentsRequest request,
         CancellationToken cancellationToken)
     {
-        // Build the underlying ReassignmentPlan from the Kafka-wire request.
-        // A null Replicas list (Kafka convention) means "cancel any in-flight
-        // reassignment for that partition". The PartitionReassignmentManager
-        // in Surgewave's clustering layer does not yet expose a cancel API, so
-        // we surface a per-partition error rather than silently no-op'ing.
-        if (_reassignmentManager is null || _controller is not { IsController: true })
+        if (_controller is { IsController: false })
         {
             return new AlterPartitionReassignmentsResponse
             {
@@ -191,61 +207,35 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
             };
         }
 
-        var plan = new ReassignmentPlan { Version = 1, Partitions = [] };
-        var perPartitionErrors = new List<(string Topic, int Partition, ErrorCode Error, string? Message)>();
-
-        foreach (var topicReq in request.Topics)
+        var topics = new List<AlterPartitionReassignmentsResponse.ReassignableTopicResponse>();
+        foreach (var topic in request.Topics)
         {
-            foreach (var partitionReq in topicReq.Partitions)
+            var partitions = new List<AlterPartitionReassignmentsResponse.ReassignablePartitionResponse>();
+            foreach (var partition in topic.Partitions)
             {
-                if (partitionReq.Replicas is null || partitionReq.Replicas.Count == 0)
+                var tp = new TopicPartition { Topic = topic.Name, Partition = partition.PartitionIndex };
+                ErrorCode error;
+                string? message;
+                try
                 {
-                    perPartitionErrors.Add((topicReq.Name, partitionReq.PartitionIndex,
-                        ErrorCode.InvalidRequest,
-                        "Cancelling an in-flight reassignment is not yet supported"));
-                    continue;
+                    (error, message) = await ReassignAsync(tp, partition.Replicas, request.AllowReplicationFactorChange, cancellationToken)
+                        .ConfigureAwait(false);
                 }
-                plan.Partitions.Add(new PartitionReassignment
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    Topic = topicReq.Name,
-                    Partition = partitionReq.PartitionIndex,
-                    Replicas = partitionReq.Replicas,
+                    LogAlterReassignmentFailure(ex);
+                    (error, message) = (ErrorCode.Unknown, ex.Message);
+                }
+
+                partitions.Add(new AlterPartitionReassignmentsResponse.ReassignablePartitionResponse
+                {
+                    PartitionIndex = partition.PartitionIndex,
+                    ErrorCode = error,
+                    ErrorMessage = message,
                 });
             }
-        }
 
-        if (plan.Partitions.Count > 0)
-        {
-            try
-            {
-                await _reassignmentManager.ExecuteReassignmentAsync(plan, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                LogAlterReassignmentFailure(ex);
-                // Mark every partition that wasn't already an error with Unknown.
-                foreach (var p in plan.Partitions)
-                {
-                    perPartitionErrors.Add((p.Topic, p.Partition, ErrorCode.Unknown, ex.Message));
-                }
-            }
-        }
-
-        var perTopic = new Dictionary<string, List<AlterPartitionReassignmentsResponse.ReassignablePartitionResponse>>(StringComparer.Ordinal);
-        foreach (var topicReq in request.Topics)
-        {
-            var partitionsResp = new List<AlterPartitionReassignmentsResponse.ReassignablePartitionResponse>();
-            foreach (var partitionReq in topicReq.Partitions)
-            {
-                var err = perPartitionErrors.FirstOrDefault(e => e.Topic == topicReq.Name && e.Partition == partitionReq.PartitionIndex);
-                partitionsResp.Add(new AlterPartitionReassignmentsResponse.ReassignablePartitionResponse
-                {
-                    PartitionIndex = partitionReq.PartitionIndex,
-                    ErrorCode = err.Error,
-                    ErrorMessage = err.Message,
-                });
-            }
-            perTopic[topicReq.Name] = partitionsResp;
+            topics.Add(new AlterPartitionReassignmentsResponse.ReassignableTopicResponse { Name = topic.Name, Partitions = partitions });
         }
 
         return new AlterPartitionReassignmentsResponse
@@ -256,13 +246,53 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
             ThrottleTimeMs = 0,
             ErrorCode = ErrorCode.None,
             ErrorMessage = null,
-            Responses = perTopic.Select(kv => new AlterPartitionReassignmentsResponse.ReassignableTopicResponse
-            {
-                Name = kv.Key,
-                Partitions = kv.Value,
-            }).ToList(),
+            Responses = topics,
         };
     }
+
+    // No replicas means that the move under way is taken back (KIP-455).
+    private async Task<(ErrorCode Error, string? Message)> ReassignAsync(
+        TopicPartition tp, List<int>? target, bool allowReplicationFactorChange, CancellationToken cancellationToken)
+    {
+        if (_reassignmentManager is null)
+            return ReassignWithoutCluster(tp, target);
+
+        // The replication factor from before a move under way, as Kafka counts it.
+        if (target is { Count: > 0 } && !allowReplicationFactorChange && _clusterState.GetPartitionState(tp) is { } state)
+        {
+            var current = _clusterState.ReplicasOf(tp).Except(state.AddingReplicas).Count();
+            if (current != target.Count)
+            {
+                return (ErrorCode.InvalidReplicationFactor,
+                    $"The replication factor is changed from {current} to {target.Count}, which the request does not allow.");
+            }
+        }
+
+        var status = await _reassignmentManager.ReassignAsync(tp, target, cancellationToken).ConfigureAwait(false);
+        return status switch
+        {
+            ClusterRpcStatus.None => (ErrorCode.None, null),
+            ClusterRpcStatus.NoReassignmentInProgress => (ErrorCode.NoReassignmentInProgress, "No partition reassignment is in progress."),
+            ClusterRpcStatus.InvalidReplicaAssignment when target is null => (ErrorCode.InvalidReplicaAssignment,
+                "The reassignment cannot be taken back: none of the replicas from before it is in sync any more."),
+            ClusterRpcStatus.UnknownTopicOrPartition or ClusterRpcStatus.EligibleLeadersNotAvailable or ClusterRpcStatus.NotController => Answer(status),
+            _ => ((ErrorCode)(short)status, _reassignmentManager.GetReassignment(tp)?.ErrorMessage),
+        };
+    }
+
+    private (ErrorCode Error, string? Message) ReassignWithoutCluster(TopicPartition tp, List<int>? target)
+    {
+        if (!IsKnownWithoutCluster(tp))
+            return Answer(ClusterRpcStatus.UnknownTopicOrPartition);
+        if (target is null)
+            return (ErrorCode.NoReassignmentInProgress, "No partition reassignment is in progress.");
+        return target is [var only] && only == _brokerId
+            ? (ErrorCode.None, null)
+            : (ErrorCode.InvalidReplicaAssignment, $"This broker, {_brokerId}, is the only one there is: it runs without a cluster.");
+    }
+
+    private bool IsKnownWithoutCluster(TopicPartition tp)
+        => tp.Partition >= 0 && _logManager?.GetTopicMetadata(tp.Topic) is { } topic && tp.Partition < topic.PartitionCount;
 
     private ListPartitionReassignmentsResponse HandleListPartitionReassignments(ListPartitionReassignmentsRequest request)
     {
@@ -323,6 +353,6 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
     [LoggerMessage(Level = LogLevel.Warning, Message = "ElectLeader failed for {Topic}/{Partition}")]
     private partial void LogElectLeaderFailure(Exception ex, string topic, int partition);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "AlterPartitionReassignments execute call threw")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A partition reassignment failed")]
     private partial void LogAlterReassignmentFailure(Exception ex);
 }

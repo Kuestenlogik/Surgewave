@@ -138,28 +138,36 @@ leader's rack has no room.
 
 ## Reassignment
 
-Move partitions between brokers:
+A reassignment moves a partition to other brokers. It is a change of the partition's replicas in the metadata log, so
+every broker knows of it, it survives a restart, and a new controller carries it on:
+
+1. The controller writes the union of the old and the new replicas, and which of them are being added and removed.
+   The brokers that come in start to fetch from the leader.
+2. Once every new replica is in the in-sync set, the controller writes the new replicas alone. If the leader is one of
+   those that go, a new replica takes over first, so the partition always has a leader.
+3. A broker that is no replica any more stops replicating the partition at once, and deletes its log a minute later.
 
 ```bash
-# Elect preferred leader
-surgewave partitions elect-leader --topic my-topic
-
-# Check reassignment status
-surgewave partitions describe --topic my-topic
+# Generate a plan, execute it, and follow it
+surgewave partitions reassign --generate --topics my-topic --brokers 1,2,3
+surgewave partitions reassign --execute --file plan.json
+surgewave partitions reassign --verify --file plan.json
 ```
+
+Kafka's `kafka-reassign-partitions.sh` works as well, `--cancel` included: a partition whose move is cancelled goes back
+to the replicas it had. The request has to reach the controller; another broker answers `NOT_CONTROLLER`, and Kafka's
+clients then ask the controller themselves. A plan that names an unknown broker, or a broker twice, is refused with
+`INVALID_REPLICA_ASSIGNMENT`. A broker that runs alone answers as a cluster of one: the only valid target is itself.
+
+A move waits for as long as a new replica does not catch up, for example because its broker is down. It can be
+cancelled, or replaced by another move, at any time.
 
 ## Throttling
 
-Limit replication bandwidth:
-
-```json
-{
-  "Surgewave": {
-    "ReassignmentThrottleBytesPerSec": 52428800,
-    "ReassignmentMaxConcurrent": 4
-  }
-}
-```
+Replication is **not** throttled. `ReassignmentThrottleBytesPerSec` is read, but no code limits the traffic of a move
+by it; Kafka's `leader.replication.throttled.replicas` and `follower.replication.throttled.replicas` are refused when
+they are set, and their removal, which `kafka-reassign-partitions.sh --verify` asks for, is accepted.
+`ReassignmentMaxConcurrent` limits how many partitions one automatic rebalance moves.
 
 ## Monitoring
 

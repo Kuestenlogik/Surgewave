@@ -104,7 +104,7 @@ public sealed partial class RequestSchemaConformanceTests
         ["DeleteGroupsRequest: GroupsNames"] = "exposed as GroupIds",
         ["DeleteRecordsRequest: Topics.Name"] = "exposed as Topic",
         ["DeleteRecordsRequest: Topics.Partitions.PartitionIndex"] = "exposed as Partition",
-        ["DeleteTopicsRequest: Topics"] = "exposed as TopicNames",
+        ["DeleteTopicsRequest: TopicNames"] = "exposed as Topics",
         ["DescribeAclsRequest: Operation"] = "exposed as OperationFilter",
         ["DescribeAclsRequest: PermissionType"] = "exposed as PermissionTypeFilter",
         ["DescribeGroupsRequest: Groups"] = "exposed as GroupIds",

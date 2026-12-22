@@ -8,9 +8,13 @@ using Microsoft.Extensions.Logging;
 namespace Kuestenlogik.Surgewave.Clustering.Cluster;
 
 /// <summary>
-/// Manages partition reassignment operations.
-/// Handles the process of moving replicas between brokers.
+/// The moves of partitions between brokers, as this broker sees them: it hands a plan to the controller, brings the
+/// moves that are ready to their end while this broker is the controller, and reports how far each one is.
 /// </summary>
+/// <remarks>
+/// What is moved is in the metadata log (<see cref="ClusterController.ReassignPartitionAsync"/>), so every broker
+/// lists the same moves. What is kept here is the report: when a move was first seen, and how one ended.
+/// </remarks>
 public sealed partial class PartitionReassignmentManager : IAsyncDisposable
 {
     private readonly ILogger<PartitionReassignmentManager> _logger;
@@ -18,7 +22,6 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
     private readonly ClusterController _clusterController;
     private readonly ReplicaManager _replicaManager;
     private readonly LogManager _logManager;
-    private readonly ClusteringConfig _config;
 
     private readonly ConcurrentDictionary<TopicPartition, PartitionReassignmentState> _reassignments = new();
     private CancellationTokenSource? _cts;
@@ -38,43 +41,41 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
         _clusterController = clusterController;
         _replicaManager = replicaManager;
         _logManager = logManager;
-        _config = config;
+        ArgumentNullException.ThrowIfNull(config);
     }
 
     /// <summary>
-    /// Start the reassignment monitoring loop.
+    /// Starts to follow the moves: with every change of a partition, and every second.
     /// </summary>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _monitorTask = Task.Run(() => MonitorReassignmentsAsync(_cts.Token), _cts.Token);
+        var ct = _cts.Token;
+        _monitorTask = Task.Run(() => FollowMovesAsync(ct), CancellationToken.None);
         return Task.CompletedTask;
     }
 
     /// <summary>
-    /// Get all active reassignments.
+    /// The moves under way in the cluster, whichever broker they were asked of.
     /// </summary>
     public IReadOnlyList<PartitionReassignmentState> GetActiveReassignments()
-    {
-        return _reassignments.Values
-            .Where(r => r.Status is ReassignmentStatus.Pending or ReassignmentStatus.Adding
-                or ReassignmentStatus.Syncing or ReassignmentStatus.Completing)
-            .ToList();
-    }
+        => [.. _clusterState.PartitionsInReassignment().Select(Report)];
 
     /// <summary>
-    /// Get reassignment state for a specific partition.
+    /// Get reassignment state for a specific partition: of the move under way, or of the last one this broker has seen.
     /// </summary>
     public PartitionReassignmentState? GetReassignment(TopicPartition tp)
-    {
-        return _reassignments.TryGetValue(tp, out var state) ? state : null;
-    }
+        => _clusterState.PartitionsInReassignment().FirstOrDefault(m => m.Partition == tp) is { } move
+            ? Report(move)
+            : _reassignments.GetValueOrDefault(tp);
 
     /// <summary>
-    /// Execute a reassignment plan.
+    /// Begins the moves of a plan. A partition whose move is refused is reported as failed, with the reason.
     /// </summary>
+    /// <returns>False when this broker is not the controller and nothing was begun.</returns>
     public async Task<bool> ExecuteReassignmentAsync(ReassignmentPlan plan, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(plan);
         if (!_clusterController.IsController)
         {
             LogNotController();
@@ -84,43 +85,62 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
         foreach (var assignment in plan.Partitions)
         {
             var tp = new TopicPartition { Topic = assignment.Topic, Partition = assignment.Partition };
-            var currentState = _clusterState.GetPartitionState(tp);
-
-            if (currentState == null)
-            {
-                LogPartitionNotFound(assignment.Topic, assignment.Partition);
-                continue;
-            }
-
-            // Create reassignment state
-            var originalReplicas = currentState.Replicas.ToList();
-            var targetReplicas = assignment.Replicas;
-
-            var addingReplicas = targetReplicas.Except(originalReplicas).ToList();
-            var removingReplicas = originalReplicas.Except(targetReplicas).ToList();
-
-            var reassignmentState = new PartitionReassignmentState
-            {
-                Topic = assignment.Topic,
-                Partition = assignment.Partition,
-                OriginalReplicas = originalReplicas,
-                TargetReplicas = targetReplicas,
-                AddingReplicas = addingReplicas,
-                RemovingReplicas = removingReplicas,
-                Status = ReassignmentStatus.Pending,
-                StartedAt = DateTimeOffset.UtcNow
-            };
-
-            if (_reassignments.TryAdd(tp, reassignmentState))
-            {
-                LogReassignmentStarted(tp.Topic, tp.Partition,
-                    string.Join(",", originalReplicas),
-                    string.Join(",", targetReplicas));
-            }
+            await ReassignAsync(tp, assignment.Replicas, ct).ConfigureAwait(false);
         }
 
         return true;
     }
+
+    /// <summary>
+    /// Begins to move one partition to the replicas <paramref name="target"/>; without one, takes the move under way
+    /// back. The answer is the controller's (<see cref="ClusterController.ReassignPartitionAsync"/>).
+    /// </summary>
+    public async Task<ClusterRpcStatus> ReassignAsync(TopicPartition tp, IReadOnlyList<int>? target, CancellationToken ct)
+    {
+        var before = _clusterState.ReplicasOf(tp);
+        var status = await _clusterController.ReassignPartitionAsync(tp, target, ct).ConfigureAwait(false);
+        if (status == ClusterRpcStatus.NotController)
+            return status;
+
+        if (target is null)
+        {
+            if (status == ClusterRpcStatus.None && _reassignments.TryGetValue(tp, out var takenBack))
+                End(takenBack, ReassignmentStatus.Cancelled);
+            return status;
+        }
+
+        var report = new PartitionReassignmentState
+        {
+            Topic = tp.Topic,
+            Partition = tp.Partition,
+            OriginalReplicas = [.. before],
+            TargetReplicas = [.. target],
+            AddingReplicas = [.. target.Except(before)],
+            RemovingReplicas = [.. before.Except(target)],
+            Status = ReassignmentStatus.Adding,
+            StartedAt = DateTimeOffset.UtcNow,
+        };
+        _reassignments[tp] = report;
+        if (status != ClusterRpcStatus.None)
+        {
+            report.ErrorMessage = Refusal(status, tp, target);
+            End(report, ReassignmentStatus.Failed);
+            LogReassignmentRefused(tp.Topic, tp.Partition, string.Join(",", target), report.ErrorMessage);
+        }
+
+        return status;
+    }
+
+    private string Refusal(ClusterRpcStatus status, TopicPartition tp, IReadOnlyList<int> target) => status switch
+    {
+        ClusterRpcStatus.UnknownTopicOrPartition => $"Partition {tp} is not known",
+        ClusterRpcStatus.InvalidReplicaAssignment when target.Count == 0 => "The replica assignment is empty",
+        ClusterRpcStatus.InvalidReplicaAssignment when target.FirstOrDefault(b => !_clusterState.Brokers.ContainsKey(b), -1) is >= 0 and var unknown =>
+            $"The replica assignment names broker {unknown}, which the cluster does not have",
+        ClusterRpcStatus.InvalidReplicaAssignment => "The replica assignment names a broker twice",
+        ClusterRpcStatus.RequestTimedOut => "The controller could not commit the reassignment in time",
+        _ => $"The reassignment was refused: {status}",
+    };
 
     /// <summary>
     /// Generate a reassignment plan for rebalancing topics across brokers.
@@ -180,6 +200,7 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
     /// </summary>
     public ReassignmentSummary GetSummary()
     {
+        FollowReports();
         var all = _reassignments.Values.ToList();
         var pending = all.Count(r => r.Status == ReassignmentStatus.Pending);
         var inProgress = all.Count(r => r.Status is ReassignmentStatus.Adding
@@ -203,21 +224,11 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// Cancel a reassignment for a specific partition.
+    /// Takes the move of a partition back: the replicas it brings in go, the others stay. False where none is under
+    /// way, or this broker is not the controller.
     /// </summary>
-    public bool CancelReassignment(TopicPartition tp)
-    {
-        if (_reassignments.TryGetValue(tp, out var state))
-        {
-            if (state.Status is ReassignmentStatus.Pending or ReassignmentStatus.Adding)
-            {
-                state.Status = ReassignmentStatus.Cancelled;
-                LogReassignmentCancelled(tp.Topic, tp.Partition);
-                return true;
-            }
-        }
-        return false;
-    }
+    public async Task<bool> CancelReassignmentAsync(TopicPartition tp, CancellationToken ct = default)
+        => await ReassignAsync(tp, target: null, ct).ConfigureAwait(false) == ClusterRpcStatus.None;
 
     /// <summary>
     /// Clear completed reassignments from tracking.
@@ -238,33 +249,16 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
         return toRemove.Count;
     }
 
-    private async Task MonitorReassignmentsAsync(CancellationToken ct)
+    private async Task FollowMovesAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
+            // Taken before the look, so a change during it is not missed.
+            var changed = _clusterState.PartitionsChanged;
             try
             {
-                await Task.Delay(1000, ct); // Check every second
-
-                foreach (var (tp, state) in _reassignments)
-                {
-                    if (state.Status == ReassignmentStatus.Pending)
-                    {
-                        await StartReassignmentAsync(tp, state, ct);
-                    }
-                    else if (state.Status == ReassignmentStatus.Adding)
-                    {
-                        await CheckAddingProgressAsync(tp, state, ct);
-                    }
-                    else if (state.Status == ReassignmentStatus.Syncing)
-                    {
-                        await CheckSyncingProgressAsync(tp, state, ct);
-                    }
-                    else if (state.Status == ReassignmentStatus.Completing)
-                    {
-                        await CompleteReassignmentAsync(tp, state, ct);
-                    }
-                }
+                await _clusterController.CompleteReassignmentsAsync(ct).ConfigureAwait(false);
+                FollowReports();
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -274,178 +268,94 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
             {
                 LogMonitorError(ex);
             }
-        }
-    }
 
-    private async Task StartReassignmentAsync(TopicPartition tp, PartitionReassignmentState state, CancellationToken ct)
-    {
-        // Add new replicas to the replica list
-        var partitionState = _clusterState.GetPartitionState(tp);
-        if (partitionState == null)
-        {
-            state.Status = ReassignmentStatus.Failed;
-            state.ErrorMessage = "Partition not found";
-            return;
-        }
-
-        // Expand replica set to include both old and new replicas temporarily
-        var combinedReplicas = state.OriginalReplicas.Union(state.TargetReplicas).ToList();
-        _clusterState.AssignReplicas(tp, combinedReplicas, partitionState.MinInSyncReplicas);
-
-        state.Status = ReassignmentStatus.Adding;
-        LogReassignmentAddingReplicas(tp.Topic, tp.Partition, string.Join(",", state.AddingReplicas));
-    }
-
-    private Task CheckAddingProgressAsync(TopicPartition tp, PartitionReassignmentState state, CancellationToken ct)
-    {
-        // Initialize progress tracking when transitioning to Syncing
-        var log = _logManager.GetLog(tp);
-        if (log != null)
-        {
-            // Capture total bytes from partition log
-            state.TotalBytes = log.TotalSize;
-
-            // Capture leader's current LEO as the target offset
-            var leaderReplica = _replicaManager.GetReplica(tp);
-            state.TargetLeaderOffset = leaderReplica?.LogEndOffset ?? log.HighWatermark;
-
-            // Record starting offset for each adding replica (assumed to be 0 or existing offset)
-            foreach (var brokerId in state.AddingReplicas)
+            try
             {
-                // New replicas typically start from 0
-                state.AddingReplicaStartOffsets[brokerId] = 0;
+                await changed.WaitAsync(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
             }
-
-            LogReassignmentSyncInitialized(tp.Topic, tp.Partition, state.TotalBytes, state.TargetLeaderOffset);
-        }
-
-        state.Status = ReassignmentStatus.Syncing;
-        return Task.CompletedTask;
-    }
-
-    private async Task CheckSyncingProgressAsync(TopicPartition tp, PartitionReassignmentState state, CancellationToken ct)
-    {
-        var partitionState = _clusterState.GetPartitionState(tp);
-        if (partitionState == null)
-        {
-            state.Status = ReassignmentStatus.Failed;
-            state.ErrorMessage = "Partition not found during sync";
-            return;
-        }
-
-        // Check if all new replicas are in ISR
-        var allInIsr = state.AddingReplicas.All(r => partitionState.Isr.Contains(r));
-
-        if (allInIsr)
-        {
-            state.Status = ReassignmentStatus.Completing;
-            state.BytesReplicated = state.TotalBytes; // 100% when in ISR
-            LogReassignmentSyncComplete(tp.Topic, tp.Partition);
-        }
-        else
-        {
-            // Calculate actual replication progress based on follower LEO
-            UpdateReplicationProgress(tp, state, partitionState);
-        }
-    }
-
-    /// <summary>
-    /// Calculate replication progress based on follower LEO advancement.
-    /// Progress is the minimum progress of all adding replicas.
-    /// </summary>
-    private void UpdateReplicationProgress(TopicPartition tp, PartitionReassignmentState state, PartitionState partitionState)
-    {
-        if (state.TargetLeaderOffset == 0 || state.TotalBytes == 0)
-        {
-            // No data to replicate or not initialized
-            state.BytesReplicated = state.TotalBytes;
-            return;
-        }
-
-        var log = _logManager.GetLog(tp);
-        if (log == null) return;
-
-        // Get current leader LEO (may have advanced since sync started)
-        var currentLeaderLeo = log.HighWatermark;
-
-        // Use the original target or current LEO (whichever is greater)
-        var targetOffset = Math.Max(state.TargetLeaderOffset, currentLeaderLeo);
-
-        // Calculate minimum progress across all adding replicas
-        double minProgressRatio = 1.0;
-
-        foreach (var brokerId in state.AddingReplicas)
-        {
-            // Try to get follower's current LEO from ISR or estimate
-            long followerLeo = 0;
-
-            // Check if follower is in ISR (means it's caught up)
-            if (partitionState.Isr.Contains(brokerId))
+            catch (TimeoutException)
             {
-                // Follower is in ISR, so it's caught up to high watermark
-                followerLeo = partitionState.HighWatermark;
+                // Looked at again regardless: an election that failed is tried again.
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
+
+    // Keeps a report of each move under way, and ends those of the moves that are not any more.
+    private void FollowReports()
+    {
+        var moving = _clusterState.PartitionsInReassignment();
+        foreach (var move in moving)
+            Report(move);
+
+        var partitions = moving.Select(m => m.Partition).ToHashSet();
+        foreach (var (tp, report) in _reassignments)
+        {
+            if (partitions.Contains(tp) || IsOver(report))
+                continue;
+
+            var replicas = _clusterState.ReplicasOf(tp);
+            if (replicas.Count == 0)
+            {
+                report.ErrorMessage = "The partition is gone";
+                End(report, ReassignmentStatus.Failed);
             }
             else
             {
-                // Estimate follower progress - assume some progress since last check
-                // In production, this would query the actual follower LEO via the ReplicaManager
-                var startOffset = state.AddingReplicaStartOffsets.GetValueOrDefault(brokerId, 0);
-
-                // Estimate progress based on time elapsed (rough approximation)
-                var elapsed = (DateTimeOffset.UtcNow - state.StartedAt).TotalSeconds;
-                var estimatedProgress = Math.Min(elapsed / 60.0, 0.95); // Cap at 95% until in ISR
-                followerLeo = startOffset + (long)((targetOffset - startOffset) * estimatedProgress);
-            }
-
-            // Calculate progress ratio for this replica
-            var startingOffset = state.AddingReplicaStartOffsets.GetValueOrDefault(brokerId, 0);
-            var offsetsToReplicate = targetOffset - startingOffset;
-
-            if (offsetsToReplicate > 0)
-            {
-                var offsetsReplicated = followerLeo - startingOffset;
-                var progressRatio = (double)offsetsReplicated / offsetsToReplicate;
-                minProgressRatio = Math.Min(minProgressRatio, Math.Max(0, progressRatio));
+                // Ended some other way than at its target, it was taken back.
+                End(report, replicas.SequenceEqual(report.TargetReplicas) ? ReassignmentStatus.Completed : ReassignmentStatus.Cancelled);
             }
         }
-
-        // Convert progress ratio to bytes
-        state.BytesReplicated = (long)(state.TotalBytes * minProgressRatio);
     }
 
-    private async Task CompleteReassignmentAsync(TopicPartition tp, PartitionReassignmentState state, CancellationToken ct)
+    private static bool IsOver(PartitionReassignmentState report)
+        => report.Status is ReassignmentStatus.Completed or ReassignmentStatus.Failed or ReassignmentStatus.Cancelled;
+
+    private static void End(PartitionReassignmentState report, ReassignmentStatus how)
     {
-        // Update replica set to target
-        var partitionState = _clusterState.GetPartitionState(tp);
-        if (partitionState == null)
+        report.Status = how;
+        report.CompletedAt = DateTimeOffset.UtcNow;
+        if (how == ReassignmentStatus.Completed)
+            report.BytesReplicated = report.TotalBytes;
+    }
+
+    // The report of a move under way, brought up to date.
+    private PartitionReassignmentState Report(PartitionInReassignment move)
+    {
+        var report = _reassignments.AddOrUpdate(
+            move.Partition,
+            _ => New(),
+            (_, known) => !IsOver(known) && known.TargetReplicas.SequenceEqual(move.Target) ? known : New());
+
+        var logSize = _logManager.GetLog(move.Partition)?.TotalSize ?? 0;
+        report.TotalBytes = logSize * move.Adding.Count;
+        report.BytesReplicated = (long)move.Adding.Sum(broker => logSize * Reached(broker));
+        report.Status = move.CanBeCompleted
+            ? ReassignmentStatus.Completing
+            : move.Adding.Any(broker => Reached(broker) > 0) ? ReassignmentStatus.Syncing : ReassignmentStatus.Adding;
+        return report;
+
+        PartitionReassignmentState New() => new()
         {
-            state.Status = ReassignmentStatus.Failed;
-            state.ErrorMessage = "Partition not found during completion";
-            return;
-        }
+            Topic = move.Partition.Topic,
+            Partition = move.Partition.Partition,
+            OriginalReplicas = [.. move.Replicas.Except(move.Adding)],
+            TargetReplicas = [.. move.Target],
+            AddingReplicas = [.. move.Adding],
+            RemovingReplicas = [.. move.Removing],
+            Status = ReassignmentStatus.Adding,
+            StartedAt = DateTimeOffset.UtcNow,
+        };
 
-        _clusterState.AssignReplicas(tp, state.TargetReplicas, partitionState.MinInSyncReplicas);
-
-        // Update ISR to only include replicas in target
-        var newIsr = partitionState.Isr.Intersect(state.TargetReplicas).ToList();
-        if (newIsr.Count == 0 && state.TargetReplicas.Count > 0)
-        {
-            newIsr.Add(state.TargetReplicas[0]); // Ensure at least one ISR member
-        }
-        _clusterState.UpdateIsr(tp, newIsr);
-
-        // If leader was removed, elect new leader
-        if (state.RemovingReplicas.Contains(partitionState.LeaderBrokerId))
-        {
-            await _clusterController.ElectLeaderAsync(tp, state.TargetReplicas[0], ct);
-        }
-
-        state.Status = ReassignmentStatus.Completed;
-        state.CompletedAt = DateTimeOffset.UtcNow;
-        state.BytesReplicated = state.TotalBytes;
-
-        LogReassignmentCompleted(tp.Topic, tp.Partition,
-            (state.CompletedAt.Value - state.StartedAt).TotalSeconds);
+        // The share of the log a replica has: known to the leader alone until the replica is in sync.
+        double Reached(int broker)
+            => move.Isr.Contains(broker) ? 1
+                : _replicaManager.LogEndOffsets(move.Partition, broker) is { Leader: > 0 } offsets
+                    ? Math.Clamp((double)offsets.Follower / offsets.Leader, 0, 1)
+                    : 0;
     }
 
     /// <summary>
@@ -474,30 +384,12 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cannot execute reassignment: not controller")]
     private partial void LogNotController();
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Partition {Topic}-{Partition} not found for reassignment")]
-    private partial void LogPartitionNotFound(string topic, int partition);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Starting reassignment for {Topic}-{Partition}: [{Original}] -> [{Target}]")]
-    private partial void LogReassignmentStarted(string topic, int partition, string original, string target);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The move of {Topic}-{Partition} to replicas [{Target}] is refused: {Reason}")]
+    private partial void LogReassignmentRefused(string topic, int partition, string target, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No brokers specified for reassignment")]
     private partial void LogNoBrokersForReassignment();
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Reassignment {Topic}-{Partition} cancelled")]
-    private partial void LogReassignmentCancelled(string topic, int partition);
-
     [LoggerMessage(Level = LogLevel.Error, Message = "Error in reassignment monitor loop")]
     private partial void LogMonitorError(Exception ex);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Reassignment {Topic}-{Partition}: adding replicas [{Replicas}]")]
-    private partial void LogReassignmentAddingReplicas(string topic, int partition, string replicas);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Reassignment {Topic}-{Partition}: sync initialized, totalBytes={TotalBytes}, targetOffset={TargetOffset}")]
-    private partial void LogReassignmentSyncInitialized(string topic, int partition, long totalBytes, long targetOffset);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Reassignment {Topic}-{Partition}: sync complete, new replicas in ISR")]
-    private partial void LogReassignmentSyncComplete(string topic, int partition);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Reassignment {Topic}-{Partition} completed in {Seconds:F1}s")]
-    private partial void LogReassignmentCompleted(string topic, int partition, double seconds);
 }

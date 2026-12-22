@@ -61,6 +61,53 @@ public sealed class EmbeddedBrokerKafkaApiTests
         Assert.Equal(expected, response);
     }
 
+    /// <summary>
+    /// A broker without a cluster answers as a Kafka cluster of one (#249). It answered NOT_CONTROLLER, which an admin
+    /// client asks again on until it times out.
+    /// </summary>
+    [Fact(Timeout = 60_000)]
+    public async Task ABrokerWithoutAClusterAnswersElectionsAndReassignmentsForGood()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var runtime = await StartAsync(ct);
+        await runtime.LogManager.CreateTopicAsync("orders", 2, cancellationToken: ct);
+
+        var elected = await ElectAsync([new() { Topic = "orders", Partitions = [0, 5] }]);
+        Assert.Equal(ErrorCode.None, elected.ErrorCode);
+        Assert.Equal(
+            [(0, ErrorCode.ElectionNotNeeded), (5, ErrorCode.UnknownTopicOrPartition)],
+            Assert.Single(elected.ReplicaElectionResults).PartitionResults.Select(p => (p.PartitionId, p.ErrorCode)));
+
+        // Asked about every partition: those with nothing to do are left out, as Kafka leaves them out.
+        Assert.Empty((await ElectAsync(null)).ReplicaElectionResults);
+
+        Assert.Equal(ErrorCode.None, await ReassignAsync("orders", [runtime.BrokerId]));
+        Assert.Equal(ErrorCode.InvalidReplicaAssignment, await ReassignAsync("orders", [runtime.BrokerId + 1]));
+        Assert.Equal(ErrorCode.NoReassignmentInProgress, await ReassignAsync("orders", null));
+        Assert.Equal(ErrorCode.UnknownTopicOrPartition, await ReassignAsync("unknown", [runtime.BrokerId]));
+
+        async Task<ElectLeadersResponse> ElectAsync(List<ElectLeadersRequest.TopicPartitions>? partitions)
+        {
+            var response = await ExchangeAsync(runtime, new ElectLeadersRequest
+            {
+                ApiKey = ApiKey.ElectLeaders, ApiVersion = 2, CorrelationId = 3, ClientId = "admin", TopicPartitionsList = partitions,
+            }, ct);
+            return ElectLeadersResponse.ReadFrom(new KafkaProtocolReader(response[4..]), 2, 3);
+        }
+
+        async Task<ErrorCode> ReassignAsync(string topic, List<int>? replicas)
+        {
+            var response = await ExchangeAsync(runtime, new AlterPartitionReassignmentsRequest
+            {
+                ApiKey = ApiKey.AlterPartitionReassignments, ApiVersion = 0, CorrelationId = 4, ClientId = "admin", TimeoutMs = 1000,
+                Topics = [new() { Name = topic, Partitions = [new() { PartitionIndex = 0, Replicas = replicas }] }],
+            }, ct);
+            var answer = AlterPartitionReassignmentsResponse.ReadFrom(new KafkaProtocolReader(response[4..]), 0, 4);
+            Assert.Equal(ErrorCode.None, answer.ErrorCode);
+            return Assert.Single(Assert.Single(answer.Responses).Partitions).ErrorCode;
+        }
+    }
+
     private static Task<SurgewaveRuntime> StartAsync(CancellationToken cancellationToken) => SurgewaveRuntime.CreateBuilder()
         .WithPort(0)
         .WithStorageEngine(StorageEngines.Memory)

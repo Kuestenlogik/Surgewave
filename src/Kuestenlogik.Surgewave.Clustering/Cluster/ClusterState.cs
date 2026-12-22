@@ -503,6 +503,56 @@ public sealed class ClusterState
     }
 
     /// <summary>
+    /// Changes the replicas of a partition that has some (#249). Its leader and leader epoch stay; a replica that is
+    /// taken out is out of the ISR too.
+    /// </summary>
+    /// <param name="adding">Those of <paramref name="replicas"/> the reassignment brings in; empty once it is done.</param>
+    /// <param name="removing">Those of <paramref name="replicas"/> it takes out in the end; empty once it is done.</param>
+    /// <returns>
+    /// The replicas from before; null where nothing was changed: the partition is not known, or its leader is not
+    /// among the new replicas and has to be moved first.
+    /// </returns>
+    public IReadOnlyList<int>? ReassignReplicas(
+        TopicPartition tp, IReadOnlyList<int> replicas, IReadOnlyList<int> adding, IReadOnlyList<int> removing)
+    {
+        List<int> before;
+        lock (_stateLock)
+        {
+            if (!_partitionStates.TryGetValue(tp, out var state))
+                return null;
+            if (state.LeaderBrokerId >= 0 && !replicas.Contains(state.LeaderBrokerId))
+                return null;
+
+            before = [.. state.Replicas];
+            Replace(state.Replicas, replicas);
+            Replace(state.AddingReplicas, adding);
+            Replace(state.RemovingReplicas, removing);
+            state.Isr.RemoveAll(broker => !replicas.Contains(broker));
+            state.OfflineReplicas.RemoveAll(broker => !replicas.Contains(broker));
+        }
+        _topicsChanged.Notify();
+        _partitionsChanged.Notify();
+        return before;
+
+        static void Replace(List<int> list, IReadOnlyList<int> with)
+        {
+            list.Clear();
+            list.AddRange(with);
+        }
+    }
+
+    /// <summary>The partitions whose replicas are being moved, each as one consistent copy (#249).</summary>
+    public IReadOnlyList<PartitionInReassignment> PartitionsInReassignment()
+    {
+        lock (_stateLock)
+        {
+            return [.. _partitionStates.Where(p => p.Value.IsReassigning).Select(p => new PartitionInReassignment(
+                p.Key, [.. p.Value.Replicas], [.. p.Value.AddingReplicas], [.. p.Value.RemovingReplicas],
+                [.. p.Value.Isr], p.Value.LeaderBrokerId))];
+        }
+    }
+
+    /// <summary>
     /// Elect a new leader for the partition.
     /// </summary>
     public bool ElectLeader(TopicPartition tp, int preferredLeader = -1)
@@ -613,7 +663,8 @@ public sealed class ClusterState
         lock (_stateLock)
         {
             var state = GetOrCreatePartitionState(tp);
-            if (state.Isr.Contains(brokerId))
+            // A broker that is no replica of the partition any more may still have a fetch on its way (#249).
+            if (state.Isr.Contains(brokerId) || (state.Replicas.Count > 0 && !state.Replicas.Contains(brokerId)))
                 return false;
             state.Isr.Add(brokerId);
         }
@@ -663,4 +714,23 @@ public sealed class ClusterState
     {
         _partitionStates[tp] = state;
     }
+}
+
+/// <summary>A partition whose replicas are being moved, as it was when it was looked at (#249).</summary>
+/// <param name="Replicas">All its replicas: those of the target first, then those to be taken out.</param>
+/// <param name="Adding">The replicas brought in.</param>
+/// <param name="Removing">The replicas to be taken out.</param>
+/// <param name="Isr">The replicas in sync.</param>
+/// <param name="Leader">The leader's broker id; -1 without one.</param>
+public sealed record PartitionInReassignment(
+    TopicPartition Partition, IReadOnlyList<int> Replicas, IReadOnlyList<int> Adding, IReadOnlyList<int> Removing,
+    IReadOnlyList<int> Isr, int Leader)
+{
+    /// <summary>The replicas the partition has once the reassignment is done.</summary>
+    public IReadOnlyList<int> Target { get; } = [.. Replicas.Except(Removing)];
+
+    /// <summary>
+    /// Whether the reassignment can be brought to its end: every replica it brings in is in sync, and one that stays is.
+    /// </summary>
+    public bool CanBeCompleted => Adding.All(Isr.Contains) && Target.Any(Isr.Contains);
 }
