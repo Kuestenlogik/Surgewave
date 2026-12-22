@@ -322,7 +322,7 @@ The Control UI reads an `appsettings.json` of its own, next to its executable, o
 | `Surgewave:Host`, `Surgewave:Port` | the host of `Broker:ApiUrl`, `9092` | Where the broker speaks the native protocol; the plugin pages use it |
 | `Kestrel:Endpoints:Http:Url` | `http://*:5050` | Where the UI listens |
 | `Auth:Enabled`, `Auth:Providers` | `false`, none | Sign-in through OIDC, SAML or LDAP |
-| `Auth:AdminRole` | `surgewave-admin` | The role that may do everything |
+| `Auth:AdminRole` | `surgewave-admin` | The role that may do everything. [The others](../security/rest-api.md#what-a-role-may-change) are for one area each |
 
 With authentication off nobody has a role: the pages show the broker's state, and what needs a role (creating topics,
 managing connectors, plugins and roles) is hidden or says so.

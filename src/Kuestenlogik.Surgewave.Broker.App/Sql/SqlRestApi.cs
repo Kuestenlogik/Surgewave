@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Plugins;
+
 namespace Kuestenlogik.Surgewave.Broker.Sql;
 
 /// <summary>
@@ -24,6 +26,7 @@ public static class SqlRestApi
 
             return Results.Ok(result);
         })
+        .WithMetadata(new ActsAs(HttpMethods.Get))
         .WithName("ExecuteSql")
         .WithSummary("Execute a SQL query against Surgewave topics")
         .Produces<SqlExecuteResponse>()

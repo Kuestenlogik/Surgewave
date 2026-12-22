@@ -137,7 +137,7 @@
         <MudTd DataLabel="Actions">
             @if (!context.IsReadOnly)
             {
-                <AuthorizeView Policy="@SurgewavePolicies.TopicsManage" Context="authContext">
+                <AuthorizeView Policy="@SurgewavePolicies.BrokersManage" Context="authContext">
                     <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
                                    OnClick="@(() => EditConfigAsync(context))" />
                 </AuthorizeView>

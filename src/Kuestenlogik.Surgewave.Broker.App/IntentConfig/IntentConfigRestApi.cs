@@ -1,4 +1,5 @@
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Plugins;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Builder;
@@ -19,9 +20,11 @@ public static class IntentConfigRestApi
     public static IEndpointRouteBuilder MapIntentConfig(this IEndpointRouteBuilder app, IntentConfigEngine engine)
     {
         var group = app.MapGroup("/api/intent")
-            .WithTags("Intent-Based Configuration");
+            .WithTags("Intent-Based Configuration")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Topics));
 
         group.MapPost("/resolve", (ConfigIntent intent) => Resolve(engine, intent))
+            .WithMetadata(new ActsAs(HttpMethods.Get))
             .WithName("ResolveIntent")
             .WithSummary("Resolve an intent description to concrete topic configuration (dry-run, no creation)")
             .Produces<IntentResult>()

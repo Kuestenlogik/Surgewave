@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -16,7 +17,8 @@ public static class WasmRestApi
     public static IEndpointRouteBuilder MapWasmPluginApi(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/wasm")
-            .WithTags("WASM Plugins");
+            .WithTags("WASM Plugins")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Plugins));
 
         group.MapGet("/plugins", ListPlugins)
             .WithName("ListWasmPlugins")

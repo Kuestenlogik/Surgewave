@@ -3,6 +3,7 @@ using System.Text;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Core.Util;
+using Kuestenlogik.Surgewave.Plugins;
 
 namespace Kuestenlogik.Surgewave.Broker;
 
@@ -14,7 +15,8 @@ public static class MessageBrowserRestApi
     public static IEndpointRouteBuilder MapMessageBrowser(this IEndpointRouteBuilder app, LogManager logManager, IPayloadProducer producer)
     {
         var group = app.MapGroup("/admin/messages")
-            .WithTags("Message Browser");
+            .WithTags("Message Browser")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Clients, SurgewaveRoles.Topics));
 
         group.MapGet("/{topic}/{partition}", (string topic, int partition, long? offset, int? limit) =>
             GetMessages(logManager, topic, partition, offset ?? 0, limit ?? 20))

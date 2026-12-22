@@ -11,6 +11,7 @@ the linked pages document the wire format, configuration knobs and operational t
 | Authentication | [SASL](sasl.md) | Verify client identity |
 | Encryption | [TLS](tls.md) | Encrypt data in transit |
 | Authorization | [ACL](acl.md) | Control resource access |
+| Authorization | [REST and gRPC API](rest-api.md) | Tokens of an OIDC issuer, and roles per area |
 | Supply chain | [Plugin Signing](plugin-signing.md) | Sign and verify `.swpkg` plugin packages end-to-end |
 
 ## Quick Setup

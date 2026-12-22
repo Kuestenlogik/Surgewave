@@ -1,4 +1,3 @@
-using Kuestenlogik.Surgewave.Plugins;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -16,10 +15,8 @@ namespace Kuestenlogik.Surgewave.Broker.Security;
 /// </summary>
 public static class BrokerRestApiAuthExtensions
 {
-    private const string GrpcContentTypePrefix = "application/grpc";
-
     /// <summary>Register JWT bearer auth if REST auth is enabled. No-op otherwise.</summary>
-    /// <exception cref="InvalidOperationException">Auth is enabled but no issuer is configured.</exception>
+    /// <exception cref="InvalidOperationException">Auth is enabled and no issuer or no audience is configured.</exception>
     public static void AddSurgewaveRestApiAuth(
         this IServiceCollection services,
         RestApiAuthConfig config,
@@ -38,6 +35,16 @@ public static class BrokerRestApiAuthExtensions
             throw new InvalidOperationException(
                 "Surgewave:Security:RestApiAuth is enabled but no issuer is configured. " +
                 "Set Surgewave:Security:RestApiAuth:Issuer (or Security:OAuth2:Issuer) to the OIDC issuer URL.");
+        }
+
+        // An issuer signs tokens for all its applications. Without an audience one that is meant for another of them would
+        // be taken here (#68).
+        if (string.IsNullOrWhiteSpace(audience))
+        {
+            throw new InvalidOperationException(
+                "Surgewave:Security:RestApiAuth is enabled but no audience is configured, so that a token for any other " +
+                "application of the issuer would be accepted. Set Surgewave:Security:RestApiAuth:Audience (or " +
+                "Security:OAuth2:Audience) to the audience the issuer writes into the tokens for this broker.");
         }
 
         services.AddAuthentication(options =>
@@ -62,7 +69,7 @@ public static class BrokerRestApiAuthExtensions
                 {
                     ValidateIssuer = true,
                     ValidIssuer = issuer,
-                    ValidateAudience = !string.IsNullOrEmpty(audience),
+                    ValidateAudience = true,
                     ValidAudience = audience,
                     ValidateLifetime = true,
                     ClockSkew = TimeSpan.FromMinutes(config.ClockSkewMinutes),
@@ -87,44 +94,19 @@ public static class BrokerRestApiAuthExtensions
         if (!config.Enabled)
             return;
 
-        // Route first so the gate can inspect the resolved endpoint's metadata
-        // (used to distinguish real gRPC from a spoofed Content-Type). Then
+        // Route first, so that the gate can ask the resolved endpoint what it takes. Then
         // authenticate so context.User is populated before the gate reads it.
         app.UseRouting();
         app.UseAuthentication();
 
-        if (string.IsNullOrWhiteSpace(config.Audience ?? oauth2.Audience))
-        {
-            logger.LogWarning(
-                "REST API auth: no audience configured — tokens minted for any audience of the issuer are accepted. " +
-                "Set Surgewave:Security:RestApiAuth:Audience to restrict to this broker.");
-        }
-
         var policy = new RestApiAuthPolicy(config);
         app.Use(async (context, next) =>
         {
-            // Only relax the role check for a *real* gRPC call: the resolved
-            // endpoint must be a gRPC method AND carry the gRPC content type.
-            // Spoofing Content-Type: application/grpc on a REST endpoint no
-            // longer bypasses the role gate — that endpoint has no gRPC metadata.
-            // (Match by metadata type name to avoid coupling to the exact gRPC
-            // assembly type, which varies across Grpc.AspNetCore versions.)
-            var contentTypeGrpc = context.Request.ContentType?.StartsWith(GrpcContentTypePrefix, StringComparison.OrdinalIgnoreCase) == true;
-            var endpointIsGrpc = context.GetEndpoint()?.Metadata
-                .Any(m => m.GetType().Name == "GrpcMethodMetadata") == true;
-            var isGrpc = contentTypeGrpc && endpointIsGrpc;
-
-            // Where the verb of the request does not tell a reading from a changing one, something else says it: a
-            // WebSocket is opened with a GET, a tool of the MCP server called with a POST. The gRPC call behind either
-            // comes through here as well and is judged as its REST form is (#352, #355).
-            var actsAs = context.Features.Get<ActsAs>() ?? context.GetEndpoint()?.Metadata.GetMetadata<ActsAs>();
-
             var decision = policy.Evaluate(
                 context.Request.Path.Value ?? "/",
-                actsAs?.Verb ?? context.Request.Method,
-                isGrpc && actsAs is null,
+                RequestRights.Of(context),
                 context.User.Identity?.IsAuthenticated == true,
-                context.User.IsInRole(config.RequiredRole));
+                context.User.IsInRole);
 
             switch (decision)
             {
@@ -141,6 +123,6 @@ public static class BrokerRestApiAuthExtensions
         });
 
         logger.LogInformation(
-            "  - REST API auth:       enabled (default-deny; mutations require role '{Role}')", config.RequiredRole);
+            "  - REST API auth:       enabled (default-deny; changes require the role of their area or '{Role}')", config.RequiredRole);
     }
 }

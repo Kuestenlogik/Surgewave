@@ -53,6 +53,17 @@ public sealed partial class EveryPageAnswersTests
         Assert.Contains("Auth:Enabled", roles, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task WithAuthenticationButNoProvider_ItSaysSoAndDoesNotStart()
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await using var control = await ControlProcess.StartAsync(TestContext.Current.CancellationToken, ("Auth__Enabled", "true"));
+        });
+
+        Assert.Contains("Auth:Providers", failure.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null, null, "localhost", 9092)]
     [InlineData("http://surgewave-broker:9093", null, "surgewave-broker", 9092)]
@@ -101,7 +112,7 @@ public sealed partial class EveryPageAnswersTests
         private readonly StringBuilder _output = new();
         private readonly TaskCompletionSource<Uri> _address = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        private ControlProcess()
+        private ControlProcess((string Name, string Value)[] settings)
         {
             var start = new ProcessStartInfo("dotnet")
             {
@@ -118,10 +129,18 @@ public sealed partial class EveryPageAnswersTests
             start.Environment["Surgewave__Roles__StorePath"] = Path.Combine(_data.FullName, "roles.json");
             start.Environment["Surgewave__Alerting__StorePath"] = Path.Combine(_data.FullName, "alerts.json");
 
+            foreach (var (name, value) in settings)
+                start.Environment[name] = value;
+
             _process = new Process { StartInfo = start, EnableRaisingEvents = true };
             _process.OutputDataReceived += (_, line) => Read(line.Data);
             _process.ErrorDataReceived += (_, line) => Read(line.Data);
-            _process.Exited += (_, _) => _address.TrySetException(new InvalidOperationException("Surgewave Control exited: " + Output));
+            _process.Exited += (_, _) =>
+            {
+                // For what it wrote last.
+                _process.WaitForExit();
+                _address.TrySetException(new InvalidOperationException("Surgewave Control exited: " + Output));
+            };
         }
 
         public Uri Address => _address.Task.Result;
@@ -135,9 +154,9 @@ public sealed partial class EveryPageAnswersTests
             }
         }
 
-        public static async Task<ControlProcess> StartAsync(CancellationToken cancellationToken)
+        public static async Task<ControlProcess> StartAsync(CancellationToken cancellationToken, params (string Name, string Value)[] settings)
         {
-            var control = new ControlProcess();
+            var control = new ControlProcess(settings);
             try
             {
                 control._process.Start();

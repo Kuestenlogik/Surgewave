@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Plugins;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,17 +26,23 @@ public static class SurgewavePolicies
     public const string RoleManage = nameof(RoleManage);
 
     /// <summary>
+    /// The configuration of the brokers: admin-only as well, on the page as on the broker, for which no feature role is
+    /// enough either.
+    /// </summary>
+    public const string BrokersManage = nameof(BrokersManage);
+
+    /// <summary>
     /// Feature-specific role names each policy grants (alongside the configured
     /// admin role). These are the canonical role claims the store-backed RBAC
     /// maps its permissions onto — see RolePermissionMapping.
     /// </summary>
-    public const string TopicsRole = "surgewave-topics";
-    public const string ConnectorsRole = "surgewave-connectors";
-    public const string PipelinesRole = "surgewave-pipelines";
-    public const string AclRole = "surgewave-acl";
-    public const string SchemasRole = "surgewave-schemas";
-    public const string QuotasRole = "surgewave-quotas";
-    public const string PluginsRole = "surgewave-plugins";
+    public const string TopicsRole = SurgewaveRoles.Topics;
+    public const string ConnectorsRole = SurgewaveRoles.Connectors;
+    public const string PipelinesRole = SurgewaveRoles.Pipelines;
+    public const string AclRole = SurgewaveRoles.Acls;
+    public const string SchemasRole = SurgewaveRoles.Schemas;
+    public const string QuotasRole = SurgewaveRoles.Quotas;
+    public const string PluginsRole = SurgewaveRoles.Plugins;
 
     /// <summary>
     /// Registers all Surgewave authorization policies.
@@ -53,8 +60,9 @@ public static class SurgewavePolicies
         builder.AddPolicy(QuotasManage, p => p.RequireRole(adminRole, QuotasRole));
         builder.AddPolicy(PluginsManage, p => p.RequireRole(adminRole, PluginsRole));
 
-        // RBAC administration is admin-only — deliberately no feature role.
+        // RBAC administration and the brokers are admin-only — deliberately no feature role.
         builder.AddPolicy(RoleManage, p => p.RequireRole(adminRole));
+        builder.AddPolicy(BrokersManage, p => p.RequireRole(adminRole));
 
         return builder;
     }

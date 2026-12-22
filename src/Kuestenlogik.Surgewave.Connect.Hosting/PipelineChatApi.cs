@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
+using Kuestenlogik.Surgewave.Plugins;
+
 namespace Kuestenlogik.Surgewave.Connect.Pipelines.Chat;
 
 /// <summary>
@@ -28,7 +30,8 @@ public static class PipelineChatApi
     public static IEndpointRouteBuilder MapSurgewavePipelineChat(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/pipelines/{pipelineId}/chat")
-            .WithTags("Pipeline Chat");
+            .WithTags("Pipeline Chat")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Pipelines, SurgewaveRoles.Clients));
 
         // Send a message and wait for response
         group.MapPost("", SendMessage)

@@ -87,7 +87,8 @@ else, set a different path:
 ## Rights
 
 Where the REST API asks for a token (`Surgewave:Security:RestApiAuth:Enabled`), `/ws/consume` and `/ws/subscribe` take
-any valid one, and `/ws/produce` one with the required role, as `POST` does on the REST API. The token is in the
+any valid one, and `/ws/produce` one with the role `surgewave-clients`, `surgewave-topics` or the administrator's, as
+producing [over REST](../../security/rest-api.md) does. The token is in the
 `Authorization` header, which a web page cannot set for a WebSocket.
 
 ## TLS

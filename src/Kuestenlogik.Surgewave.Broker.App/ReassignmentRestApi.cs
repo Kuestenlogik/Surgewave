@@ -1,5 +1,6 @@
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.Reassignment;
+using Kuestenlogik.Surgewave.Plugins;
 
 namespace Kuestenlogik.Surgewave.Broker;
 
@@ -71,6 +72,7 @@ public static class ReassignmentRestApi
         // POST /api/partitions/reassign/validate — Validate a proposed plan without executing
         group.MapPost("/reassign/validate", (SubmitReassignmentRequest request) =>
                 ValidatePlan(executor, planner, request))
+            .WithMetadata(new ActsAs(HttpMethods.Get))
             .WithName("ValidateReassignmentPlan")
             .WithSummary("Validate a proposed reassignment plan without executing it")
             .Produces<ReassignmentValidationResponse>();
