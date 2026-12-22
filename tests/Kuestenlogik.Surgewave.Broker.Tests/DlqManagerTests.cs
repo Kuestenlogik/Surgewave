@@ -158,6 +158,26 @@ public class DlqManagerTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task AMessageThatIsNotInTheDlqIsNotReportedAsRouted()
+    {
+        // The nack was answered "routed" where the DLQ topic was missing: the consumer let the message go, and it
+        // was in no topic.
+        var ct = TestContext.Current.CancellationToken;
+        using var manager = new DlqManager(
+            new DlqManagerConfig { Enabled = true, MaxRetries = 0, TopicSuffix = ".DLQ" },
+            _logManager, null, null, NullLogger<DlqManager>.Instance);
+
+        Assert.False(await manager.HandleNackAsync("test-topic", 0, 0, ct));
+        Assert.Equal(1, manager.GetRetryCount("test-topic", 0, 0));
+
+        // The topic is there now: the next nack puts the message into it, and the broker forgets it.
+        await _logManager.CreateTopicAsync("test-topic.DLQ", partitionCount: 1, replicationFactor: 1, cancellationToken: ct);
+        Assert.True(await manager.HandleNackAsync("test-topic", 0, 0, ct));
+        Assert.Equal(0, manager.GetRetryCount("test-topic", 0, 0));
+        Assert.Single(await _logManager.ReadBatchesAsync(new TopicPartition { Topic = "test-topic.DLQ", Partition = 0 }, 0, 1024 * 1024, ct));
+    }
+
+    [Fact]
     public async Task RetryCountHeader_AddedOnRedelivery()
     {
         // Nack once and verify retry count tracking

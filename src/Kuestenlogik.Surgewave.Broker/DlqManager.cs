@@ -63,7 +63,10 @@ public sealed class DlqManager : IDisposable
     /// Process a nack for a message. Increments retry count.
     /// If max retries exceeded, routes to DLQ topic. Otherwise, schedules re-delivery with backoff.
     /// </summary>
-    /// <returns>True if the message was routed to DLQ, false if scheduled for retry.</returns>
+    /// <returns>
+    /// True if the message is in the DLQ, false if it is scheduled for a retry — also where its retries are used up
+    /// and it could not be routed: it stays with the consumer, and the next nack tries the DLQ again.
+    /// </returns>
     public async Task<bool> HandleNackAsync(
         string topic,
         int partition,
@@ -85,10 +88,10 @@ public sealed class DlqManager : IDisposable
 
         _metrics?.RecordDlqNack(topic, partition);
 
-        if (retryCount > _config.MaxRetries)
+        // A message that is not in the DLQ is not reported as routed: the consumer would let it go, and it would be
+        // nowhere. It was reported so when the DLQ topic was missing and when the append failed.
+        if (retryCount > _config.MaxRetries && await RouteToDlqAsync(topic, partition, offset, retryCount, cancellationToken))
         {
-            // Route to DLQ
-            await RouteToDlqAsync(topic, partition, offset, retryCount, cancellationToken);
             _retryTracker.TryRemove(key, out _);
             return true;
         }
@@ -139,7 +142,8 @@ public sealed class DlqManager : IDisposable
     /// </summary>
     public int TrackedEntryCount => _retryTracker.Count;
 
-    private async Task RouteToDlqAsync(
+    // True once the message is in the DLQ topic, or where there is no message at the offset to route.
+    private async Task<bool> RouteToDlqAsync(
         string topic,
         int partition,
         long offset,
@@ -160,7 +164,7 @@ public sealed class DlqManager : IDisposable
                     "Cannot route {Topic}:{Partition}:{Offset} to DLQ: topic {DlqTopic} does not exist " +
                     "and automatic creation is disabled",
                     topic, partition, offset, dlqTopicName);
-                return;
+                return false;
             }
 
             try
@@ -216,13 +220,14 @@ public sealed class DlqManager : IDisposable
             _logger.LogError(ex,
                 "Failed to route message to DLQ {DlqTopic} from {Topic}:{Partition}:{Offset}",
                 dlqTopicName, topic, partition, offset);
-            return;
+            return false;
         }
 
         _metrics?.RecordDlqRouted(topic, partition);
         _logger.LogWarning(
             "Message routed to DLQ {DlqTopic} from {Topic}:{Partition}:{Offset} after {RetryCount} retries",
             dlqTopicName, topic, partition, offset, retryCount);
+        return true;
     }
 
     /// <summary>

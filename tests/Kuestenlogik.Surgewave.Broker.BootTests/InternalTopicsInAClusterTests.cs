@@ -3,6 +3,7 @@ using System.Text;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
 using Kuestenlogik.Surgewave.Client.Native;
+using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 
 namespace Kuestenlogik.Surgewave.Broker.BootTests;
@@ -46,7 +47,11 @@ public sealed class InternalTopicsInAClusterTests
             {
                 await client.ConnectAsync(ct);
                 await client.Messaging.SendAsync("orders", 0, null, "poison"u8.ToArray(), ct);
-                Assert.True((await client.Messaging.NackAsync("orders", 0, 0, cancellationToken: ct)).RoutedToDlq, first.Dump());
+
+                // The topics are created at the controller, and this broker hears of them from the metadata log: a
+                // message it has no DLQ for yet stays with the consumer, which nacks it again.
+                Assert.True(await ClientDrive.UntilAsync(
+                    async () => (await client.Messaging.NackAsync("orders", 0, 0, cancellationToken: ct)).RoutedToDlq, Bound, ct), first.Dump());
             }
 
             Assert.Equal("poison", Encoding.UTF8.GetString(ReadFirst(first, "orders.DLQ").Value));

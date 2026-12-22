@@ -8,7 +8,8 @@ Surgewave provides a broker-native Dead Letter Queue (DLQ) that automatically ro
 
 - **Native Nack operation** (`0x0204`): A dedicated protocol operation for negative acknowledgments
 - **Per-message retry tracking**: The broker tracks how many times each message has been nacked
-- **Automatic DLQ topic creation**: `.DLQ` topics are created on-demand when a message exceeds max retries
+- **Automatic DLQ topic creation**: with `AutoCreateTopics` on, `.DLQ` topics are created when a message exceeds max retries; it is off by default, and the topic is then yours to create
+- **Nothing is reported as routed that is not in the DLQ**: where the DLQ topic is missing or cannot be written to, the nack is answered as a retry, the message stays with the consumer, and the next nack tries the DLQ again
 - **Backoff-based re-delivery**: Failed messages are re-delivered with configurable backoff delays
 - **Client `NackAsync()` method**: A single API call to signal processing failure
 
