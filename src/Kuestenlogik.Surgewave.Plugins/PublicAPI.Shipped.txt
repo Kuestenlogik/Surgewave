@@ -1,0 +1,275 @@
+#nullable enable
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef.ConfigDef() -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef.Define(string! name, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType type, Kuestenlogik.Surgewave.Plugins.Configuration.Importance importance, string! documentation) -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef!
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef.Define(string! name, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType type, Kuestenlogik.Surgewave.Plugins.Configuration.Importance importance, string! documentation, Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint editor, string? editorLanguage = null, string![]? options = null) -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef!
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef.Define(string! name, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType type, object? defaultValue, Kuestenlogik.Surgewave.Plugins.Configuration.Importance importance, string! documentation) -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef!
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef.Define(string! name, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType type, object? defaultValue, Kuestenlogik.Surgewave.Plugins.Configuration.Importance importance, string! documentation, Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint editor, string? editorLanguage = null, string![]? options = null) -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef!
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef.Keys.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey!>!
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.<Clone>$() -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey!
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.ConfigKey(string! Name, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType Type, object? DefaultValue, Kuestenlogik.Surgewave.Plugins.Configuration.Importance Importance, string! Documentation, Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint Editor = Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Default, string? EditorLanguage = null, string![]? Options = null) -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Deconstruct(out string! Name, out Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType Type, out object? DefaultValue, out Kuestenlogik.Surgewave.Plugins.Configuration.Importance Importance, out string! Documentation, out Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint Editor, out string? EditorLanguage, out string![]? Options) -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.DefaultValue.get -> object?
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.DefaultValue.init -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Documentation.get -> string!
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Documentation.init -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Editor.get -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Editor.init -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.EditorLanguage.get -> string?
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.EditorLanguage.init -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Equals(Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey? other) -> bool
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Importance.get -> Kuestenlogik.Surgewave.Plugins.Configuration.Importance
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Importance.init -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Name.get -> string!
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Name.init -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Options.get -> string![]?
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Options.init -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Type.get -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Type.init -> void
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType.Boolean = 4 -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType.Class = 6 -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType.Double = 3 -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType.Int = 1 -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType.List = 5 -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType.Long = 2 -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType.Password = 7 -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType.String = 0 -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Code = 1 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Condition = 5 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Cron = 3 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Default = 0 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Expression = 4 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.FilePath = 8 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Multiline = 2 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Select = 7 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Sql = 9 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint.Topic = 6 -> Kuestenlogik.Surgewave.Plugins.Configuration.EditorHint
+Kuestenlogik.Surgewave.Plugins.Configuration.Importance
+Kuestenlogik.Surgewave.Plugins.Configuration.Importance.High = 0 -> Kuestenlogik.Surgewave.Plugins.Configuration.Importance
+Kuestenlogik.Surgewave.Plugins.Configuration.Importance.Low = 2 -> Kuestenlogik.Surgewave.Plugins.Configuration.Importance
+Kuestenlogik.Surgewave.Plugins.Configuration.Importance.Medium = 1 -> Kuestenlogik.Surgewave.Plugins.Configuration.Importance
+Kuestenlogik.Surgewave.Plugins.ControlNavItem
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.<Clone>$() -> Kuestenlogik.Surgewave.Plugins.ControlNavItem!
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.ControlNavItem(string! Title, string! Href, string! Icon, string? Group = null, int Order = 100) -> void
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Deconstruct(out string! Title, out string! Href, out string! Icon, out string? Group, out int Order) -> void
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Equals(Kuestenlogik.Surgewave.Plugins.ControlNavItem? other) -> bool
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Group.get -> string?
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Group.init -> void
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Href.get -> string!
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Href.init -> void
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Icon.get -> string!
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Icon.init -> void
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Order.get -> int
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Order.init -> void
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Title.get -> string!
+Kuestenlogik.Surgewave.Plugins.ControlNavItem.Title.init -> void
+Kuestenlogik.Surgewave.Plugins.IBrokerPlugin
+Kuestenlogik.Surgewave.Plugins.IBrokerPlugin.Configure(object! host, System.IServiceProvider! services) -> void
+Kuestenlogik.Surgewave.Plugins.IBrokerPlugin.ConfigureAsync(object! host, System.IServiceProvider! services) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Plugins.IBrokerPlugin.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> void
+Kuestenlogik.Surgewave.Plugins.IBrokerPlugin.IsConfigEnabled(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> bool
+Kuestenlogik.Surgewave.Plugins.IBrokerPlugin.RequiresLicense.get -> bool
+Kuestenlogik.Surgewave.Plugins.ICliPlugin
+Kuestenlogik.Surgewave.Plugins.ICliPlugin.GetCommands() -> System.Collections.Generic.IEnumerable<System.CommandLine.Command!>!
+Kuestenlogik.Surgewave.Plugins.IControlPlugin
+Kuestenlogik.Surgewave.Plugins.IControlPlugin.GetNavItems() -> System.Collections.Generic.IEnumerable<Kuestenlogik.Surgewave.Plugins.ControlNavItem!>!
+Kuestenlogik.Surgewave.Plugins.IControlPlugin.PageAssembly.get -> System.Reflection.Assembly!
+Kuestenlogik.Surgewave.Plugins.IPlugin
+Kuestenlogik.Surgewave.Plugins.IPlugin.DisplayName.get -> string!
+Kuestenlogik.Surgewave.Plugins.IPlugin.FeatureId.get -> string!
+Kuestenlogik.Surgewave.Plugins.IProtocolPlugin
+Kuestenlogik.Surgewave.Plugins.IProtocolPlugin.Configure(object! host, System.IServiceProvider! services) -> void
+Kuestenlogik.Surgewave.Plugins.IProtocolPlugin.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> void
+Kuestenlogik.Surgewave.Plugins.IProtocolPlugin.DefaultPort.get -> int
+Kuestenlogik.Surgewave.Plugins.IProtocolPlugin.IsConfigEnabled(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> bool
+Kuestenlogik.Surgewave.Plugins.IStorageEnginePlugin
+Kuestenlogik.Surgewave.Plugins.IStorageEnginePlugin.CreateFactory(string! storageEngine, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Kuestenlogik.Surgewave.Core.Storage.ILogSegmentFactory!
+Kuestenlogik.Surgewave.Plugins.IStorageEnginePlugin.StorageEngineName.get -> string!
+Kuestenlogik.Surgewave.Plugins.IStorageEnginePlugin.SupportedModes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Plugins.ITieredStoragePlugin
+Kuestenlogik.Surgewave.Plugins.ITieredStoragePlugin.ProviderName.get -> string!
+Kuestenlogik.Surgewave.Plugins.ITieredStoragePlugin.Register() -> void
+Kuestenlogik.Surgewave.Plugins.Licensing.ILicenseProvider
+Kuestenlogik.Surgewave.Plugins.Licensing.ILicenseProvider.Edition.get -> Kuestenlogik.Surgewave.Plugins.Licensing.SurgewaveEdition
+Kuestenlogik.Surgewave.Plugins.Licensing.ILicenseProvider.ExpiresAt.get -> System.DateTimeOffset?
+Kuestenlogik.Surgewave.Plugins.Licensing.ILicenseProvider.IsFeatureEnabled(string! featureName) -> bool
+Kuestenlogik.Surgewave.Plugins.Licensing.ILicenseProvider.LicensedTo.get -> string?
+Kuestenlogik.Surgewave.Plugins.Licensing.SurgewaveEdition
+Kuestenlogik.Surgewave.Plugins.Licensing.SurgewaveEdition.Community = 0 -> Kuestenlogik.Surgewave.Plugins.Licensing.SurgewaveEdition
+Kuestenlogik.Surgewave.Plugins.Licensing.SurgewaveEdition.Enterprise = 1 -> Kuestenlogik.Surgewave.Plugins.Licensing.SurgewaveEdition
+Kuestenlogik.Surgewave.Plugins.Pipeline.IPipelineNode
+Kuestenlogik.Surgewave.Plugins.Pipeline.IPipelineNode.Config.get -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef!
+Kuestenlogik.Surgewave.Plugins.Pipeline.IPipelineNode.InputPorts.get -> int
+Kuestenlogik.Surgewave.Plugins.Pipeline.IPipelineNode.OutputPorts.get -> int
+Kuestenlogik.Surgewave.Plugins.Pipeline.IPipelineNode.Version.get -> string!
+Kuestenlogik.Surgewave.Plugins.Pipeline.IProcessorNode
+Kuestenlogik.Surgewave.Plugins.Pipeline.ISingleMessageTransform
+Kuestenlogik.Surgewave.Plugins.Pipeline.ISingleMessageTransform.Apply(byte[]? key, byte[]! value, System.Collections.Generic.IDictionary<string!, string!>? headers) -> (byte[]? Key, byte[]! Value, System.Collections.Generic.IDictionary<string!, string!>? Headers)?
+Kuestenlogik.Surgewave.Plugins.Pipeline.ISingleMessageTransform.Config.get -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef!
+Kuestenlogik.Surgewave.Plugins.Pipeline.ISingleMessageTransform.Configure(System.Collections.Generic.IDictionary<string!, string!>! config) -> void
+Kuestenlogik.Surgewave.Plugins.Pipeline.ISinkNode
+Kuestenlogik.Surgewave.Plugins.Pipeline.ISourceNode
+Kuestenlogik.Surgewave.Plugins.Pipeline.ITriggerNode
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.<Clone>$() -> Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult!
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Errors, out System.Collections.Generic.IReadOnlyList<string!>! Warnings) -> void
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.Equals(Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult? other) -> bool
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.Errors.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.Errors.init -> void
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.IsValid.get -> bool
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.PipelineValidationResult(System.Collections.Generic.IReadOnlyList<string!>! Errors, System.Collections.Generic.IReadOnlyList<string!>! Warnings) -> void
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.Warnings.init -> void
+Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidator
+Kuestenlogik.Surgewave.Plugins.PluginAssemblyScanner
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery.DiscoverPlugins(string! pluginsDirectory, bool useDefaultContext = false) -> void
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery.GetAllPlugins() -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.PluginInfo!>!
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery.GetDiscoveredPlugins() -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.PluginInfo!>!
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery.GetPluginLoader() -> Kuestenlogik.Surgewave.Plugins.PluginLoader!
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery.HotSwapPlugin(string! pluginDirectory) -> int
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery.LoadPluginType(string! className) -> System.Type?
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery.PluginDiscovery(Kuestenlogik.Surgewave.Plugins.PluginLoader! loader, Microsoft.Extensions.Logging.ILogger<Kuestenlogik.Surgewave.Plugins.PluginDiscovery!>! logger) -> void
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery.RegisterBuiltInAssembly(System.Reflection.Assembly! assembly) -> void
+Kuestenlogik.Surgewave.Plugins.PluginDiscovery.RegisterBuiltInAssembly<T>() -> void
+Kuestenlogik.Surgewave.Plugins.PluginInfo
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Category.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Category.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Class.get -> string!
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Class.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Description.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Description.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginInfo.DisplayName.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginInfo.DisplayName.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Icon.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Icon.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginInfo.PluginInfo() -> void
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Type.get -> string!
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Type.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Version.get -> string!
+Kuestenlogik.Surgewave.Plugins.PluginInfo.Version.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginLoader
+Kuestenlogik.Surgewave.Plugins.PluginLoader.CreateInstance<T>(string! className) -> T?
+Kuestenlogik.Surgewave.Plugins.PluginLoader.Dispose() -> void
+Kuestenlogik.Surgewave.Plugins.PluginLoader.GetLoadedAssemblies() -> System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly!>!
+Kuestenlogik.Surgewave.Plugins.PluginLoader.LoadPlugin(string! assemblyPath) -> System.Reflection.Assembly?
+Kuestenlogik.Surgewave.Plugins.PluginLoader.PluginLoader(Microsoft.Extensions.Logging.ILogger<Kuestenlogik.Surgewave.Plugins.PluginLoader!>! logger) -> void
+Kuestenlogik.Surgewave.Plugins.PluginLoader.UnloadPlugin(string! assemblyPath) -> bool
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Author.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Author.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Description.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Description.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.DocumentationUrl.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.DocumentationUrl.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Icon.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Icon.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.LicenseUrl.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.LicenseUrl.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Name.get -> string!
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Name.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.PluginMetadataAttribute() -> void
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Tags.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Tags.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Version.get -> string?
+Kuestenlogik.Surgewave.Plugins.PluginMetadataAttribute.Version.init -> void
+Kuestenlogik.Surgewave.Plugins.PluginRegistry
+Kuestenlogik.Surgewave.Plugins.PluginRegistry.Clear() -> void
+Kuestenlogik.Surgewave.Plugins.PluginRegistry.Contains(string! className) -> bool
+Kuestenlogik.Surgewave.Plugins.PluginRegistry.Count.get -> int
+Kuestenlogik.Surgewave.Plugins.PluginRegistry.Get(string! className) -> Kuestenlogik.Surgewave.Plugins.PluginInfo?
+Kuestenlogik.Surgewave.Plugins.PluginRegistry.GetAll() -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.PluginInfo!>!
+Kuestenlogik.Surgewave.Plugins.PluginRegistry.GetByType(string! type) -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.PluginInfo!>!
+Kuestenlogik.Surgewave.Plugins.PluginRegistry.PluginRegistry() -> void
+Kuestenlogik.Surgewave.Plugins.PluginRegistry.Register(Kuestenlogik.Surgewave.Plugins.PluginInfo! plugin) -> void
+Kuestenlogik.Surgewave.Plugins.PluginRegistry.Remove(string! className) -> bool
+Kuestenlogik.Surgewave.Plugins.Sources.GitHubPluginSource
+Kuestenlogik.Surgewave.Plugins.Sources.GitHubPluginSource.Dispose() -> void
+Kuestenlogik.Surgewave.Plugins.Sources.GitHubPluginSource.DownloadAsync(string! pluginId, string? version, string! targetDir, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Kuestenlogik.Surgewave.Plugins.Sources.GitHubPluginSource.GitHubPluginSource(string! name, string! repoSlug) -> void
+Kuestenlogik.Surgewave.Plugins.Sources.GitHubPluginSource.Name.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.GitHubPluginSource.SearchAsync(string? query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo!>!>!
+Kuestenlogik.Surgewave.Plugins.Sources.GitHubPluginSource.Type.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.GitHubPluginSource.Url.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.HttpPluginSource
+Kuestenlogik.Surgewave.Plugins.Sources.HttpPluginSource.Dispose() -> void
+Kuestenlogik.Surgewave.Plugins.Sources.HttpPluginSource.DownloadAsync(string! pluginId, string? version, string! targetDir, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Kuestenlogik.Surgewave.Plugins.Sources.HttpPluginSource.HttpPluginSource(string! name, string! url) -> void
+Kuestenlogik.Surgewave.Plugins.Sources.HttpPluginSource.Name.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.HttpPluginSource.SearchAsync(string? query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo!>!>!
+Kuestenlogik.Surgewave.Plugins.Sources.HttpPluginSource.Type.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.HttpPluginSource.Url.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.IPluginSource
+Kuestenlogik.Surgewave.Plugins.Sources.IPluginSource.DownloadAsync(string! pluginId, string? version, string! targetDir, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Kuestenlogik.Surgewave.Plugins.Sources.IPluginSource.Name.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.IPluginSource.SearchAsync(string? query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo!>!>!
+Kuestenlogik.Surgewave.Plugins.Sources.IPluginSource.Type.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.IPluginSource.Url.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.NuGetPluginSource
+Kuestenlogik.Surgewave.Plugins.Sources.NuGetPluginSource.Dispose() -> void
+Kuestenlogik.Surgewave.Plugins.Sources.NuGetPluginSource.DownloadAsync(string! pluginId, string? version, string! targetDir, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Kuestenlogik.Surgewave.Plugins.Sources.NuGetPluginSource.Name.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.NuGetPluginSource.NuGetPluginSource(string! name, string! url, string? apiKey = null) -> void
+Kuestenlogik.Surgewave.Plugins.Sources.NuGetPluginSource.SearchAsync(string? query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo!>!>!
+Kuestenlogik.Surgewave.Plugins.Sources.NuGetPluginSource.Type.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.NuGetPluginSource.Url.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.<Clone>$() -> Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo!
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Authors.get -> string?
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Authors.init -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Deconstruct(out string! Id, out string! Version, out string? Description, out string? Authors, out string! Source) -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Description.get -> string?
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Description.init -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Equals(Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo? other) -> bool
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Id.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Id.init -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.PluginPackageInfo(string! Id, string! Version, string? Description, string? Authors, string! Source) -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Source.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Source.init -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Version.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Version.init -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.PluginSourceConfig() -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.Save() -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.ApiKey.get -> string?
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.ApiKey.set -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.Name.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.Name.set -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.SourceEntry() -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.Type.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.Type.set -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.Url.get -> string!
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.Url.set -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.Sources.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry!>!
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.Sources.set -> void
+Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceFactory
+override Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.ToString() -> string!
+override Kuestenlogik.Surgewave.Plugins.ControlNavItem.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Plugins.ControlNavItem.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Plugins.ControlNavItem.ToString() -> string!
+override Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.ToString() -> string!
+override Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.ToString() -> string!
+static Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.operator !=(Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey? left, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.operator ==(Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey? left, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.ControlNavItem.operator !=(Kuestenlogik.Surgewave.Plugins.ControlNavItem? left, Kuestenlogik.Surgewave.Plugins.ControlNavItem? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.ControlNavItem.operator ==(Kuestenlogik.Surgewave.Plugins.ControlNavItem? left, Kuestenlogik.Surgewave.Plugins.ControlNavItem? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.operator !=(Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult? left, Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.operator ==(Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult? left, Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidator.Validate(System.Collections.Generic.IReadOnlyDictionary<string!, Kuestenlogik.Surgewave.Plugins.Pipeline.IPipelineNode!>! nodes, System.Collections.Generic.IReadOnlyList<(string! SourceId, string! TargetId)>! connections) -> Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult!
+static Kuestenlogik.Surgewave.Plugins.PluginAssemblyScanner.FindImplementations<T>(System.Collections.Generic.IEnumerable<System.Reflection.Assembly!>! assemblies) -> System.Collections.Generic.IEnumerable<T!>!
+static Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.operator !=(Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo? left, Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.operator ==(Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo? left, Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.CreateDefault() -> Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig!
+static Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.Load() -> Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig!
+static Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceFactory.Create(Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry! entry) -> Kuestenlogik.Surgewave.Plugins.Sources.IPluginSource!
+static Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceFactory.CreateAll(Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig! config) -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Plugins.Sources.IPluginSource!>!

@@ -1,0 +1,138 @@
+#nullable enable
+Kuestenlogik.Surgewave.Protocol.ConnectionContext
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.<Clone>$() -> Kuestenlogik.Surgewave.Protocol.ConnectionContext!
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.ClientHost.get -> string!
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.ClientHost.init -> void
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.ConnectionContext(string! ClientHost, System.Net.EndPoint? Endpoint, System.Threading.CancellationToken Draining = default(System.Threading.CancellationToken)) -> void
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.Deconstruct(out string! ClientHost, out System.Net.EndPoint? Endpoint, out System.Threading.CancellationToken Draining) -> void
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.Draining.get -> System.Threading.CancellationToken
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.Draining.init -> void
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.Endpoint.get -> System.Net.EndPoint?
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.Endpoint.init -> void
+Kuestenlogik.Surgewave.Protocol.ConnectionContext.Equals(Kuestenlogik.Surgewave.Protocol.ConnectionContext? other) -> bool
+Kuestenlogik.Surgewave.Protocol.IConnectionHandler
+Kuestenlogik.Surgewave.Protocol.IConnectionHandler.CanHandle(System.ReadOnlySpan<byte> magic) -> bool
+Kuestenlogik.Surgewave.Protocol.IConnectionHandler.HandleConnectionAsync(System.IO.Stream! stream, System.ReadOnlyMemory<byte> magic, Kuestenlogik.Surgewave.Protocol.ConnectionContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Protocol.IConnectionHandler.Order.get -> int
+Kuestenlogik.Surgewave.Protocol.IProtocolContext
+Kuestenlogik.Surgewave.Protocol.IProtocolContext.ExecuteAsync(Kuestenlogik.Surgewave.Protocol.IProtocolRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Protocol.IProtocolResponse!>!
+Kuestenlogik.Surgewave.Protocol.IProtocolHandler
+Kuestenlogik.Surgewave.Protocol.IProtocolHandler.ParseRequest(System.ReadOnlySpan<byte> data) -> Kuestenlogik.Surgewave.Protocol.IProtocolRequest!
+Kuestenlogik.Surgewave.Protocol.IProtocolHandler.ParseResponse(System.ReadOnlySpan<byte> data) -> Kuestenlogik.Surgewave.Protocol.IProtocolResponse!
+Kuestenlogik.Surgewave.Protocol.IProtocolHandler.ProtocolName.get -> string!
+Kuestenlogik.Surgewave.Protocol.IProtocolHandler.ProtocolVersion.get -> string!
+Kuestenlogik.Surgewave.Protocol.IProtocolHandler.ReadRequestAsync(System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<(int size, Kuestenlogik.Surgewave.Protocol.IProtocolRequest! request)>!
+Kuestenlogik.Surgewave.Protocol.IProtocolHandler.WriteResponseAsync(System.IO.Stream! stream, Kuestenlogik.Surgewave.Protocol.IProtocolResponse! response, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Protocol.IProtocolRequest
+Kuestenlogik.Surgewave.Protocol.IProtocolRequest.ClientId.get -> string!
+Kuestenlogik.Surgewave.Protocol.IProtocolRequest.CorrelationId.get -> int
+Kuestenlogik.Surgewave.Protocol.IProtocolRequest.Serialize() -> byte[]!
+Kuestenlogik.Surgewave.Protocol.IProtocolResponse
+Kuestenlogik.Surgewave.Protocol.IProtocolResponse.CorrelationId.get -> int
+Kuestenlogik.Surgewave.Protocol.IProtocolResponse.Serialize() -> byte[]!
+Kuestenlogik.Surgewave.Protocol.ISurgewaveStreamHandler
+Kuestenlogik.Surgewave.Protocol.ISurgewaveStreamHandler.HandleAsync(System.IO.Stream! stream, string! clientHost, System.Net.EndPoint? endpoint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.BrokerNotAvailable = 8 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.ClusterAuthorizationFailed = 31 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.ConcurrentTransactions = 51 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.CoordinatorLoadInProgress = 14 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.CoordinatorNotAvailable = 15 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.CorruptMessage = 2 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DelegationTokenAuthDisabled = 61 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DelegationTokenAuthorizationFailed = 65 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DelegationTokenExpired = 66 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DelegationTokenNotFound = 62 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DelegationTokenOwnerMismatch = 63 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DelegationTokenRequestNotAllowed = 64 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DuplicateResource = 92 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DuplicateSequenceNumber = 46 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.ElectionNotNeeded = 84 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.FencedMemberEpoch = 110 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.GroupAuthorizationFailed = 30 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.GroupIdNotFound = 69 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.GroupSubscribedToTopic = 86 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.IllegalGeneration = 22 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.IllegalSaslState = 34 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InconsistentClusterId = 104 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InconsistentGroupProtocol = 23 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidCommitOffsetSize = 28 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidConfig = 40 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidFetchSize = 4 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidGroupId = 24 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidPartitions = 37 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidPrincipalType = 67 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidProducerEpoch = 47 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidProducerIdMapping = 49 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidRecord = 87 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidRecordState = 121 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidReplicaAssignment = 39 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidReplicationFactor = 38 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidRequest = 42 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidRequiredAcks = 21 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidSessionTimeout = 26 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidShareSessionEpoch = 123 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidTimestamp = 32 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidTopicException = 17 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidTransactionTimeout = 50 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.InvalidTxnState = 48 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.KafkaStorageError = 56 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.LeaderNotAvailable = 5 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.LogDirNotFound = 57 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.MessageTooLarge = 10 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.NetworkException = 13 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.NoReassignmentInProgress = 85 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.NonEmptyGroup = 68 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.None = 0 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.NotController = 41 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.NotCoordinator = 16 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.NotEnoughReplicas = 19 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.NotEnoughReplicasAfterAppend = 20 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.NotLeaderForPartition = 6 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.OffsetMetadataTooLarge = 12 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.OffsetOutOfRange = 1 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.OperationNotAttempted = 55 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.OutOfOrderSequenceNumber = 45 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.PolicyViolation = 44 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.PreferredLeaderNotAvailable = 80 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.ProducerFenced = 90 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.ReassignmentInProgress = 60 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.RebalanceInProgress = 27 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.RebootstrapRequired = 129 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.RecordListTooLarge = 18 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.ReplicaNotAvailable = 9 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.RequestTimedOut = 7 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.ResourceNotFound = 91 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.SaslAuthenticationFailed = 58 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.SecurityDisabled = 54 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.ShareSessionNotFound = 122 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.SnapshotNotFound = 98 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StaleBrokerEpoch = 77 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StaleControllerEpoch = 11 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StaleMemberEpoch = 113 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.TelemetryTooLarge = 118 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.TopicAlreadyExists = 36 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.TopicAuthorizationFailed = 29 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.TransactionAbortable = 120 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.TransactionCoordinatorFenced = 52 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.TransactionalIdAuthorizationFailed = 53 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnacceptableCredential = 93 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.Unknown = -1 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnknownMemberId = 25 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnknownProducerId = 59 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnknownTopicId = 100 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnknownTopicOrPartition = 3 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnreleasedInstanceId = 111 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnsupportedAssignor = 112 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnsupportedCompressionType = 76 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnsupportedForMessageFormat = 43 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnsupportedSaslMechanism = 33 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnsupportedVersion = 35 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.SurgewaveStreamHandlerHolder
+override Kuestenlogik.Surgewave.Protocol.ConnectionContext.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Protocol.ConnectionContext.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Protocol.ConnectionContext.ToString() -> string!
+static Kuestenlogik.Surgewave.Protocol.ConnectionContext.operator !=(Kuestenlogik.Surgewave.Protocol.ConnectionContext? left, Kuestenlogik.Surgewave.Protocol.ConnectionContext? right) -> bool
+static Kuestenlogik.Surgewave.Protocol.ConnectionContext.operator ==(Kuestenlogik.Surgewave.Protocol.ConnectionContext? left, Kuestenlogik.Surgewave.Protocol.ConnectionContext? right) -> bool
+static Kuestenlogik.Surgewave.Protocol.SurgewaveStreamHandlerHolder.Instance.get -> Kuestenlogik.Surgewave.Protocol.ISurgewaveStreamHandler?
+static Kuestenlogik.Surgewave.Protocol.SurgewaveStreamHandlerHolder.Instance.set -> void

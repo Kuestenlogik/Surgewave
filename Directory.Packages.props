@@ -246,6 +246,7 @@
          The major bump is semantically safe (5.x is API-stable
          in the analyzer stack). -->
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.3.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.3.0" />
     <!-- MCP server of the broker. 2.5.0 takes the Microsoft.Extensions packages of .NET 11. -->
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />

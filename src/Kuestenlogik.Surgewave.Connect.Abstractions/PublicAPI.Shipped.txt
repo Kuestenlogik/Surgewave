@@ -1,0 +1,560 @@
+#nullable enable
+Kuestenlogik.Surgewave.Connect.Pipelines.BuiltInTemplateRepository
+Kuestenlogik.Surgewave.Connect.Pipelines.BuiltInTemplateRepository.BuiltInTemplateRepository() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.BuiltInTemplateRepository.GetAsync(string! templateId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo?>!
+Kuestenlogik.Surgewave.Connect.Pipelines.BuiltInTemplateRepository.GetCategoriesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.BuiltInTemplateRepository.Name.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.BuiltInTemplateRepository.SearchAsync(string? query = null, string? category = null, int skip = 0, int take = 20, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo!>!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.BuiltInTemplateRepository.Source.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.ConnectionId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.ConnectionId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.ConnectionMetrics() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.ConnectionMetrics(Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.QueueDepth.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.QueueDepth.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.ThroughputPerSec.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.ThroughputPerSec.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.Topic.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.Topic.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.HttpTemplateRepository
+Kuestenlogik.Surgewave.Connect.Pipelines.HttpTemplateRepository.Dispose() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.HttpTemplateRepository.GetAsync(string! templateId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo?>!
+Kuestenlogik.Surgewave.Connect.Pipelines.HttpTemplateRepository.GetCategoriesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.HttpTemplateRepository.HttpTemplateRepository(string! name, string! source, System.Net.Http.HttpClient? httpClient = null) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.HttpTemplateRepository.Name.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.HttpTemplateRepository.SearchAsync(string? query = null, string? category = null, int skip = 0, int take = 20, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo!>!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.HttpTemplateRepository.Source.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.IPipelineTemplateRepository
+Kuestenlogik.Surgewave.Connect.Pipelines.IPipelineTemplateRepository.GetAsync(string! templateId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo?>!
+Kuestenlogik.Surgewave.Connect.Pipelines.IPipelineTemplateRepository.GetCategoriesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.IPipelineTemplateRepository.Name.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.IPipelineTemplateRepository.SearchAsync(string? query = null, string? category = null, int skip = 0, int take = 20, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo!>!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.IPipelineTemplateRepository.Source.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest
+Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.Export.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat!
+Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.Export.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.ImportPipelineRequest() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.ImportPipelineRequest(Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.NameOverride.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.NameOverride.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.AvgLatencyMs.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.AvgLatencyMs.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.Errors.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.Errors.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.NodeId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.NodeId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.NodeMetrics() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.NodeMetrics(Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.P50LatencyMs.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.P50LatencyMs.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.P95LatencyMs.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.P95LatencyMs.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.P99LatencyMs.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.P99LatencyMs.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.RecordsIn.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.RecordsIn.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.RecordsOut.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.RecordsOut.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.RetryAttempts.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.RetryAttempts.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.RetryExhausted.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.RetryExhausted.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.Id.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.Id.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.InternalTopic.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.InternalTopic.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.PipelineConnection() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.PipelineConnection(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.SourceNodeId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.SourceNodeId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.TargetNodeId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.TargetNodeId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.Type.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionType
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.Type.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.PipelineConnectionExport() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.PipelineConnectionExport(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.SourceNodeId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.SourceNodeId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.TargetNodeId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.TargetNodeId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.Type.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionType
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.Type.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionType
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionType.Error = 1 -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionType
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionType.Normal = 0 -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionType
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Connections.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Connections.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.CreatedAt.get -> System.DateTimeOffset
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.CreatedAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Description.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Description.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Error.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Error.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Id.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Id.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Name.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Name.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Nodes.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Nodes.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Parameters.get -> System.Collections.Generic.Dictionary<string!, string!>?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Parameters.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.PipelineDefinition() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.PipelineDefinition(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Schedule.get -> Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Schedule.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Status.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Status.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.UpdatedAt.get -> System.DateTimeOffset?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.UpdatedAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Connections.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Connections.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Description.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Description.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Name.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Name.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Nodes.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Nodes.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Parameters.get -> System.Collections.Generic.Dictionary<string!, string!>?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Parameters.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.PipelineExportData() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.PipelineExportData(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Schedule.get -> Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Schedule.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.ExportedAt.get -> System.DateTimeOffset
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.ExportedAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.Pipeline.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.Pipeline.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.PipelineExportFormat() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.PipelineExportFormat(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.SurgewaveVersion.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.SurgewaveVersion.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.Version.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.Version.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.Connections.get -> System.Collections.Generic.Dictionary<string!, Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.Connections.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.Nodes.get -> System.Collections.Generic.Dictionary<string!, Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.Nodes.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.PipelineId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.PipelineId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.PipelineMetrics() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.PipelineMetrics(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.RecordsPerSecond.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.RecordsPerSecond.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.StartedAt.get -> System.DateTimeOffset
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.StartedAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.TotalErrors.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.TotalErrors.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.TotalRecordsProcessed.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.TotalRecordsProcessed.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Config.get -> System.Collections.Generic.Dictionary<string!, string!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Config.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.ConnectorType.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.ConnectorType.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Id.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Id.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Label.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Label.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.PipelineNode() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.PipelineNode(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Placement.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Placement.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.PortMappingsJson.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.PortMappingsJson.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.RetryPolicy.get -> Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.RetryPolicy.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.SubPipelineId.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.SubPipelineId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.X.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.X.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Y.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Y.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.Config.get -> System.Collections.Generic.Dictionary<string!, string!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.Config.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.ConnectorType.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.ConnectorType.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.Label.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.Label.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.NodeId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.NodeId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.PipelineNodeExport() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.PipelineNodeExport(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.RetryPolicy.get -> Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.RetryPolicy.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.X.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.X.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.Y.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.Y.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus.Draft = 0 -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus.Failed = 3 -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus.Running = 1 -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus.Stopped = 2 -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineStatus
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Category.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Category.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Description.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Description.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Icon.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Icon.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Id.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Id.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Name.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Name.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Pipeline.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Pipeline.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.PipelineTemplate() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.PipelineTemplate(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Author.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Author.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Category.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Category.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Description.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Description.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Downloads.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Downloads.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Icon.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Icon.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Id.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Id.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.IsInstalled.get -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.IsInstalled.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Name.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Name.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Pipeline.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Pipeline.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.PipelineTemplateInfo() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.PipelineTemplateInfo(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.PublishedAt.get -> System.DateTimeOffset?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.PublishedAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Rating.get -> double?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Rating.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.RatingCount.get -> int
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.RatingCount.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.SourceRepository.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.SourceRepository.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Tags.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Tags.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.UpdatedAt.get -> System.DateTimeOffset?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.UpdatedAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Version.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Version.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.AddHttpRepository(string! name, string! url) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.AddRepository(Kuestenlogik.Surgewave.Connect.Pipelines.IPipelineTemplateRepository! repository) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.DeleteLocalAsync(string! templateId) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.Dispose() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.GetAsync(string! templateId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo?>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.GetCategoriesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.InstallAsync(string! templateId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo?>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.PipelineTemplateManager(string? localTemplatesDir = null) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.RemoveRepository(string! name) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.Repositories.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Connect.Pipelines.IPipelineTemplateRepository!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.SaveLocalAsync(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo! template, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateManager.SearchAsync(string? query = null, string? category = null, int skip = 0, int take = 20, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo!>!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplates
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext? other) -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.NodeId.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.NodeId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.Parameters.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.PipelineId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.PipelineId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.PipelineName.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.PipelineName.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.PipelineVariableContext() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.ChangeDescription.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.ChangeDescription.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.CreatedAt.get -> System.DateTimeOffset
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.CreatedAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.Definition.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition!
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.Definition.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.PipelineVersionEntry() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.PipelineVersionEntry(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry! original) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.Version.get -> int
+Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.Version.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig!
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.AllowAutoInstall.get -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.AllowAutoInstall.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig? other) -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.PlacementConfig() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.RequiredTags.get -> string![]!
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.RequiredTags.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.Strategy.get -> Kuestenlogik.Surgewave.Connect.Pipelines.PlacementStrategy
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.Strategy.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.WorkerId.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.WorkerId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult!
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult? other) -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.Error.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.Error.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.PlacementResult() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.PluginAutoInstalled.get -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.PluginAutoInstalled.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.Success.get -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.Success.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.WorkerId.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.WorkerId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementStrategy
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementStrategy.Auto = 0 -> Kuestenlogik.Surgewave.Connect.Pipelines.PlacementStrategy
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementStrategy.Manual = 2 -> Kuestenlogik.Surgewave.Connect.Pipelines.PlacementStrategy
+Kuestenlogik.Surgewave.Connect.Pipelines.PlacementStrategy.TagBased = 1 -> Kuestenlogik.Surgewave.Connect.Pipelines.PlacementStrategy
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping!
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping? other) -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.ParentPortId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.ParentPortId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.PortMapping() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.SubNodeLabel.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.SubNodeLabel.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.SubPipelineNodeId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.SubPipelineNodeId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo!
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.Deconstruct(out System.Collections.Generic.List<Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep!>! Steps) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo? other) -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.ProvenanceInfo(System.Collections.Generic.List<Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep!>! Steps) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.Steps.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.Steps.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep!
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.Deconstruct(out string! NodeId, out System.DateTimeOffset Timestamp) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep? other) -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.NodeId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.NodeId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.ProvenanceStep(string! NodeId, System.DateTimeOffset Timestamp) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.Timestamp.get -> System.DateTimeOffset
+Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.Timestamp.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy!
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.BackoffMs.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.BackoffMs.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.BackoffMultiplier.get -> double
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.BackoffMultiplier.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.Deconstruct(out int MaxRetries, out long BackoffMs, out double BackoffMultiplier, out long MaxBackoffMs, out bool Enabled) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.Enabled.get -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.Enabled.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy? other) -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.MaxBackoffMs.get -> long
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.MaxBackoffMs.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.MaxRetries.get -> int
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.MaxRetries.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.RetryPolicy(int MaxRetries = 3, long BackoffMs = 1000, double BackoffMultiplier = 2, long MaxBackoffMs = 30000, bool Enabled = true) -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig!
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.CronExpression.get -> string?
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.CronExpression.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.Enabled.get -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.Enabled.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig? other) -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.LastCompletedAt.get -> System.DateTimeOffset?
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.LastCompletedAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.LastRunAt.get -> System.DateTimeOffset?
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.LastRunAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.MaxRunDurationMinutes.get -> int?
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.MaxRunDurationMinutes.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.NextRunAt.get -> System.DateTimeOffset?
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.NextRunAt.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.ScheduleConfig() -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.Timezone.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.Timezone.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping!
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping? other) -> bool
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.InputMappings.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.InputMappings.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.OutputMappings.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping!>!
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.OutputMappings.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.SubPipelineId.get -> string!
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.SubPipelineId.init -> void
+Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.SubPipelinePortMapping() -> void
+override Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.ToString() -> string!
+override Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.ToString() -> string!
+static Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics? left, Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics? left, Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest? left, Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest? left, Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics? left, Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics? left, Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplates.All.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate!>!
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplates.GetById(string! id) -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate?
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVariableContext? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry? left, Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig? left, Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig? left, Kuestenlogik.Surgewave.Connect.Pipelines.PlacementConfig? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.Failed(string! error) -> Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult!
+static Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.Succeeded(string! workerId, bool pluginAutoInstalled = false) -> Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult!
+static Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult? left, Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult? left, Kuestenlogik.Surgewave.Connect.Pipelines.PlacementResult? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping? left, Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping? left, Kuestenlogik.Surgewave.Connect.Pipelines.PortMapping? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo? left, Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo? left, Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceInfo? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep? left, Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep? left, Kuestenlogik.Surgewave.Connect.Pipelines.ProvenanceStep? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy? left, Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy? left, Kuestenlogik.Surgewave.Connect.Pipelines.RetryPolicy? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig? left, Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig? left, Kuestenlogik.Surgewave.Connect.Pipelines.ScheduleConfig? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.operator !=(Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping? left, Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping? right) -> bool
+static Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping.operator ==(Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping? left, Kuestenlogik.Surgewave.Connect.Pipelines.SubPipelinePortMapping? right) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.ConnectionMetrics.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.ImportPipelineRequest.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.NodeMetrics.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnection.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineConnectionExport.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineDefinition.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportData.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineExportFormat.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineMetrics.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNode.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineNodeExport.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplate.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineTemplateInfo.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.<Clone>$() -> Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.Equals(Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry? other) -> bool
+virtual Kuestenlogik.Surgewave.Connect.Pipelines.PipelineVersionEntry.PrintMembers(System.Text.StringBuilder! builder) -> bool

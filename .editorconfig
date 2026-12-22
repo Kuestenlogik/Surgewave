@@ -55,6 +55,11 @@ dotnet_diagnostic.CA1849.severity = suggestion
 # CA2007: ConfigureAwait - not required, caller is responsible for sync context
 dotnet_diagnostic.CA2007.severity = none
 
+# RS0026, RS0027: Overloads with optional parameters - the public API files (#130) record what there is and do not
+# prescribe its shape; the overloads were there before them
+dotnet_diagnostic.RS0026.severity = none
+dotnet_diagnostic.RS0027.severity = none
+
 # CA2016: Forward CancellationToken - good practice but sometimes not applicable
 dotnet_diagnostic.CA2016.severity = suggestion
 

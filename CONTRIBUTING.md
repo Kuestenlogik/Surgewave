@@ -57,6 +57,8 @@ Follow conventional commits:
 - Follow existing patterns in the codebase
 - One class/interface per file, named by content
 - Use `<summary>` XML docs on all public members
+- What is public in the assemblies plugins build against is declared in `PublicAPI.*.txt`; see
+  [docs/contributing/public-api.md](docs/contributing/public-api.md)
 - Feature toggles: `Surgewave:FeatureName:Enabled` (default false)
 - DI pattern: `AddSurgewaveXxx()` / `MapSurgewaveXxx()`
 

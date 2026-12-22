@@ -3,6 +3,8 @@
   <PropertyGroup>
     <Description>Confluent.Kafka API compatibility layer for Surgewave. Enables zero-code-change migration from Kafka to Surgewave.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- The Confluent API speaks to any Kafka broker (#130) -->
+    <CarriesKafkaProtocol>true</CarriesKafkaProtocol>
   </PropertyGroup>
 
   <ItemGroup>

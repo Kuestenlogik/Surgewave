@@ -38,6 +38,30 @@
            Text="$(MSBuildProjectName) is packed without a &lt;Description&gt;. Say in one sentence what the package is for." />
   </Target>
 
+  <!-- The assemblies plugins are built against declare their public surface (#130): PublicAPI.Shipped.txt is what the last
+       release had, PublicAPI.Unshipped.txt what has changed since. A public member in neither (RS0016) and one that is
+       declared and gone (RS0017) fail the build. A project takes part by having the files; which ones have to is held by
+       scripts/public-api.mjs. See docs/contributing/public-api.md. -->
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/PublicAPI.Shipped.txt')">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The Kafka protocol is optional: it is a plugin of the broker and a package next to the client (#59). A project under
+       src/ that has it in its closure therefore says so with <CarriesKafkaProtocol>true</CarriesKafkaProtocol>; in any
+       other one the reference is an error (#130), also when it comes in through another project. The client finds
+       Client.Kafka by its name at run time, so nothing but this keeps the compile edge from coming back. -->
+  <PropertyGroup>
+    <_IsShippedSource Condition="$(MSBuildProjectDirectory.Replace('\', '/').StartsWith('$(MSBuildThisFileDirectory.Replace('\', '/'))src/'))">true</_IsShippedSource>
+  </PropertyGroup>
+  <Target Name="ForbidUndeclaredKafkaProtocol" AfterTargets="ResolveAssemblyReferences" Condition="'$(_IsShippedSource)' == 'true' AND '$(CarriesKafkaProtocol)' != 'true'">
+    <ItemGroup>
+      <_KafkaProtocolReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'Kuestenlogik.Surgewave.Client.Kafka' OR '%(Filename)' == 'Kuestenlogik.Surgewave.Protocol.Kafka'" />
+    </ItemGroup>
+    <Error Condition="'@(_KafkaProtocolReference)' != ''"
+           Code="SURGEWAVE0130"
+           Text="$(MSBuildProjectName) references @(_KafkaProtocolReference->'%(Filename)', ', '), directly or through another project. The Kafka protocol is optional and stays out of this project; one that is meant to carry it sets &lt;CarriesKafkaProtocol&gt;true&lt;/CarriesKafkaProtocol&gt;. See docs/contributing/public-api.md." />
+  </Target>
+
   <!-- Coverage fix: while instrumenting, Coverlet/Cecil has to resolve the custom attribute
        signatures; the [LoggerMessage] attributes carry LogLevel enum
        arguments from Microsoft.Extensions.Logging.Abstractions. Without the
