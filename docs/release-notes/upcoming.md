@@ -1041,6 +1041,18 @@ A broker reported ready once, when it had caught up with its metadata log after 
   it give up: it then exits with code 1, as Kafka's does after `initial.broker.registration.timeout.ms`. The default,
   0, waits for as long as it takes, as before.
 
+### The cluster id is checked in elections too, and hosted brokers form a cluster (#245)
+
+- A voter with another cluster's id took part in the elections of the metadata log and could win them. It names its id
+  when it asks for a vote now, and a voter of another cluster refuses it without taking over its term. A broker that
+  has no id yet, or is of a version before this one, votes and is voted for as before.
+- AddRaftVoter, RemoveRaftVoter and UpdateRaftVoter compared the cluster id of a request with the configured one, so a
+  broker without `ClusterId` in its configuration accepted any. They go by the id in the metadata log.
+- Of `Cluster` in the options of `AddSurgewave()` only `ClusterId` reached the broker. `Enabled`, `Nodes`,
+  `ReplicationPort` and `Rack` do as well now, and the new `ControllerQuorumVoters`, which a cluster of more than one
+  broker needs. **A host that has `Enabled` set and other brokers in `Nodes` ran as a cluster of its own until now**; it
+  joins them with this version, and does not start without `ControllerQuorumVoters`.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

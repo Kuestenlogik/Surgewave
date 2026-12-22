@@ -15,7 +15,11 @@ public sealed partial class ClusterController
     /// Sets this broker's cluster id, which it writes to the metadata log when it is the first controller of a
     /// cluster (#203). Absent it, the controller writes none, and no other broker can register.
     /// </summary>
-    public void SetClusterIdentity(ClusterIdManager clusterIdentity) => _clusterIdentity = clusterIdentity;
+    public void SetClusterIdentity(ClusterIdManager clusterIdentity)
+    {
+        _clusterIdentity = clusterIdentity;
+        _raftNode?.SetClusterIdentity(clusterIdentity);
+    }
 
     // What a new controller writes first: the cluster's id, so that no registration precedes it in the log, then its
     // own registration. With that committed it has applied everything committed before its term, and looks at the

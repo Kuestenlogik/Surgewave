@@ -100,10 +100,13 @@ public sealed class RaftVoterChangeHandlerTests
         Assert.Null(response.CurrentLeader);
     }
 
-    [Fact]
-    public async Task ARequestForAnotherClusterIsRefused()
+    [Theory]
+    [InlineData("this-cluster", null)]
+    [InlineData(null, "this-cluster")] // Not configured: the id is the one in the metadata log (#245).
+    [InlineData("another-cluster", "this-cluster")]
+    public async Task ARequestForAnotherClusterIsRefused(string? configured, string? committed)
     {
-        var handler = BuildHandler(clusterId: "this-cluster");
+        var handler = BuildHandler(configured, committed);
         var response = await handler.HandleAsync(
             new RemoveRaftVoterRequest
             {
@@ -191,11 +194,13 @@ public sealed class RaftVoterChangeHandlerTests
         Assert.Contains("listener", resp.ErrorMessage);
     }
 
-    private static RaftApiHandler BuildHandler(string? clusterId = null)
+    private static RaftApiHandler BuildHandler(string? clusterId = null, string? committedClusterId = null)
     {
         // No Raft node: a broker without a metadata log.
         var config = new BrokerConfig { BrokerId = 1, ClusterId = clusterId };
         var clusterState = new ClusterState();
+        if (committedClusterId is not null)
+            clusterState.TrySetClusterId(committedClusterId);
         return new RaftApiHandler(
             config,
             raftNode: null,

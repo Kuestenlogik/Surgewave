@@ -94,6 +94,13 @@ public sealed class RaftRequestBeforeStartTests : IAsyncDisposable
 
         Assert.False(response.VoteGranted, "the node voted for node 2 in term 5 before it restarted, and for node 3 in term 5 after");
         Assert.Equal(5, response.Term);
+
+        // The cluster a candidate names crosses the wire (#245), with both requests: this node would grant them.
+        node.SetClusterIdentity(new ClusterIdManager("ours", _directory, NullLogger<ClusterIdManager>.Instance));
+        Assert.False((await candidate.SendPreVoteAsync(1, new PreVoteRequest(6, 3, 2, 5, "theirs"), ct)).VoteGranted);
+        Assert.False((await candidate.SendRequestVoteAsync(1, new RequestVoteRequest(6, 3, 2, 5, "theirs"), ct)).VoteGranted);
+        Assert.True((await candidate.SendPreVoteAsync(1, new PreVoteRequest(6, 3, 2, 5, "ours"), ct)).VoteGranted);
+        Assert.True((await candidate.SendRequestVoteAsync(1, new RequestVoteRequest(6, 3, 2, 5, "ours"), ct)).VoteGranted);
         logs.Dispose();
     }
 

@@ -12,9 +12,11 @@ namespace Kuestenlogik.Surgewave.Clustering.Raft;
 /// <param name="CandidateId">The candidate's node ID</param>
 /// <param name="LastLogIndex">Index of candidate's last log entry</param>
 /// <param name="LastLogTerm">Term of candidate's last log entry</param>
+/// <param name="ClusterId">The candidate's cluster id, null where it has none yet; a voter of another cluster refuses</param>
 public sealed record PreVoteRequest(
     int ProposedTerm,
     int CandidateId,
     long LastLogIndex,
-    int LastLogTerm
+    int LastLogTerm,
+    string? ClusterId = null
 );
