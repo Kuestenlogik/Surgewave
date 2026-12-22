@@ -26,8 +26,12 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
         "flush.messages", "flush.ms", "index.interval.bytes",
         TimestampRules.TypeConfig, TimestampRules.BeforeMaxConfig, TimestampRules.AfterMaxConfig,
         "message.timestamp.difference.max.ms",
-        "preallocate", "unclean.leader.election.enable"
+        "preallocate", "unclean.leader.election.enable",
+        DeadLetterEnableConfig
     ];
+
+    // Whether a share group may write its dead letters to the topic (KIP-1191, #193).
+    private const string DeadLetterEnableConfig = "errors.deadletterqueue.group.enable";
 
     private static readonly HashSet<string> ReplicationThrottles =
         ["leader.replication.throttled.replicas", "follower.replication.throttled.replicas"];
@@ -104,6 +108,17 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             else if (resource.ResourceType == ConfigResourceType.Broker)
             {
                 configs.AddRange(GetBrokerConfigs(resource.ConfigurationKeys));
+            }
+            else if (resource.ResourceType == ConfigResourceType.Group && _shareGroupCoordinator is not null)
+            {
+                // kafka-configs describes a group before it alters it (#193).
+                configs.AddRange(_shareGroupCoordinator.DescribeShareGroupConfigs(resource.ResourceName)
+                    .Where(c => resource.ConfigurationKeys is not { Count: > 0 } keys || keys.Contains(c.Name))
+                    .Select(c => new DescribeConfigsResponse.ConfigEntry
+                    {
+                        Name = c.Name, Value = c.Value, ReadOnly = false, IsDefault = c.IsDefault, IsSensitive = false,
+                        ConfigSource = c.IsDefault ? ConfigSource.DefaultConfig : ConfigSource.GroupConfig, ConfigType = GetConfigType(c.Name),
+                    }));
             }
             else
             {
@@ -242,6 +257,9 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             // Replication
             ["min.insync.replicas"] = "1",
             ["unclean.leader.election.enable"] = "false",
+
+            // Share groups
+            [DeadLetterEnableConfig] = "false",
 
             // Compression
             ["compression.type"] = "producer",
@@ -721,9 +739,12 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             or "queued.max.requests" or "request.timeout.ms" or "metadata.max.age.ms"
             => ConfigType.Long,
 
+        "share.delivery.count.limit" or "share.partition.max.record.locks" => ConfigType.Int,
+
         // Boolean configs
         "auto.create.topics.enable" or "auto.leader.rebalance.enable" or "delete.topic.enable"
-            or "unclean.leader.election.enable"
+            or "unclean.leader.election.enable" or DeadLetterEnableConfig
+            or "share.renew.acknowledge.enable" or "errors.deadletterqueue.copy.record.enable"
             => ConfigType.Boolean,
 
         // String configs (default)

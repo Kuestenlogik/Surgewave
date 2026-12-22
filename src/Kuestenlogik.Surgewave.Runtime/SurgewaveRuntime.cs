@@ -499,7 +499,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
                 _dataApiHandler,
                 _metadataApiHandler,
                 _topicAdminHandler,
-                _configApiHandler = new ConfigApiHandler(config, dynamicBrokerConfig, _logManager),
+                _configApiHandler = new ConfigApiHandler(config, dynamicBrokerConfig, _logManager, shareGroupCoordinator),
                 // Answers NotController until the cluster is built and handed to it: DescribeQuorum is advertised
                 // and was not answered by the embedded runtime at all (#340).
                 _raftApiHandler = new RaftApiHandler(config, raftNode: null, new ClusterState(), _loggerFactory.CreateLogger<RaftApiHandler>()),
@@ -810,6 +810,10 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             membershipService, _clusterController, _clusterState, clusteringConfig.BrokerId,
             _loggerFactory.CreateLogger<BrokerRegistrationCoordinator>());
 
+        // A share group's dead letters go to the leaders of its dead letter topic's partitions (#193).
+        var deadLetters = new Kuestenlogik.Surgewave.Broker.ShareGroups.LocalDeadLetterAppender(
+            _logManager!, partitionLeadership, new ReplicaCommitGate(_clusterState, _replicaManager));
+
         _replicationServer.SetNativeInterBrokerServer(new NativeInterBrokerServer(
             nativeInterBrokerLogger,
             new ClusterStateInterBrokerService(
@@ -826,7 +830,11 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
                 leaderElector: _clusterController,
                 transactionVerifier: _transactionCoordinator,
                 commitGate: new ReplicaCommitGate(_clusterState, _replicaManager),
-                shareState: _shareStateStore)));
+                shareState: _shareStateStore,
+                deadLetters: deadLetters)));
+        _shareGroupCoordinator?.SetDeadLetterAppenders(partitionLeadership, deadLetters, new NativeDeadLetterAppender(
+            _connectionPool, _clusterState, clusteringConfig.BrokerId,
+            _loggerFactory.CreateLogger<NativeDeadLetterAppender>()));
         _shareStatePersister?.SetRemote(new NativeShareStatePersister(
             _connectionPool, _clusterState, clusteringConfig.BrokerId,
             _loggerFactory.CreateLogger<NativeShareStatePersister>()));

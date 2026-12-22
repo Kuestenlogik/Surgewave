@@ -237,6 +237,9 @@ public enum SurgewaveOpCode : ushort
     // A broker that is not the controller hands a topic's deletion to the controller.
     InterBrokerDeleteTopic = 0x1512,
 
+    // #193 — a share partition's leader hands undeliverable records to the leader of the dead letter topic's partition.
+    InterBrokerDeadLetters = 0x1513,
+
     // #60 — inter-broker Raft/KRaft consensus (0x16xx). The real consensus already rides a
     // hand-rolled framing on the ReplicationPort (Family B); these opcodes are for unifying it
     // onto the SRWV frame later (Inc8, optional).

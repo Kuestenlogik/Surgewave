@@ -343,7 +343,9 @@ public enum ConfigSource : sbyte
     DynamicDefaultBrokerConfig = 3,
     StaticBrokerConfig = 4,
     DefaultConfig = 5,
-    DynamicBrokerLoggerConfig = 6
+    DynamicBrokerLoggerConfig = 6,
+    ClientMetricsConfig = 7,
+    GroupConfig = 8
 }
 
 public enum ConfigType : sbyte

@@ -115,6 +115,32 @@ OffsetCommit/OffsetFetch v9-10:
 - MemberId field
 - MemberEpoch field
 
+### Dead Letters of Share Groups
+
+A share group gives a record up when a member rejects it, or when it was delivered as often as the group allows. With a
+dead letter topic (KIP-1191) such a record is written there; without one it is archived, and nobody hears of it.
+
+```bash
+kafka-topics.sh --bootstrap-server localhost:9092 --create --topic dlq.orders --partitions 3
+kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics --entity-name dlq.orders \
+  --add-config errors.deadletterqueue.group.enable=true
+kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type groups --entity-name orders-group \
+  --add-config errors.deadletterqueue.topic.name=dlq.orders,errors.deadletterqueue.copy.record.enable=true
+```
+
+A letter carries where the record came from and why in its headers: `__dlq.errors.topic`, `__dlq.errors.partition`,
+`__dlq.errors.offset`, `__dlq.errors.group`, `__dlq.errors.delivery.count` and `__dlq.errors.message`. The key and value
+are the record's when the group has `errors.deadletterqueue.copy.record.enable`, and empty otherwise. The letters of
+source partition *n* are in partition *n* modulo the number of partitions of the dead letter topic.
+
+- The topic's name begins with `dlq.`, or what `ShareDeadLetterTopicPrefix` says, and the topic is not compacted.
+- A missing topic is created only with `ShareDeadLetterAutoCreateTopics`.
+- A letter is written after the acknowledgement is answered. The record is done for the group once the letter is on
+  every in-sync replica; a leader that takes over before writes it again, so a letter may be there twice.
+- An append that fails is tried five times. After that, or where the topic does not take the letter, the broker logs an
+  error with the offsets, and the record is archived without one.
+- A record that is larger than the topic's `max.message.bytes` goes without its key and value.
+
 ### Failed Requests
 
 A request that fails inside the broker is answered as Kafka answers it: with the API's own response and

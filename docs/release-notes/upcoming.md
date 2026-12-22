@@ -242,6 +242,20 @@ word once while the coordinator is stopped. Not there: warm-up tasks and setting
 [Streams Groups](../conformance/kafka-rpcs.md#streams-groups-kip-1071) and the
 [settings](../setup/configuration.md#streams-group-settings).
 
+### Share groups have a dead letter topic (#193)
+
+A record a share group gives up — a member rejected it, or it was delivered as often as the group allows — is written
+to the group's dead letter topic (KIP-1191). Until now it was archived, and nobody heard of it. The group names the
+topic with `errors.deadletterqueue.topic.name`, and with `errors.deadletterqueue.copy.record.enable` the letter has the
+record's key and value; the topic takes letters with `errors.deadletterqueue.group.enable=true`. Where the record came
+from and why it was given up is in the letter's headers, named as Kafka names them. New settings:
+`ShareDeadLetterAutoCreateTopics` (false) and `ShareDeadLetterTopicPrefix` (`dlq.`). `share.version` is offered and
+finalized at 2. See `docs/transport/kafka-protocol.md`.
+
+In a cluster, letters for a partition another broker leads go there over a new inter-broker request. A broker of an
+earlier version does not know it: while such a broker leads a partition of the dead letter topic, its letters are
+tried five times and then lost, with an error in the log. Set the group's topic once every broker is upgraded.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -809,6 +823,11 @@ A transaction the coordinator aborts for its timeout stays prepared until every 
 where a leader has just gone. A commit that arrived in that time was answered `INVALID_TXN_STATE`, which is fatal to the
 producer: a Kafka Streams instance shut down. It is answered `CONCURRENT_TRANSACTIONS`, as Kafka does, and
 `PRODUCER_FENCED` once the abort is complete, from which the application recovers.
+### A share group's configs can be set and read over the Kafka protocol (#193)
+
+The shipped broker refused every change of a share group's config with "Share-group coordinator not available on this
+broker", and `DescribeConfigs` did not know groups, so `kafka-configs.sh --entity-type groups` failed before it tried a
+change. Both work now. `AlterShareGroupOffsets` moves the group's epoch on, as Kafka does since KAFKA-20910.
 
 ### <Grouped fix headline> (#issue, #issue)
 
