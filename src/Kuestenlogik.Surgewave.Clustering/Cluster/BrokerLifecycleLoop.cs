@@ -22,6 +22,7 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     private readonly ILogger<BrokerLifecycleLoop> _logger;
     private readonly Func<long> _metadataPosition;
     private readonly Func<IReadOnlyList<Guid>>? _offlineLogDirs;
+    private readonly ClusterMembershipService? _membership;
     private readonly Func<Guid>? _directoryId;
     private readonly ClusterIdManager? _clusterIdentity;
 
@@ -54,6 +55,10 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     /// <param name="clusterIdentity">
     /// This broker's cluster id, which it announces at registration (#203); without it, the configured one.
     /// </param>
+    /// <param name="membership">
+    /// This broker's own membership authority, which hears of its failed log directories while it is the controller and
+    /// has nobody to send a heartbeat to (#312).
+    /// </param>
     public BrokerLifecycleLoop(
         IBrokerLifecycleRpc rpc,
         ClusteringConfig config,
@@ -61,8 +66,10 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
         Func<long> metadataPosition,
         Func<IReadOnlyList<Guid>>? offlineLogDirs = null,
         ClusterIdManager? clusterIdentity = null,
-        Func<Guid>? directoryId = null)
+        Func<Guid>? directoryId = null,
+        ClusterMembershipService? membership = null)
     {
+        _membership = membership;
         _directoryId = directoryId;
         _rpc = rpc;
         _config = config;
@@ -131,6 +138,9 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
             var delayMs = _config.HeartbeatIntervalMs;
             try
             {
+                if (_offlineLogDirs?.Invoke() is { Count: > 0 } offline)
+                    _membership?.ReportOwnOfflineLogDirs(offline);
+
                 if (BrokerEpoch < 0)
                 {
                     delayMs = RegistrationRetryMs;

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.Raft;
@@ -140,6 +141,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     // What this controller starts beside what it is doing — taking office, the internal topics, a rebalance — and
     // waits for when it stops (#266).
     private readonly BackgroundWork _background = new();
+
+    // The brokers whose replicas are being moved off a failed log directory right now.
+    private readonly ConcurrentDictionary<int, byte> _movingOffLogDir = new();
     private volatile bool _isController;
 
     // The Raft leadership this controller acted on last, and the lock under which it follows the node (#180).
@@ -1823,13 +1827,38 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         return stillLed;
     }
 
+    // Whether a replica on the broker can leave it: one that leads and has a successor, or one that follows in sync.
+    private bool HasReplicasToMoveOff(int brokerId)
+    {
+        foreach (var (tp, state) in _clusterState.PartitionStates)
+        {
+            if (!state.Replicas.Contains(brokerId))
+                continue;
+
+            var isr = _clusterState.GetIsrSnapshot(tp);
+            if (state.LeaderBrokerId == brokerId
+                    ? isr.Any(b => b != brokerId && IsEligibleLeader(b))
+                    : isr.Contains(brokerId) && isr.Any(b => b != brokerId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // With every heartbeat of the broker, so what one attempt could not move the next one does (#312). One at a time.
     private async Task HandleLogDirsOfflineAsync(int brokerId)
     {
+        if (!_isController || !_movingOffLogDir.TryAdd(brokerId, 0))
+            return;
+
         // For as long as this controller runs, as the failure path does (#234).
         var ct = _lifetime;
         try
         {
-            await MoveReplicasOffOfflineLogDirAsync(brokerId, ct).ConfigureAwait(false);
+            if (HasReplicasToMoveOff(brokerId))
+                await MoveReplicasOffOfflineLogDirAsync(brokerId, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -1838,6 +1867,10 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         catch (Exception ex)
         {
             LogOfflineLogDirHandlingFailed(ex, brokerId);
+        }
+        finally
+        {
+            _movingOffLogDir.TryRemove(brokerId, out _);
         }
     }
 

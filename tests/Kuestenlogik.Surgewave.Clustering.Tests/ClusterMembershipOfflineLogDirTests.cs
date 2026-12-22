@@ -35,7 +35,7 @@ public class ClusterMembershipOfflineLogDirTests
         => new(brokerId, epoch, CurrentMetadataOffset: epoch, WantFence: false, WantShutDown: false, OfflineLogDirs: offline);
 
     [Fact]
-    public void AReportedDirectoryIsRecordedAndReportedOnce()
+    public void AReportedDirectoryIsRecordedAndReportedWithEveryHeartbeat()
     {
         var epoch = Register(1, Guid.NewGuid(), index: 5);
         var dir = Guid.NewGuid();
@@ -48,13 +48,16 @@ public class ClusterMembershipOfflineLogDirTests
         Assert.Equal(ClusterRpcStatus.None, _service.Heartbeat(Beat(1, epoch, dir)).Status);
 
         Assert.True(_service.HasOfflineLogDirs(1));
-        var report = Assert.Single(_reports);
-        Assert.Equal(1, report.BrokerId);
-        Assert.Equal([dir], report.Dirs);
+        Assert.Equal(2, _reports.Count);
+        Assert.All(_reports, report =>
+        {
+            Assert.Equal(1, report.BrokerId);
+            Assert.Equal([dir], report.Dirs);
+        });
     }
 
     [Fact]
-    public void ASecondDirectoryIsReportedOnItsOwn()
+    public void ASecondDirectoryIsReportedWithTheFirst()
     {
         var epoch = Register(1, Guid.NewGuid(), index: 5);
         var first = Guid.NewGuid();
@@ -64,7 +67,7 @@ public class ClusterMembershipOfflineLogDirTests
         _service.Heartbeat(Beat(1, epoch, first, second));
 
         Assert.Equal(2, _reports.Count);
-        Assert.Equal([second], _reports[1].Dirs);
+        Assert.Equal([first, second], _reports[1].Dirs);
     }
 
     [Fact]

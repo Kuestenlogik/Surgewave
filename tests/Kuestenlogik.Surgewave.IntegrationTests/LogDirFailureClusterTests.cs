@@ -39,8 +39,11 @@ public sealed class LogDirFailureClusterTests(ITestOutputHelper output) : IAsync
         await _cluster.DisposeAsync();
     }
 
-    [Fact(Timeout = 180_000)]
-    public async Task ABrokerWhoseLogDirectoryFailsLosesItsLeadershipAndTheClusterKeepsServing()
+    // The controller too (#312): it sends itself no heartbeat, so nobody heard of its disk.
+    [Theory(Timeout = 180_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABrokerWhoseLogDirectoryFailsLosesItsLeadershipAndTheClusterKeepsServing(bool theController)
     {
         var ct = TestContext.Current.CancellationToken;
         var bootstrap = string.Join(",", _cluster.Brokers.Select(b => b.BootstrapServers));
@@ -55,11 +58,9 @@ public sealed class LogDirFailureClusterTests(ITestOutputHelper output) : IAsync
         await UntilAsync(controller.ClusterState!, () => Enumerable.Range(0, Partitions)
             .All(p => controller.ClusterState!.GetIsrSnapshot(Tp(p)).Count == 3), ct);
 
-        // A partition led by a broker other than the controller: the controller hears of its own broker's disk only
-        // through the heartbeat it does not send itself, which is not what this test is about.
         var (partition, failing) = Enumerable.Range(0, Partitions)
             .Select(p => (p, Leader: controller.ClusterState!.GetPartitionState(Tp(p))!.LeaderBrokerId))
-            .Where(x => x.Leader != controller.BrokerId)
+            .Where(x => x.Leader == controller.BrokerId == theController)
             .Select(x => (x.p, _cluster.Brokers.Single(b => b.BrokerId == x.Leader)))
             .First();
         output.WriteLine($"partition {partition} is led by broker {failing.BrokerId}; controller is {controller.BrokerId}");
