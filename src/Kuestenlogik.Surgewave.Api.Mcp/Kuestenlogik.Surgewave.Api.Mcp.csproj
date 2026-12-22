@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>MCP server of the Surgewave broker. Every call of the gRPC API is a tool, read from its descriptors and answered by the call itself.</Description>
+    <PackageTags>surgewave;mcp;model-context-protocol;ai;agents;api</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kuestenlogik.Surgewave.Api.Mcp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The comments of the calls and fields are the descriptions of the tools; a descriptor does not carry them. -->
+    <EmbeddedResource Include="..\Kuestenlogik.Surgewave.Api.Grpc\Protos\*.proto" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Api.Grpc\Kuestenlogik.Surgewave.Api.Grpc.csproj" />
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Core\Kuestenlogik.Surgewave.Core.csproj" />
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Plugins\Kuestenlogik.Surgewave.Plugins.csproj" />
+  </ItemGroup>
+
+</Project>

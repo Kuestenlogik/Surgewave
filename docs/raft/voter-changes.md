@@ -99,7 +99,9 @@ A removal takes `directory_id` and `timeout_ms` as query parameters. The answer 
 of the table above under the names of the gRPC API: `DUPLICATE_VOTER`, `VOTER_NOT_FOUND`, `REQUEST_TIMED_OUT`,
 `INVALID_REQUEST`, and `NOT_LEADER_FOR_PARTITION` where no leader took the request. The calls go the way of Kafka's
 requests from the handler on, so they make the same checks and are answered alike.
-There is no MCP server in Surgewave to put them on.
+
+On a broker with the [MCP server](../ai/mcp-server.md) enabled they are the tools `cluster_describe_quorum`,
+`cluster_add_raft_voter` and `cluster_remove_raft_voter`, which make these gRPC calls (#355).
 
 ## Rights and audit
 
@@ -110,7 +112,7 @@ is asked for before anything else of the request is looked at, the same way for 
 | Way in | Caller | Refused with |
 |---|---|---|
 | Kafka's `DescribeQuorum`, `AddRaftVoter`, `RemoveRaftVoter`, `UpdateRaftVoter` | the user of the connection, `User:anonymous` without one | `CLUSTER_AUTHORIZATION_FAILED` (31) |
-| gRPC, REST and `surgewave cluster raft` | the user the REST and gRPC authentication has established, `User:anonymous` without one | `ACL_DENIED` |
+| gRPC, REST, the MCP tools and `surgewave cluster raft` | the user the REST and gRPC authentication has established, `User:anonymous` without one | `ACL_DENIED` |
 
 A broker without ACLs allows both, as it allows everything else. `UpdateRaftVoter` takes `ALTER` too, where Kafka
 asks for `CLUSTER_ACTION`: Surgewave's brokers do not send it.

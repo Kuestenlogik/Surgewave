@@ -21,6 +21,7 @@ Set via `appsettings.json`, environment variable (`Surgewave__X__Enabled=true`),
 | `Surgewave:Mqtt:Enabled` | `false` | MQTT 3.1.1 protocol adapter. Clients connect on port `1883`. MQTT topics map to Surgewave topics via `TopicPrefix`. |
 | `Surgewave:WebSocket:Enabled` | `false` | WebSocket protocol adapter. Endpoints: `/ws/produce/{topic}`, `/ws/consume/{topic}`, `/ws/subscribe`. |
 | `Surgewave:GraphQL:Enabled` | `false` | GraphQL API at `/graphql`. Includes Banana Cake Pop IDE. |
+| `Surgewave:Mcp:Enabled` | `false` | [MCP server](../ai/mcp-server.md) at `/mcp`: the calls of the gRPC API as tools for AI agents. |
 | `Surgewave:Wasm:Enabled` | `false` | WASM plugin subsystem. Sandboxed plugins run in Wasmtime. Supports hot-deploy. |
 | `Surgewave:ML:Enabled` | `false` | ONNX ML scoring API (`/api/ml/models`). Loads `.onnx` files from `ModelsDirectory`. |
 | `Surgewave:DataMesh:Enabled` | `false` | Data Mesh product registry with quality metrics, lineage, and contract validation. |

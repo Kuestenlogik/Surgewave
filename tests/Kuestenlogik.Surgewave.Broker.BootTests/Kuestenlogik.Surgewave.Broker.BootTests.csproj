@@ -13,6 +13,8 @@
     <!-- The MQTT client that publishes, and the server library the MQTT plugin is installed with (#333). -->
     <PackageReference Include="MQTTnet" />
     <PackageReference Include="MQTTnet.Server" />
+    <!-- An MCP client, as an agent has one (#355). -->
+    <PackageReference Include="ModelContextProtocol.Core" />
   </ItemGroup>
 
   <!-- #59: this full-host boot smoke test launches the built surgewave-broker.dll as a

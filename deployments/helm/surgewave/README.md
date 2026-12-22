@@ -145,6 +145,7 @@ All configuration is done via `values.yaml` or `--set` flags.
 | `connect.enabled` | Enable the Connect worker embedded in the brokers. One broker runs the connectors and pipelines, the others pass requests on to it, and another takes over when it fails | `false` |
 | `features.mqtt.enabled` | Enable MQTT protocol | `false` |
 | `features.graphql.enabled` | Enable GraphQL API | `false` |
+| `features.mcp.enabled` | Enable the MCP server for AI agents | `false` |
 | `features.dataMesh.enabled` | Enable Data Mesh | `false` |
 | `features.multiTenancy.enabled` | Enable Multi-Tenancy | `false` |
 
