@@ -966,6 +966,12 @@ stays on a timer is periodic work: heartbeats, the check for brokers whose heart
 `WaitForTopicAsync`, `WaitForTopicGoneAsync` and `WaitForGroupMembersAsync` on the runtime. `TestWaitHelpers`, which asks
 through an admin client every 100 ms, stays for a broker the test does not hold.
 
+### Closing the logs waited up to 30 seconds for itself (#335)
+
+A writer goes on in the call of the write worker that tells it the outcome. One that closed the broker's logs from
+there — an embedded broker stopped right after a produce — made the worker wait for itself until 30 seconds were over.
+It no longer does.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
