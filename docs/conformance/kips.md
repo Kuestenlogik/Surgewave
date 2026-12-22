@@ -23,7 +23,7 @@ RPC; this page is the higher-level KIP view.
 | KIP-853 | Dynamic Raft Voter Changes               | Implemented on Surgewave's own Raft | `AddRaftVoter` (0–1) and `RemoveRaftVoter` (0) change the voters of the metadata log one at a time; the voter set is an entry of the log. `UpdateRaftVoter` is wired and not advertised. No directory ids of the nodes' own, no `kraft.version`, and not Kafka's `VotersRecord`: [voter changes](../raft/voter-changes.md). |
 | KIP-892 | Transaction Coordinator Schemas          | Done    | `Kip892TransactionDefenseTests` |
 | KIP-894 | Tiered Storage (Remote Log)              | Partial | `RemoteLogSegmentState`, `IRemoteStorageProvider` plug-points exist; remote fetch path is fenced behind config |
-| KIP-895 | KRaft broker registration v2             | Done    | `ClusterMembershipHandler` (62, 63, 64) |
+| KIP-895 | KRaft broker registration v2             | Done    | `ClusterMembershipHandler` (62, 63) |
 | KIP-903 | Fetch v15 (replicaId removed)            | Done    | `FetchRequest.Reader` flexible-version parsing |
 | KIP-932 | Share Groups (queue-style)               | Done    | `ShareGroupApiHandler`, `ShareGroupCoordinator`, `Kip932WireTests` |
 | KIP-936 | SASL/OAUTHBEARER on the wire             | Done    | `OAuthBearerAuthenticator` + `JwksTokenValidator`, wired into `SaslAuthenticator`; OIDC discovery + direct JWKS, audience/issuer/principal-claim configurable; 12 unit tests + 5 integration tests with an in-process IdP fixture. |

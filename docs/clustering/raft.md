@@ -39,11 +39,14 @@ flowchart TB
 
 | API | Key | Description |
 |-----|-----|-------------|
-| Vote | 52 | Leader election voting |
-| BeginQuorumEpoch | 53 | Start new leader term |
-| EndQuorumEpoch | 54 | End leader term |
 | DescribeQuorum | 55 | Query quorum state |
-| FetchSnapshot | 59 | Fetch metadata snapshot |
+| AddRaftVoter | 80 | Add a voter |
+| RemoveRaftVoter | 81 | Remove a voter |
+| UpdateRaftVoter | 82 | Change a voter's endpoints |
+
+These are what an admin client asks of the quorum. The brokers elect the leader and replicate the metadata log in
+Surgewave's own protocol on the replication port; Kafka's Vote, BeginQuorumEpoch, EndQuorumEpoch and FetchSnapshot
+are not taken, so a Kafka controller cannot join.
 
 ### Describing the quorum
 

@@ -197,13 +197,13 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
             position += clientIdLength;
         }
 
-        // A version the broker does not advertise is not read further: neither the rest of its header nor its body
+        // A version the broker does not take is not read further: neither the rest of its header nor its body
         // has a layout the broker knows (#322, KAFKA-21160). ApiVersions is the one exception, answered in version 0
         // with what the broker takes, so that a newer client can find a version both know.
-        if (apiKey != ApiKey.ApiVersions && ProtocolVersions.TryGetAdvertised(apiKey, out var advertised)
-            && (apiVersion < advertised.Min || apiVersion > advertised.Max))
+        if (apiKey != ApiKey.ApiVersions && ProtocolVersions.TryGetTaken(apiKey, out var taken)
+            && (apiVersion < taken.Min || apiVersion > taken.Max))
         {
-            throw new UnsupportedApiVersionException(apiKey, apiVersion, advertised);
+            throw new UnsupportedApiVersionException(apiKey, apiVersion, taken);
         }
 
         // Check if this request uses a flexible header (v2+) which has tagged fields.
@@ -330,7 +330,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
             ApiKey.AlterClientQuotas => ReadAlterClientQuotasRequest(reader, apiVersion, correlationId, clientId),
 
             // Replication / Leader Epoch
-            ApiKey.OffsetForLeaderEpoch => ReadOffsetForLeaderEpochRequest(reader, apiVersion, correlationId, clientId),
 
             // Transaction coordinator (inter-broker)
             ApiKey.WriteTxnMarkers => ReadWriteTxnMarkersRequest(reader, apiVersion, correlationId, clientId),
@@ -354,26 +353,18 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
             ApiKey.AlterUserScramCredentials => ReadAlterUserScramCredentialsRequest(reader, apiVersion, correlationId, clientId),
 
             // KRaft quorum protocol
-            ApiKey.Vote => ReadVoteRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.BeginQuorumEpoch => ReadBeginQuorumEpochRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.EndQuorumEpoch => ReadEndQuorumEpochRequest(reader, apiVersion, correlationId, clientId),
             ApiKey.DescribeQuorum => ReadDescribeQuorumRequest(reader, apiVersion, correlationId, clientId),
 
             // KRaft broker-controller APIs
             ApiKey.AlterPartition => ReadAlterPartitionRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.UpdateFeatures => ReadUpdateFeaturesRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.Envelope => ReadEnvelopeRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.FetchSnapshot => ReadFetchSnapshotRequest(reader, apiVersion, correlationId, clientId),
             ApiKey.DescribeCluster => DescribeClusterRequest.ReadFrom(reader, apiVersion, correlationId, clientId),
             ApiKey.DescribeProducers => ReadDescribeProducersRequest(reader, apiVersion, correlationId, clientId),
             ApiKey.BrokerRegistration => ReadBrokerRegistrationRequest(reader, apiVersion, correlationId, clientId),
             ApiKey.BrokerHeartbeat => ReadBrokerHeartbeatRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.UnregisterBroker => ReadUnregisterBrokerRequest(reader, apiVersion, correlationId, clientId),
 
             // Transaction introspection
             ApiKey.DescribeTransactions => ReadDescribeTransactionsRequest(reader, apiVersion, correlationId, clientId),
             ApiKey.ListTransactions => ReadListTransactionsRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.AllocateProducerIds => ReadAllocateProducerIdsRequest(reader, apiVersion, correlationId, clientId),
 
             // KIP-848: Next-gen consumer group protocol
             ApiKey.ConsumerGroupHeartbeat => ReadConsumerGroupHeartbeatRequest(reader, apiVersion, correlationId, clientId),
@@ -384,7 +375,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
             ApiKey.PushTelemetry => ReadPushTelemetryRequest(reader, apiVersion, correlationId, clientId),
 
             // JBOD / directory assignment
-            ApiKey.AssignReplicasToDirs => ReadAssignReplicasToDirsRequest(reader, apiVersion, correlationId, clientId),
 
             // Config resources
             ApiKey.ListConfigResources => ReadListConfigResourcesRequest(reader, apiVersion, correlationId, clientId),
@@ -402,11 +392,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
             ApiKey.DeleteShareGroupOffsets => ReadDeleteShareGroupOffsetsRequest(reader, apiVersion, correlationId, clientId),
 
             // KIP-932: Share Group State (inter-broker)
-            ApiKey.InitializeShareGroupState => ReadInitializeShareGroupStateRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.ReadShareGroupState => ReadReadShareGroupStateRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.WriteShareGroupState => ReadWriteShareGroupStateRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.DeleteShareGroupState => ReadDeleteShareGroupStateRequest(reader, apiVersion, correlationId, clientId),
-            ApiKey.ReadShareGroupStateSummary => ReadReadShareGroupStateSummaryRequest(reader, apiVersion, correlationId, clientId),
 
             // KIP-853: Dynamic Raft Voters (Kafka 4.1)
             ApiKey.AddRaftVoter => ReadAddRaftVoterRequest(reader, apiVersion, correlationId, clientId),
@@ -418,7 +403,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
             ApiKey.StreamsGroupDescribe => ReadStreamsGroupDescribeRequest(reader, apiVersion, correlationId, clientId),
 
             // Controller Registration (KRaft)
-            ApiKey.ControllerRegistration => ReadControllerRegistrationRequest(reader, apiVersion, correlationId, clientId),
 
             _ => throw new NotSupportedException($"API key {apiKey} is not supported")
         };
@@ -551,16 +535,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
         return IncrementalAlterConfigsRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
     }
 
-    private static OffsetForLeaderEpochRequest ReadOffsetForLeaderEpochRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return OffsetForLeaderEpochRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
     private static WriteTxnMarkersRequest ReadWriteTxnMarkersRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         var stream = (MemoryStream)reader.BaseStream;
@@ -651,36 +625,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
         return AlterUserScramCredentialsRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
     }
 
-    private static VoteRequest ReadVoteRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return VoteRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
-    private static BeginQuorumEpochRequest ReadBeginQuorumEpochRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return BeginQuorumEpochRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
-    private static EndQuorumEpochRequest ReadEndQuorumEpochRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return EndQuorumEpochRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
     private static DescribeQuorumRequest ReadDescribeQuorumRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         var stream = (MemoryStream)reader.BaseStream;
@@ -699,36 +643,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
 
         var protocolReader = new KafkaProtocolReader(remainingBytes);
         return AlterPartitionRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
-    private static UpdateFeaturesRequest ReadUpdateFeaturesRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return UpdateFeaturesRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
-    private static EnvelopeRequest ReadEnvelopeRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return EnvelopeRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
-    private static FetchSnapshotRequest ReadFetchSnapshotRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return FetchSnapshotRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
     }
 
     private static DescribeProducersRequest ReadDescribeProducersRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
@@ -761,16 +675,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
         return BrokerHeartbeatRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
     }
 
-    private static UnregisterBrokerRequest ReadUnregisterBrokerRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return UnregisterBrokerRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
     private static DescribeTransactionsRequest ReadDescribeTransactionsRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         var stream = (MemoryStream)reader.BaseStream;
@@ -789,16 +693,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
 
         var protocolReader = new KafkaProtocolReader(remainingBytes);
         return ListTransactionsRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
-    private static AllocateProducerIdsRequest ReadAllocateProducerIdsRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return AllocateProducerIdsRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
     }
 
     private static ConsumerGroupHeartbeatRequest ReadConsumerGroupHeartbeatRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
@@ -839,16 +733,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
 
         var protocolReader = new KafkaProtocolReader(remainingBytes);
         return PushTelemetryRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
-    }
-
-    private static AssignReplicasToDirsRequest ReadAssignReplicasToDirsRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingSize = (int)(stream.Length - stream.Position);
-        var remainingBytes = reader.ReadBytes(remainingSize);
-
-        var protocolReader = new KafkaProtocolReader(remainingBytes);
-        return AssignReplicasToDirsRequest.ReadFrom(protocolReader, apiVersion, correlationId, clientId);
     }
 
     private static ListConfigResourcesRequest ReadListConfigResourcesRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
@@ -922,41 +806,6 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
     }
 
     // KIP-932: Share Group State (inter-broker)
-    private static InitializeShareGroupStateRequest ReadInitializeShareGroupStateRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingBytes = reader.ReadBytes((int)(stream.Length - stream.Position));
-        return InitializeShareGroupStateRequest.ReadFrom(new KafkaProtocolReader(remainingBytes), apiVersion, correlationId, clientId);
-    }
-
-    private static ReadShareGroupStateRequest ReadReadShareGroupStateRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingBytes = reader.ReadBytes((int)(stream.Length - stream.Position));
-        return ReadShareGroupStateRequest.ReadFrom(new KafkaProtocolReader(remainingBytes), apiVersion, correlationId, clientId);
-    }
-
-    private static WriteShareGroupStateRequest ReadWriteShareGroupStateRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingBytes = reader.ReadBytes((int)(stream.Length - stream.Position));
-        return WriteShareGroupStateRequest.ReadFrom(new KafkaProtocolReader(remainingBytes), apiVersion, correlationId, clientId);
-    }
-
-    private static DeleteShareGroupStateRequest ReadDeleteShareGroupStateRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingBytes = reader.ReadBytes((int)(stream.Length - stream.Position));
-        return DeleteShareGroupStateRequest.ReadFrom(new KafkaProtocolReader(remainingBytes), apiVersion, correlationId, clientId);
-    }
-
-    private static ReadShareGroupStateSummaryRequest ReadReadShareGroupStateSummaryRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingBytes = reader.ReadBytes((int)(stream.Length - stream.Position));
-        return ReadShareGroupStateSummaryRequest.ReadFrom(new KafkaProtocolReader(remainingBytes), apiVersion, correlationId, clientId);
-    }
-
     // KIP-853: Dynamic Raft Voters
     private static AddRaftVoterRequest ReadAddRaftVoterRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
@@ -995,10 +844,4 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
     }
 
     // Controller Registration (KRaft)
-    private static ControllerRegistrationRequest ReadControllerRegistrationRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
-    {
-        var stream = (MemoryStream)reader.BaseStream;
-        var remainingBytes = reader.ReadBytes((int)(stream.Length - stream.Position));
-        return ControllerRegistrationRequest.ReadFrom(new KafkaProtocolReader(remainingBytes), apiVersion, correlationId, clientId);
-    }
 }

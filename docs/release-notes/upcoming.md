@@ -434,6 +434,18 @@ registered or are fenced, more replicas than brokers, a topic the cluster has an
 answer names the partition count and replication factor the topic would get. A broker in controlled shutdown is given no
 new partition to lead, and an assignment that names it alone is refused by the controller, as Kafka's does.
 
+### Every Kafka request is held to a version the broker reads (#327)
+
+An API the broker takes without advertising it was read whatever its version. Each now has a range, held like the
+advertised ones and checked field by field against Kafka's message schemas: WriteTxnMarkers 1-2, AlterPartition 0-3,
+BrokerRegistration 0-4, BrokerHeartbeat 0-2 and UpdateRaftVoter 0. The check found AlterPartition 2 and 3 and
+WriteTxnMarkers 2 laid out differently from Kafka's; they are Kafka's now. AlterPartition's answer carries the ISR in
+every version, which a version below 3 answered as empty.
+
+APIs that had a reader and no handler are not read any more, and neither are Vote, BeginQuorumEpoch, EndQuorumEpoch
+and FetchSnapshot: no broker sends them, and the layouts were not Kafka's. The connection is closed, as for any API the
+broker does not have. Their request and response types are gone from `Kuestenlogik.Surgewave.Protocol.Kafka`.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

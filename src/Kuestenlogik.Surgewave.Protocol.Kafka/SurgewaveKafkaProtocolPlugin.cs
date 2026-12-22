@@ -234,7 +234,6 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             var raftApiHandler = new RaftApiHandler(
                 sp.GetRequiredService<IBrokerConfigView>(),
                 sp.GetService<RaftNode>(),
-                sp.GetService<RaftPersistence>(),
                 sp.GetRequiredService<ClusterState>(),
                 sp.GetRequiredService<ILogger<RaftApiHandler>>());
 

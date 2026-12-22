@@ -120,9 +120,7 @@ public sealed partial class InterBrokerApiHandler : IKafkaRequestHandler
                     ErrorCode = ErrorCode.None,
                     LeaderId = updated.LeaderBrokerId,
                     LeaderEpoch = updated.LeaderEpoch,
-                    IsrWithEpochs = updated.Isr
-                        .Select(id => new AlterPartitionResponse.BrokerState { BrokerId = id, BrokerEpoch = -1 })
-                        .ToList(),
+                    Isr = [.. updated.Isr],
                     PartitionEpoch = updated.LeaderEpoch
                 });
             }
@@ -151,7 +149,7 @@ public sealed partial class InterBrokerApiHandler : IKafkaRequestHandler
         ErrorCode = errorCode,
         LeaderId = -1,
         LeaderEpoch = p.LeaderEpoch,
-        IsrWithEpochs = isr.Select(id => new AlterPartitionResponse.BrokerState { BrokerId = id, BrokerEpoch = -1 }).ToList(),
+        Isr = isr,
         PartitionEpoch = p.PartitionEpoch
     };
 

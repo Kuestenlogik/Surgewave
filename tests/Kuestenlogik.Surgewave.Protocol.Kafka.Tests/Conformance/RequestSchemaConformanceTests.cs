@@ -6,7 +6,7 @@ using Xunit;
 namespace Kuestenlogik.Surgewave.Protocol.Kafka.Tests.Conformance;
 
 /// <summary>
-/// Every request the broker advertises, at every advertised version, written as Kafka's message schema declares it
+/// Every request the broker takes, at every version it takes, written as Kafka's message schema declares it
 /// (KafkaSchemas/, Kafka 46dc4b51f7) and parsed by the broker (#195). The parse must succeed and every field the
 /// request type exposes must hold the value that was written. Hand-written codecs drifted from the schemas in
 /// exactly this way — a field left out, a tagged field read as a fixed one, a header misread — and only a client
@@ -28,18 +28,24 @@ public sealed partial class RequestSchemaConformanceTests
 
     internal static KafkaMessageSchema SchemaOf(ApiKey api) => RequestSchemas[(short)api];
 
-    /// <summary>Every advertised (API, version) that Kafka's schema defines.</summary>
+    /// <summary>
+    /// WriteTxnMarkers 1, which a Surgewave broker before v0.4.0 sends in a layout that is not Kafka's;
+    /// <see cref="WriteTxnMarkersWireTests"/> holds that one.
+    /// </summary>
+    internal static bool IsLaidOutAsOlderBrokersSendIt(ApiKey api, short version) => api == ApiKey.WriteTxnMarkers && version == 1;
+
+    /// <summary>Every (API, version) the broker takes, advertised or not (#327), that Kafka's schema defines.</summary>
     public static TheoryData<string, short, short> AdvertisedRequests()
     {
         var data = new TheoryData<string, short, short>();
-        foreach (var api in ApiVersionsResponse.CreateDefault(0, 3).ApiVersions)
+        foreach (var api in ProtocolVersions.Advertised.Concat(ProtocolVersions.Unadvertised))
         {
-            if (!RequestSchemas.TryGetValue(api.ApiKey, out var schema))
+            if (!RequestSchemas.TryGetValue((short)api.ApiKey, out var schema))
                 continue;
-            for (var version = api.MinVersion; version <= api.MaxVersion; version++)
+            for (var version = api.Min; version <= api.Max; version++)
             {
-                if (schema.ValidVersions.Contains(version))
-                    data.Add(schema.Name, api.ApiKey, version);
+                if (schema.ValidVersions.Contains(version) && !IsLaidOutAsOlderBrokersSendIt(api.ApiKey, version))
+                    data.Add(schema.Name, (short)api.ApiKey, version);
             }
         }
         return data;
@@ -87,6 +93,7 @@ public sealed partial class RequestSchemaConformanceTests
         ["AddPartitionsToTxnRequest: V3AndBelowProducerId"] = "exposed as ProducerId",
         ["AddPartitionsToTxnRequest: V3AndBelowProducerEpoch"] = "exposed as ProducerEpoch",
         ["AddPartitionsToTxnRequest: V3AndBelowTopics"] = "exposed as Topics",
+        ["WriteTxnMarkersRequest: Markers.Topics.Name"] = "exposed as Topic",
         ["AlterReplicaLogDirsRequest: Dirs.Topics.Name"] = "exposed as Topic",
         ["CreateAclsRequest: Creations.ResourcePatternType"] = "exposed as PatternType",
         ["CreatePartitionsRequest: Topics.Assignments.BrokerIds"] = "read into the assignment list",

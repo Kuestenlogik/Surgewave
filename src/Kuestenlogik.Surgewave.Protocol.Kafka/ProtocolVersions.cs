@@ -6,12 +6,12 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka;
 public readonly record struct ApiVersionRange(ApiKey ApiKey, short Min, short Max);
 
 /// <summary>
-/// A request in a version of its API the broker does not advertise (#322). Its body is not read — the layout of a
+/// A request in a version of its API the broker does not take (#322). Its body is not read — the layout of a
 /// version the broker does not know is not known either — and, as with Kafka's broker, its connection is closed.
 /// </summary>
-public sealed class UnsupportedApiVersionException(ApiKey apiKey, short apiVersion, ApiVersionRange advertised)
+public sealed class UnsupportedApiVersionException(ApiKey apiKey, short apiVersion, ApiVersionRange taken)
     : Exception(
-        $"{apiKey} request in version {apiVersion}: this broker takes versions {advertised.Min} to {advertised.Max}")
+        $"{apiKey} request in version {apiVersion}: this broker takes versions {taken.Min} to {taken.Max}")
 {
     public ApiKey ApiKey { get; } = apiKey;
 
@@ -32,8 +32,7 @@ public static class ProtocolVersions
     /// <remarks>
     /// The ranges were literals in the ApiVersions answer and nothing else knew them: a request above its API's
     /// maximum was read with the newest layout the broker has, which for a version with new fields reads them as
-    /// something else. An API the broker answers without advertising it — the inter-broker and Raft APIs — is not
-    /// in the table and is not held against it.
+    /// something else. An API the broker answers without advertising it is in <see cref="Unadvertised"/>.
     /// </remarks>
     public static IReadOnlyList<ApiVersionRange> Advertised { get; } =
     [
@@ -150,8 +149,29 @@ public static class ProtocolVersions
         new(ApiKey.StreamsGroupDescribe, 0, 0),  // Kafka: 0-1
     ];
 
+    /// <summary>
+    /// The versions of each API this broker takes without telling a client of it (#327): what brokers ask of one
+    /// another. A request for one of them is held against its range like any other. An API in neither table is not
+    /// taken at all.
+    /// </summary>
+    /// <remarks>
+    /// Kafka has most of these on its controller listener alone. Surgewave's brokers speak their own protocol to each
+    /// other; a cluster with a broker that does not know it yet reports ISR changes (AlterPartition 1) and writes
+    /// transaction markers (WriteTxnMarkers 1) in Kafka's. The metadata log is replicated in Surgewave's protocol only:
+    /// Vote, BeginQuorumEpoch, EndQuorumEpoch and FetchSnapshot are not taken.
+    /// </remarks>
+    public static IReadOnlyList<ApiVersionRange> Unadvertised { get; } =
+    [
+        new(ApiKey.WriteTxnMarkers, 1, 2),  // Kafka: 1-2; 1 is laid out as a Surgewave broker before v0.4.0 sends it
+        new(ApiKey.AlterPartition, 0, 3),  // Kafka: 2-3; 0-1 name the topic, which is what a Surgewave broker sends
+        new(ApiKey.BrokerRegistration, 0, 4),  // Kafka: 0-4
+        new(ApiKey.BrokerHeartbeat, 0, 2),  // Kafka: 0-2
+        new(ApiKey.UpdateRaftVoter, 0, 0),  // Kafka: 0
+    ];
+
     // Indexed by API key: the request path asks for every request.
     private static readonly ApiVersionRange?[] s_advertisedByKey = IndexByKey(Advertised);
+    private static readonly ApiVersionRange?[] s_takenByKey = IndexByKey([.. Advertised, .. Unadvertised]);
 
     private static ApiVersionRange?[] IndexByKey(IReadOnlyList<ApiVersionRange> ranges)
     {
@@ -165,9 +185,19 @@ public static class ProtocolVersions
     /// The versions of <paramref name="apiKey"/> the broker advertises, where it advertises the API.
     /// </summary>
     public static bool TryGetAdvertised(ApiKey apiKey, out ApiVersionRange range)
+        => TryGet(s_advertisedByKey, apiKey, out range);
+
+    /// <summary>
+    /// The versions of <paramref name="apiKey"/> the broker reads, advertised or not; false for an API it does not
+    /// take.
+    /// </summary>
+    public static bool TryGetTaken(ApiKey apiKey, out ApiVersionRange range)
+        => TryGet(s_takenByKey, apiKey, out range);
+
+    private static bool TryGet(ApiVersionRange?[] byKey, ApiKey apiKey, out ApiVersionRange range)
     {
         var key = (short)apiKey;
-        if (key >= 0 && key < s_advertisedByKey.Length && s_advertisedByKey[key] is { } found)
+        if (key >= 0 && key < byKey.Length && byKey[key] is { } found)
         {
             range = found;
             return true;
