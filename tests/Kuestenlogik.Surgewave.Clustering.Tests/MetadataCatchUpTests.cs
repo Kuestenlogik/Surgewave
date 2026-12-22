@@ -503,10 +503,6 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
         public List<long> Applied { get; } = [];
 
         public void Apply(RaftLogEntry entry) => Applied.Add(entry.Index);
-
-        public Task<byte[]> CreateSnapshotAsync(CancellationToken ct) => Task.FromResult(Array.Empty<byte>());
-
-        public Task RestoreFromSnapshotAsync(byte[] snapshot, CancellationToken ct) => Task.CompletedTask;
     }
 
     /// <summary>The other voters of a quorum, none of them running: every request to them fails.</summary>

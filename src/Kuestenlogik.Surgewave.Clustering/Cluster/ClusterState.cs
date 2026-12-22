@@ -109,7 +109,6 @@ public sealed class ClusterState
     /// <summary>
     /// The cluster id committed to the metadata log (#203), or <c>null</c> while this broker has not applied it.
     /// </summary>
-    /// <remarks>Written once in a cluster's life, so <see cref="Clear"/> keeps it.</remarks>
     public string? ClusterId => Volatile.Read(ref _clusterId);
 
     /// <summary>Completes with the committed cluster id once this broker has applied it.</summary>
@@ -533,12 +532,6 @@ public sealed class ClusterState
         _topicsChanged.Notify();
         _partitionsChanged.Notify();
         return before;
-
-        static void Replace(List<int> list, IReadOnlyList<int> with)
-        {
-            list.Clear();
-            list.AddRange(with);
-        }
     }
 
     /// <summary>The partitions whose replicas are being moved, each as one consistent copy (#249).</summary>
@@ -716,30 +709,45 @@ public sealed class ClusterState
     }
 
     /// <summary>
-    /// Clear all cluster state (for snapshot restoration).
+    /// Gives the partition the state a snapshot of the metadata log says it has (#354): its leader and epoch, its replicas
+    /// and those in sync. What this broker knows of the partition's log stays.
     /// </summary>
-    public void Clear()
+    /// <returns>Its replicas, leader and leader epoch from before; none, -1 and 0 for a partition that was not known.</returns>
+    public (IReadOnlyList<int> Replicas, int Leader, int LeaderEpoch) TakePartition(
+        TopicPartition tp, int leader, int leaderEpoch, IReadOnlyList<int> replicas, IReadOnlyList<int> isr, int minIsr,
+        IReadOnlyList<int> adding, IReadOnlyList<int> removing)
     {
+        (IReadOnlyList<int>, int, int) before;
         lock (_stateLock)
         {
-            // Nesting order is always _stateLock -> _brokerLock (no mutator takes _brokerLock then
-            // _stateLock), so this cannot deadlock the broker-write path.
-            lock (_brokerLock)
-                _brokers.Clear();
-            _topics.Clear();
-            _partitionStates.Clear();
-            _groupConfigs.Clear();
-            ControllerId = -1;
-            ControllerEpoch = 0;
+            var state = GetOrCreatePartitionState(tp);
+            before = ([.. state.Replicas], state.LeaderBrokerId, state.LeaderEpoch);
+            state.LeaderBrokerId = leader;
+            state.LeaderEpoch = leaderEpoch;
+            state.MinInSyncReplicas = minIsr;
+            Replace(state.Replicas, replicas);
+            Replace(state.Isr, isr);
+            Replace(state.AddingReplicas, adding);
+            Replace(state.RemovingReplicas, removing);
+            state.OfflineReplicas.RemoveAll(broker => !replicas.Contains(broker));
         }
+        _topicsChanged.Notify();
+        _partitionsChanged.Notify();
+        return before;
     }
 
     /// <summary>
-    /// Set partition state directly (for snapshot restoration).
+    /// Set partition state directly.
     /// </summary>
     public void SetPartitionState(TopicPartition tp, PartitionState state)
     {
         _partitionStates[tp] = state;
+    }
+
+    private static void Replace(List<int> list, IReadOnlyList<int> with)
+    {
+        list.Clear();
+        list.AddRange(with);
     }
 }
 

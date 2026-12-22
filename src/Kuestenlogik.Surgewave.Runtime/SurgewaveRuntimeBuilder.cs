@@ -48,6 +48,8 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     private int _raftElectionTimeoutMaxMs = 300;
     private int _raftHeartbeatIntervalMs = 50;
     private int _raftPeerDiscoveryTimeoutSeconds = 30;
+    private int _raftSnapshotEntries = 10000;
+    private int _raftSnapshotRetainedEntries = 1000;
     private int _heartbeatIntervalMs = 3000;
     private int _heartbeatTimeoutMs = 10000;
     private bool _enableSasl = false;
@@ -402,6 +404,20 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     }
 
     /// <summary>
+    /// Sets how often a snapshot takes the place of the first entries of the metadata log.
+    /// </summary>
+    /// <param name="entries">How many entries are applied between two snapshots; 0 takes none. Default: 10000.</param>
+    /// <param name="retainedEntries">How many of the entries a snapshot covers stay in the log. Default: 1000.</param>
+    public SurgewaveRuntimeBuilder WithRaftSnapshots(int entries, int retainedEntries = 1000)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(entries);
+        ArgumentOutOfRangeException.ThrowIfNegative(retainedEntries);
+        _raftSnapshotEntries = entries;
+        _raftSnapshotRetainedEntries = retainedEntries;
+        return this;
+    }
+
+    /// <summary>
     /// Sets the cluster heartbeat interval.
     /// </summary>
     public SurgewaveRuntimeBuilder WithHeartbeatInterval(int intervalMs)
@@ -571,6 +587,8 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
         RaftElectionTimeoutMaxMs = _raftElectionTimeoutMaxMs,
         RaftHeartbeatIntervalMs = _raftHeartbeatIntervalMs,
         RaftPeerDiscoveryTimeoutSeconds = _raftPeerDiscoveryTimeoutSeconds,
+        RaftSnapshotEntries = _raftSnapshotEntries,
+        RaftSnapshotRetainedEntries = _raftSnapshotRetainedEntries,
         HeartbeatIntervalMs = _heartbeatIntervalMs,
         HeartbeatTimeoutMs = _heartbeatTimeoutMs,
         EnableSasl = _enableSasl,

@@ -237,26 +237,6 @@ public sealed class ReassignmentThroughTheLogTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AMoveIsPartOfTheSnapshotOfTheMetadata()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await TakeOfficeAsync(ct);
-        GivenThePartition(replicas: [Self], isr: [Self]);
-        Assert.Equal(ClusterRpcStatus.None, await _moves.ReassignAsync(Tp, [7], ct));
-
-        var restored = new ClusterState();
-        var machine = new MetadataStateMachine(
-            NullLogger<MetadataStateMachine>.Instance, restored, TestRaftNode.NewMembership(_config, restored));
-        await machine.RestoreFromSnapshotAsync(await new MetadataStateMachine(
-            NullLogger<MetadataStateMachine>.Instance, _state, TestRaftNode.NewMembership(_config, _state)).CreateSnapshotAsync(ct), ct);
-
-        var move = Assert.Single(restored.PartitionsInReassignment());
-        Assert.Equal([7], move.Adding);
-        Assert.Equal([Self], move.Removing);
-        Assert.Equal([7], move.Target);
-    }
-
-    [Fact]
     public async Task ABrokerTakenOutDeletesItsLogLater_UnlessItIsAReplicaAgain()
     {
         var ct = TestContext.Current.CancellationToken;

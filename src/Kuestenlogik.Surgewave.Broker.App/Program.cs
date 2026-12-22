@@ -519,6 +519,8 @@ builder.Services.AddSingleton(sp =>
         brokerMinFencedDwellMs: c.BrokerMinFencedDwellMs,
         raftIsolationTimeoutMs: c.RaftIsolationTimeoutMs,
         raftVoterChangeTimeoutMs: c.RaftVoterChangeTimeoutMs,
+        raftSnapshotEntries: c.RaftSnapshotEntries,
+        raftSnapshotRetainedEntries: c.RaftSnapshotRetainedEntries,
         raftConnectTimeoutMs: c.RaftConnectTimeoutMs,
         raftRequestTimeoutMs: c.RaftRequestTimeoutMs,
         // The HTTP endpoints too: a broker passes requests for the Connect worker on to the one that runs it (#282).

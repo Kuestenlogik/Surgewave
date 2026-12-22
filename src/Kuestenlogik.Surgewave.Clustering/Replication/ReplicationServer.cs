@@ -315,6 +315,7 @@ public sealed partial class ReplicationServer : IAsyncDisposable
             RequestVoteApiKey => ParseRequestVoteRequest(data, offset, correlationId), // Raft RequestVote
             AppendEntriesApiKey => ParseAppendEntriesRequest(data, offset, correlationId), // Raft AppendEntries
             PreVoteApiKey => ParsePreVoteRequest(data, offset, correlationId), // Raft PreVote
+            RaftTransport.InstallSnapshotApiKey => ParseInstallSnapshotRequest(data, offset, correlationId), // Raft InstallSnapshot
             _ => new ReplicationRequest { ApiKey = apiKey, CorrelationId = correlationId }
         };
     }
@@ -432,6 +433,40 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         };
     }
 
+    private static ReplicationRequest ParseInstallSnapshotRequest(byte[] data, int offset, int correlationId)
+    {
+        var term = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset));
+        var leaderId = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset + 4));
+        var lastIndex = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset + 8));
+        var lastTerm = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset + 16));
+        var votersIndex = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset + 20));
+        var votersLength = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset + 28));
+        offset += 32;
+
+        RaftConfiguration? voters = null;
+        if (votersLength >= 0)
+        {
+            voters = VoterSetEntry.Decode(data.AsSpan(offset, votersLength).ToArray());
+            offset += votersLength;
+        }
+
+        var totalLength = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset));
+        var position = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset + 4));
+        var length = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset + 8));
+        offset += 12;
+        if (totalLength < 0 || position < 0)
+            throw new InvalidDataException($"A piece of a snapshot at {position} of {totalLength} bytes is not one.");
+
+        return new ReplicationRequest
+        {
+            ApiKey = RaftTransport.InstallSnapshotApiKey,
+            CorrelationId = correlationId,
+            ReceiverId = ReadReceiver(data, offset + length),
+            InstallSnapshotRequest = new InstallSnapshotRequest(
+                term, leaderId, lastIndex, lastTerm, votersIndex, voters, totalLength, position, data.AsMemory(offset, length))
+        };
+    }
+
     private static ReplicationRequest ParseHeartbeatRequest(byte[] data, int offset, int correlationId)
     {
         var request = new ReplicationRequest
@@ -541,6 +576,7 @@ public sealed partial class ReplicationServer : IAsyncDisposable
             RequestVoteApiKey => await HandleRequestVoteAsync(request, ct),
             AppendEntriesApiKey => await HandleAppendEntriesAsync(request, ct),
             PreVoteApiKey => await HandlePreVoteAsync(request, ct),
+            RaftTransport.InstallSnapshotApiKey => await HandleInstallSnapshotAsync(request, ct),
             _ => BuildErrorResponse(request.CorrelationId, ClusterRpcStatus.UnsupportedVersion)
         };
     }
@@ -576,6 +612,22 @@ public sealed partial class ReplicationServer : IAsyncDisposable
 
         var response = await _raftNode.HandlePreVoteAsync(request.PreVoteRequest, ct);
         return SerializePreVoteResponse(request.CorrelationId, response);
+    }
+
+    private async Task<PooledFrame> HandleInstallSnapshotAsync(ReplicationRequest request, CancellationToken ct)
+    {
+        if (_raftNode == null || request.InstallSnapshotRequest == null)
+        {
+            return BuildErrorResponse(request.CorrelationId, ClusterRpcStatus.Unknown);
+        }
+
+        var response = await _raftNode.HandleInstallSnapshotAsync(request.InstallSnapshotRequest, ct);
+        var frame = NewFrame(12, out var o);
+        var span = frame.Span;
+        BinaryPrimitives.WriteInt32BigEndian(span[o..], request.CorrelationId);
+        BinaryPrimitives.WriteInt32BigEndian(span[(o + 4)..], response.Term);
+        BinaryPrimitives.WriteInt32BigEndian(span[(o + 8)..], response.Received);
+        return frame;
     }
 
     private static PooledFrame SerializePreVoteResponse(int correlationId, PreVoteResponse response)
@@ -827,4 +879,5 @@ internal sealed class ReplicationRequest
     public RequestVoteRequest? RequestVoteRequest { get; set; }
     public AppendEntriesRequest? AppendEntriesRequest { get; set; }
     public PreVoteRequest? PreVoteRequest { get; set; }
+    public InstallSnapshotRequest? InstallSnapshotRequest { get; set; }
 }

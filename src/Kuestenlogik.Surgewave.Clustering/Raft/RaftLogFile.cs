@@ -15,6 +15,12 @@ namespace Kuestenlogik.Surgewave.Clustering.Raft;
 /// and the checksum are those of what follows them. The entry with index <c>n</c> is the <c>n</c>-th frame.
 /// </para>
 /// <para>
+/// A log whose first entries a snapshot has taken the place of (#354) says so at its start: another name, and behind it
+/// the index and the term of the last entry that is not in the file, <c>[index:8][term:4][crc32c:4]</c>. The entry
+/// behind that one is the first frame. The file is written anew where entries are dropped off its front, beside the old
+/// one, and put in its place, so that a crash leaves the one or the other whole.
+/// </para>
+/// <para>
 /// One writer, in the order of the calls: <see cref="Append"/> and <see cref="TruncateFrom"/> put their write in a
 /// queue before they return, and the task they return completes when it is on disk. A caller that holds a lock while
 /// it calls decides the order by that lock, and waits outside it. Writes that queue up while one is under way go to
@@ -41,6 +47,8 @@ internal sealed partial class RaftLogFile
 {
     private const int FrameHeaderSize = 8;
     private const int EntryHeaderSize = 24;
+    private const int NameSize = 8;
+    private const int BaseSize = 16;
 
     private readonly ILogger _logger;
     private readonly string _path;
@@ -49,6 +57,11 @@ internal sealed partial class RaftLogFile
     // The file and what is known of it. Null until the file was read: where each entry ends, by its position.
     private readonly Lock _fileLock = new();
     private List<long>? _entryEnds;
+
+    // The last entry that is not in the file any more, and where the first frame starts. Under _fileLock.
+    private long _baseIndex;
+    private int _baseTerm;
+    private int _dataStart = NameSize;
 
     private readonly Lock _queueLock = new();
     private List<Write> _queue = [];
@@ -64,6 +77,23 @@ internal sealed partial class RaftLogFile
     }
 
     private static ReadOnlySpan<byte> Format => "SWRLOG01"u8;
+
+    private static ReadOnlySpan<byte> FormatWithBase => "SWRLOG02"u8;
+
+    /// <summary>
+    /// The index and the term of the last entry a snapshot took the place of and that is not in the file; 0 and 0 where
+    /// the log starts with its first entry. Known once the log was read.
+    /// </summary>
+    public (long Index, int Term) Base
+    {
+        get
+        {
+            lock (_fileLock)
+            {
+                return (_baseIndex, _baseTerm);
+            }
+        }
+    }
 
     /// <summary>
     /// Completes when every write asked for so far is on disk, and fails if one of them failed.
@@ -100,6 +130,18 @@ internal sealed partial class RaftLogFile
     /// Removes the entry with <paramref name="index"/> and all behind it. The task completes when that is on disk.
     /// </summary>
     public Task TruncateFrom(long index) => Enqueue(new Write([], index));
+
+    /// <summary>
+    /// Drops the entries up to <paramref name="index"/>, whose entry is of <paramref name="term"/>, off the front of
+    /// the file. The task completes when that is on disk.
+    /// </summary>
+    public Task DropUpTo(long index, int term) => Enqueue(new Write([], TruncateFrom: 0, new NewBase(index, term, KeepTheRest: true)));
+
+    /// <summary>
+    /// Leaves an empty log whose next entry is the one behind <paramref name="index"/>. The task completes when that is
+    /// on disk.
+    /// </summary>
+    public Task StartBehind(long index, int term) => Enqueue(new Write([], TruncateFrom: 0, new NewBase(index, term, KeepTheRest: false)));
 
     private Task Enqueue(Write write)
     {
@@ -188,48 +230,57 @@ internal sealed partial class RaftLogFile
             entryEnds = _entryEnds!;
         }
 
+        FileStream? file = null;
+        var created = false;
         try
         {
-            using var file = new FileStream(_path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
-            var created = file.Length == 0;
-            if (created)
-                file.Write(Format);
-
-            var end = entryEnds.Count > 0 ? entryEnds[^1] : Format.Length;
-            file.Position = end;
-
             foreach (var write in writes)
             {
+                if (write.Base is { } newBase)
+                {
+                    // The file is replaced, so what was written to it so far has to be in it, and it closed.
+                    if (file is not null)
+                    {
+                        _flushToDisk(file);
+                        file.Dispose();
+                        file = null;
+                    }
+
+                    Rebase(newBase, entryEnds);
+                    continue;
+                }
+
+                file ??= OpenForWriting(entryEnds, ref created);
+
                 if (write.TruncateFrom > 0)
                 {
-                    var kept = (int)Math.Min(write.TruncateFrom - 1, entryEnds.Count);
+                    var kept = (int)Math.Clamp(write.TruncateFrom - 1 - _baseIndex, 0, entryEnds.Count);
                     if (kept == entryEnds.Count)
                         continue;
 
                     entryEnds.RemoveRange(kept, entryEnds.Count - kept);
-                    end = kept > 0 ? entryEnds[kept - 1] : Format.Length;
-                    file.SetLength(end);
-                    file.Position = end;
+                    file.SetLength(EndOf(entryEnds));
+                    file.Position = EndOf(entryEnds);
                     continue;
                 }
 
                 foreach (var entry in write.Entries)
                 {
-                    if (entry.Index != entryEnds.Count + 1)
+                    var last = _baseIndex + entryEnds.Count;
+                    if (entry.Index != last + 1)
                     {
                         throw new InvalidOperationException(
-                            $"The entry with index {entry.Index} cannot be written to '{_path}' behind the entry with index {entryEnds.Count}.");
+                            $"The entry with index {entry.Index} cannot be written to '{_path}' behind the entry with index {last}.");
                     }
 
                     var frame = Frame(entry);
                     file.Write(frame);
-                    end += frame.Length;
-                    entryEnds.Add(end);
+                    entryEnds.Add(EndOf(entryEnds) + frame.Length);
                 }
             }
 
-            _flushToDisk(file);
-
+            if (file is not null)
+                _flushToDisk(file);
             if (created)
                 DurableFile.SyncDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
         }
@@ -239,6 +290,80 @@ internal sealed partial class RaftLogFile
             _entryEnds = null;
             throw;
         }
+        finally
+        {
+            file?.Dispose();
+        }
+    }
+
+    private long EndOf(List<long> entryEnds) => entryEnds.Count > 0 ? entryEnds[^1] : _dataStart;
+
+    private FileStream OpenForWriting(List<long> entryEnds, ref bool created)
+    {
+        var file = new FileStream(_path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+        try
+        {
+            if (file.Length == 0)
+            {
+                file.Write(Format);
+                created = true;
+            }
+
+            file.Position = EndOf(entryEnds);
+            return file;
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+
+    // Writes the file anew, without the entries up to the new base.
+    private void Rebase(NewBase newBase, List<long> entryEnds)
+    {
+        if (newBase.KeepTheRest && newBase.Index <= _baseIndex)
+            return;
+
+        var dropped = newBase.KeepTheRest ? (int)Math.Min(newBase.Index - _baseIndex, entryEnds.Count) : entryEnds.Count;
+        if (newBase.KeepTheRest && _baseIndex + dropped != newBase.Index)
+        {
+            throw new InvalidOperationException(
+                $"The entries up to {newBase.Index} cannot be dropped from '{_path}', which ends with the entry {_baseIndex + entryEnds.Count}.");
+        }
+
+        var restStart = dropped > 0 ? entryEnds[dropped - 1] : _dataStart;
+        var anew = _path + ".tmp";
+        using (var target = new FileStream(anew, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            Span<byte> start = stackalloc byte[NameSize + BaseSize];
+            FormatWithBase.CopyTo(start);
+            var described = start[NameSize..];
+            BinaryPrimitives.WriteInt64LittleEndian(described, newBase.Index);
+            BinaryPrimitives.WriteInt32LittleEndian(described[8..], newBase.Term);
+            BinaryPrimitives.WriteUInt32LittleEndian(described[12..], Crc32C.Compute((ReadOnlySpan<byte>)described[..12]));
+            target.Write(start);
+
+            if (dropped < entryEnds.Count)
+            {
+                using var source = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                source.Position = restStart;
+                source.CopyTo(target);
+            }
+
+            _flushToDisk(target);
+        }
+
+        DurableFile.Replace(anew, _path);
+
+        entryEnds.RemoveRange(0, dropped);
+        var moved = NameSize + BaseSize - restStart;
+        for (var i = 0; i < entryEnds.Count; i++)
+            entryEnds[i] += moved;
+
+        _baseIndex = newBase.Index;
+        _baseTerm = newBase.Term;
+        _dataStart = NameSize + BaseSize;
     }
 
     private static byte[] Frame(RaftLogEntry entry)
@@ -263,6 +388,9 @@ internal sealed partial class RaftLogFile
     {
         var entries = new List<RaftLogEntry>();
         var entryEnds = new List<long>();
+        _baseIndex = 0;
+        _baseTerm = 0;
+        _dataStart = NameSize;
 
         if (!File.Exists(_path))
         {
@@ -285,10 +413,12 @@ internal sealed partial class RaftLogFile
             return entries;
         }
 
-        if (!bytes[..Format.Length].SequenceEqual(Format))
+        if (bytes[..NameSize].SequenceEqual(FormatWithBase))
+            ReadBase(bytes[NameSize..]);
+        else if (!bytes[..NameSize].SequenceEqual(Format))
             throw NotThisFormat();
 
-        var position = Format.Length;
+        var position = _dataStart;
         while (position < bytes.Length)
         {
             var rest = bytes[position..];
@@ -313,10 +443,11 @@ internal sealed partial class RaftLogFile
                             Data = payload[EntryHeaderSize..].ToArray(),
                         };
 
-                        if (entry.Index != entries.Count + 1)
+                        var expected = _baseIndex + entries.Count + 1;
+                        if (entry.Index != expected)
                         {
                             throw new InvalidDataException(
-                                $"The metadata log '{_path}' holds the entry with index {entry.Index} at position {entries.Count + 1}, " +
+                                $"The metadata log '{_path}' holds the entry with index {entry.Index} where the one with index {expected} belongs, " +
                                 $"at byte {position}. It is not read past that, and the node does not start on it.");
                         }
 
@@ -329,7 +460,7 @@ internal sealed partial class RaftLogFile
 
                 // Not an entry. Torn, if the write could still have been under way: it ends where the file ends, or
                 // would end past it, or the file holds nothing but zeros from here on.
-                torn = (length >= EntryHeaderSize && end >= rest.Length && !HoldsWholeEntry(rest, entries.Count + 1))
+                torn = (length >= EntryHeaderSize && end >= rest.Length && !HoldsWholeEntry(rest, _baseIndex + entries.Count + 1))
                     || rest.IndexOfAnyExcept((byte)0) < 0;
             }
 
@@ -348,6 +479,22 @@ internal sealed partial class RaftLogFile
         _entryEnds = entryEnds;
         LogLoaded(entries.Count, _path);
         return entries;
+    }
+
+    // The file was put in its place whole, so a start that cannot be read has changed since.
+    private void ReadBase(ReadOnlySpan<byte> described)
+    {
+        if (described.Length < BaseSize
+            || Crc32C.Compute(described[..12]) != BinaryPrimitives.ReadUInt32LittleEndian(described[12..]))
+        {
+            throw new InvalidDataException(
+                $"The metadata log '{_path}' is damaged at its start, where it says which entry it goes on from. It is not read, " +
+                "and the node does not start on it.");
+        }
+
+        _baseIndex = BinaryPrimitives.ReadInt64LittleEndian(described);
+        _baseTerm = BinaryPrimitives.ReadInt32LittleEndian(described[8..]);
+        _dataStart = NameSize + BaseSize;
     }
 
     /// <summary>
@@ -405,7 +552,10 @@ internal sealed partial class RaftLogFile
         $"'{_path}' is not a metadata log this version reads: it does not start with the format's name. A log written " +
         "by a version before 0.7.0 has no such start and is not read.");
 
-    private sealed record Write(RaftLogEntry[] Entries, long TruncateFrom)
+    // The last entry the file is to be without, and whether what is behind it stays.
+    private sealed record NewBase(long Index, int Term, bool KeepTheRest);
+
+    private sealed record Write(RaftLogEntry[] Entries, long TruncateFrom, NewBase? Base = null)
     {
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

@@ -54,7 +54,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
                     break;
 
                 case MetadataCommandType.TopicCreated:
-                    ApplyTopicCreated(entry.Data);
+                    ApplyTopicCreated(entry);
                     break;
 
                 case MetadataCommandType.TopicDeleted:
@@ -109,88 +109,25 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         }
     }
 
-    public Task<byte[]> CreateSnapshotAsync(CancellationToken ct)
-    {
-        var snapshot = new MetadataSnapshot
-        {
-            Brokers = _clusterState.Brokers.Values.ToList(),
-            Topics = _clusterState.Topics.Values.ToList(),
-            PartitionStates = _clusterState.PartitionStates
-                .Select(kv => new PartitionStateSnapshot
-                {
-                    Topic = kv.Key.Topic,
-                    Partition = kv.Key.Partition,
-                    State = kv.Value
-                })
-                .ToList(),
-            ControllerId = _clusterState.ControllerId,
-            ControllerEpoch = _clusterState.ControllerEpoch,
-            GroupConfigs = _clusterState.GroupConfigs.ToDictionary(
-                g => g.Key, g => new Dictionary<string, string>(g.Value, StringComparer.Ordinal), StringComparer.Ordinal),
-            ClusterId = _clusterState.ClusterId,
-        };
-
-        var json = JsonSerializer.SerializeToUtf8Bytes(snapshot, ClusteringJsonContext.Default.MetadataSnapshot);
-        return Task.FromResult(json);
-    }
-
-    public Task RestoreFromSnapshotAsync(byte[] snapshot, CancellationToken ct)
-    {
-        var data = JsonSerializer.Deserialize(snapshot, ClusteringJsonContext.Default.MetadataSnapshot);
-        if (data == null)
-            return Task.CompletedTask;
-
-        // Clear existing state
-        _clusterState.Clear();
-
-        // Restore brokers
-        foreach (var broker in data.Brokers)
-        {
-            _clusterState.AddBroker(broker);
-        }
-
-        // Restore topics
-        foreach (var topic in data.Topics)
-        {
-            _clusterState.AddTopic(topic);
-        }
-
-        // Restore partition states
-        foreach (var ps in data.PartitionStates)
-        {
-            var tp = new TopicPartition { Topic = ps.Topic, Partition = ps.Partition };
-            _clusterState.SetPartitionState(tp, ps.State);
-        }
-
-        _clusterState.ControllerId = data.ControllerId;
-        _clusterState.ControllerEpoch = data.ControllerEpoch;
-
-        foreach (var (groupId, configs) in data.GroupConfigs)
-            foreach (var (name, value) in configs)
-                _clusterState.SetGroupConfig(groupId, name, value);
-
-        if (data.ClusterId is not null)
-            _membership.ApplyReplicatedClusterId(data.ClusterId);
-
-        LogSnapshotRestored(data.Brokers.Count, data.Topics.Count, data.PartitionStates.Count);
-
-        return Task.CompletedTask;
-    }
-
     private void ApplyBrokerRegistered(RaftLogEntry entry)
     {
         var cmd = JsonSerializer.Deserialize(entry.Data, ClusteringJsonContext.Default.BrokerRegisteredCommand);
         if (cmd == null) return;
 
+        _forgotten?.Brokers.Remove(cmd.BrokerId);
+        Register(cmd, epoch: entry.Index);
+        LogBrokerRegistered(cmd.BrokerId, cmd.Host, cmd.Port);
+    }
+
+    private void Register(BrokerRegisteredCommand cmd, long epoch)
+    {
         // #72 Inc5 — in Raft mode the broker epoch is the committed log INDEX: durable, replicated and
         // strictly monotone across failover (KRaft parity), so no node-local composed mint is needed.
         // Rebuild the membership store on replay through the shared authority (UpdateBroker-merge, never
         // an AddBroker-clobber that would drop a discovered replication port). Idempotent on re-apply.
         _membership.ApplyReplicatedRegistration(
-            cmd.BrokerId, cmd.IncarnationId, epoch: entry.Index, cmd.Host, cmd.Port, cmd.Rack,
+            cmd.BrokerId, cmd.IncarnationId, epoch, cmd.Host, cmd.Port, cmd.Rack,
             cmd.InterBrokerProtocol, cmd.ReplicationPort == 0 ? null : cmd.ReplicationPort, cmd.DirectoryId, cmd.Listeners);
-
-        LogBrokerRegistered(cmd.BrokerId, cmd.Host, cmd.Port);
     }
 
     private void ApplyBrokerRemoved(byte[] data)
@@ -203,12 +140,13 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         // while its epoch bookkeeping still claimed it (#129). The membership service owns
         // both halves, exactly as it does for a registration.
         _membership.ApplyReplicatedRemoval(cmd.BrokerId);
+        _forgotten?.Brokers.Add(cmd.BrokerId);
         LogBrokerRemoved(cmd.BrokerId);
     }
 
-    private void ApplyTopicCreated(byte[] data)
+    private void ApplyTopicCreated(RaftLogEntry entry)
     {
-        var cmd = JsonSerializer.Deserialize(data, ClusteringJsonContext.Default.TopicCreatedCommand);
+        var cmd = JsonSerializer.Deserialize(entry.Data, ClusteringJsonContext.Default.TopicCreatedCommand);
         if (cmd == null) return;
 
         var topic = new TopicMetadata
@@ -218,7 +156,8 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
             PartitionCount = cmd.PartitionCount,
             ReplicationFactor = cmd.ReplicationFactor,
             Config = cmd.Config ?? [],
-            CreatedAt = DateTime.UtcNow
+            // The time it was asked for, the same on every broker and after every start.
+            CreatedAt = DateTimeOffset.FromUnixTimeMilliseconds(entry.Timestamp).UtcDateTime
         };
 
         _beingLetGo.TryRemove(cmd.Name, out _);
@@ -237,14 +176,26 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         if (_clusterState.GetTopic(cmd.Name) is not { } topic || (cmd.TopicId != Guid.Empty && cmd.TopicId != topic.TopicId))
             return;
 
-        _clusterState.RemoveTopic(cmd.Name);
+        Forget(topic);
+        LogTopicDeleted(cmd.Name);
+    }
+
+    private void Forget(TopicMetadata topic)
+    {
+        _clusterState.RemoveTopic(topic.Name);
         if (_transitions is not null)
         {
-            _beingLetGo[cmd.Name] = topic.TopicId;
-            _transitions.EnqueueTopicDeletion(cmd.Name, topic.TopicId);
-            _ = ForgetWhenLetGoAsync(_transitions, cmd.Name, topic.TopicId);
+            _beingLetGo[topic.Name] = topic.TopicId;
+            _transitions.EnqueueTopicDeletion(topic.Name, topic.TopicId);
+            _ = ForgetWhenLetGoAsync(_transitions, topic.Name, topic.TopicId);
         }
-        LogTopicDeleted(cmd.Name);
+
+        if (_forgotten is not null)
+        {
+            _forgotten.Topics.Add(new DeletedTopicImage(topic.Name, topic.TopicId));
+            if (_forgotten.Topics.Count > DeletedTopicsKept)
+                _forgotten.Topics.RemoveAt(0);
+        }
     }
 
     // The topics deleted in the log whose deletion this broker has yet to carry out. A transition of such a topic that
@@ -606,37 +557,5 @@ public sealed record ClusterIdSetCommand(string ClusterId);
 /// about: a change decided for an incarnation that has re-registered since does not touch the new one.
 /// </summary>
 public sealed record BrokerFenceChangedCommand(int BrokerId, long BrokerEpoch, bool Fenced);
-
-#endregion
-
-#region Snapshot Types
-
-/// <summary>
-/// Snapshot of all cluster metadata for Raft log compaction.
-/// </summary>
-internal sealed class MetadataSnapshot
-{
-    public List<BrokerNode> Brokers { get; set; } = [];
-    public List<TopicMetadata> Topics { get; set; } = [];
-    public List<PartitionStateSnapshot> PartitionStates { get; set; } = [];
-    public int ControllerId { get; set; }
-    public int ControllerEpoch { get; set; }
-
-    /// <summary>The groups' dynamic configs (#228), by group and name.</summary>
-    public Dictionary<string, Dictionary<string, string>> GroupConfigs { get; set; } = [];
-
-    /// <summary>The cluster's id (#203), or null before a controller wrote one.</summary>
-    public string? ClusterId { get; set; }
-}
-
-/// <summary>
-/// Partition state for snapshot.
-/// </summary>
-internal sealed class PartitionStateSnapshot
-{
-    public required string Topic { get; set; }
-    public int Partition { get; set; }
-    public required PartitionState State { get; set; }
-}
 
 #endregion

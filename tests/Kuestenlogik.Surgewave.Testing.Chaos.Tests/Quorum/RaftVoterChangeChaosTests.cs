@@ -137,17 +137,27 @@ public sealed class RaftVoterChangeChaosTests : IAsyncDisposable
     /// removed with a short time to do it in — one after another, under load. The seed fixes the steps, not when the
     /// nodes hear of each other, so a seed that failed is a place to look and not a replay.
     /// </summary>
+    /// <param name="snapshots">
+    /// Whether the nodes take a snapshot every few entries (#354), so that a node that was away finds the entries it needs
+    /// gone and one that starts has its log and its voters from a snapshot.
+    /// </param>
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
-    public async Task VotersChangeWhileLinksBreakAndNodesFail(int seed)
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(5, false)]
+    [InlineData(6, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    [InlineData(4, true)]
+    [InlineData(5, true)]
+    [InlineData(6, true)]
+    public async Task VotersChangeWhileLinksBreakAndNodesFail(int seed, bool snapshots)
     {
         var ct = TestContext.Current.CancellationToken;
-        var quorum = await StartedAsync(ct);
+        var quorum = await StartedAsync(ct, snapshots);
         await ReadyLeaderAsync(quorum, ct);
         var random = new Random(seed);
         var steps = new List<string>();
@@ -202,13 +212,28 @@ public sealed class RaftVoterChangeChaosTests : IAsyncDisposable
 
         var result = new RaftSafetyChecker().Check(quorum.Observations);
         Assert.True(result.IsValid, $"Seed {seed}, steps: {string.Join(", ", steps)}{Environment.NewLine}{result.Describe()}");
+        if (!snapshots)
+            return;
+
+        // However little got through the faults: every node has a snapshot in the place of its first entries by now.
+        for (var proposal = 0; proposal < 10; proposal++)
+            await ProposedAsync(quorum, ct);
+        await quorum.UntilAsync(() => quorum.Running.All(n => n.LogStartIndex > 1), ct);
     }
 
     private static int[] VotersOf(RaftNode node) =>
         node.VotersOfLog is { } voters ? [.. voters.Voters.Select(v => v.NodeId).Order()] : [1, 2, 3];
 
-    private async Task<RaftChaosQuorum> StartedAsync(CancellationToken ct) =>
-        _quorum = await RaftChaosQuorum.StartAsync(new RaftChaosOptions { Voters = [1, 2, 3], Observers = [4, 5], DataDirectory = _directory }, ct);
+    private async Task<RaftChaosQuorum> StartedAsync(CancellationToken ct, bool snapshots = false) =>
+        _quorum = await RaftChaosQuorum.StartAsync(
+            new RaftChaosOptions
+            {
+                Voters = [1, 2, 3],
+                Observers = [4, 5],
+                DataDirectory = _directory,
+                Configure = snapshots ? static config => (config.RaftSnapshotEntries, config.RaftSnapshotRetainedEntries) = (7, 3) : null,
+            },
+            ct);
 
     // A leader that has committed an entry of its term, which is when it takes a change of the voters.
     private static async Task<RaftNode> ReadyLeaderAsync(RaftChaosQuorum quorum, CancellationToken ct)

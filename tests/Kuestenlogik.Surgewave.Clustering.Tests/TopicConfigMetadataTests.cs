@@ -31,19 +31,23 @@ public sealed class TopicConfigMetadataTests : IAsyncDisposable
     private ReplicationTransitionQueue? _transitions;
 
     [Fact]
-    public async Task EveryBrokerReadsAChangeFromTheLogAndASnapshotKeepsIt()
+    public void EveryBrokerReadsAChangeFromTheLogAndASnapshotKeepsIt()
     {
         var state = new ClusterState();
         var machine = Machine(state);
-        machine.Apply(TopicCreated(1, "orders", replicas: [5]));
-
-        machine.Apply(Entry(2, new ConfigChangedCommand("orders", new() { ["retention.ms"] = "5000", ["segment.bytes"] = "1024" }, [])));
-        machine.Apply(Entry(3, new ConfigChangedCommand("orders", [], ["segment.bytes"])));
+        RaftLogEntry[] entries =
+        [
+            TopicCreated(1, "orders", replicas: [5]),
+            Entry(2, new ConfigChangedCommand("orders", new() { ["retention.ms"] = "5000", ["segment.bytes"] = "1024" }, [])),
+            Entry(3, new ConfigChangedCommand("orders", [], ["segment.bytes"])),
+        ];
+        foreach (var entry in entries)
+            machine.Apply(entry);
 
         Assert.Equal(new Dictionary<string, string> { ["cleanup.policy"] = "delete", ["retention.ms"] = "5000" }, state.GetTopic("orders")!.Config);
 
         var restored = new ClusterState();
-        await Machine(restored).RestoreFromSnapshotAsync(await machine.CreateSnapshotAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        Machine(restored).Restore(machine.Snapshot(null, entries));
         Assert.Equal("5000", restored.GetTopic("orders")!.Config["retention.ms"]);
     }
 

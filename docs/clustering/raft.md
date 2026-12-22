@@ -114,6 +114,8 @@ Brokers register with controller:
 | `RaftVoterChangeTimeoutMs` | 30000 | How long a change of the voters may take where the request names no time |
 | `RaftConnectTimeoutMs` | 3000 | How long a node tries to connect to another one of the quorum |
 | `RaftRequestTimeoutMs` | 5000 | How long one attempt of a request between nodes may take |
+| `RaftSnapshotEntries` | 10000 | How many applied entries lie between two snapshots of the metadata; 0 takes none and keeps the whole log |
+| `RaftSnapshotRetainedEntries` | 1000 | How many of the entries a snapshot covers stay in the log |
 | `RaftDataDirectory` | `<DataDirectory>/raft` | Raft log storage |
 | `ProcessRoles` | broker,controller | What this node does |
 | `ControllerQuorumVoters` | *(empty)* | Nodes that vote, as `id@host:port` |
@@ -175,17 +177,40 @@ voters it wins over the configured list on every node. See
 
 ## Raft Log
 
-Raft log persisted to disk:
+Every node keeps the metadata log on its own disk, under `RaftDataDirectory`:
 
 ```
 raft/
-├── log/
-│   ├── 00000000000000000000.log
-│   └── 00000000000000001000.log
-├── snapshots/
-│   └── snapshot-1000.dat
-└── metadata.json
+├── raft-log.bin                      the entries, each with a checksum
+├── raft-state.json                   the term and the vote
+└── snapshots/
+    ├── snapshot-<index>-<term>.bin   the metadata up to that entry
+    └── snapshot-<index>-<term>.bin   the one before it
 ```
+
+### Snapshots
+
+A snapshot says what the entries up to one of them say: the brokers and which of them are fenced, the topics with
+their partitions, replicas and configs, the groups' configs, the cluster's id, and the voters where the log names
+them. It takes the place of those entries, on disk and in memory, so the log does not grow for as long as the cluster
+lives and a start does not read all of it.
+
+Every node, leader or not, takes its own once it has applied `RaftSnapshotEntries` entries since the last one. It is
+made in the background from the snapshot before it and the entries since; the log is cut when the snapshot is on
+disk. The last `RaftSnapshotRetainedEntries` entries stay, so that a node that is no further behind is sent those.
+
+A node that needs an entry the leader's log does not hold any more is sent the leader's snapshot, in pieces of 1 MiB,
+and then the entries behind it. That is a node that was away for long, and one that joins a cluster. It ends up as if
+it had applied the entries: it takes over and follows its partitions, deletes what it holds of a topic that was deleted
+meanwhile, and lets go of a partition it was taken out of. A snapshot names the last 10,000 deleted topics; data of a
+topic that was deleted before those stays on the disk of a broker that was away for it, and is not served.
+
+A node whose log was cut and whose snapshot is missing or damaged does not start, since it cannot know what is
+missing. Remove its `RaftDataDirectory` and start it again to have the leader send it everything. Do that on one node
+at a time and only while the others have a majority: a voter without its log has forgotten how it voted.
+
+A log that was cut cannot be read by Surgewave 0.7 or older, and those versions cannot be sent a snapshot. Upgrade
+every node before the log grows past `RaftSnapshotEntries`, or set that to 0 until all are upgraded.
 
 ## Quorum Operations
 
