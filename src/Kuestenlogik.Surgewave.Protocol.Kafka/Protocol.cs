@@ -132,6 +132,42 @@ public abstract class KafkaRequest : IProtocolRequest
     public abstract void WriteTo(KafkaProtocolWriter writer);
 
     /// <summary>
+    /// Writes the request header in the version the API and its version call for: v1, or v2 with tagged fields where
+    /// the request is flexible (v3's tagged field where the header has a client instance id). Every request's
+    /// <see cref="WriteTo"/> begins with it.
+    /// </summary>
+    /// <remarks>
+    /// The client id is an int16-length string in every header version (RequestHeader.json, "flexibleVersions": "none"),
+    /// also ahead of a flexible body. Each request wrote its own header, 61 of them with a compact client id, which no
+    /// broker can parse (#248).
+    /// </remarks>
+    protected void WriteHeader(KafkaProtocolWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+
+        writer.WriteInt16((short)ApiKey);
+        writer.WriteInt16(ApiVersion);
+        writer.WriteInt32(CorrelationId);
+        writer.WriteString(ClientId);
+
+        // An ApiVersions request has the flexible header from version 3 on; only its response keeps the classic one.
+        var flexible = ApiKey == ApiKey.ApiVersions ? ApiVersion >= 3 : ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
+        if (!flexible)
+            return;
+
+        if (HeaderClientInstanceId is not { } instance)
+        {
+            writer.WriteVarInt(0);
+            return;
+        }
+
+        writer.WriteVarInt(1);
+        writer.WriteVarInt(0); // tag 0: ClientInstanceId
+        writer.WriteVarInt(16);
+        writer.WriteUuid(instance);
+    }
+
+    /// <summary>
     /// Serialize the request to binary format
     /// </summary>
     public byte[] Serialize()

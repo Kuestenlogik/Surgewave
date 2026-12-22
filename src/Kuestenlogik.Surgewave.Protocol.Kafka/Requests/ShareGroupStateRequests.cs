@@ -40,11 +40,7 @@ public sealed class InitializeShareGroupStateRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
 
@@ -248,11 +244,7 @@ public sealed class ReadShareGroupStateRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
 
@@ -542,11 +534,7 @@ public sealed class WriteShareGroupStateRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
 
@@ -794,11 +782,7 @@ public sealed class DeleteShareGroupStateRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
 
@@ -996,11 +980,7 @@ public sealed class ReadShareGroupStateSummaryRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
 

@@ -23,6 +23,11 @@ public sealed partial class RequestSchemaConformanceTests
         .Where(s => s.Type == "request")
         .ToDictionary(s => s.ApiKey);
 
+    /// <summary>Whether Kafka's schema for the API is among the bundled ones.</summary>
+    internal static bool HasSchema(ApiKey api) => RequestSchemas.ContainsKey((short)api);
+
+    internal static KafkaMessageSchema SchemaOf(ApiKey api) => RequestSchemas[(short)api];
+
     /// <summary>Every advertised (API, version) that Kafka's schema defines.</summary>
     public static TheoryData<string, short, short> AdvertisedRequests()
     {
@@ -116,7 +121,7 @@ public sealed partial class RequestSchemaConformanceTests
     private static partial System.Text.RegularExpressions.Regex IndexSuffix();
 
     /// <summary>Request header v1 (classic) or v2 (flexible): the client id is a classic string in both.</summary>
-    private static byte[] WithHeader(short apiKey, short version, bool flexible, byte[] body)
+    internal static byte[] WithHeader(short apiKey, short version, bool flexible, byte[] body)
     {
         var output = new MemoryStream();
         SchemaMessageEncoder.WriteInt16(output, apiKey);

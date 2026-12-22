@@ -18,21 +18,10 @@ public sealed class InitProducerIdRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        // Request body
-        if (ApiVersion >= 2)
-        {
-            writer.WriteCompactString(TransactionalId);
-        }
-        else
-        {
-            writer.WriteString(TransactionalId);
-        }
-
+        WriteHeader(writer);
+        writer.WriteString(TransactionalId, flexible);
         writer.WriteInt32(TransactionTimeoutMs);
 
         if (ApiVersion >= 3)
@@ -41,10 +30,14 @@ public sealed class InitProducerIdRequest : KafkaRequest
             writer.WriteInt16(ProducerEpoch);
         }
 
-        if (ApiVersion >= 2)
+        // v6+ (KIP-939)
+        if (ApiVersion >= 6)
         {
-            writer.WriteVarInt(0); // Tagged fields (empty)
+            writer.WriteBoolean(Enable2Pc);
+            writer.WriteBoolean(KeepPreparedTxn);
         }
+
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static InitProducerIdRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)

@@ -409,6 +409,14 @@ is not in sync or not available (`PREFERRED_LEADER_NOT_AVAILABLE`; the first in-
 an unclean one elects only where no live broker leads; everything else is `ELECTION_NOT_NEEDED`. The command names the
 partitions that needed no election and ends with exit code 1 when one could not be held.
 
+### The Kafka wire client's requests can be read by a broker (#248)
+
+The client id in the request header was written as a compact string by most encoders; it is an int16-length string in
+every header version. Many encoders also wrote the classic body under a flexible version, left out fields newer
+versions have, or wrote no header at all (`ApiVersions`, `SaslHandshake`, `SaslAuthenticate`). One shared header writer
+now serves all of them, and every advertised version of every request is written, read by the broker's own reader and
+held against Kafka's schema. A Fetch from version 15 on names a follower in the `ReplicaState` field.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

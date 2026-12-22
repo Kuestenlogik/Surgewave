@@ -70,6 +70,8 @@ public sealed partial class FetchRequest : KafkaRequest
         public required int MaxBytes { get; init; }
         /// <summary>The directory ID of the replica (v17+, KIP-858)</summary>
         public Guid ReplicaDirectoryId { get; init; }
+        /// <summary>The high watermark the replica knows (v18+, KIP-1166); <see cref="long.MaxValue"/> when it knows none</summary>
+        public long HighWatermark { get; init; } = long.MaxValue;
     }
 
     public sealed class ForgottenTopic
@@ -85,22 +87,13 @@ public sealed partial class FetchRequest : KafkaRequest
         bool usesTopicId = ApiVersion >= 13;
 
         // Request header
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-
-        if (isFlexible)
-        {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-        }
-        else
-        {
-            writer.WriteString(ClientId);
-        }
+        WriteHeader(writer);
 
         // Request body
-        writer.WriteInt32(ReplicaId);
+        // v15+ (KIP-903): the replica id left the body, a follower names itself in the ReplicaState tagged field
+        if (ApiVersion < 15)
+            writer.WriteInt32(ReplicaId);
+
         writer.WriteInt32(MaxWaitMs);
         writer.WriteInt32(MinBytes);
         writer.WriteInt32(MaxBytes);
@@ -158,19 +151,26 @@ public sealed partial class FetchRequest : KafkaRequest
 
                 writer.WriteInt32(partition.MaxBytes);
 
-                // Partition tagged fields; ReplicaDirectoryId (v17+, KIP-858) is tag 0 and written only when set
+                // Partition tagged fields, each written only when set: ReplicaDirectoryId (v17+, KIP-858) is
+                // tag 0, HighWatermark (v18+, KIP-1166) tag 1
                 if (isFlexible)
                 {
-                    if (ApiVersion >= 17 && partition.ReplicaDirectoryId != Guid.Empty)
+                    var hasDirectory = ApiVersion >= 17 && partition.ReplicaDirectoryId != Guid.Empty;
+                    var hasHighWatermark = ApiVersion >= 18 && partition.HighWatermark != long.MaxValue;
+                    writer.WriteVarInt((hasDirectory ? 1 : 0) + (hasHighWatermark ? 1 : 0));
+
+                    if (hasDirectory)
                     {
-                        writer.WriteVarInt(1);
                         writer.WriteVarInt(0);  // tag
                         writer.WriteVarInt(16); // size
                         writer.WriteUuid(partition.ReplicaDirectoryId);
                     }
-                    else
+
+                    if (hasHighWatermark)
                     {
-                        writer.WriteVarInt(0);
+                        writer.WriteVarInt(1); // tag
+                        writer.WriteVarInt(8); // size
+                        writer.WriteInt64(partition.HighWatermark);
                     }
                 }
             }
@@ -231,9 +231,14 @@ public sealed partial class FetchRequest : KafkaRequest
         // Body tagged fields (v12+: ClusterId = tag 0, ReplicaState = tag 1)
         if (isFlexible)
         {
+            // v15+ has no other place for the replica id; a consumer (-1) is the default and is left out
+            var replicaState = ReplicaState ?? (ApiVersion >= 15 && ReplicaId >= 0
+                ? new ReplicaStateInfo { ReplicaId = ReplicaId, ReplicaEpoch = -1 }
+                : null);
+
             var tagCount = 0;
             if (ClusterId != null) tagCount++;
-            if (ReplicaState != null) tagCount++;
+            if (replicaState != null) tagCount++;
 
             writer.WriteVarInt(tagCount);
 
@@ -249,12 +254,12 @@ public sealed partial class FetchRequest : KafkaRequest
             }
 
             // Tag 1: ReplicaState
-            if (ReplicaState != null)
+            if (replicaState != null)
             {
                 writer.WriteVarInt(1); // Tag 1
                 using var replicaWriter = new KafkaProtocolWriter(16);
-                replicaWriter.WriteInt32(ReplicaState.ReplicaId);
-                replicaWriter.WriteInt64(ReplicaState.ReplicaEpoch);
+                replicaWriter.WriteInt32(replicaState.ReplicaId);
+                replicaWriter.WriteInt64(replicaState.ReplicaEpoch);
                 replicaWriter.WriteVarInt(0); // No nested tagged fields
                 var replicaData = replicaWriter.WrittenSpan;
                 writer.WriteVarInt(replicaData.Length);

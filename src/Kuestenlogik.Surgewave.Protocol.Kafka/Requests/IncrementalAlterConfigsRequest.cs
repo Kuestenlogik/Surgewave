@@ -45,15 +45,10 @@ public sealed class IncrementalAlterConfigsRequest : KafkaRequest
     {
         bool isFlexible = ApiVersion >= 1;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
+        WriteHeader(writer);
 
         if (isFlexible)
         {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-
             // Resources array (compact)
             writer.WriteVarInt(Resources.Count + 1);
             foreach (var resource in Resources)
@@ -76,8 +71,6 @@ public sealed class IncrementalAlterConfigsRequest : KafkaRequest
         }
         else
         {
-            writer.WriteString(ClientId);
-
             writer.WriteInt32(Resources.Count);
             foreach (var resource in Resources)
             {

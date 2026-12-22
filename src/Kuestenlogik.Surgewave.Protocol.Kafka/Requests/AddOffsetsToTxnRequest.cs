@@ -13,10 +13,7 @@ public sealed class AddOffsetsToTxnRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        WriteHeader(writer);
 
         bool isFlexible = ProtocolVersions.IsFlexible(ApiKey.AddOffsetsToTxn, ApiVersion);
 

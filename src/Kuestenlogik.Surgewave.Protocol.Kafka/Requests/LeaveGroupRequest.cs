@@ -20,25 +20,32 @@ public sealed class LeaveGroupRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteString(GroupId);
-        writer.WriteString(MemberId);
+        WriteHeader(writer);
+        writer.WriteString(GroupId, flexible);
 
+        // v3+: a list of members in place of the single member id (KIP-345)
         if (ApiVersion >= 3)
         {
-            writer.WriteArray(Members, member =>
+            writer.WriteArray(Members, flexible, member =>
             {
-                writer.WriteString(member.MemberId);
-                if (ApiVersion >= 3)
+                writer.WriteString(member.MemberId, flexible);
+                writer.WriteString(member.GroupInstanceId, flexible);
+                if (ApiVersion >= 5)
                 {
-                    writer.WriteString(member.GroupInstanceId);
+                    writer.WriteString(member.Reason, flexible);
                 }
+
+                writer.WriteNoTaggedFields(flexible);
             });
         }
+        else
+        {
+            writer.WriteString(MemberId, flexible);
+        }
+
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static LeaveGroupRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)

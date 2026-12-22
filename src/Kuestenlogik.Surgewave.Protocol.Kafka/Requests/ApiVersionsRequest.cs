@@ -36,6 +36,8 @@ public sealed class ApiVersionsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
+        WriteHeader(writer);
+
         // For ApiVersions, clients often send version 0-3
         // Version 3+ uses flexible format with tagged fields
 

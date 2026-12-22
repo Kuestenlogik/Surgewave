@@ -25,19 +25,7 @@ public sealed class DescribeLogDirsRequest : KafkaRequest
     {
         var isFlexible = ApiVersion >= 2;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-
-        if (isFlexible)
-        {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-        }
-        else
-        {
-            writer.WriteString(ClientId);
-        }
+        WriteHeader(writer);
 
         // Topics array (nullable)
         if (Topics == null)

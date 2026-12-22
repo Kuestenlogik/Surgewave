@@ -26,25 +26,32 @@ public sealed class SyncGroupRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteString(GroupId);
+        WriteHeader(writer);
+        writer.WriteString(GroupId, flexible);
         writer.WriteInt32(GenerationId);
-        writer.WriteString(MemberId);
+        writer.WriteString(MemberId, flexible);
 
         if (ApiVersion >= 3)
         {
-            writer.WriteString(GroupInstanceId);
+            writer.WriteString(GroupInstanceId, flexible);
         }
 
-        writer.WriteArray(Assignments, assignment =>
+        // v5+ (KIP-559)
+        if (ApiVersion >= 5)
         {
-            writer.WriteString(assignment.MemberId);
-            writer.WriteBytes(assignment.Assignment);
+            writer.WriteString(ProtocolType, flexible);
+            writer.WriteString(ProtocolName, flexible);
+        }
+
+        writer.WriteArray(Assignments, flexible, assignment =>
+        {
+            writer.WriteString(assignment.MemberId, flexible);
+            writer.WriteBytes(assignment.Assignment, flexible);
+            writer.WriteNoTaggedFields(flexible);
         });
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static SyncGroupRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)

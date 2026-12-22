@@ -60,17 +60,7 @@ public sealed class AlterPartitionRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        // ClientId in a Kafka RequestHeader is ALWAYS a regular (int16-length)
-        // NULLABLE_STRING even in flexible request versions — only the header's
-        // trailing tagged fields are flexible. Writing it compact makes the
-        // header unparseable by ReadRequestHeader (which uses ReadString), so
-        // the inter-broker AlterPartition send would never round-trip (#69,
-        // same fix as LeaderAndIsr/StopReplica/UpdateMetadata).
-        writer.WriteString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteInt32(BrokerId);
         writer.WriteInt64(BrokerEpoch);

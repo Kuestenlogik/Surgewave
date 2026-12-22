@@ -28,24 +28,23 @@ public sealed class DeleteRecordsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteInt32(Topics.Count);
-        foreach (var topic in Topics)
+        WriteHeader(writer);
+        writer.WriteArray(Topics, flexible, topic =>
         {
-            writer.WriteString(topic.Topic);
-            writer.WriteInt32(topic.Partitions.Count);
-            foreach (var partition in topic.Partitions)
+            writer.WriteString(topic.Topic, flexible);
+            writer.WriteArray(topic.Partitions, flexible, partition =>
             {
                 writer.WriteInt32(partition.Partition);
                 writer.WriteInt64(partition.Offset);
-            }
-        }
+                writer.WriteNoTaggedFields(flexible);
+            });
+            writer.WriteNoTaggedFields(flexible);
+        });
 
         writer.WriteInt32(TimeoutMs);
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static DeleteRecordsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)

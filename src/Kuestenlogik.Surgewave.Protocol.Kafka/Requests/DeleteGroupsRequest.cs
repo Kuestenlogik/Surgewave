@@ -14,15 +14,10 @@ public sealed class DeleteGroupsRequest : KafkaRequest
     {
         bool isFlexible = ApiVersion >= 2;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
+        WriteHeader(writer);
 
         if (isFlexible)
         {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-
             // GroupIds array (compact)
             writer.WriteVarInt(GroupIds.Count + 1);
             foreach (var groupId in GroupIds)
@@ -34,8 +29,6 @@ public sealed class DeleteGroupsRequest : KafkaRequest
         }
         else
         {
-            writer.WriteString(ClientId);
-
             writer.WriteInt32(GroupIds.Count);
             foreach (var groupId in GroupIds)
             {
