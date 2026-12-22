@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
+using Kuestenlogik.Surgewave.Clustering.Replication;
 using Kuestenlogik.Surgewave.Core.Models;
 using Microsoft.Extensions.Logging;
 
@@ -219,6 +221,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
             CreatedAt = DateTime.UtcNow
         };
 
+        _beingLetGo.TryRemove(cmd.Name, out _);
         _clusterState.AddTopic(topic);
         foreach (var assignment in cmd.Assignments ?? [])
             Assign(cmd.Name, assignment.Partition, assignment.Replicas, assignment.MinIsr, assignment.Isr, assignment.Leader);
@@ -235,8 +238,23 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
             return;
 
         _clusterState.RemoveTopic(cmd.Name);
-        _transitions?.EnqueueTopicDeletion(cmd.Name, topic.TopicId);
+        if (_transitions is not null)
+        {
+            _beingLetGo[cmd.Name] = topic.TopicId;
+            _transitions.EnqueueTopicDeletion(cmd.Name, topic.TopicId);
+            _ = ForgetWhenLetGoAsync(_transitions, cmd.Name, topic.TopicId);
+        }
         LogTopicDeleted(cmd.Name);
+    }
+
+    // The topics deleted in the log whose deletion this broker has yet to carry out. A transition of such a topic that
+    // was under way when the deletion was applied writes the state of its partition again, so the state does not tell.
+    private readonly ConcurrentDictionary<string, Guid> _beingLetGo = new(StringComparer.Ordinal);
+
+    private async Task ForgetWhenLetGoAsync(ReplicationTransitionQueue transitions, string topic, Guid topicId)
+    {
+        await transitions.WhenCarriedOutAsync(CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        _beingLetGo.TryRemove(KeyValuePair.Create(topic, topicId));
     }
 
     private void ApplyPartitionsAdded(byte[] data)
@@ -314,7 +332,8 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
     // A decision about a partition that was proposed before its topic was deleted and committed after it: there is
     // nothing left to decide, and taking it would bring the partition back.
     private bool IsOfADeletedTopic(TopicPartition tp)
-        => _clusterState.GetTopic(tp.Topic) is null && _clusterState.GetPartitionState(tp) is null;
+        => _beingLetGo.ContainsKey(tp.Topic)
+            || (_clusterState.GetTopic(tp.Topic) is null && _clusterState.GetPartitionState(tp) is null);
 
     private void ApplyIsrChanged(byte[] data)
     {

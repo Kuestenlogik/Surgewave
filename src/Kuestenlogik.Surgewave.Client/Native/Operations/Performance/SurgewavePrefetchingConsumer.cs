@@ -381,6 +381,9 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
     {
         await _cts.CancelAsync();
         _batchChannel.Writer.TryComplete();
+        // Said here and not only by the fetcher: a fetch under way may take its time to notice.
+        _ended = true;
+        SayProgress();
 
         try
         {

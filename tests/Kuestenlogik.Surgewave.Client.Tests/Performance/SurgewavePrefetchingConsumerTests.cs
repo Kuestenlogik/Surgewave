@@ -159,10 +159,20 @@ public class SurgewavePrefetchingConsumerTests
             Assert.True(consumer.EndOfPartition);
         }
 
-        fake.OnFetchAsync = _ => new TaskCompletionSource().Task;
+        // The fetch is under way and does not notice that the consumer goes: the wait ends all the same.
+        var fetching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fake.OnFetchAsync = _ =>
+        {
+            fetching.TrySetResult();
+            return release.Task;
+        };
         var disposed = new SurgewavePrefetchingConsumer(client, "t", 0);
         var pending = disposed.WaitForBufferAsync(minMessageCount: 1, ct);
-        await disposed.DisposeAsync();
+        await fetching.Task.WaitAsync(TestTimeout, ct);
+        var disposing = disposed.DisposeAsync();
         await pending.WaitAsync(TestTimeout, ct);
+        release.SetResult();
+        await disposing;
     }
 }
