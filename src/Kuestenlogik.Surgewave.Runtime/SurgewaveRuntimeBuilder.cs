@@ -24,6 +24,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     private int _replicationPort = 0;
     private bool _enableDualMode = false;
     private int _brokerId = 0;
+    private string? _rack;
     private string? _dataDirectory;
     private string _storageEngine = StorageEngines.File;
     private Func<Core.Storage.ILogSegmentFactory>? _customLogSegmentFactory;
@@ -124,6 +125,16 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     public SurgewaveRuntimeBuilder WithBrokerId(int brokerId)
     {
         _brokerId = brokerId;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the rack or availability zone the broker is in: a topic's replicas are spread over the racks, and the
+    /// rack-aware assignor gives a partition to a consumer in its leader's.
+    /// </summary>
+    public SurgewaveRuntimeBuilder WithRack(string? rack)
+    {
+        _rack = rack;
         return this;
     }
 
@@ -482,6 +493,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
         _host = config.Host;
         _port = config.Port;
         _brokerId = config.BrokerId;
+        _rack = config.Rack;
         _dataDirectory = config.DataDirectory;
         _storageEngine = config.StorageEngine;
         _autoCreateTopics = config.AutoCreateTopics;
@@ -509,6 +521,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
         ReplicationPort = _replicationPort,
         EnableDualMode = _enableDualMode,
         BrokerId = _brokerId,
+        Rack = _rack,
         DataDirectory = _dataDirectory,
         StorageEngine = _storageEngine,
         CustomLogSegmentFactory = _customLogSegmentFactory,

@@ -53,6 +53,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     private LogManager? _logManager;
     private OffsetStore? _offsetStore;
     private Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator? _shareGroupCoordinator;
+    private Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator? _consumerGroupV2Coordinator;
     private Kuestenlogik.Surgewave.Broker.Transactions.TransactionStateLog? _transactionStateLog;
     private Kuestenlogik.Surgewave.Broker.ShareGroups.ShareStateStore? _shareStateStore;
     private Kuestenlogik.Surgewave.Broker.ShareGroups.RoutingShareStatePersister? _shareStatePersister;
@@ -342,6 +343,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             Port = _actualPort,
             EnableDualMode = _options.EnableDualMode,
             BrokerId = _options.BrokerId,
+            Rack = _options.Rack,
             DataDirectory = _dataDirectory,
             AutoCreateTopics = _options.AutoCreateTopics,
             DefaultNumPartitions = _options.DefaultNumPartitions,
@@ -441,6 +443,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         _shareGroupCoordinator = shareGroupCoordinator;
         var consumerGroupV2Coordinator = new Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator(
             _loggerFactory.CreateLogger<Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator>(), _logManager, _offsetStore);
+        _consumerGroupV2Coordinator = consumerGroupV2Coordinator;
         // Classic coordinator gets the v2 reference so OffsetCommit/Fetch from a
         // KIP-848 consumer routes through v2 epoch validation when the group is not
         // in the classic state map.
@@ -610,6 +613,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         _clusterState.AddBroker(new BrokerNode
         {
             BrokerId = _options.BrokerId,
+            Rack = _options.Rack,
             Host = _options.Host,
             Port = _actualPort,
             ReplicationPort = _actualReplicationPort,
@@ -720,8 +724,12 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
 
         // #272 — the native answers that describe the cluster describe it, not this broker alone.
         // The Raft node is made further down; its term is read when an answer is.
-        _broker?.SetClusterView(new ClusterView(
-            _clusterState, clusteringConfig.BrokerId, _heartbeatManager.IsBrokerAlive, () => _raftNode?.CurrentTerm ?? 0));
+        var clusterView = new ClusterView(
+            _clusterState, clusteringConfig.BrokerId, _heartbeatManager.IsBrokerAlive, () => _raftNode?.CurrentTerm ?? 0);
+        _broker?.SetClusterView(clusterView);
+
+        // #132 — the rack-aware assignor asks where the partitions' replicas are.
+        _consumerGroupV2Coordinator?.SetClusterView(clusterView);
 
         // #297 — an election asked for over the native protocol is held by the controller.
         _broker?.SetLeaderElector(_clusterController);
