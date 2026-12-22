@@ -122,58 +122,12 @@ public sealed class ConnectWorker : IAsyncDisposable
 
         // The internal topics first, independent of the broker's topic auto-creation (#215): the config loader below
         // waited for a config topic nobody created, and the broker's start hung with it.
-        await EnsureInternalTopicsAsync(cancellationToken);
+        await ConnectInternalTopics.EnsureAsync(_surgewaveClient, _config, _logger, cancellationToken);
 
         // Load persisted connector configs from config topic
         await LoadPersistedConnectorsAsync(cancellationToken);
 
         _logger.LogInformation("Surgewave Connect worker started");
-    }
-
-    /// <summary>
-    /// Creates the config, offsets and status topics that are missing, compacted, as Kafka Connect does (#215). A
-    /// worker whose client cannot create topics — one on the Kafka protocol — needs them to exist and says which do
-    /// not.
-    /// </summary>
-    private async Task EnsureInternalTopicsAsync(CancellationToken cancellationToken)
-    {
-        (string Name, int Partitions)[] internalTopics =
-        [
-            (_config.ConfigTopic, 1),
-            (_config.OffsetsTopic, _config.OffsetsTopicPartitions),
-            (_config.StatusTopic, _config.StatusTopicPartitions),
-        ];
-
-        if (_surgewaveClient.NativeClient?.Topics is not { } topics)
-        {
-            _logger.LogWarning(
-                "Connect worker cannot create its internal topics over the {Protocol} protocol; {Topics} must exist",
-                _surgewaveClient.Protocol, string.Join(", ", internalTopics.Select(t => t.Name)));
-            return;
-        }
-
-        var existing = (await topics.ListAsync(cancellationToken).ConfigureAwait(false))
-            .Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (var (name, partitions) in internalTopics)
-        {
-            if (existing.Contains(name))
-                continue;
-            try
-            {
-                await topics.Create(name)
-                    .WithPartitions(partitions)
-                    .WithReplicationFactor(_config.InternalTopicReplicationFactor)
-                    .WithCompaction()
-                    .ExecuteAsync(cancellationToken).ConfigureAwait(false);
-                _logger.LogInformation("Created Connect topic {Topic} with {Partitions} partition(s)", name, partitions);
-            }
-            catch (ProtocolException)
-            {
-                // Another worker created it meanwhile; anything else fails the start, naming the topic.
-                if (!(await topics.ListAsync(cancellationToken).ConfigureAwait(false)).Any(t => t.Name == name))
-                    throw;
-            }
-        }
     }
 
     /// <summary>
@@ -274,7 +228,7 @@ public sealed class ConnectWorker : IAsyncDisposable
     {
         var value = JsonSerializer.Serialize(config);
 
-        await using var producer = _surgewaveClient.CreateProducer<string, string>();
+        await using var producer = _surgewaveClient.CreateProducer<string, string>(options => options.RequiredAcks = -1);
         await producer.ProduceAsync(_config.ConfigTopic, name, value).ConfigureAwait(false);
 
         _logger.LogDebug("Persisted config for connector: {Name}", name);
@@ -292,7 +246,7 @@ public sealed class ConnectWorker : IAsyncDisposable
         }
         else
         {
-            await using var producer = _surgewaveClient.CreateProducer<string, string?>();
+            await using var producer = _surgewaveClient.CreateProducer<string, string?>(options => options.RequiredAcks = -1);
             await producer.ProduceAsync(_config.ConfigTopic, name, null).ConfigureAwait(false);
         }
 
@@ -1040,7 +994,7 @@ internal sealed class TaskRunner : ITaskRunner
 
     private async Task RunSourceTaskViaSurgewaveClientAsync(SourceTask task, CancellationToken cancellationToken)
     {
-        await using var producer = _surgewaveClient.CreateProducer<byte[]?, byte[]>();
+        await using var producer = _surgewaveClient.CreateProducer<byte[]?, byte[]>(options => options.RequiredAcks = -1);
 
         var maxRetries = _dlqHandler?.Config.MaxRetries ?? _workerConfig.DlqMaxRetries;
         var retryBackoffMs = _dlqHandler?.Config.RetryBackoffMs ?? _workerConfig.DlqRetryBackoffMs;
@@ -1161,7 +1115,7 @@ internal sealed class TaskRunner : ITaskRunner
         // Processor nodes buffer their output in ProcessorTask.EmittedRecords; this producer
         // forwards it to the emit topics after each batch. Pure sinks never need one.
         await using var emitProducer = task is ProcessorTask
-            ? _surgewaveClient.CreateProducer<byte[]?, byte[]>()
+            ? _surgewaveClient.CreateProducer<byte[]?, byte[]>(options => options.RequiredAcks = -1)
             : null;
 
         consumer.Subscribe(topics);

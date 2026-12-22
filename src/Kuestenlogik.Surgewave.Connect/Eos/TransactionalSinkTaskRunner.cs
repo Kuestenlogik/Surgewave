@@ -175,7 +175,7 @@ public sealed class TransactionalSinkTaskRunner : ITaskRunner
         // Processor nodes buffer their output in ProcessorTask.EmittedRecords; this producer
         // forwards it inside the batch transaction. Pure sinks never need one.
         await using var emitProducer = _task is ProcessorTask
-            ? _surgewaveClient.CreateProducer<byte[]?, byte[]>()
+            ? _surgewaveClient.CreateProducer<byte[]?, byte[]>(options => options.RequiredAcks = -1)
             : null;
 
         // Notify task of assigned partitions

@@ -44,7 +44,7 @@ public sealed class TopicBackedDeduplicationStore : IDeduplicationStore
         _logger.LogInformation("Initializing deduplication store from topic {Topic}", _topic);
 
         // Create producer for writing state
-        _producer = _client.CreateProducer<string, byte[]>();
+        _producer = _client.CreateProducer<string, byte[]>(options => options.RequiredAcks = -1);
 
         // Consume existing state
         await using var consumer = _client.CreateConsumer<string, byte[]>(opts =>

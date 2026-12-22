@@ -105,7 +105,7 @@ public sealed class SourceOffsetStore : IOffsetStorageReader, IAsyncDisposable
         IEnumerable<(IDictionary<string, object> Partition, IDictionary<string, object> Offset)> offsets,
         CancellationToken cancellationToken = default)
     {
-        _producer ??= _client.CreateProducer<string, string>();
+        _producer ??= _client.CreateProducer<string, string>(options => options.RequiredAcks = -1);
 
         foreach (var (partition, offset) in offsets)
         {
@@ -129,7 +129,7 @@ public sealed class SourceOffsetStore : IOffsetStorageReader, IAsyncDisposable
         IEnumerable<IDictionary<string, object>> partitions,
         CancellationToken cancellationToken = default)
     {
-        _producer ??= _client.CreateProducer<string, string>();
+        _producer ??= _client.CreateProducer<string, string>(options => options.RequiredAcks = -1);
 
         foreach (var partition in partitions)
         {

@@ -50,6 +50,10 @@ public sealed class SurgewaveNativeHandler
     public void SetPartitionLeadership(Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership? leadership)
         => _dataHandler?.SetPartitionLeadership(leadership);
 
+    /// <summary>Passes on what knows which records the in-sync replicas have, once clustering exists (#282).</summary>
+    public void SetCommitGate(Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate? commitGate)
+        => _dataHandler?.SetCommitGate(commitGate);
+
     private Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView? _clusterView;
 
     /// <summary>

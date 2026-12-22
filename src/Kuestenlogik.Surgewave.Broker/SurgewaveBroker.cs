@@ -73,6 +73,13 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         => _nativeHandler.SetPartitionLeadership(leadership);
 
     /// <summary>
+    /// Passes what knows which records the in-sync replicas have to the native data path (#282). A broker that runs
+    /// alone never calls this.
+    /// </summary>
+    public void SetCommitGate(Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate? commitGate)
+        => _nativeHandler.SetCommitGate(commitGate);
+
+    /// <summary>
     /// Passes the view of the cluster to the native handlers that describe it (#272). A broker that runs alone never
     /// calls this, and describes itself.
     /// </summary>

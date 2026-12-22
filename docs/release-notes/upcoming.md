@@ -317,6 +317,33 @@ partition it has no replica of, and to a question for the offsets of any partiti
 lead. Transactions and streaming subscriptions are not sent on. See
 [the .NET client](../clients/dotnet.md#clients-of-a-cluster).
 
+### Connect runs on one broker of a cluster and moves when that broker goes (#282)
+
+With the embedded Connect worker on, every broker of a cluster ran a worker of its own, and only the
+one that led the partitions of the stores had the stored connectors and pipelines. The others listed
+none and refused changes.
+
+One broker runs them now, the leader of the config topic's partition. The other brokers pass the
+requests of the Connect and the pipeline API on to it, REST and gRPC alike, so any broker can be
+asked. When that broker stops or fails, another one starts what is stored.
+
+The worker's topics get `DefaultReplicationFactor` replicas in a cluster, or
+`Surgewave:Connect:InternalTopicReplicationFactor`. Topics an earlier version created keep their one
+replica until they are reassigned. Switch Connect on for every broker or for none. See
+[Embedded Connect](../deployment/docker.md#embedded-connect).
+
+### The native protocol confirms a record once the replicas have it (#282)
+
+A native producer's `RequiredAcks = -1` was taken and never sent: each send was confirmed once the
+leader had the record, and the record was gone when that broker failed before a replica had fetched
+it. The broker waits for the in-sync replicas now, and refuses the send with `NotEnoughReplicas`
+where there are fewer than `min.insync.replicas`. The default stays at the leader. `RequiredAcks` is
+on `SurgewaveNativeClient` and on the producers' options; see
+[Acknowledgements](../clients/dotnet.md#acknowledgements).
+
+Connect asks for it for everything it writes: the records of source connectors, their offsets, and
+the stored connectors and pipelines.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
