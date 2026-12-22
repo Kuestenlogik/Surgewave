@@ -57,7 +57,8 @@ public sealed class PartitionLeadershipOnProduceTests
             Assert.True(fetchError == NotLeaderOrFollower,
                 $"broker 1 answered a fetch with {fetchError} for {topic}-{ledBySecond}, which broker 2 leads\n{first.Dump()}");
 
-            // And the leader itself answers it.
+            // And the leader itself answers it, once it has heard of the topic as well.
+            await second.WaitForLineAsync($"Topic {topic} created with", ct);
             Assert.Equal(0, await FetchAsync(second.KafkaPort, topic, ledBySecond, ct));
         }
         finally

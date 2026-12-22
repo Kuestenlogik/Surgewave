@@ -100,6 +100,8 @@ public sealed class RaftSnapshotTests : IAsyncDisposable
             Assert.Equal(VoterChangeOutcome.Done, (await leader.AddVoterAsync(added, Guid.NewGuid(), [], Bound, ct)).Outcome);
         await ProposeAsync(leader, 25, ct);
         await UntilAsync(() => _network.Nodes.Values.All(n => n.LogStartIndex > 10), ct);
+        // A node without the last entry could not win the election at the end.
+        await UntilAsync(() => _network.Nodes.Values.All(n => n.LastLogIndex == leader.LastLogIndex), ct);
         var voters = leader.VotersOfLog!;
 
         foreach (var id in new[] { 1, 2, 3 })
