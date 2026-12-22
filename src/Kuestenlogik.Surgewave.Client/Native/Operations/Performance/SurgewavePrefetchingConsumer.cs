@@ -235,6 +235,7 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
 
                     if (result.Messages.Count == 0)
                     {
+                        _nextFetchOffset = Math.Max(_nextFetchOffset, result.NextOffset);
                         consecutiveEmptyFetches++;
 
                         if (_nextFetchOffset >= result.HighWatermark)
@@ -257,7 +258,7 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
                     await _batchChannel.Writer.WriteAsync(result, _cts.Token);
                     Interlocked.Increment(ref _bufferedBatches);
 
-                    _nextFetchOffset = result.Messages[^1].Offset + 1;
+                    _nextFetchOffset = Math.Max(result.Messages[^1].Offset + 1, result.NextOffset);
                 }
                 catch (OperationCanceledException) when (_cts.Token.IsCancellationRequested)
                 {

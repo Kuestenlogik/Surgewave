@@ -192,7 +192,8 @@ public sealed class SurgewaveStreamingConsumer : IAsyncDisposable
                     msg.Offset,
                     msg.Timestamp,
                     msg.Key,
-                    msg.Value);
+                    msg.Value,
+                    msg.Headers);
 
                 await _channel.Writer.WriteAsync(received, _cts.Token);
                 Interlocked.Add(ref _receivedBytes, rawPayload.Length);

@@ -95,7 +95,7 @@ public sealed class SurgewaveNativeHandler
         // NullLogger: no line of the data, the key-value or the streaming handler ever appeared (#281).
         _dataHandler = new NativeDataHandler(config, logManager, recordBatchSerializer, groupCoordinator,
             loggerFactory.CreateLogger<NativeDataHandler>(),
-            dlqManager: dlqManager);
+            dlqManager: dlqManager, transactions: transactionCoordinator);
 
         var handlers = new List<INativeRequestHandler>
         {

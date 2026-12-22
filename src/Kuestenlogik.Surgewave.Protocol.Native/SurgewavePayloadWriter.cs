@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Kuestenlogik.Surgewave.Protocol.Native.Serialization;
 
 namespace Kuestenlogik.Surgewave.Protocol.Native;
 
@@ -92,6 +93,12 @@ public ref struct SurgewavePayloadWriter
     /// Used when data is written directly to the buffer (e.g., via Encoding.GetBytes).
     /// </summary>
     public void Advance(int count) => _position += count;
+
+    /// <summary>
+    /// Write a message's header block (<see cref="NativeMessageHeaderCodec"/>).
+    /// </summary>
+    public void WriteHeaders(IReadOnlyDictionary<string, byte[]>? headers)
+        => Advance(NativeMessageHeaderCodec.Encode(headers, _buffer[_position..]));
 
     /// <summary>
     /// Write a boolean value (1 byte: 0=false, 1=true)
