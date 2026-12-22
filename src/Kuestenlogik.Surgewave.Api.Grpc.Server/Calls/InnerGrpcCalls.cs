@@ -86,8 +86,6 @@ public sealed class InnerGrpcCalls(IServiceScopeFactory scopes, ILogger<InnerGrp
         });
         if (caller.Features.Get<ITlsConnectionFeature>() is { } tls)
             features.Set(tls);
-        // A gRPC request is a POST whether it reads or changes.
-        features.Set(new ActsAs(GrpcApi.RestFormOf(call).Verb));
         return features;
     }
 }

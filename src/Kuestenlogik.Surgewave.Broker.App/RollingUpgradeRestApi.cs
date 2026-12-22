@@ -1,6 +1,7 @@
 using Kuestenlogik.Surgewave.Clustering;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.Upgrades;
+using Kuestenlogik.Surgewave.Plugins;
 
 namespace Kuestenlogik.Surgewave.Broker;
 
@@ -29,6 +30,7 @@ public static class RollingUpgradeRestApi
         // POST /api/cluster/upgrade/check — Pre-upgrade compatibility check
         group.MapPost("/upgrade/check", (UpgradeCheckRequest request) =>
                 CheckCompatibility(request, compatibilityChecker, clusterState))
+            .WithMetadata(new ActsAs(HttpMethods.Get))
             .WithName("CheckUpgradeCompatibility")
             .WithSummary("Check if a target version is compatible with the current cluster")
             .Produces<UpgradeCheckResponse>()

@@ -31,8 +31,15 @@ var authConfig = new SurgewaveAuthConfig();
 builder.Configuration.GetSection(SurgewaveAuthConfig.SectionName).Bind(authConfig);
 builder.Services.Configure<SurgewaveAuthConfig>(builder.Configuration.GetSection(SurgewaveAuthConfig.SectionName));
 
+// Nobody could sign in, and every page that names a policy would answer 500 for want of a scheme.
+if (authConfig.Enabled && authConfig.Providers.Length == 0)
+{
+    throw new InvalidOperationException(
+        "Auth:Enabled is set but no sign-in provider is configured. Add one to Auth:Providers, or set Auth:Enabled to false.");
+}
+
 // Configure authentication (only when enabled)
-if (authConfig.Enabled && authConfig.Providers.Length > 0)
+if (authConfig.Enabled)
 {
     var authBuilder = builder.Services.AddAuthentication(options =>
     {

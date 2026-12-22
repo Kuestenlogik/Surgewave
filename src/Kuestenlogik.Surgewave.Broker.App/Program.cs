@@ -2039,7 +2039,7 @@ app.MapGrpcService<ClusterServiceImpl>();
 app.MapGrpcService<TransactionServiceImpl>();
 app.MapGrpcService<QuotaServiceImpl>();
 app.MapGrpcService<SecurityServiceImpl>();
-app.MapGrpcReflectionService();
+app.MapGrpcReflectionService().WithMetadata(new ActsAs(HttpMethods.Get));
 // The calls that take a stream from the client, which JSON transcoding does not carry (#352).
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 app.MapGrpcOverWebSocket(config.Security.WebSocketOrigins);

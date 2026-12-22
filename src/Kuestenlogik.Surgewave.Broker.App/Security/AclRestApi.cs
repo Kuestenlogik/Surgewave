@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Plugins;
+
 namespace Kuestenlogik.Surgewave.Broker.Security;
 
 /// <summary>
@@ -8,7 +10,8 @@ public static class AclRestApi
     public static IEndpointRouteBuilder MapSurgewaveAcl(this IEndpointRouteBuilder app, AclAuthorizer authorizer)
     {
         var group = app.MapGroup("/admin/acls")
-            .WithTags("ACL Management");
+            .WithTags("ACL Management")
+            .WithMetadata(new ChangesTakeRole(SurgewaveRoles.Acls));
 
         group.MapGet("", () => ListAcls(authorizer, null, null, null))
             .WithName("ListAcls")

@@ -6,5 +6,7 @@
   href: tls.md
 - name: ACL Authorization
   href: acl.md
+- name: REST and gRPC API
+  href: rest-api.md
 - name: Plugin Signing
   href: plugin-signing.md

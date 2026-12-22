@@ -51,7 +51,8 @@ public sealed class WebSocketProtocolAdapter
         var basePath = _config.Path.TrimEnd('/');
 
         // Opened with a GET as every WebSocket is, and yet it writes.
-        endpoints.Map($"{basePath}/produce/{{topic}}", HandleProduceAsync).WithMetadata(new ActsAs(HttpMethods.Post));
+        endpoints.Map($"{basePath}/produce/{{topic}}", HandleProduceAsync)
+            .WithMetadata(new ActsAs(HttpMethods.Post), new ChangesTakeRole(SurgewaveRoles.Clients, SurgewaveRoles.Topics));
         endpoints.Map($"{basePath}/consume/{{topic}}", HandleConsumeAsync);
         endpoints.Map($"{basePath}/subscribe", HandleSubscribeAsync);
 

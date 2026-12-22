@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Broker.Security;
 using Kuestenlogik.Surgewave.Api.Grpc.Server;
 using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Schema.Registry;
@@ -281,14 +282,14 @@ public sealed class SurgewaveSchemaRegistryBrokerPlugin : IBrokerPlugin
         // (AmbiguousMatchException). That nothing is mapped here even when
         // the plugin is not installed at all is intended — otherwise
         // installing the plugin would bring exactly this route.
-        app.MapSurgewaveSchemaRegistry(mapBowireWorkbench: false);
+        app.WhereChangesTake(SurgewaveRoles.Schemas, SchemaRegistryRestApi.PostsThatOnlyRead).MapSurgewaveSchemaRegistry(mapBowireWorkbench: false);
         app.MapGrpcService<SchemaRegistryServiceImpl>();
 
         // Schema Linking endpoints
         var schemaLinkingConfig = services.GetService<SchemaLinkingConfig>();
         if (schemaLinkingConfig?.Enabled == true)
         {
-            app.MapSurgewaveSchemaLinking();
+            app.WhereChangesTake(SurgewaveRoles.Schemas).MapSurgewaveSchemaLinking();
             logger.LogInformation("Schema Linking enabled (cross-cluster schema synchronization)");
         }
 
