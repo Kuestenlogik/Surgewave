@@ -21,6 +21,11 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
     private readonly ReassignmentConfig _config;
 
     private readonly ConcurrentDictionary<string, OnlineReassignmentPlan> _plans = new();
+
+    // The plans whose moves were all submitted: until then a partition without a report has not begun its move, and is
+    // not one whose report was cleared once it was over.
+    private readonly ConcurrentDictionary<string, OnlineReassignmentPlan> _followed = new();
+    private readonly Kuestenlogik.Surgewave.Core.Util.ChangeSignal _planSubmitted = new();
     private CancellationTokenSource? _cts;
     private int _disposed;
     private Task? _monitorTask;
@@ -117,12 +122,16 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
                 TotalBytesCopied: 0);
         }
 
-        // Mark individual assignments as in-progress
+        // Mark individual assignments as in-progress, and only then let the monitor look at them: a move can be over
+        // already.
         foreach (var assignment in plan.Assignments)
         {
             assignment.Status = ReassignmentStatus.Adding;
             assignment.StartedAt = DateTimeOffset.UtcNow;
         }
+
+        _followed[plan.Id] = plan;
+        _planSubmitted.Notify();
 
         return new ReassignmentResult(
             plan.Id,
@@ -200,25 +209,38 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
     {
         while (!ct.IsCancellationRequested)
         {
+            // Taken before the look, so a move that ends during it is not missed.
+            var movesEnded = _partitionReassignmentManager.MovesEnded;
+            var planSubmitted = _planSubmitted.Next;
             try
             {
-                await Task.Delay(_config.ProgressCheckInterval, ct);
-
-                foreach (var (planId, plan) in _plans)
+                foreach (var (planId, plan) in _followed)
                 {
-                    if (plan.Status != ReassignmentPlanStatus.Executing)
-                        continue;
+                    if (plan.Status == ReassignmentPlanStatus.Executing)
+                        UpdatePlanProgress(plan);
 
-                    UpdatePlanProgress(plan);
+                    if (plan.Status != ReassignmentPlanStatus.Executing)
+                        _followed.TryRemove(planId, out _);
                 }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                break;
             }
             catch (Exception ex)
             {
                 LogMonitorError(ex);
+            }
+
+            try
+            {
+                // The end of a move is told; how far one is, is looked at every interval while a plan is under way.
+                var told = Task.WhenAny(movesEnded, planSubmitted);
+                await told.WaitAsync(_followed.IsEmpty ? Timeout.InfiniteTimeSpan : _config.ProgressCheckInterval, ct);
+            }
+            catch (TimeoutException)
+            {
+                // The interval is over.
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
             }
         }
     }
@@ -226,7 +248,6 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
     private void UpdatePlanProgress(OnlineReassignmentPlan plan)
     {
         bool allDone = true;
-        bool anyFailed = false;
 
         foreach (var assignment in plan.Assignments)
         {
@@ -262,7 +283,6 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
             else if (underlyingState.Status == ReassignmentStatus.Failed)
             {
                 assignment.Error = underlyingState.ErrorMessage;
-                anyFailed = true;
             }
             else
             {
@@ -272,6 +292,8 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
 
         if (allDone)
         {
+            // Of any round: a move that was refused at once is over before the last one is.
+            var anyFailed = plan.Assignments.Any(a => a.Status == ReassignmentStatus.Failed);
             plan.Status = anyFailed ? ReassignmentPlanStatus.Failed : ReassignmentPlanStatus.Completed;
             plan.CompletedAt = DateTimeOffset.UtcNow;
 
