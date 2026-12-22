@@ -306,7 +306,7 @@ public static class ConnectRestApi
             return Results.NotFound(new ProblemDetails { Detail = $"Connector '{name}' not found" });
         }
 
-        if (!config.TryGetValue("connector.class", out var connectorClass))
+        if (!config.ContainsKey("connector.class"))
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
@@ -314,9 +314,7 @@ public static class ConnectRestApi
             });
         }
 
-        // Stop and recreate with new config
-        await worker.StopConnectorAsync(name);
-        await worker.CreateConnectorAsync(name, connectorClass, config);
+        await worker.ReplaceConnectorConfigAsync(name, config);
 
         info = worker.GetConnectorStatus(name);
         return Results.Ok(new ConnectorResponse
@@ -402,10 +400,7 @@ public static class ConnectRestApi
             return Results.NotFound(new ProblemDetails { Detail = $"Connector '{name}' not found" });
         }
 
-        var config = new Dictionary<string, string>(info.Config);
-        await worker.StopConnectorAsync(name);
-        await worker.CreateConnectorAsync(name, config["connector.class"], config);
-
+        await worker.RestartConnectorAsync(name);
         return Results.NoContent();
     }
 

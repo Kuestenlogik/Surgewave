@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
 using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Abstractions;
@@ -176,45 +177,65 @@ public sealed class ConnectWorker : IAsyncDisposable
     }
 
     /// <summary>
-    /// Load connector configurations persisted in the config topic.
+    /// Starts the connectors whose configurations are in the config topic. One that does not start is logged and left
+    /// out, and its configuration stays; a topic that cannot be read fails the start.
     /// </summary>
     private async Task LoadPersistedConnectorsAsync(CancellationToken cancellationToken)
     {
-        try
+        var connectorConfigs = await ReadPersistedConfigsAsync(cancellationToken).ConfigureAwait(false);
+        _logger.LogInformation("Loading {Count} persisted connector(s)", connectorConfigs.Count);
+
+        foreach (var (name, config) in connectorConfigs)
         {
-            var connectorConfigs = await LoadPersistedConnectorsViaSurgewaveClientAsync(cancellationToken);
+            // Its pipeline starts it, if it is to run.
+            if (BelongsToAPipeline(config))
+                continue;
 
-            // Now start all the connectors we found
-            _logger.LogInformation("Loading {Count} persisted connector(s)", connectorConfigs.Count);
-
-            foreach (var (name, config) in connectorConfigs)
+            if (!config.TryGetValue("connector.class", out var connectorClass))
             {
-                if (!config.TryGetValue("connector.class", out var connectorClass))
-                {
-                    _logger.LogWarning("Skipping connector '{Name}': missing connector.class", name);
-                    continue;
-                }
-
-                try
-                {
-                    await CreateConnectorAsync(name, connectorClass, config);
-                    _logger.LogInformation("Restored connector: {Name}", name);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to restore connector: {Name}", name);
-                }
+                _logger.LogWarning("Skipping connector '{Name}': missing connector.class", name);
+                continue;
             }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to load persisted connectors, starting fresh");
+
+            try
+            {
+                await StartConnectorAsync(name, connectorClass, config).ConfigureAwait(false);
+                _logger.LogInformation("Restored connector: {Name}", name);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to restore connector: {Name}", name);
+            }
         }
     }
 
-    private async Task<Dictionary<string, Dictionary<string, string>>> LoadPersistedConnectorsViaSurgewaveClientAsync(CancellationToken cancellationToken)
+    private async Task<Dictionary<string, Dictionary<string, string>>> ReadPersistedConfigsAsync(CancellationToken cancellationToken)
     {
-        var connectorConfigs = new Dictionary<string, Dictionary<string, string>>();
+        var stored = _surgewaveClient.NativeClient is { } native
+            ? await CompactedStoreReader.ReadAsync(native, _config.ConfigTopic, cancellationToken).ConfigureAwait(false)
+            : await ReadConfigTopicWithAConsumerAsync(cancellationToken).ConfigureAwait(false);
+
+        var configs = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var (name, json) in stored)
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<Dictionary<string, string>>(json) is { } config)
+                    configs[name] = config;
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning(ex, "Invalid config JSON for connector: {Name}", name);
+            }
+        }
+
+        return configs;
+    }
+
+    // Over the Kafka protocol the client does not say where the topic ends: read until nothing comes.
+    private async Task<Dictionary<string, string>> ReadConfigTopicWithAConsumerAsync(CancellationToken cancellationToken)
+    {
+        var last = new Dictionary<string, string>(StringComparer.Ordinal);
 
         await using var consumer = _surgewaveClient.CreateConsumer<string, string>(opts =>
         {
@@ -227,63 +248,36 @@ public sealed class ConnectWorker : IAsyncDisposable
         });
 
         consumer.Subscribe(_config.ConfigTopic);
-
-        var startTime = DateTime.UtcNow;
-        var timeout = TimeSpan.FromSeconds(5);
-
-        while (!cancellationToken.IsCancellationRequested && DateTime.UtcNow - startTime < timeout)
+        while (await consumer.ConsumeAsync(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false) is { } result)
         {
-            var result = await consumer.ConsumeAsync(TimeSpan.FromSeconds(1), cancellationToken);
-            if (result == null)
-            {
-                break;
-            }
+            if (result.Key is not { Length: > 0 } name)
+                continue;
 
-            var connectorName = result.Key;
-            if (result.Value == null)
-            {
-                connectorConfigs.Remove(connectorName ?? "");
-                _logger.LogDebug("Found tombstone for connector: {Name}", connectorName);
-            }
-            else if (connectorName != null)
-            {
-                try
-                {
-                    var config = JsonSerializer.Deserialize<Dictionary<string, string>>(result.Value);
-                    if (config != null)
-                    {
-                        connectorConfigs[connectorName] = config;
-                        _logger.LogDebug("Found config for connector: {Name}", connectorName);
-                    }
-                }
-                catch (JsonException ex)
-                {
-                    _logger.LogWarning(ex, "Invalid config JSON for connector: {Name}", connectorName);
-                }
-            }
+            if (string.IsNullOrEmpty(result.Value))
+                last.Remove(name);
+            else
+                last[name] = result.Value;
         }
 
-        return connectorConfigs;
+        return last;
     }
+
+    // A node of a pipeline runs as a connector of the worker, and is stored with the pipeline and not by itself: the
+    // pipeline starts and stops it.
+    private static bool BelongsToAPipeline(IDictionary<string, string> config)
+        => config.ContainsKey("pipeline.id") && config.ContainsKey("node.id");
 
     /// <summary>
     /// Persist connector configuration to the config topic.
     /// </summary>
     private async Task PersistConnectorConfigAsync(string name, IDictionary<string, string> config)
     {
-        try
-        {
-            var value = JsonSerializer.Serialize(config);
+        var value = JsonSerializer.Serialize(config);
 
-            await using var producer = _surgewaveClient.CreateProducer<string, string>();
-            await producer.ProduceAsync(_config.ConfigTopic, name, value);
+        await using var producer = _surgewaveClient.CreateProducer<string, string>();
+        await producer.ProduceAsync(_config.ConfigTopic, name, value).ConfigureAwait(false);
 
-            _logger.LogDebug("Persisted config for connector: {Name}", name);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to persist config for connector: {Name}", name);
-        }
+        _logger.LogDebug("Persisted config for connector: {Name}", name);
     }
 
     /// <summary>
@@ -291,22 +285,29 @@ public sealed class ConnectWorker : IAsyncDisposable
     /// </summary>
     private async Task DeleteConnectorConfigAsync(string name)
     {
-        try
+        if (_surgewaveClient.NativeClient is { } native)
+        {
+            // The native protocol has no null, and the typed producer refuses one: an empty value is the tombstone.
+            await native.Messaging.SendAsync(_config.ConfigTopic, 0, Encoding.UTF8.GetBytes(name), []).ConfigureAwait(false);
+        }
+        else
         {
             await using var producer = _surgewaveClient.CreateProducer<string, string?>();
-            await producer.ProduceAsync(_config.ConfigTopic, name, null);
+            await producer.ProduceAsync(_config.ConfigTopic, name, null).ConfigureAwait(false);
+        }
 
-            _logger.LogDebug("Deleted config for connector: {Name}", name);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to delete config for connector: {Name}", name);
-        }
+        _logger.LogDebug("Deleted config for connector: {Name}", name);
     }
 
     /// <summary>
-    /// Stop the Connect worker.
+    /// Stop the Connect worker and its connectors. Their configurations stay in the config topic, and the next start
+    /// brings them back.
     /// </summary>
+    /// <remarks>
+    /// It stopped each connector as one that is deleted, tombstone included. Over the native protocol the tombstone
+    /// could not be written, which kept the connectors, the deleted ones among them; over the Kafka protocol it was, and
+    /// a worker that was stopped in an orderly way had none when it came back (#282).
+    /// </remarks>
     public async Task StopAsync()
     {
         _logger.LogInformation("Stopping Surgewave Connect worker");
@@ -314,9 +315,9 @@ public sealed class ConnectWorker : IAsyncDisposable
         await _cts.CancelAsync();
 
         // Stop all connectors
-        foreach (var kvp in _connectors)
+        foreach (var name in _connectors.Keys)
         {
-            await StopConnectorAsync(kvp.Key);
+            await HaltConnectorAsync(name);
         }
 
         if (_ownsClient)
@@ -325,9 +326,6 @@ public sealed class ConnectWorker : IAsyncDisposable
         _logger.LogInformation("Surgewave Connect worker stopped");
     }
 
-    /// <summary>
-    /// Create and start a new connector.
-    /// </summary>
     /// <summary>
     /// Resolves a connector class name to its <see cref="Type"/> using the configured
     /// type resolver (plugin-aware) with a <see cref="Type.GetType(string)"/> fallback.
@@ -338,7 +336,31 @@ public sealed class ConnectWorker : IAsyncDisposable
         return (_typeResolver != null ? _typeResolver(connectorClass) : null) ?? Type.GetType(connectorClass);
     }
 
+    /// <summary>
+    /// Creates and starts a connector and stores its configuration. A connector whose configuration cannot be stored
+    /// is stopped again and the call fails: it would be gone with the next start.
+    /// </summary>
     public async Task<string> CreateConnectorAsync(string name, string connectorClass, IDictionary<string, string> config)
+    {
+        var started = await StartConnectorAsync(name, connectorClass, config);
+        if (BelongsToAPipeline(started))
+            return name;
+
+        try
+        {
+            await PersistConnectorConfigAsync(name, started);
+        }
+        catch
+        {
+            await HaltConnectorAsync(name);
+            throw;
+        }
+
+        return name;
+    }
+
+    // Starts the connector and returns its configuration, complete with its name and class.
+    private async Task<IDictionary<string, string>> StartConnectorAsync(string name, string connectorClass, IDictionary<string, string> config)
     {
         if (_connectors.ContainsKey(name))
         {
@@ -402,19 +424,21 @@ public sealed class ConnectWorker : IAsyncDisposable
         var useEos = ShouldUseEos(fullConfig);
         var eosConnector = connector as ExactlyOnceSourceConnector;
         var runners = new List<ITaskRunner>();
-        for (int i = 0; i < taskConfigs.Count; i++)
-        {
-            var runner = await CreateTaskRunnerAsync(name, connector.TaskClass, taskConfigs[i], i, useEos, eosConnector);
-            runners.Add(runner);
-        }
         _taskRunners[name] = runners;
+        try
+        {
+            for (int i = 0; i < taskConfigs.Count; i++)
+                runners.Add(await CreateTaskRunnerAsync(name, connector.TaskClass, taskConfigs[i], i, useEos, eosConnector));
+        }
+        catch
+        {
+            // Not there halfway: a connector without all its tasks would keep the name taken.
+            await HaltConnectorAsync(name);
+            throw;
+        }
 
         _logger.LogInformation("Connector {Name} started with {TaskCount} tasks", name, taskConfigs.Count);
-
-        // Persist connector config
-        await PersistConnectorConfigAsync(name, fullConfig);
-
-        return name;
+        return fullConfig;
     }
 
     /// <summary>
@@ -491,19 +515,10 @@ public sealed class ConnectWorker : IAsyncDisposable
 
         _logger.LogInformation("Restarting connector: {Name}", name);
 
-        // Save config before stopping
+        // Its stored configuration is untouched: a connector that does not come back is there at the next start.
         var config = new Dictionary<string, string>(state.Config);
-        var connectorClass = config["connector.class"];
-
-        // Stop the connector
-        await StopConnectorAsync(name);
-
-        // Remove the class and name from config (they'll be re-added)
-        config.Remove("connector.class");
-        config.Remove("name");
-
-        // Recreate the connector
-        await CreateConnectorAsync(name, connectorClass, config);
+        await HaltConnectorAsync(name);
+        await StartConnectorAsync(name, config["connector.class"], config);
 
         _logger.LogInformation("Connector {Name} restarted", name);
     }
@@ -551,13 +566,20 @@ public sealed class ConnectWorker : IAsyncDisposable
     }
 
     /// <summary>
-    /// Stop and remove a connector.
+    /// Stop and remove a connector, with its stored configuration.
     /// </summary>
     public async Task StopConnectorAsync(string name)
     {
+        if (await HaltConnectorAsync(name) is { } state && !BelongsToAPipeline(state.Config))
+            await DeleteConnectorConfigAsync(name);
+    }
+
+    // Stops a connector and leaves its stored configuration; null where there is none of that name.
+    private async Task<ConnectorState?> HaltConnectorAsync(string name)
+    {
         if (!_connectors.TryRemove(name, out var state))
         {
-            return;
+            return null;
         }
 
         _logger.LogInformation("Stopping connector: {Name}", name);
@@ -576,24 +598,63 @@ public sealed class ConnectWorker : IAsyncDisposable
         state.Connector.Stop();
         state.Connector.Dispose();
 
-        // Delete persisted config
-        await DeleteConnectorConfigAsync(name);
-
         _logger.LogInformation("Connector {Name} stopped", name);
+        return state;
     }
 
     /// <summary>
-    /// Update the config for a running connector's tasks.
+    /// Changes keys of a connector's configuration and restarts it with them. A connector of that name that is not
+    /// there is left alone.
     /// </summary>
-    public Task UpdateConnectorConfigAsync(string name, Dictionary<string, string> config)
+    /// <remarks>
+    /// The keys were changed in the worker's memory only: no task saw them, and the stored configuration kept the old
+    /// ones.
+    /// </remarks>
+    public async Task UpdateConnectorConfigAsync(string name, Dictionary<string, string> config)
     {
-        if (!_connectors.TryGetValue(name, out var state)) return Task.CompletedTask;
+        if (!_connectors.TryGetValue(name, out var state))
+            return;
+
+        var merged = new Dictionary<string, string>(state.Config);
         foreach (var (key, value) in config)
         {
-            state.Config[key] = value;
+            merged[key] = value;
         }
+
+        await ReplaceConnectorConfigAsync(name, merged);
         _logger.LogInformation("Connector {Name} config updated ({Count} keys)", name, config.Count);
-        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Restarts a connector with <paramref name="config"/> in place of its configuration, and stores that; without a
+    /// <c>connector.class</c> in it the connector keeps its class. A connector that does not start with it goes on
+    /// with the configuration it had, and the call fails.
+    /// </summary>
+    public async Task ReplaceConnectorConfigAsync(string name, IDictionary<string, string> config)
+    {
+        if (!_connectors.TryGetValue(name, out var state))
+            throw new InvalidOperationException($"Connector '{name}' not found");
+
+        var before = state.Config;
+        await HaltConnectorAsync(name);
+        try
+        {
+            await CreateConnectorAsync(name, config.TryGetValue("connector.class", out var given) ? given : before["connector.class"], config);
+        }
+        catch
+        {
+            try
+            {
+                await StartConnectorAsync(name, before["connector.class"], before);
+            }
+            catch (Exception ex)
+            {
+                // Why the new configuration was refused is the answer; the stored one is still the old one.
+                _logger.LogError(ex, "Connector {Name} does not start with its former configuration either", name);
+            }
+
+            throw;
+        }
     }
 
     /// <summary>

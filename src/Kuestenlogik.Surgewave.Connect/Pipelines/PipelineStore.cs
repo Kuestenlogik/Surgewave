@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Native;
 using Microsoft.Extensions.Logging;
 
@@ -36,7 +37,8 @@ public sealed class PipelineStore : IAsyncDisposable
     }
 
     /// <summary>
-    /// Load all pipeline definitions from the topic.
+    /// Load all pipeline definitions from the topic. A topic that cannot be read is an error: the pipelines in it are
+    /// not to be taken for none.
     /// </summary>
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -45,94 +47,45 @@ public sealed class PipelineStore : IAsyncDisposable
             return;
         }
 
-        try
+        await EnsureConnectedAsync(cancellationToken);
+        await EnsureTopicExistsAsync(cancellationToken);
+
+        foreach (var (id, json) in await CompactedStoreReader.ReadAsync(_client!, PipelinesTopic, cancellationToken))
         {
-            await EnsureConnectedAsync(cancellationToken);
-
-            // Ensure topic exists
-            await EnsureTopicExistsAsync(cancellationToken);
-
-            // Load all messages from the topic using native client
-            long offset = 0;
-            while (!cancellationToken.IsCancellationRequested)
+            try
             {
-                var result = await _client!.Messaging.ReceiveAsync(
-                    PipelinesTopic,
-                    partition: 0,
-                    offset: offset,
-                    maxBytes: 1024 * 1024,
-                    maxWaitMs: 100, // Short wait for loading
-                    cancellationToken: cancellationToken);
-
-                if (result.Messages.Count == 0)
-                {
-                    break; // No more messages
-                }
-
-                foreach (var message in result.Messages)
-                {
-                    var pipelineId = message.Key != null ? Encoding.UTF8.GetString(message.Key) : null;
-                    if (string.IsNullOrEmpty(pipelineId))
-                    {
-                        offset = message.Offset + 1;
-                        continue;
-                    }
-
-                    if (message.Value == null || message.Value.Length == 0)
-                    {
-                        _pipelines.TryRemove(pipelineId, out _);
-                        _logger.LogDebug("Found tombstone for pipeline: {Id}", pipelineId);
-                    }
-                    else
-                    {
-                        try
-                        {
-                            var json = Encoding.UTF8.GetString(message.Value);
-                            var pipeline = JsonSerializer.Deserialize<PipelineDefinition>(json);
-                            if (pipeline != null)
-                            {
-                                _pipelines[pipelineId] = pipeline;
-                                _logger.LogDebug("Loaded pipeline: {Id}", pipelineId);
-                            }
-                        }
-                        catch (JsonException ex)
-                        {
-                            _logger.LogWarning(ex, "Invalid pipeline JSON for: {Id}", pipelineId);
-                        }
-                    }
-
-                    offset = message.Offset + 1;
-                }
+                if (JsonSerializer.Deserialize<PipelineDefinition>(json) is { } pipeline)
+                    _pipelines[id] = pipeline;
             }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning(ex, "Invalid pipeline JSON for: {Id}", id);
+            }
+        }
 
-            _logger.LogInformation("Loaded {Count} pipeline(s) from store", _pipelines.Count);
-            _isLoaded = true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to load pipelines, starting fresh");
-            _isLoaded = true;
-        }
+        _logger.LogInformation("Loaded {Count} pipeline(s) from store", _pipelines.Count);
+        _isLoaded = true;
     }
 
     private async Task EnsureTopicExistsAsync(CancellationToken cancellationToken)
     {
+        if ((await _client!.Topics.ListAsync(cancellationToken)).Any(t => t.Name == PipelinesTopic))
+            return;
+
         try
         {
-            var topics = await _client!.Topics.ListAsync(cancellationToken);
-            if (!topics.Any(t => t.Name == PipelinesTopic))
-            {
-                await _client.Topics.Create(PipelinesTopic)
-                    .WithPartitions(1)
-                    .WithReplicationFactor(1)
-                    .WithConfig("cleanup.policy", "compact")
-                    .ExecuteAsync(cancellationToken);
-                _logger.LogInformation("Created pipeline store topic: {Topic}", PipelinesTopic);
-            }
+            await _client.Topics.Create(PipelinesTopic)
+                .WithPartitions(1)
+                .WithReplicationFactor(_config.InternalTopicReplicationFactor)
+                .WithCompaction()
+                .ExecuteAsync(cancellationToken);
+            _logger.LogInformation("Created pipeline store topic: {Topic}", PipelinesTopic);
         }
-        catch (Exception ex)
+        catch (ProtocolException)
         {
-            _logger.LogDebug(ex, "Topic check/create failed (may already exist)");
+            // Another worker created it meanwhile; anything else fails the start.
+            if (!(await _client.Topics.ListAsync(cancellationToken)).Any(t => t.Name == PipelinesTopic))
+                throw;
         }
     }
 

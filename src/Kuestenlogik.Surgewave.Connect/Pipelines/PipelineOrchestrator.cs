@@ -322,9 +322,7 @@ public sealed class PipelineOrchestrator : IAsyncDisposable
                     newConfig[key] = value;
             }
 
-            await _worker.PauseConnectorAsync(connectorName);
             await _worker.UpdateConnectorConfigAsync(connectorName, newConfig);
-            await _worker.ResumeConnectorAsync(connectorName);
         }
 
         // Persist the updated definition
