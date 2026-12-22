@@ -71,6 +71,7 @@ Enable the DLQ manager in `appsettings.json`:
 | `MaxRetries` | int | `3` | Maximum retry attempts before routing to DLQ |
 | `RetryBackoffMs` | long | `1000` | Backoff delay between retries (multiplied by retry count) |
 | `TopicSuffix` | string | `".DLQ"` | Suffix appended to original topic name for the DLQ topic |
+| `AutoCreateTopics` | bool | `false` | Create a missing DLQ topic; off, a message past its retries stays with the consumer until the topic exists |
 | `CleanupIntervalMs` | int | `60000` | Interval for cleaning up stale retry tracking entries |
 | `EntryMaxAgeMs` | long | `300000` | Maximum age for retry tracking entries before cleanup (5 minutes) |
 
