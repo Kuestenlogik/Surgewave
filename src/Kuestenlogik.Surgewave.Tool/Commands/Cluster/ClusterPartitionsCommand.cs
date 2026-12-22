@@ -22,13 +22,12 @@ public sealed class ClusterPartitionsCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var topicFilter = parseResult.GetValue(_topicOption);
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var topics = await client.Topics.ListAsync(ct);

@@ -47,7 +47,7 @@ public sealed class ChatCommand : CommandBase
         var outTopic = parseResult.GetValue(_outTopicOpt)!;
         var sessionId = parseResult.GetValue(_sessionOpt) ?? Guid.NewGuid().ToString("N")[..12];
 
-        await using var client = new SurgewaveNativeClient(host, port);
+        await using var client = CreateClient(parseResult);
 
         try
         {

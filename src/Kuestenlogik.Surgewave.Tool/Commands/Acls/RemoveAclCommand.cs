@@ -31,7 +31,6 @@ public class RemoveAclCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var principal = parseResult.GetValue(_principalOpt);
         var resourceTypeStr = parseResult.GetValue(_resourceTypeOpt);
@@ -41,7 +40,7 @@ public class RemoveAclCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var resourceType = ParseResourceType(resourceTypeStr);

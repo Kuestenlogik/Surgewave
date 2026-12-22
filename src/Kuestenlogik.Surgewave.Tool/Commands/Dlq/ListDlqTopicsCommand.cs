@@ -34,7 +34,7 @@ public class ListDlqTopicsCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var allTopics = await client.Topics.ListAsync(ct);

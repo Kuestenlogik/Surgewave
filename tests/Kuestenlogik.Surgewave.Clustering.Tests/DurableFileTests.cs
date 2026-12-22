@@ -12,7 +12,7 @@ namespace Kuestenlogik.Surgewave.Clustering.Tests;
 public sealed class DurableFileTests : IDisposable
 {
     // A name libc only finds if it is handed the path as UTF-8.
-    private readonly string _directory = Directory.CreateTempSubdirectory("surgewave-durable-ü-").FullName;
+    private readonly string _directory = Directory.CreateTempSubdirectory("surgewave-durable-\u00e9-").FullName;
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 

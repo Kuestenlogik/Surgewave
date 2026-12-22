@@ -28,7 +28,7 @@ namespace Kuestenlogik.Surgewave.Client.Security;
 internal static class KafkaTransport
 {
     /// <summary>
-    /// Connect to the first broker in <paramref name="bootstrapServers"/>,
+    /// Connect to the first broker in <paramref name="bootstrapServers"/> that takes a connection,
     /// run TLS + SASL handshakes if configured, and return the wired
     /// <see cref="OpenedTransport"/>. Caller disposes via
     /// <see cref="OpenedTransport.Dispose"/>.
@@ -39,18 +39,7 @@ internal static class KafkaTransport
         SslOptions? ssl,
         SaslOptions? sasl)
     {
-        var broker = BrokerAddress.ParseFirst(bootstrapServers);
-
-        var tcp = new TcpClient();
-        try
-        {
-            tcp.Connect(broker.Host, broker.Port);
-        }
-        catch
-        {
-            tcp.Dispose();
-            throw;
-        }
+        var (tcp, broker) = ConnectToAny(BrokerAddress.ParseAll(bootstrapServers));
 
         Stream stream;
         SslStream? sslStream = null;
@@ -82,6 +71,27 @@ internal static class KafkaTransport
             caCert?.Dispose();
             tcp.Dispose();
             throw;
+        }
+    }
+
+    private static (TcpClient, BrokerAddress) ConnectToAny(IReadOnlyList<BrokerAddress> brokers)
+    {
+        for (var i = 0; ; i++)
+        {
+            var tcp = new TcpClient();
+            try
+            {
+                tcp.Connect(brokers[i].Host, brokers[i].Port);
+                return (tcp, brokers[i]);
+            }
+            catch (Exception ex)
+            {
+                tcp.Dispose();
+
+                // Not there is a reason to try the next one; the last one's failure is the caller's.
+                if (ex is not SocketException || i == brokers.Count - 1)
+                    throw;
+            }
         }
     }
 

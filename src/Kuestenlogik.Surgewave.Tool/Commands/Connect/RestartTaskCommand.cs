@@ -22,7 +22,6 @@ public class RestartTaskCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var name = parseResult.GetRequiredValue(_nameArg);
         var taskId = parseResult.GetValue(_taskIdArg);
@@ -31,7 +30,7 @@ public class RestartTaskCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             await client.Connect.RestartConnectorTaskAsync(name, taskId, ct);

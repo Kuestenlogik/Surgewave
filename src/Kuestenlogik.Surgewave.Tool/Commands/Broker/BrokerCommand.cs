@@ -43,7 +43,7 @@ public class BrokerInfoCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
             var topics = await client.Topics.ListAsync(ct);
             var totalPartitions = topics.Sum(t => t.PartitionCount);
@@ -106,7 +106,6 @@ public class BrokerHealthCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var exitCode = 0;
 
@@ -116,7 +115,7 @@ public class BrokerHealthCommand : CommandBase
                 try
                 {
                     var startTime = DateTime.UtcNow;
-                    await using var client = new SurgewaveNativeClient(host, port);
+                    await using var client = CreateClient(parseResult);
                     await client.ConnectAsync(ct);
                     var serverTimestamp = await client.Messaging.PingAsync(ct);
                     var responseTime = (DateTime.UtcNow - startTime).TotalMilliseconds;

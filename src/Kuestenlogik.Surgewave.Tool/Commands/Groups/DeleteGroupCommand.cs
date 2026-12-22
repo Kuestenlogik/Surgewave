@@ -23,7 +23,6 @@ public class DeleteGroupCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var groupId = parseResult.GetRequiredValue(_groupArg);
         var localYes = parseResult.GetValue(_yesOpt);
         var format = GetFormat(parseResult);
@@ -37,7 +36,7 @@ public class DeleteGroupCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             await client.Groups.DeleteAsync(groupId, ct);

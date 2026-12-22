@@ -40,7 +40,7 @@ public class HealthCommand : CommandBase
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(timeout);
 
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(cts.Token);
 
             var serverTimestamp = await client.Messaging.PingAsync(cts.Token);

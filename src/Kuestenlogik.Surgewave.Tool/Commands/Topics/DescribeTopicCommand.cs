@@ -23,13 +23,12 @@ public class DescribeTopicCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetRequiredValue(_topicArg);
         var format = GetFormat(parseResult);
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
             var topics = await client.Topics.ListAsync(ct);
             var topicInfo = topics.FirstOrDefault(t => t.Name == topic);

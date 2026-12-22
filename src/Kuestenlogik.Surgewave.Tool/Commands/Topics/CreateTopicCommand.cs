@@ -24,7 +24,6 @@ public class CreateTopicCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetRequiredValue(_topicArg);
         var partitions = parseResult.GetValue(_partitionsOpt);
         var replication = parseResult.GetValue(_replicationOpt);
@@ -33,7 +32,7 @@ public class CreateTopicCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
             await client.Topics.CreateAsync(topic, partitions, replication, ct);
             WriteSuccess($"Created topic '{topic}'");

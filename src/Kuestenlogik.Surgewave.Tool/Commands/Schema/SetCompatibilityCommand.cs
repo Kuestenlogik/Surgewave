@@ -24,7 +24,6 @@ public class SetCompatibilityCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var compatibility = parseResult.GetRequiredValue(_compatibilityArg);
         var subject = parseResult.GetValue(_subjectOpt);
@@ -33,7 +32,7 @@ public class SetCompatibilityCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var errorCode = await client.Schema.SetCompatibilityConfigAsync(compatibility, subject, ct);

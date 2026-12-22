@@ -15,6 +15,7 @@ public sealed class SurgewaveClient : ISurgewaveClient
     private readonly string _bootstrapServers;
     private readonly string? _clientId;
     private readonly SurgewaveTransportType _transport;
+    private readonly TimeSpan _connectTimeout;
     private SurgewaveNativeClient? _nativeClient;
     private bool _disposed;
 
@@ -36,11 +37,12 @@ public sealed class SurgewaveClient : ISurgewaveClient
     /// </summary>
     public SurgewaveNativeClient? NativeClient => _nativeClient;
 
-    internal SurgewaveClient(string bootstrapServers, string? clientId, SurgewaveTransportType transport)
+    internal SurgewaveClient(string bootstrapServers, string? clientId, SurgewaveTransportType transport, TimeSpan? connectTimeout = null)
     {
         _bootstrapServers = bootstrapServers;
         _clientId = clientId;
         _transport = transport;
+        _connectTimeout = connectTimeout ?? SurgewaveConnectionManager.DefaultConnectTimeout;
     }
 
     /// <inheritdoc />
@@ -48,13 +50,19 @@ public sealed class SurgewaveClient : ISurgewaveClient
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (_nativeClient != null)
-            return;
-
-        var (host, port) = ParseBootstrapServers(_bootstrapServers);
-        _nativeClient = new SurgewaveNativeClient(host, port, _transport);
-        await _nativeClient.ConnectAsync();
+        await Native().ConnectAsync(cancellationToken);
     }
+
+    /// <inheritdoc cref="SurgewaveNativeClient.DetectAsync"/>
+    internal Task DetectAsync(TimeSpan patience, CancellationToken cancellationToken)
+        => Native().DetectAsync(patience, cancellationToken);
+
+    private SurgewaveNativeClient Native()
+        => _nativeClient ??= new SurgewaveNativeClient(_bootstrapServers, _transport)
+        {
+            ConnectTimeout = _connectTimeout,
+            AutoReconnect = true
+        };
 
     /// <inheritdoc />
     public IProducer<TKey, TValue> CreateProducer<TKey, TValue>(
@@ -73,6 +81,7 @@ public sealed class SurgewaveClient : ISurgewaveClient
             producerOpts.BatchSize = options.BatchSize;
             producerOpts.LingerMs = options.LingerMs;
             producerOpts.RequestTimeoutMs = options.RequestTimeoutMs;
+            producerOpts.ConnectTimeoutMs = (int)_connectTimeout.TotalMilliseconds;
 
             if (options.KeySerializer != null)
                 producerOpts.KeySerializer = options.KeySerializer;
@@ -102,6 +111,7 @@ public sealed class SurgewaveClient : ISurgewaveClient
             consumerOpts.MaxPollIntervalMs = options.MaxPollIntervalMs;
             consumerOpts.SessionTimeoutMs = options.SessionTimeoutMs;
             consumerOpts.IsolationLevel = options.IsolationLevel;
+            consumerOpts.ConnectTimeoutMs = (int)_connectTimeout.TotalMilliseconds;
             consumerOpts.TopicDiscoveryTimeoutMs = options.TopicDiscoveryTimeoutMs;
 
             if (options.KeyDeserializer != null)
@@ -114,16 +124,10 @@ public sealed class SurgewaveClient : ISurgewaveClient
     /// <summary>
     /// Create a client builder for configuring and building a Surgewave client.
     /// </summary>
-    /// <param name="bootstrapServers">The bootstrap servers (host:port).</param>
+    /// <param name="bootstrapServers">The bootstrap servers (host:port), separated by commas.</param>
     /// <returns>A client builder.</returns>
     public static SurgewaveClientBuilder Create(string bootstrapServers)
         => new(bootstrapServers);
-
-    private static (string host, int port) ParseBootstrapServers(string servers)
-    {
-        var parts = servers.Split(':');
-        return (parts[0], parts.Length > 1 ? int.Parse(parts[1]) : 9092);
-    }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()

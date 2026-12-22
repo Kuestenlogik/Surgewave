@@ -25,7 +25,7 @@ public sealed class ConnectorMarketplaceService : IConnectorMarketplaceService, 
         var port = int.Parse(configuration["Surgewave:Port"] ?? "9092", System.Globalization.CultureInfo.InvariantCulture);
         var grpcPort = configuration["Surgewave:GrpcPort"] ?? "5000";
 
-        _client = new SurgewaveNativeClient(host, port);
+        _client = new SurgewaveNativeClient(host, port) { AutoReconnect = true };
         _brokerBaseUrl = $"http://{host}:{grpcPort}";
         _logger.LogInformation("Marketplace service configured for broker at {Host}:{Port}", host, port);
     }
