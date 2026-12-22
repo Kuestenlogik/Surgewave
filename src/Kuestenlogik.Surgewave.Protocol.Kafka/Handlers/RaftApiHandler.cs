@@ -231,8 +231,12 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
                 ? _raftNode.ChangeVoterAsync(change, ct)
                 : Task.FromResult(new VoterChangeResult(VoterChangeOutcome.NotLeader, "This broker has no metadata log.", -1, -1));
 
+    // Against the id in the metadata log, which is the cluster's; the configured one is only what this broker would
+    // write there first (#245).
     private bool OtherCluster(string? clusterId)
-        => !string.IsNullOrEmpty(clusterId) && !string.IsNullOrEmpty(_config.ClusterId) && clusterId != _config.ClusterId;
+        => !string.IsNullOrEmpty(clusterId)
+            && (_clusterState.ClusterId ?? _config.ClusterId) is { Length: > 0 } own
+            && clusterId != own;
 
     // Kafka's error for each way a change ends (KafkaRaftClient's answers to the three requests).
     private static ErrorCode ErrorOf(VoterChangeOutcome outcome) => outcome switch

@@ -70,6 +70,52 @@ public sealed class HostedMemoryBrokerTests
         }
     }
 
+    [Fact(Timeout = 120_000)]
+    public async Task HostsNamedAsACluster_AreOne()
+    {
+        // Of ClusterOptions only the id reached the broker (#245): each host was a cluster of its own.
+        var cancellationToken = TestContext.Current.CancellationToken;
+        const int brokers = 2;
+        var ports = TestPorts.Reserve(2 * brokers);
+        string Node(int id) => $"{id}:127.0.0.1:{ports[2 * id]}:{ports[2 * id + 1]}";
+        var hosts = Enumerable.Range(0, brokers).Select(id => Build(options =>
+        {
+            options.Storage = "Memory";
+            options.BrokerId = id;
+            options.Port = ports[2 * id];
+            options.Cluster = new ClusterOptions
+            {
+                Enabled = true,
+                ReplicationPort = ports[2 * id + 1],
+                Rack = $"rack-{id}",
+                Nodes = [.. Enumerable.Range(0, brokers).Where(other => other != id).Select(Node)],
+                ControllerQuorumVoters = [$"0@127.0.0.1:{ports[1]}"],
+            };
+        })).ToList();
+        try
+        {
+            await Task.WhenAll(hosts.Select(host => host.StartAsync(cancellationToken)));
+
+            foreach (var state in hosts.Select(host => host.Services.GetRequiredService<SurgewaveRuntime>().ClusterState!))
+            {
+                await ClientDrive.UntilAsync(
+                    () => Task.FromResult(Enumerable.Range(0, brokers).All(id => state.GetBroker(id)?.Rack == $"rack-{id}")),
+                    TimeSpan.FromSeconds(60), cancellationToken);
+                Assert.Equal(["rack-0", "rack-1"], Enumerable.Range(0, brokers).Select(id => state.GetBroker(id)?.Rack));
+            }
+
+            Assert.Single(hosts.Select(host => host.Services.GetRequiredService<SurgewaveRuntime>().ClusterState!.ClusterId).Distinct());
+        }
+        finally
+        {
+            foreach (var host in hosts)
+            {
+                await host.StopAsync(CancellationToken.None);
+                host.Dispose();
+            }
+        }
+    }
+
     private static string ClusterIdOf(SurgewaveRuntime runtime) =>
         File.ReadAllText(Path.Combine(runtime.DataDirectory, "cluster.id"));
 

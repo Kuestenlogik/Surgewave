@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.Raft;
 using Kuestenlogik.Surgewave.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -55,6 +56,41 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
 
         var vote = await node.HandleRequestVoteAsync(new RequestVoteRequest(term, 3, 100, term), ct);
         Assert.False(vote.VoteGranted);
+    }
+
+    [Theory]
+    [InlineData("theirs", false)]
+    [InlineData("ours", true)]
+    [InlineData(null, true)] // A node that has not joined yet, or one of a version that names no cluster.
+    public async Task ACandidateOfAnotherClusterGetsNoVoteAndLeavesTheTermAsItIs(string? itsCluster, bool granted)
+    {
+        // A voter with another cluster id took part in the elections, and won them (#245).
+        var ct = TestContext.Current.CancellationToken;
+        await using var node = NewNode(new ScriptedTransport());
+        node.SetClusterIdentity(new ClusterIdManager("ours", Path.GetTempPath(), NullLogger<ClusterIdManager>.Instance));
+
+        var preVote = await node.HandlePreVoteAsync(new PreVoteRequest(7, 3, 100, 6, itsCluster), ct);
+        Assert.Equal(granted, preVote.VoteGranted);
+        Assert.True(preVote.Term <= 6, "a refusal in the candidate's proposed term or a later one makes it step down");
+
+        var vote = await node.HandleRequestVoteAsync(new RequestVoteRequest(7, 3, 100, 6, itsCluster), ct);
+        Assert.Equal(new RequestVoteResponse(7, granted), vote);
+        Assert.Equal(granted ? 7 : 0, node.CurrentTerm);
+    }
+
+    [Fact]
+    public async Task ACandidateNamesItsCluster()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var transport = new ScriptedTransport();
+        await using var node = NewNode(transport);
+        node.SetClusterIdentity(new ClusterIdManager("ours", Path.GetTempPath(), NullLogger<ClusterIdManager>.Instance));
+
+        await node.StartAsync(ct);
+        Assert.True(await node.WaitForLeadershipAsync(TimeSpan.FromSeconds(30)), "the node never led");
+
+        Assert.All(transport.NamedClusters, named => Assert.Equal("ours", named));
+        Assert.True(transport.NamedClusters.Count >= 2, "a pre-vote and a vote");
     }
 
     [Fact]
@@ -146,6 +182,9 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
     {
         public bool HoldVotes { get; init; }
 
+        /// <summary>The cluster id in each request for a pre-vote or a vote.</summary>
+        public ConcurrentQueue<string?> NamedClusters { get; } = new();
+
         /// <summary>From when it is set, the peers grant no pre-vote: they hear from a leader.</summary>
         public volatile bool RefusePreVotes;
 
@@ -168,6 +207,7 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
 
         public Task<PreVoteResponse> SendPreVoteAsync(int peerId, PreVoteRequest request, CancellationToken ct)
         {
+            NamedClusters.Enqueue(request.ClusterId);
             if (Volatile.Read(ref _deposed) == 1)
                 CampaignedAfterDeposed.TrySetResult();
             return Task.FromResult(new PreVoteResponse(request.ProposedTerm - 1, !RefusePreVotes));
@@ -175,6 +215,7 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
 
         public async Task<RequestVoteResponse> SendRequestVoteAsync(int peerId, RequestVoteRequest request, CancellationToken ct)
         {
+            NamedClusters.Enqueue(request.ClusterId);
             VoteRequested.TrySetResult();
             if (HoldVotes)
                 await new TaskCompletionSource().Task.WaitAsync(ct).ConfigureAwait(false); // answered never

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Clustering.Raft;
@@ -70,6 +71,8 @@ public sealed partial class RaftNode : IAsyncDisposable
 
     // Timing
     private DateTimeOffset _lastHeartbeat = DateTimeOffset.UtcNow;
+
+    private ClusterIdManager? _clusterIdentity;
 
     // Under _lock. The Stopwatch timestamp of the last AppendEntries of a leader this node follows, or of the end of its
     // own office: how old what it knows of the metadata log may be (#263). _lastHeartbeat is no answer to that; a
@@ -465,6 +468,27 @@ public sealed partial class RaftNode : IAsyncDisposable
     }
 
     /// <summary>
+    /// Sets this broker's cluster id, which it names when it asks for votes and holds against a candidate's (#245).
+    /// Absent it, the node asks and votes without one.
+    /// </summary>
+    public void SetClusterIdentity(ClusterIdManager clusterIdentity) => _clusterIdentity = clusterIdentity;
+
+    // Kafka answers Vote with INCONSISTENT_CLUSTER_ID where the ids differ. One that is not known yet, on either side,
+    // differs from none: a cluster's id is written by the leader of its first election.
+    private bool IsOfAnotherCluster(int candidateId, string? clusterId)
+    {
+        if (string.IsNullOrEmpty(clusterId) || _clusterIdentity?.ClusterId is not { } own || own == clusterId)
+            return false;
+
+        LogCandidateOfAnotherCluster(candidateId, clusterId, own);
+        return true;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Refused node {CandidateId} a vote: it is of cluster {ClusterId}, this node of {OwnClusterId}")]
+    private partial void LogCandidateOfAnotherCluster(int candidateId, string clusterId, string ownClusterId);
+
+    /// <summary>
     /// Handle PreVote RPC from a candidate (Pre-Vote protocol extension).
     ///
     /// Pre-Vote is similar to RequestVote but:
@@ -493,6 +517,10 @@ public sealed partial class RaftNode : IAsyncDisposable
     private PreVoteResponse DecidePreVote(PreVoteRequest request)
     {
         NotePeerHeard(request.CandidateId);
+
+        // Refused in the term before the one it proposes, which is the candidate's own: nothing it has to step down for.
+        if (IsOfAnotherCluster(request.CandidateId, request.ClusterId))
+            return new PreVoteResponse(request.ProposedTerm - 1, false);
 
         lock (_lock)
         {
@@ -562,6 +590,10 @@ public sealed partial class RaftNode : IAsyncDisposable
         // Answered from the term and the vote this node persisted, never from the ones it was constructed with.
         await LoadAsync(ct).ConfigureAwait(false);
         NotePeerHeard(request.CandidateId);
+
+        // Its term is another cluster's: this node neither votes in it nor takes it over.
+        if (IsOfAnotherCluster(request.CandidateId, request.ClusterId))
+            return new RequestVoteResponse(request.Term, false);
 
         // A disposed node grants no vote: it could not persist it.
         if (!_writes.TryEnter())
@@ -1290,7 +1322,8 @@ public sealed partial class RaftNode : IAsyncDisposable
             _currentTerm,
             NodeId,
             LastLogIndex,
-            LastLogTerm
+            LastLogTerm,
+            _clusterIdentity?.ClusterId
         );
 
         // Without a majority by its election timeout the election is over (Raft §5.2): this node stays a candidate and
@@ -1342,7 +1375,8 @@ public sealed partial class RaftNode : IAsyncDisposable
             proposedTerm,
             NodeId,
             LastLogIndex,
-            LastLogTerm
+            LastLogTerm,
+            _clusterIdentity?.ClusterId
         );
 
         var preVotes = 1; // Pre-vote for self

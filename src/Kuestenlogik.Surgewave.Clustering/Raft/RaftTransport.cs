@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Text;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Transport;
 using Microsoft.Extensions.Logging;
@@ -240,6 +241,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         writer.Write(BinaryPrimitives.ReverseEndianness(request.CandidateId));
         writer.Write(BinaryPrimitives.ReverseEndianness(request.LastLogIndex));
         writer.Write(BinaryPrimitives.ReverseEndianness(request.LastLogTerm));
+        WriteClusterId(writer, request.ClusterId);
 
         var bytes = ms.ToArray();
         BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(0, 4), bytes.Length - 4);
@@ -272,11 +274,26 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         writer.Write(BinaryPrimitives.ReverseEndianness(request.CandidateId));
         writer.Write(BinaryPrimitives.ReverseEndianness(request.LastLogIndex));
         writer.Write(BinaryPrimitives.ReverseEndianness(request.LastLogTerm));
+        WriteClusterId(writer, request.ClusterId);
 
         var bytes = ms.ToArray();
         BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(0, 4), bytes.Length - 4);
 
         return bytes;
+    }
+
+    // Last in the request (#245): a broker of a version before it reads the fields it knows and leaves the rest.
+    private static void WriteClusterId(BinaryWriter writer, string? clusterId)
+    {
+        if (clusterId is null)
+        {
+            writer.Write(BinaryPrimitives.ReverseEndianness((short)-1));
+            return;
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(clusterId);
+        writer.Write(BinaryPrimitives.ReverseEndianness((short)bytes.Length));
+        writer.Write(bytes);
     }
 
     private static byte[] SerializeAppendEntries(AppendEntriesRequest request, int correlationId)

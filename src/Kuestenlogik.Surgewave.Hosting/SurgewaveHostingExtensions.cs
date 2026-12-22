@@ -198,6 +198,13 @@ internal sealed class SurgewaveBrokerHostedService : IHostedService, IAsyncDispo
         var builder = SurgewaveRuntime.CreateBuilder();
         if (!options.UsesTemporaryDirectory)
             builder.WithDataDirectory(options.DataDirectory ?? "");
+        if (options.Cluster is { Enabled: true } cluster)
+        {
+            builder
+                .WithCluster(cluster.Nodes)
+                .WithControllerQuorum(string.Join(',', cluster.ControllerQuorumVoters))
+                .WithReplicationPort(cluster.ReplicationPort);
+        }
 
         return builder
             .WithHost(options.Host)
@@ -210,6 +217,7 @@ internal sealed class SurgewaveBrokerHostedService : IHostedService, IAsyncDispo
             .WithRetentionHours(options.Retention.Hours)
             .WithRetentionBytes(options.Retention.Bytes)
             .WithClusterId(options.Cluster?.ClusterId)
+            .WithRack(options.Cluster?.Rack)
             .WithCleanup(options.UsesTemporaryDirectory) // Only a temporary directory; a data directory is the operator's
             .WithLogging(_loggerFactory)
             .Build();
