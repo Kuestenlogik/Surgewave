@@ -1053,6 +1053,15 @@ A broker reported ready once, when it had caught up with its metadata log after 
   broker needs. **A host that has `Enabled` set and other brokers in `Nodes` ran as a cluster of its own until now**; it
   joins them with this version, and does not start without `ControllerQuorumVoters`.
 
+### A broker with a failed log directory gets no new partitions and leads none (#244)
+
+- A partition whose only in-sync replica was on the broker stayed with it: Metadata named it, and every client got a
+  storage error. The partition has no leader now, as when its broker fails, until the broker is restarted with a working
+  directory. A topic with `unclean.leader.election.enable` is led by the replica that is left.
+- New topics and partitions are placed on the other brokers first. Where those do not carry the replication factor, the
+  broker gets the last replica, outside the ISR.
+- The controller ignores a failed directory the broker is not registered with, and says so in its log.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
