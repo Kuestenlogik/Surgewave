@@ -865,7 +865,8 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             metadataPosition: () => _raftNode?.LastAppliedIndex ?? 0,
             offlineLogDirs: () => _logManager!.OfflineLogDirectoryIds,
             clusterIdentity: clusterIdManager,
-            directoryId: () => _logManager!.LogDirectory.Id);
+            directoryId: () => _logManager!.LogDirectory.Id,
+            membership: membershipService);
         // The controller hears of a failed log directory with the next heartbeat, sent at once rather than after the
         // interval (#162).
         var lifecycleLoop = _lifecycleLoop;

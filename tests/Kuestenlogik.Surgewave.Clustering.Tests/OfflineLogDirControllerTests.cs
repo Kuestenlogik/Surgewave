@@ -107,11 +107,11 @@ public sealed class OfflineLogDirControllerTests : IAsyncLifetime
         return tp;
     }
 
-    private void ReportOffline()
+    private void ReportOffline(Guid? directory = null)
     {
         var outcome = _membership.Heartbeat(new BrokerHeartbeatInput(
             FailedBrokerId, _failedBrokerEpoch, CurrentMetadataOffset: _failedBrokerEpoch,
-            WantFence: false, WantShutDown: false, OfflineLogDirs: [Guid.NewGuid()]));
+            WantFence: false, WantShutDown: false, OfflineLogDirs: [directory ?? Guid.NewGuid()]));
         Assert.Equal(ClusterRpcStatus.None, outcome.Status);
     }
 
@@ -160,6 +160,28 @@ public sealed class OfflineLogDirControllerTests : IAsyncLifetime
         Assert.Equal([tp], stillLed.Where(p => p.Topic == tp.Topic));
         Assert.Equal(FailedBrokerId, _state.GetPartitionState(tp)!.LeaderBrokerId);
         Assert.Equal([FailedBrokerId], _state.GetIsrSnapshot(tp));
+    }
+
+    // The directory had failed before the successor was back in sync: the next heartbeat moves what the first could not
+    // (#312). The controller acted on the first report only, so the broker led the partition for good.
+    [Fact(Timeout = 60_000)]
+    public async Task ALaterHeartbeatMovesWhatTheFirstCouldNot()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var other = Partition("moves-at-once", leader: FailedBrokerId, FailedBrokerId, SurvivorBrokerId);
+        var tp = Partition("successor-comes-back", leader: FailedBrokerId, FailedBrokerId);
+        var directory = Guid.NewGuid();
+        ReportOffline(directory);
+        await UntilAsync(() => _state.GetPartitionState(other)!.LeaderBrokerId == SurvivorBrokerId, ct);
+        await _controller.MoveReplicasOffOfflineLogDirAsync(FailedBrokerId, ct); // the first attempt is over for `tp` too
+        Assert.Equal(FailedBrokerId, _state.GetPartitionState(tp)!.LeaderBrokerId);
+
+        _state.UpdateIsr(tp, [FailedBrokerId, SurvivorBrokerId]);
+        while (_state.GetPartitionState(tp)!.LeaderBrokerId != SurvivorBrokerId || _state.GetIsrSnapshot(tp).Contains(FailedBrokerId))
+        {
+            ReportOffline(directory); // as the broker does, every heartbeat interval
+            await Task.Delay(20, ct);
+        }
     }
 
     [Fact(Timeout = 60_000)]

@@ -863,6 +863,13 @@ partitions took a loaded machine up to 210 ms, longer than the shortest election
 outside that lock now, and a leader goes on with its heartbeats meanwhile. The metadata offset a broker reports is the
 last entry it has applied. (#360)
 
+### A broker with a failed disk gives up its leaderships, whatever the controller does meanwhile
+
+The controller moved the partitions off a broker with a failed log directory once, with the first heartbeat that reported
+it. What it could not move then stayed: a partition whose other replicas were out of sync at that moment, or everything
+the controller had not come to before it lost its office. It now tries again with every heartbeat. A controller whose own
+disk failed kept its partitions too, as it sends itself no heartbeat; it now moves them to the other brokers. (#312)
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

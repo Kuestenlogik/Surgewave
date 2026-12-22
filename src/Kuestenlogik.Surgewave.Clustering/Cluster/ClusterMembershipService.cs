@@ -402,31 +402,56 @@ public sealed partial class ClusterMembershipService
             shouldShutDown = true;
         }
 
-        if (newlyOffline is not null)
-        {
-            LogLogDirsOffline(input.BrokerId, string.Join(",", newlyOffline));
-            try
-            {
-                LogDirsOffline?.Invoke(input.BrokerId, newlyOffline);
-            }
-            catch (Exception ex)
-            {
-                LogLogDirsOfflineHandlerFailed(ex, input.BrokerId);
-            }
-        }
+        AnnounceOfflineLogDirs(input.BrokerId, input.OfflineLogDirs, newlyOffline);
 
         return new BrokerHeartbeatOutcome(ClusterRpcStatus.None, registration.IsFenced, isCaughtUp, shouldShutDown);
     }
 
     /// <summary>
-    /// Raised when a heartbeat reports log directories of a broker offline that it had not reported before (#162): the
-    /// broker id and those directories. The controller moves the leaderships of the replicas in them.
+    /// Raised with each heartbeat that reports log directories of a broker offline (#162): the broker id and those
+    /// directories. The controller moves the leaderships of the replicas in them.
     /// </summary>
     /// <remarks>
-    /// Kafka's controller acts on the heartbeat's OfflineLogDirs the same way — only on directories newly offline, so
-    /// the broker repeating them in every heartbeat, as Kafka's broker does, triggers the move once.
+    /// With each one, not only the first (#312): a partition whose successor was out of sync when the directory failed
+    /// can move once it is back, a move the change of the controller interrupted is taken up again, and a controller
+    /// that is elected a second time had heard of the directory before. Where nothing is left to move, the controller
+    /// does nothing.
     /// </remarks>
     public event Action<int, IReadOnlyList<Guid>>? LogDirsOffline;
+
+    /// <summary>
+    /// Reports the failed log directories of the broker this membership runs on, while it is the controller; without
+    /// effect while another one is (#312).
+    /// </summary>
+    /// <remarks>
+    /// A controller sends itself no heartbeat. One whose own disk failed, or that was elected after it had, kept its
+    /// leaderships and its places in the ISRs, and answered every client with a storage error.
+    /// </remarks>
+    public void ReportOwnOfflineLogDirs(IReadOnlyList<Guid> offline)
+    {
+        if (_decides?.Invoke() != true || !_registrations.TryGetValue(_localBrokerId, out var registration))
+            return;
+
+        AnnounceOfflineLogDirs(_localBrokerId, offline, RecordOfflineLogDirs(registration, offline));
+    }
+
+    private void AnnounceOfflineLogDirs(int brokerId, IReadOnlyList<Guid> offline, List<Guid>? newlyOffline)
+    {
+        if (newlyOffline is not null)
+            LogLogDirsOffline(brokerId, string.Join(",", newlyOffline));
+
+        if (offline.Count == 0)
+            return;
+
+        try
+        {
+            LogDirsOffline?.Invoke(brokerId, offline);
+        }
+        catch (Exception ex)
+        {
+            LogLogDirsOfflineHandlerFailed(ex, brokerId);
+        }
+    }
 
     /// <summary>Whether a heartbeat of the broker's current incarnation has reported any of its log directories offline.</summary>
     /// <remarks>
