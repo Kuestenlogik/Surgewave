@@ -951,6 +951,14 @@ open. The replica fetchers, the geo-replication services, the tiered storage man
 runtime and the native client's batching producer and prefetching consumer can be disposed a second time without an
 exception.
 
+### The end of a move and the last fetch of a mirror are told, not looked for (#332)
+
+A reassignment plan was found over up to ten seconds after its last move ended, and a planned promotion of a mirror topic
+looked at the replication lag every 500 ms. Both now wait for what they wait for: the end of a move, and the next fetch.
+`ReassignmentConfig.ProgressCheckInterval` still sets how often the progress of a plan under way is brought up to date. A
+plan whose first moves were refused and whose last one succeeded is reported as failed; it was reported as completed. What
+stays on a timer is periodic work: heartbeats, the check for brokers whose heartbeats stopped, and the balance check.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
