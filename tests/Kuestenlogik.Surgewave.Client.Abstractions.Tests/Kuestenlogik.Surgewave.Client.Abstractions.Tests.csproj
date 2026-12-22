@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- An application that has no Surgewave client: a reference to Kuestenlogik.Surgewave.Client, also through another project, would
+       take away what is tested here. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Client.Library\Kuestenlogik.Surgewave.Client.Library.csproj" />
+  </ItemGroup>
+
+</Project>

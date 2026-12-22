@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A library as another repository writes it: it uses a Surgewave client and references the contracts alone (#115). The
+       application that uses it brings the client. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Client.Abstractions\Kuestenlogik.Surgewave.Client.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

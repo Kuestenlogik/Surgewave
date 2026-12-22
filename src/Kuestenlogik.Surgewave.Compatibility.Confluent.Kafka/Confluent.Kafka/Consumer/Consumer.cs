@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Native;
 using System.Diagnostics;
 using Confluent.Kafka.Internal;
 using Kuestenlogik.Surgewave.Client;

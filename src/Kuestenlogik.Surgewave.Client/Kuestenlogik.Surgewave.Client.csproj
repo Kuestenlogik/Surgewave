@@ -20,6 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- #115: the interfaces and the builder, for libraries that leave the client to the application. Their types are
+         forwarded from here, see TypeForwards.cs. -->
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Client.Abstractions\Kuestenlogik.Surgewave.Client.Abstractions.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Core\Kuestenlogik.Surgewave.Core.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Protocol\Kuestenlogik.Surgewave.Protocol.csproj" />
     <!-- #59: Protocol.Kafka reference removed. The Kafka wire client moved to

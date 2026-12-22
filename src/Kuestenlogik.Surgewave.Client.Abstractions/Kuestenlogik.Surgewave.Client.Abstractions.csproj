@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>What a library needs to use a Surgewave client without bringing one: the client, producer and consumer interfaces, the builder and the schema registry's interface. The application adds the client itself.</Description>
+    <PackageTags>surgewave;messaging;producer;consumer;abstractions;client</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The client says in a BrokerUnreachableException whether anything answered at all. -->
+    <InternalsVisibleTo Include="Kuestenlogik.Surgewave.Client" />
+    <InternalsVisibleTo Include="Kuestenlogik.Surgewave.Client.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Core\Kuestenlogik.Surgewave.Core.csproj" />
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Protocol\Kuestenlogik.Surgewave.Protocol.csproj" />
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Protocol.Native\Kuestenlogik.Surgewave.Protocol.Native.csproj" />
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Transport\Kuestenlogik.Surgewave.Transport.csproj" />
+  </ItemGroup>
+
+</Project>

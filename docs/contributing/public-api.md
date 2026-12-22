@@ -11,6 +11,7 @@ a promise, so it is written down, and a change to it is something you decide and
 | `Kuestenlogik.Surgewave.Coordination` | Protocol plugins that serve groups and transactions |
 | `Kuestenlogik.Surgewave.Protocol`, `Kuestenlogik.Surgewave.Transport` | Protocol and transport plugins |
 | `Kuestenlogik.Surgewave.Storage`, `Kuestenlogik.Surgewave.Storage.Engine` | Storage engines and tiering providers |
+| `Kuestenlogik.Surgewave.Client.Abstractions` | Libraries that use a client the application brings |
 | `Kuestenlogik.Surgewave.Connect.Abstractions` | Connectors and pipeline tools |
 
 They are the projects of class `contract` in [MODULE_LICENSES.md](https://github.com/Kuestenlogik/Surgewave/blob/main/MODULE_LICENSES.md).
@@ -53,7 +54,7 @@ through another project, fails to build with `SURGEWAVE0130` unless it declares 
 <CarriesKafkaProtocol>true</CarriesKafkaProtocol>
 ```
 
-The client finds the Kafka client by its name at run time. The name is a constant in the call to `Type.GetType`, and
-that is what keeps the type in an application that is published trimmed or as native code. CI publishes
+The client finds the Kafka client by its name at run time, as `SurgewaveClientBuilder` in the contracts finds the client. Each
+name is a constant in the call to `Type.GetType`, and that is what keeps the type in an application that is published trimmed or as native code. CI publishes
 `tests/Kuestenlogik.Surgewave.Client.TrimmedApp` trimmed and runs it. A name that is put together at run time fails there with
 `IL2057`.
