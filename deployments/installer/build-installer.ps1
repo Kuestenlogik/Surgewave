@@ -27,7 +27,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$RepoRoot = Resolve-Path "$PSScriptRoot/.."
+$RepoRoot = Resolve-Path "$PSScriptRoot/../.."
 $PublishDir = "$PSScriptRoot/publish"
 
 Write-Host "============================================" -ForegroundColor Cyan
@@ -75,14 +75,18 @@ if (-not $SkipPublish) {
 
     # Copy production config files into broker publish output
     Write-Host "     Copying production configuration..." -ForegroundColor Gray
-    Copy-Item "$PSScriptRoot/config/appsettings.json" "$PublishDir/broker/appsettings.json" -Force
-    Copy-Item "$PSScriptRoot/config/appsettings.Production.json" "$PublishDir/broker/appsettings.Production.json" -Force
+    Copy-Item "$PSScriptRoot/config/appsettings.windows.json" "$PublishDir/broker/appsettings.json" -Force
 }
 else {
     Write-Host "[SKIP] Using existing publish output in $PublishDir" -ForegroundColor Gray
     if (-not (Test-Path "$PublishDir/broker")) {
         throw "No publish output found. Run without -SkipPublish first."
     }
+}
+
+# The icon is generated, not kept in the repository
+if (-not (Test-Path "$PSScriptRoot/Kuestenlogik.Surgewave.Installer/surgewave.ico")) {
+    & "$PSScriptRoot/Kuestenlogik.Surgewave.Installer/generate-icon.ps1"
 }
 
 # Build MSI
@@ -101,7 +105,8 @@ dotnet build "$PSScriptRoot/Kuestenlogik.Surgewave.Installer/Kuestenlogik.Surgew
 if ($LASTEXITCODE -ne 0) { throw "MSI build failed" }
 
 # Find the output MSI
-$msiFiles = Get-ChildItem -Path "$PSScriptRoot/Kuestenlogik.Surgewave.Installer" -Recurse -Filter "*.msi" | Sort-Object LastWriteTime -Descending
+# (Directory.Build.props puts build output under artifacts/bin).
+$msiFiles = @(Get-ChildItem -Path "$RepoRoot/artifacts/bin/Kuestenlogik.Surgewave.Installer" -Recurse -Filter "*.msi" | Sort-Object LastWriteTime -Descending)
 if ($msiFiles.Count -gt 0) {
     $msiPath = $msiFiles[0].FullName
     Write-Host
@@ -121,5 +126,5 @@ if ($msiFiles.Count -gt 0) {
     Write-Host
 }
 else {
-    Write-Host "Warning: MSI file not found in build output." -ForegroundColor Yellow
+    throw "MSI file not found in build output"
 }

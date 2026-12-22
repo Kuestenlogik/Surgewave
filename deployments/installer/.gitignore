@@ -8,3 +8,4 @@ obj/
 
 # Generated icon (regenerate from images/icon.png)
 Kuestenlogik.Surgewave.Installer/surgewave.ico
+/linux/build/

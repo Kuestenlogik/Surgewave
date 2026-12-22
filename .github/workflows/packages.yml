@@ -1,0 +1,77 @@
+name: Packages
+
+# Builds the installers a release publishes and installs them: the .deb on the runner, the .rpm in a container with
+# systemd, the MSI on Windows. Each has to give a broker that is ready on the documented port with the documented
+# configuration file.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'deployments/installer/**'
+      - '.github/workflows/packages.yml'
+      - '.github/workflows/release.yml'
+      - 'Directory.Build.props'
+      - 'src/Kuestenlogik.Surgewave.Broker.App/Program.cs'
+      - 'src/Kuestenlogik.Surgewave.Broker.App/*.csproj'
+      - 'src/Kuestenlogik.Surgewave.Broker.App/appsettings*.json'
+      - 'src/Kuestenlogik.Surgewave.Control/Program.cs'
+      - 'src/Kuestenlogik.Surgewave.Control/*.csproj'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  linux:
+    name: Install .deb and .rpm
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the packages
+        run: bash deployments/installer/linux/build-packages.sh 0.0.1 amd64
+
+      - name: Install the .deb
+        run: sudo bash deployments/installer/linux/test-install.sh deployments/installer/linux/build/surgewave_0.0.1_amd64.deb
+
+      - name: Install the .rpm
+        run: |
+          docker run -d --name rpm --privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock \
+            -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v "$PWD/deployments/installer/linux:/packages:ro" \
+            registry.access.redhat.com/ubi9/ubi-init:latest
+          docker exec rpm dnf install -y -q libicu openssl-libs procps-ng
+          docker exec rpm bash /packages/test-install.sh /packages/build/surgewave-0.0.1.x86_64.rpm
+
+  windows:
+    name: Install MSI
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the MSI
+        shell: pwsh
+        run: ./deployments/installer/build-installer.ps1 -Version 0.0.1
+
+      - name: Install the MSI
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem artifacts/bin -Recurse -Filter *.msi | Select-Object -First 1
+          ./deployments/installer/test-install.ps1 $msi.FullName

@@ -10,7 +10,7 @@
         Id="SurgewaveBrokerService"
         Name="SurgewaveBroker"
         DisplayName="Surgewave Broker"
-        Description="Surgewave - High-performance event streaming platform. Ports: 9092 (Kafka), 9093 (gRPC), 1883 (MQTT)."
+        Description="Surgewave - High-performance event streaming platform. Ports: 9092 (Kafka and native), 9093 (REST and health), 9094 (gRPC)."
         Type="ownProcess"
         Start="auto"
         ErrorControl="normal"
@@ -33,10 +33,10 @@
         Wait="yes" />
     </Component>
 
-    <!-- Production appsettings installed alongside broker -->
-    <Component Id="BrokerConfigComponent" Directory="BrokerDir" Guid="A7B8C9D0-E1F2-3456-ABCD-567890123456">
+    <!-- The broker's configuration, which is the operator's once it is installed: an upgrade does not replace it, and
+         removing Surgewave leaves it with the data. -->
+    <Component Id="BrokerConfigComponent" Directory="BrokerDir" Guid="B8C9D0E1-F2A3-4567-BCDE-678901234567" NeverOverwrite="yes" Permanent="yes">
       <File Id="AppSettings" Source="$(var.BrokerPublishDir)\appsettings.json" KeyPath="yes" />
-      <File Id="AppSettingsProd" Source="$(var.BrokerPublishDir)\appsettings.Production.json" />
     </Component>
   </Fragment>
 

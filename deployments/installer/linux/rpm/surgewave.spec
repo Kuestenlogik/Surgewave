@@ -6,6 +6,16 @@ License:        Apache-2.0
 URL:            https://github.com/Kuestenlogik/Surgewave
 BuildArch:      x86_64
 
+# What is packaged is published self-contained: the binaries are neither stripped nor searched for what they need.
+%global debug_package %{nil}
+%global __strip /bin/true
+%global _build_id_links none
+%global __brp_mangle_shebangs %{nil}
+AutoReqProv:    no
+# What .NET loads at run time: OpenSSL for TLS, ICU for the Control UI.
+Requires:       openssl-libs
+Requires:       (libicu or icu)
+
 %description
 A drop-in Kafka replacement built with .NET 10.
 Includes broker, CLI, and Control UI.
@@ -33,7 +43,6 @@ cp -r %{_sourcedir}/control/* %{buildroot}/opt/surgewave/control/ 2>/dev/null ||
 
 # Config
 cp %{_sourcedir}/appsettings.json %{buildroot}/etc/surgewave/
-cp %{_sourcedir}/appsettings.Production.json %{buildroot}/etc/surgewave/
 
 # Systemd units
 cp %{_sourcedir}/surgewave-broker.service %{buildroot}/usr/lib/systemd/system/
@@ -44,11 +53,13 @@ ln -sf /opt/surgewave/cli/surgewave %{buildroot}/usr/bin/surgewave
 
 %files
 /opt/surgewave/
-/etc/surgewave/
+%dir /etc/surgewave
+%config(noreplace) /etc/surgewave/appsettings.json
 /usr/lib/systemd/system/surgewave-broker.service
 /usr/lib/systemd/system/surgewave-control.service
 /usr/bin/surgewave
 %dir /var/lib/surgewave
+%dir /var/lib/surgewave/data
 %dir /var/log/surgewave
 
 %pre
@@ -65,10 +76,13 @@ systemctl enable surgewave-broker
 echo "Surgewave installed. Start with: sudo systemctl start surgewave-broker"
 
 %preun
-systemctl stop surgewave-broker 2>/dev/null || true
-systemctl stop surgewave-control 2>/dev/null || true
-systemctl disable surgewave-broker 2>/dev/null || true
-systemctl disable surgewave-control 2>/dev/null || true
+# 0 when the package is removed, 1 when it is upgraded.
+if [ "$1" -eq 0 ]; then
+    systemctl disable --now surgewave-broker surgewave-control 2>/dev/null || true
+fi
 
 %postun
 systemctl daemon-reload
+if [ "$1" -ge 1 ]; then
+    systemctl try-restart surgewave-broker surgewave-control 2>/dev/null || true
+fi

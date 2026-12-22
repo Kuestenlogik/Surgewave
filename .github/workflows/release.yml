@@ -114,8 +114,7 @@ jobs:
           dotnet publish src/Kuestenlogik.Surgewave.Broker.App  -c Release -r win-x64 --self-contained -o deployments/installer/publish/broker  -p:Version=$V
           dotnet publish src/Kuestenlogik.Surgewave.Tool     -c Release -r win-x64 --self-contained -o deployments/installer/publish/cli     -p:Version=$V
           dotnet publish src/Kuestenlogik.Surgewave.Control -c Release -r win-x64 --self-contained -o deployments/installer/publish/control -p:Version=$V
-          cp deployments/installer/config/appsettings.json            deployments/installer/publish/broker/
-          cp deployments/installer/config/appsettings.Production.json deployments/installer/publish/broker/
+          cp deployments/installer/config/appsettings.windows.json deployments/installer/publish/broker/appsettings.json
 
       - name: Generate icon if missing
         shell: pwsh
