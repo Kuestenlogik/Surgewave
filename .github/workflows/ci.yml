@@ -41,6 +41,9 @@ jobs:
       - name: Language guard (English only)
         run: node scripts/check-english.mjs
 
+      - name: Licence guard (MODULE_LICENSES.md)
+        run: node scripts/check-licenses.mjs
+
       - name: Release scripts (release body, change list)
         run: node --test "tests/ci/*.test.mjs"
 
