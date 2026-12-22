@@ -34,21 +34,14 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
 - [#178](https://github.com/Kuestenlogik/Surgewave/issues/178) **Keep the licence assignment per project and check it in CI** `area:multi`
 - [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
-- [#193](https://github.com/Kuestenlogik/Surgewave/issues/193) **feat(share-groups): share.version 2 dead-letter queue and the AlterOffsets epoch bump (KIP-1191, KAFKA-20910)** 
-- [#258](https://github.com/Kuestenlogik/Surgewave/issues/258) **bug(clustering): __share_group_state is created again after a controller change** 
 - [#263](https://github.com/Kuestenlogik/Surgewave/issues/263) **feat(broker): a broker that falls behind its metadata log, or never gets a quorum — decide the behaviour** 
 - [#273](https://github.com/Kuestenlogik/Surgewave/issues/273) **feat(broker): separate advertised listeners for clients inside and outside the cluster network** 
 - [#274](https://github.com/Kuestenlogik/Surgewave/issues/274) **bug(deploy): Control UI liveness, scaling a live release, and what was rendered but not run** 
-- [#278](https://github.com/Kuestenlogik/Surgewave/issues/278) **bug(raft): leftovers from the transport and start-order fix** 
 - [#279](https://github.com/Kuestenlogik/Surgewave/issues/279) **bug(packaging): the installed broker reads no appsettings.json (.deb and MSI)** 
 - [#280](https://github.com/Kuestenlogik/Surgewave/issues/280) **bug(image): no HTTP/3 in the broker image, and its health check fails under a private certificate** 
 - [#282](https://github.com/Kuestenlogik/Surgewave/issues/282) **bug(connect): the embedded Connect worker is usable on one broker of a cluster only** 
-- [#283](https://github.com/Kuestenlogik/Surgewave/issues/283) **bug(clustering): errors seen in cluster starts that were not traced** 
 - [#284](https://github.com/Kuestenlogik/Surgewave/issues/284) **bug(deploy): the Helm chart cannot enable TLS, and docs outside the deployment pages still describe the ports wrongly** 
 - [#293](https://github.com/Kuestenlogik/Surgewave/issues/293) **bug(endpoints): listeners that ignore the address they are given** 
-- [#296](https://github.com/Kuestenlogik/Surgewave/issues/296) **feat(clustering): a starting broker knows its controller before startup returns, and the cluster fixture waits for every broker to know it** 
-- [#298](https://github.com/Kuestenlogik/Surgewave/issues/298) **feat(clustering): leftovers of the leaderless partition (#253)** 
-- [#299](https://github.com/Kuestenlogik/Surgewave/issues/299) **bug(admin): other answers that describe only the broker asked, left by #272** 
 
 ### v0.9 — Protocol plugins & transport
 
@@ -94,7 +87,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#185](https://github.com/Kuestenlogik/Surgewave/issues/185) **Document the public API of the src/ libraries and drop the CS1591/CS1573 suppression** 
 - [Kuestenlogik/Surgewave.Bootcamp#8](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/8) **Lesson code: clear the analyzer warnings and fix unit-11/lesson-6 (SurgewaveAdminClient no longer exists)** 
 - [#233](https://github.com/Kuestenlogik/Surgewave/issues/233) **Internal sinks write to their topic's partition leader in a cluster** 
-- [#235](https://github.com/Kuestenlogik/Surgewave/issues/235) **Flaky cluster tests: the admin client finds no controller ("Failed while waiting for controller") under load** 
 - [Kuestenlogik/Surgewave.Ai#44](https://github.com/Kuestenlogik/Surgewave.Ai/issues/44) **MCP tools call the broker's gRPC API with the caller's token, not the server's own identity** 
 - [Kuestenlogik/Surgewave.Bootcamp#1](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/1) **Lessons need an API-currency pass against Surgewave 0.3.x** 
 - [Kuestenlogik/Surgewave.Bootcamp#2](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/2) **unit-11 lesson-6 has never compiled: SurgewaveAdminClient does not exist** 
