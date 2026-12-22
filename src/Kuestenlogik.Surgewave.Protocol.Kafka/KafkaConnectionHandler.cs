@@ -75,7 +75,7 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
         ConnectionContext context,
         CancellationToken cancellationToken)
         => HandleKafkaConnectionAsync(
-            stream, magic.ToArray(), new ConnectionState(context.ClientHost), context.Endpoint, context.Draining, cancellationToken);
+            stream, magic.ToArray(), new ConnectionState(context.ClientHost, context.Listener), context.Endpoint, context.Draining, cancellationToken);
 
     private async Task HandleKafkaConnectionAsync(
         Stream stream,

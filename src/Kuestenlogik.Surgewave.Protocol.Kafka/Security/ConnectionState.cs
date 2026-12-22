@@ -14,10 +14,18 @@ public sealed class ConnectionState
     /// Creates a new connection state with the specified client host
     /// </summary>
     /// <param name="clientHost">The IP address of the connected client</param>
-    public ConnectionState(string clientHost)
+    /// <param name="listener">The further client listener the client connected to; none for the broker's own</param>
+    public ConnectionState(string clientHost, string? listener = null)
     {
         ClientHost = clientHost;
+        Listener = listener;
     }
+
+    /// <summary>
+    /// The name of the further client listener the client connected to (#273), which decides the addresses it is told
+    /// for the brokers; <c>null</c> for the broker's own listener.
+    /// </summary>
+    public string? Listener { get; }
 
     /// <summary>
     /// Whether the connection has been authenticated

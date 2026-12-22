@@ -17,6 +17,9 @@ internal static partial class Log
     [LoggerMessage(Level = LogLevel.Information, Message = "Broker started successfully")]
     public static partial void BrokerStarted(ILogger logger);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Client listener {Name} on {EndPoint} tells its clients {Host}:{Port}")]
+    public static partial void FurtherListenerStarted(ILogger logger, string name, System.Net.EndPoint? endPoint, string host, int port);
+
     // Client connections
     [LoggerMessage(Level = LogLevel.Information, Message = "Client connected from {Endpoint}")]
     public static partial void ClientConnected(ILogger logger, object? endpoint);

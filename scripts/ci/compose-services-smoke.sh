@@ -40,6 +40,12 @@ compose run --rm surgewave-cli topics create orders --partitions 2 --bootstrap-s
     || fail "the CLI did not create a topic"
 echo "ok: the CLI creates a topic"
 
+# A client on the Docker host, which does not know the service names, is told where it reaches the broker.
+told="$(docker run --rm --network host "surgewave/surgewave-cli:${SURGEWAVE_LOCAL_TAG:-dev}" cluster nodes --format json --bootstrap-server localhost:19092)" \
+    || fail "the CLI on the host did not reach the broker"
+[[ "$told" == *localhost* && "$told" != *surgewave-broker* ]] || fail "a client on the host is told $told"
+echo "ok: a client on the Docker host is told localhost:19092"
+
 expect "the broker is ready" http://localhost:9093/health/ready ""
 expect "the gateway lists the topic" http://localhost:8082/v3/topics orders
 expect "the Connect worker names its connectors" http://localhost:8083/v3/connector-plugins class

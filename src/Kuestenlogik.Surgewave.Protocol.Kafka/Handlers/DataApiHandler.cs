@@ -242,7 +242,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
 
     private async Task<ProduceResponse> HandleProduceAsync(ProduceRequest request, ConnectionState connectionState, CancellationToken cancellationToken)
     {
-        var leaderEndpoints = new LeaderEndpoints(_partitionLeadership);
+        var leaderEndpoints = new LeaderEndpoints(_partitionLeadership, connectionState.Listener);
         // The acks decision is made ONCE per request, not per partition: acks=1 and acks=0 must pay
         // no more than this comparison on a field the parser wrote microseconds ago, and must then
         // run exactly the code they ran before. `commitGate` stays null for them, so nothing in the
@@ -1074,7 +1074,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
         FetchResponse response,
         CancellationToken cancellationToken)
     {
-        var leaderEndpoints = new LeaderEndpoints(_partitionLeadership);
+        var leaderEndpoints = new LeaderEndpoints(_partitionLeadership, connectionState.Listener);
         var responses = response.Responses;
         var isReadCommitted = request.IsolationLevel == FetchRequest.ReadCommitted;
         long totalBytesFetched = 0;

@@ -76,10 +76,10 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
         // leads everything, which is what this answered in a cluster of three as well.
         var cluster = _cluster?.Invoke();
         var brokers = cluster?.Brokers.Where(b => b.IsAlive && !b.IsFenced).ToList() is { Count: > 0 } live
-            ? live.Select(b => (b.Broker.BrokerId, b.Broker.Host, b.Broker.Port)).ToList()
-            : [(context.Config.BrokerId, context.Config.Host, context.Config.Port)];
+            ? live.Select(b => (b.Broker.BrokerId, Endpoint: b.Broker.EndpointFor(context.Listener))).ToList()
+            : [(context.Config.BrokerId, context.Config.EndpointFor(context.Listener))];
         writer.Write((short)brokers.Count);
-        foreach (var (brokerId, host, port) in brokers)
+        foreach (var (brokerId, (host, port)) in brokers)
         {
             writer.Write(brokerId);
             writer.WriteString(host);

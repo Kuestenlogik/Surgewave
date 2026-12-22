@@ -220,6 +220,8 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
         };
         if (_config.ReplicationPort != _config.Port)
             listeners.Add(new ListenerSpec("REPLICATION", _config.Host, _config.ReplicationPort, SecurityProtocol: 0));
+        // After the broker's own, which the controller takes the first one for (#273).
+        listeners.AddRange(_config.ClientListeners);
 
         // metadata.version from the one feature table ApiVersions reads too (#199); the controller
         // validates only inter.broker.protocol.

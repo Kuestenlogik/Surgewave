@@ -102,7 +102,7 @@ public sealed class SurgewaveNativeHandler
             _dataHandler,
             new NativeMetadataHandler(logManager, () => Volatile.Read(ref _clusterView)),
             new NativeTopicHandler(logManager, () => Volatile.Read(ref _clusterView)),
-            new NativeConsumerGroupHandler(groupCoordinator, lagCalculator),
+            new NativeConsumerGroupHandler(groupCoordinator, lagCalculator, () => Volatile.Read(ref _clusterView)),
             new NativeClusterHandler(logManager, reassignmentManager, () => Volatile.Read(ref _clusterView)),
             new NativeTransactionHandler(transactionCoordinator, groupCoordinator),
             new NativeQuotaHandler(quotaManager),
@@ -170,7 +170,12 @@ public sealed class SurgewaveNativeHandler
     /// or the broker stops (<paramref name="draining"/>): then no further request is read, what was read is
     /// answered, and the connection ends (#256).
     /// </summary>
-    public async Task HandleConnectionAsync(Stream stream, CancellationToken draining, CancellationToken cancellationToken)
+    /// <param name="stream">The connection.</param>
+    /// <param name="draining">Cancelled when the broker stops.</param>
+    /// <param name="cancellationToken">Cancelled when the broker gives up on the connection.</param>
+    /// <param name="listener">The further client listener the connection came in on (#273); none for the broker's own.</param>
+    public async Task HandleConnectionAsync(
+        Stream stream, CancellationToken draining, CancellationToken cancellationToken, string? listener = null)
     {
         // Create PipeWriter for efficient response writes (managed buffer pool, zero-allocation)
         var pipeWriter = PipeWriter.Create(stream, new StreamPipeWriterOptions(minimumBufferSize: 4096));
@@ -236,7 +241,7 @@ public sealed class SurgewaveNativeHandler
 
                 var readerTask = ReadRequestsAsync(pipeReader, requestChannel.Writer, readerStop.Token);
                 var processorTask = ProcessPipelinedRequestsAsync(responder, subscriptionManager, requestChannel.Reader,
-                    readerStop, draining, cancellationToken);
+                    readerStop, listener, draining, cancellationToken);
 
                 // Wait for either to complete (reader finishes on disconnect, processor on channel completion)
                 var first = await Task.WhenAny(readerTask, processorTask);
@@ -403,6 +408,7 @@ public sealed class SurgewaveNativeHandler
         StreamSubscriptionManager? subscriptionManager,
         ChannelReader<PendingNativeRequest> reader,
         CancellationTokenSource readerStop,
+        string? listener,
         CancellationToken draining,
         CancellationToken cancellationToken)
     {
@@ -411,7 +417,7 @@ public sealed class SurgewaveNativeHandler
         var beside = new List<Task>();
 
         // Reused from request to request, since each is carried out to its end before the next (#83).
-        var context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token);
+        var context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token, listener);
         try
         {
             await foreach (var request in reader.ReadAllAsync(cancellationToken))
@@ -430,7 +436,7 @@ public sealed class SurgewaveNativeHandler
                 beside.Add(StopReadingOnFailureAsync(carriedOut.AsTask()));
                 if (beside.Count >= _config.NativeProtocolPipelineDepth)
                     await Task.WhenAny(beside);
-                context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token);
+                context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token, listener);
             }
         }
         finally

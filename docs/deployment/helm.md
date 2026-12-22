@@ -89,6 +89,17 @@ probes, the ServiceMonitor and the Control UI use port 9093.
 the probes, the ServiceMonitor and the Control UI to HTTPS; see
 [TLS on Kubernetes](tls.md#on-kubernetes).
 
+### Clients outside the cluster
+
+`service.external.enabled` gives every broker a second client listener, whose clients are told the
+broker's address outside the cluster, and a service of its own; the clients inside are told the pod
+names as before. The address is the node's with `service.external.type=NodePort`, a name with the broker
+id in it (`service.external.advertisedHost=broker-{id}.example.com`), or one per load balancer
+(`service.external.advertisedHosts`). The [chart's README](https://github.com/Kuestenlogik/Surgewave/blob/main/deployments/helm/surgewave/README.md#clients-outside-the-cluster)
+has the commands and all values;
+[Listeners for clients of different networks](../setup/configuration.md#listeners-for-clients-of-different-networks)
+explains the listener.
+
 ### Startup probe
 
 The broker binds its HTTP endpoint a few seconds after its process starts, whether or not it finds

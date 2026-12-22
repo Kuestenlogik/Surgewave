@@ -67,8 +67,8 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
                 Responses = [],
                 NodeEndpoints = [],
             },
-            ShareFetchRequest r => ToShareFetchResponse(await _coordinator.ShareFetchAsync(ToShareFetchCommand(r), cancellationToken), r),
-            ShareAcknowledgeRequest r => ToShareAcknowledgeResponse(await _coordinator.ShareAcknowledgeAsync(ToShareAcknowledgeCommand(r), cancellationToken), r),
+            ShareFetchRequest r => ToShareFetchResponse(await _coordinator.ShareFetchAsync(ToShareFetchCommand(r), cancellationToken), r, context.ConnectionState.Listener),
+            ShareAcknowledgeRequest r => ToShareAcknowledgeResponse(await _coordinator.ShareAcknowledgeAsync(ToShareAcknowledgeCommand(r), cancellationToken), r, context.ConnectionState.Listener),
             DescribeShareGroupOffsetsRequest r => ToDescribeOffsetsResponse(await _coordinator.DescribeOffsetsAsync(ToDescribeOffsetsCommand(r), cancellationToken), r),
             AlterShareGroupOffsetsRequest r => ToAlterOffsetsResponse(await _coordinator.AlterOffsetsAsync(ToAlterOffsetsCommand(r), cancellationToken), r),
             DeleteShareGroupOffsetsRequest r => ToDeleteOffsetsResponse(await _coordinator.DeleteOffsetsAsync(ToDeleteOffsetsCommand(r), cancellationToken), r),
@@ -246,9 +246,9 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
         return result;
     }
 
-    private ShareFetchResponse ToShareFetchResponse(ShareFetchResult result, ShareFetchRequest r)
+    private ShareFetchResponse ToShareFetchResponse(ShareFetchResult result, ShareFetchRequest r, string? listener)
     {
-        var leaders = new LeaderEndpoints(_leadership);
+        var leaders = new LeaderEndpoints(_leadership, listener);
         var responses = new List<ShareFetchResponse.ShareFetchableTopicResponse>(result.Responses.Count);
         foreach (var t in result.Responses)
         {
@@ -324,9 +324,9 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
         return result;
     }
 
-    private ShareAcknowledgeResponse ToShareAcknowledgeResponse(ShareAcknowledgeResult result, ShareAcknowledgeRequest r)
+    private ShareAcknowledgeResponse ToShareAcknowledgeResponse(ShareAcknowledgeResult result, ShareAcknowledgeRequest r, string? listener)
     {
-        var leaders = new LeaderEndpoints(_leadership);
+        var leaders = new LeaderEndpoints(_leadership, listener);
         var responses = new List<ShareAcknowledgeResponse.ShareAcknowledgeTopicResponse>(result.Responses.Count);
         foreach (var t in result.Responses)
         {

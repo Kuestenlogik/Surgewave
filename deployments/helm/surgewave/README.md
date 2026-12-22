@@ -39,12 +39,49 @@ another broker, and is ready once a majority of the brokers runs.
 small CPU limit.
 
 Clients in the cluster bootstrap from the client service (`<release>:9092`) and are then told the
-pod names.
+pod names. For clients outside of it see [Clients outside the cluster](#clients-outside-the-cluster).
 
 The broker's two HTTP endpoints are on the headless, the client and the external service as well.
 They are served without TLS unless `security.tls.http.enabled` is set, and a cleartext endpoint serves HTTP/2, which gRPC needs, or HTTP/1.1:
 gRPC is on `<release>:9094` (`broker.ports.grpcHttp2`), and REST, `/health` and `/metrics` are on
 `<release>:9093` (`broker.ports.grpc`), which the probes, the ServiceMonitor and the Control UI use.
+
+## Clients outside the cluster
+
+A client connects to every broker itself, so each broker needs an address of its own outside, and has to
+tell it to the clients that come from there. `service.external.enabled` gives each broker a second
+listener, `EXTERNAL`, and a service `<release>-external-<id>`, with `<release>-external` in front of
+all of them to bootstrap from. Clients inside the cluster are told the pod names as before.
+
+```bash
+# Node ports: broker <id> is on port 31092 + <id> of the node its pod runs on
+helm upgrade surgewave deployments/helm/surgewave --namespace surgewave --reset-then-reuse-values \
+  --set service.external.enabled=true --set service.external.type=NodePort
+
+# A load balancer per broker, with DNS names kept by external-dns; bootstrap from broker-bootstrap.example.com
+helm upgrade surgewave deployments/helm/surgewave --namespace surgewave --reset-then-reuse-values \
+  --set service.external.enabled=true \
+  --set 'service.external.advertisedHost=broker-{id}.example.com' \
+  --set 'service.external.annotations.external-dns\.alpha\.kubernetes\.io/hostname=broker-{id}.example.com'
+```
+
+Without DNS names it takes two steps: `service.external.enabled=true` creates the load balancers, and
+once they have their addresses these are set, in the order of the broker ids, with
+`--set 'service.external.advertisedHosts={203.0.113.10,203.0.113.11,203.0.113.12}'`. Until then the
+brokers have no such listener and tell every client the pod names.
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `service.external.enabled` | A listener and services for clients outside the cluster | `false` |
+| `service.external.type` | `LoadBalancer` or `NodePort` | `LoadBalancer` |
+| `service.external.port` | Client port of the load balancers | `9092` |
+| `service.external.advertisedHost` | Name of a broker outside, `{id}` being its id. Empty with `NodePort`: the address of the pod's node | `""` |
+| `service.external.advertisedHosts` | One address per broker instead, in the order of their ids | `[]` |
+| `service.external.nodePort` | Node port of broker 0; broker `<id>` is on this plus its id | `31092` |
+| `service.external.annotations` | Of all these services; `{id}` is the broker id, `bootstrap` on `<release>-external` | `{}` |
+
+`security.tls.enabled` and `security.sasl.enabled` hold for both listeners. A certificate has to name
+the addresses outside as well.
 
 ## Configuration
 
@@ -69,6 +106,7 @@ All configuration is done via `values.yaml` or `--set` flags.
 | `broker.ports.grpc` | REST port; also `/health` and `/metrics`, and gRPC with TLS | `9093` |
 | `broker.ports.grpcHttp2` | gRPC port (HTTP/2); also REST with TLS | `9094` |
 | `broker.ports.replication` | Inter-broker port | `10092` |
+| `broker.ports.external` | Port of the listener for clients outside the cluster, see [above](#clients-outside-the-cluster) | `19092` |
 | `broker.ports.mqtt` | MQTT protocol port | `1883` |
 | `broker.config.autoTopicCreation` | Auto-create topics | `true` |
 | `broker.config.defaultPartitions` | Default partitions per topic | `3` |

@@ -43,6 +43,9 @@ public sealed class ClusterView : IPartitionViews
     /// <summary>This broker.</summary>
     public int LocalBrokerId { get; }
 
+    /// <summary>The broker with this id, <c>null</c> where the cluster has none.</summary>
+    public BrokerNode? Broker(int brokerId) => _state.GetBroker(brokerId);
+
     /// <summary>The controller this broker knows, -1 while it knows none.</summary>
     public int ControllerId => _state.ControllerId;
 

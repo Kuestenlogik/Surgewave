@@ -519,6 +519,7 @@ builder.Services.AddSingleton(sp =>
         raftVoterChangeTimeoutMs: c.RaftVoterChangeTimeoutMs,
         raftConnectTimeoutMs: c.RaftConnectTimeoutMs,
         raftRequestTimeoutMs: c.RaftRequestTimeoutMs,
+        clientListeners: c.AdvertisedListeners(),
         uncleanLeaderElectionEnable: c.UncleanLeaderElectionEnable);
 });
 // Inter-broker transport (TCP by default, QUIC when Surgewave:InterBrokerTransport=quic).

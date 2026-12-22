@@ -14,4 +14,5 @@ namespace Kuestenlogik.Surgewave.Clustering.Cluster;
 /// Inter-broker port, or <c>null</c> when this registration advertised no REPLICATION listener — in
 /// which case a previously discovered one is kept rather than overwritten.
 /// </param>
-public readonly record struct BrokerEndpoints(string Host, int Port, short InterBrokerProtocol, int? ReplicationPort);
+/// <param name="Listeners">The further client listeners (#273), empty for a broker that has only its own.</param>
+public readonly record struct BrokerEndpoints(string Host, int Port, short InterBrokerProtocol, int? ReplicationPort, IReadOnlyList<ListenerSpec> Listeners);
