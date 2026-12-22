@@ -319,7 +319,8 @@ public sealed class SurgewaveAdminOperations
         ElectionType electionType = ElectionType.Preferred,
         CancellationToken cancellationToken = default)
     {
-        var payloadBuffer = new byte[4096];
+        // As large as the request: all partitions of a cluster do not fit into a fixed buffer.
+        var payloadBuffer = new byte[5 + partitions.Sum(p => 2 + System.Text.Encoding.UTF8.GetByteCount(p.Topic) + 4)];
         var writer = new SurgewavePayloadWriter(payloadBuffer);
 
         writer.WriteUInt8((byte)electionType);

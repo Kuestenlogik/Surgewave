@@ -68,7 +68,8 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
         // is not in sync (#253).
         var unclean = request.ElectionType == 1;
 
-        if (_controller is null)
+        // A broker that is not the controller elects nobody; the client looks for the controller and asks it.
+        if (_controller is not { IsController: true })
         {
             return new ElectLeadersResponse
             {
@@ -96,14 +97,12 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
             foreach (var partition in partitions)
             {
                 var tp = new TopicPartition { Topic = topic, Partition = partition };
-                bool ok;
                 ErrorCode error;
                 string? message;
                 try
                 {
-                    ok = await _controller.ElectLeaderAsync(tp, preferredLeader: null, unclean, cancellationToken).ConfigureAwait(false);
-                    error = ok ? ErrorCode.None : ErrorCode.PreferredLeaderNotAvailable;
-                    message = ok ? null : "Election failed (no eligible replica or not controller)";
+                    (error, message) = Answer(
+                        await _controller.ElectLeaderOnRequestAsync(tp, unclean, cancellationToken).ConfigureAwait(false));
                 }
                 catch (Exception ex)
                 {
@@ -136,6 +135,17 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
             ReplicaElectionResults = results,
         };
     }
+
+    private static (ErrorCode Error, string? Message) Answer(ClusterRpcStatus status) => status switch
+    {
+        ClusterRpcStatus.None => (ErrorCode.None, null),
+        ClusterRpcStatus.ElectionNotNeeded => (ErrorCode.ElectionNotNeeded, "Leader election not needed for topic partition."),
+        ClusterRpcStatus.PreferredLeaderNotAvailable => (ErrorCode.PreferredLeaderNotAvailable, "The preferred leader was not available."),
+        ClusterRpcStatus.EligibleLeadersNotAvailable => (ErrorCode.EligibleLeadersNotAvailable, "Eligible topic partition leaders are not available."),
+        ClusterRpcStatus.UnknownTopicOrPartition => (ErrorCode.UnknownTopicOrPartition, "This server does not host this topic-partition."),
+        ClusterRpcStatus.NotController => (ErrorCode.NotController, "This is not the correct controller for this cluster."),
+        _ => (ErrorCode.Unknown, "The election failed."),
+    };
 
     private IEnumerable<(string Topic, IEnumerable<int> Partitions)> ResolveRequestedTopicPartitions(
         List<ElectLeadersRequest.TopicPartitions>? topicPartitionsList)

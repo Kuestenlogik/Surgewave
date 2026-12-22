@@ -179,6 +179,38 @@ public sealed class LastInSyncReplicaTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AnElectionAskedForByAnOperator_AnswersWhatKafkaAnswers()
+    {
+        // #297: the preferred replica is the partition's first, and it leads again only where it can.
+        var ct = TestContext.Current.CancellationToken;
+        GivenThePartitionLedByTheOtherBrokerAlone();
+        await TakeOfficeAsync(ct);
+
+        Assert.Equal(ClusterRpcStatus.ElectionNotNeeded, await _controller.ElectLeaderOnRequestAsync(Tp, unclean: false, ct));
+        Assert.Equal(ClusterRpcStatus.ElectionNotNeeded, await _controller.ElectLeaderOnRequestAsync(Tp, unclean: true, ct));
+        Assert.Equal(ClusterRpcStatus.UnknownTopicOrPartition,
+            await _controller.ElectLeaderOnRequestAsync(Tp with { Partition = 1 }, unclean: false, ct));
+
+        // Without a live leader a preferred election finds none; an unclean one takes the replica that is not in sync.
+        await FailTheOtherBrokerAsync(ct);
+        await PartitionAsync(state => state.LeaderBrokerId == -1, ct);
+        Assert.Equal(ClusterRpcStatus.PreferredLeaderNotAvailable, await _controller.ElectLeaderOnRequestAsync(Tp, unclean: false, ct));
+        Assert.Equal(-1, _state.GetPartitionState(Tp)!.LeaderBrokerId);
+        Assert.Equal(ClusterRpcStatus.None, await _controller.ElectLeaderOnRequestAsync(Tp, unclean: true, ct));
+        Assert.Equal(Self, _state.GetPartitionState(Tp)!.LeaderBrokerId);
+
+        // The preferred replica is back but not in sync: this broker goes on leading.
+        _ = _heartbeats.ProcessHeartbeat(new HeartbeatRequest(Other, 0, 0, Self, 0));
+        Assert.Equal(ClusterRpcStatus.PreferredLeaderNotAvailable, await _controller.ElectLeaderOnRequestAsync(Tp, unclean: false, ct));
+        Assert.Equal(Self, _state.GetPartitionState(Tp)!.LeaderBrokerId);
+
+        // In sync again, it leads again.
+        _state.UpdateIsr(Tp, [Self, Other]);
+        Assert.Equal(ClusterRpcStatus.None, await _controller.ElectLeaderOnRequestAsync(Tp, unclean: false, ct));
+        Assert.Equal(Other, _state.GetPartitionState(Tp)!.LeaderBrokerId);
+    }
+
+    [Fact]
     public async Task MetadataSaysThePartitionHasNoLeader()
     {
         var ct = TestContext.Current.CancellationToken;

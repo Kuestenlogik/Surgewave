@@ -520,7 +520,8 @@ public class ElectLeaderCommand : CommandBase
                     {
                         r.Topic,
                         r.Partition,
-                        Success = r.ErrorCode == SurgewaveErrorCode.None,
+                        Success = r.ErrorCode is SurgewaveErrorCode.None or SurgewaveErrorCode.ElectionNotNeeded,
+                        Elected = r.ErrorCode == SurgewaveErrorCode.None,
                         Error = r.ErrorCode == SurgewaveErrorCode.None ? null : r.ErrorMessage
                     }).ToList()
                 };
@@ -529,11 +530,19 @@ public class ElectLeaderCommand : CommandBase
             else
             {
                 var succeeded = results.Count(r => r.ErrorCode == SurgewaveErrorCode.None);
-                var failed = results.Count(r => r.ErrorCode != SurgewaveErrorCode.None);
+                var notNeeded = results.Count(r => r.ErrorCode == SurgewaveErrorCode.ElectionNotNeeded);
+                var failures = results
+                    .Where(r => r.ErrorCode is not (SurgewaveErrorCode.None or SurgewaveErrorCode.ElectionNotNeeded)).ToList();
+                var failed = failures.Count;
 
                 if (succeeded > 0)
                 {
-                    WriteSuccess($"{electionType} leader election triggered for {succeeded} partition(s)");
+                    WriteSuccess($"{electionType} leader election: a new leader for {succeeded} partition(s)");
+                }
+
+                if (notNeeded > 0)
+                {
+                    AnsiConsole.MarkupLine($"[dim]Election not needed for {notNeeded} partition(s)[/]");
                 }
 
                 if (failed > 0)
@@ -546,7 +555,7 @@ public class ElectLeaderCommand : CommandBase
                     table.AddColumn("Partition");
                     table.AddColumn("Error");
 
-                    foreach (var r in results.Where(r => r.ErrorCode != SurgewaveErrorCode.None))
+                    foreach (var r in failures)
                     {
                         table.AddRow(
                             r.Topic,
@@ -558,12 +567,12 @@ public class ElectLeaderCommand : CommandBase
                     AnsiConsole.Write(table);
                 }
 
-                if (succeeded == 0 && failed == 0)
+                if (results.Count == 0)
                 {
                     AnsiConsole.MarkupLine("[dim]No partitions matched the criteria[/]");
                 }
             }
-            return 0;
+            return results.All(r => r.ErrorCode is SurgewaveErrorCode.None or SurgewaveErrorCode.ElectionNotNeeded) ? 0 : 1;
         }
         catch (Exception ex)
         {
