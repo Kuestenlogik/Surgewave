@@ -169,11 +169,12 @@ public sealed partial class RaftNode
         _ = Task.Run(async () =>
         {
             var again = true;
+            var taken = false;
             if (_writes.TryEnter())
             {
                 try
                 {
-                    again = await TakeSnapshotAsync().ConfigureAwait(false);
+                    again = taken = await TakeSnapshotAsync().ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -188,6 +189,10 @@ public sealed partial class RaftNode
 
             if (again)
                 Volatile.Write(ref _snapshotting, 0);
+
+            // What was applied meanwhile found this one under way, and may be enough for the next.
+            if (taken)
+                SnapshotWhereDue();
         });
     }
 
