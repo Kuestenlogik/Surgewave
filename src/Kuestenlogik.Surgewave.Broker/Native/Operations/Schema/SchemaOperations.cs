@@ -136,8 +136,8 @@ public sealed class RegisterSchemaOperation : IOperationHandler<RegisterSchemaRe
 
     public Task<RegisterSchemaResult> ExecuteAsync(RegisterSchemaRequest request, CancellationToken cancellationToken)
     {
-        if (!Enum.TryParse<SchemaType>(request.SchemaTypeString, true, out var schemaType))
-            schemaType = SchemaType.Avro;
+        if (!SchemaTypes.TryParse(request.SchemaTypeString, out var schemaType))
+            throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidSchema, $"Unknown schema type '{request.SchemaTypeString}'");
 
         var (isValid, error) = _compatibilityChecker.ValidateSchema(request.SchemaString, schemaType);
         if (!isValid)
@@ -465,8 +465,8 @@ public sealed class CheckCompatibilityOperation : IOperationHandler<CheckCompati
 
     public Task<CheckCompatibilityResult> ExecuteAsync(CheckCompatibilityRequest request, CancellationToken cancellationToken)
     {
-        if (!Enum.TryParse<SchemaType>(request.SchemaTypeString, true, out var schemaType))
-            schemaType = SchemaType.Avro;
+        if (!SchemaTypes.TryParse(request.SchemaTypeString, out var schemaType))
+            throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidSchema, $"Unknown schema type '{request.SchemaTypeString}'");
 
         var compatibility = _schemaStore.GetCompatibility(request.Subject);
 

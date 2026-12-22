@@ -95,6 +95,11 @@ public sealed class SurgewaveSchemaRegistryBrokerPlugin : IBrokerPlugin
         services.AddJsonSchemaHandler();
         services.AddProtobufSchemaHandler();
         services.AddFlatBuffersSchemaHandler();
+        services.AddMessagePackSchemaHandler();
+        services.AddCborSchemaHandler();
+        services.AddHyperionSchemaHandler();
+        services.AddMemoryPackSchemaHandler();
+        services.AddOrleansSchemaHandler();
 
         // Schema inference
         var inferenceEnabled = configuration.GetValue("Surgewave:SchemaRegistry:Inference:Enabled", true);

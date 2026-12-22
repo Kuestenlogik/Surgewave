@@ -99,7 +99,7 @@ mkdir surgewave-schema-tutorial && cd surgewave-schema-tutorial
 dotnet new console -n SchemaProducer
 cd SchemaProducer
 dotnet add package Kuestenlogik.Surgewave.Client
-dotnet add package Kuestenlogik.Surgewave.Schema.Registry.Client
+dotnet add package Kuestenlogik.Surgewave.Schema.Registry.Serdes.Json
 ```
 
 `SchemaProducer/Program.cs`:
@@ -107,20 +107,21 @@ dotnet add package Kuestenlogik.Surgewave.Schema.Registry.Client
 ```csharp
 using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Schema.Registry.Client;
+using Kuestenlogik.Surgewave.Schema.Registry.Serdes.Json;
 
 // Define the User type matching the schema
 public record User(int Id, string Name, string Email);
+
+using var registry = new SchemaRegistryClient(new Uri("http://localhost:9093"));
 
 // Create a producer with schema registry validation
 await using var producer = new SurgewaveProducer<string, User>(options =>
 {
     options.BootstrapServers = "localhost:9092";
     options.AsyncValueSerializer = new SchemaRegistryJsonSerializer<User>(
-        new JsonSchemaSerializerConfig
+        new JsonSchemaSerializerConfig(registry)
         {
-            SchemaRegistryUrl = "http://localhost:9093",
-            AutoRegisterSchemas = true,   // Register schema if not exists
-            SubjectNameStrategy = SubjectNameStrategy.TopicName
+            AutoRegisterSchemas = true   // Register schema if not exists
         });
 });
 
@@ -148,7 +149,7 @@ Console.WriteLine("All users produced with schema validation.");
 dotnet new console -n SchemaConsumer
 cd SchemaConsumer
 dotnet add package Kuestenlogik.Surgewave.Client
-dotnet add package Kuestenlogik.Surgewave.Schema.Registry.Client
+dotnet add package Kuestenlogik.Surgewave.Schema.Registry.Serdes.Json
 ```
 
 `SchemaConsumer/Program.cs`:
@@ -156,8 +157,11 @@ dotnet add package Kuestenlogik.Surgewave.Schema.Registry.Client
 ```csharp
 using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Schema.Registry.Client;
+using Kuestenlogik.Surgewave.Schema.Registry.Serdes.Json;
 
 public record User(int Id, string Name, string Email);
+
+using var registry = new SchemaRegistryClient(new Uri("http://localhost:9093"));
 
 await using var consumer = new SurgewaveConsumer<string, User>(options =>
 {
@@ -165,10 +169,7 @@ await using var consumer = new SurgewaveConsumer<string, User>(options =>
     options.GroupId = "schema-consumer";
     options.AutoOffsetReset = AutoOffsetReset.Earliest;
     options.AsyncValueDeserializer = new SchemaRegistryJsonDeserializer<User>(
-        new JsonSchemaSerializerConfig
-        {
-            SchemaRegistryUrl = "http://localhost:9093"
-        });
+        new JsonSchemaSerializerConfig(registry));
 });
 
 consumer.Subscribe("users");
@@ -281,16 +282,16 @@ surgewave schema register orders-value --type AVRO --schema '{
 Use with the Avro serializer:
 
 ```csharp
+using Kuestenlogik.Surgewave.Schema.Registry.Client;
 using Kuestenlogik.Surgewave.Schema.Registry.Serdes.Avro;
+
+using var registry = new SchemaRegistryClient(new Uri("http://localhost:9093"));
 
 await using var producer = new SurgewaveProducer<string, Order>(options =>
 {
     options.BootstrapServers = "localhost:9092";
     options.AsyncValueSerializer = new SchemaRegistryAvroSerializer<Order>(
-        new AvroSerializerConfig
-        {
-            SchemaRegistryUrl = "http://localhost:9093"
-        });
+        new AvroSerializerConfig(registry));
 });
 ```
 

@@ -20,6 +20,11 @@ builder.Services.AddAvroSchemaHandler();
 builder.Services.AddJsonSchemaHandler();
 builder.Services.AddProtobufSchemaHandler();
 builder.Services.AddFlatBuffersSchemaHandler();
+builder.Services.AddMessagePackSchemaHandler();
+builder.Services.AddCborSchemaHandler();
+builder.Services.AddHyperionSchemaHandler();
+builder.Services.AddMemoryPackSchemaHandler();
+builder.Services.AddOrleansSchemaHandler();
 
 // Inference, evolution, migration — disabled in standalone (inference needs broker topic access)
 builder.Services.AddSurgewaveSchemaInference(new SchemaInferenceConfig { Enabled = false });

@@ -204,7 +204,15 @@ public sealed class SchemaLinkingService : BackgroundService
                     if (!remoteVersions.Contains(v)) continue;
 
                     var remoteSchema = await client.GetSchemaAsync(subject, v, ct);
-                    var schemaType = ParseSchemaType(remoteSchema.SchemaType);
+                    if (!SchemaTypes.TryParse(remoteSchema.SchemaType, out var schemaType))
+                    {
+                        _logger.LogWarning(
+                            "Schema {Subject} v{Version} of cluster {Cluster} has the type {SchemaType}, which this registry does not know. " +
+                            "The subject is not imported from there on",
+                            subject, v, remote.ClusterId, remoteSchema.SchemaType);
+                        break;
+                    }
+
                     _store.RegisterSchema(subject, remoteSchema.Schema, schemaType);
 
                     _logger.LogInformation(
@@ -455,16 +463,5 @@ public sealed class SchemaLinkingService : BackgroundService
                 _logger.LogError(ex, "Failed to persist schema linking state");
             }
         }
-    }
-
-    private static SchemaType ParseSchemaType(string? schemaType)
-    {
-        return schemaType?.ToUpperInvariant() switch
-        {
-            "JSON" => SchemaType.Json,
-            "PROTOBUF" => SchemaType.Protobuf,
-            "FLATBUFFERS" => SchemaType.FlatBuffers,
-            _ => SchemaType.Avro
-        };
     }
 }

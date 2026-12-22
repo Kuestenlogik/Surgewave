@@ -763,7 +763,7 @@ public sealed class SchemaModelTests
     [Fact]
     public void SchemaType_AllValues_Defined()
     {
-        Assert.Equal(4, Enum.GetValues<SchemaType>().Length);
+        Assert.Equal(12, Enum.GetValues<SchemaType>().Length);
         Assert.Contains(SchemaType.Avro, Enum.GetValues<SchemaType>());
         Assert.Contains(SchemaType.Json, Enum.GetValues<SchemaType>());
         Assert.Contains(SchemaType.Protobuf, Enum.GetValues<SchemaType>());
