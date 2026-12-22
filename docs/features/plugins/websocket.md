@@ -43,7 +43,7 @@ The WebSocket endpoints register at `/ws/produce/{topic}`,
 ```javascript
 // Produce
 const producer = new WebSocket("ws://broker:9093/ws/produce/orders");
-producer.onopen = () => producer.send(JSON.stringify({ id: 42, total: 99.99 }));
+producer.onopen = () => producer.send(JSON.stringify({ key: "42", value: { id: 42, total: 99.99 } }));
 
 // Consume
 const consumer = new WebSocket("ws://broker:9093/ws/consume/orders");
@@ -83,6 +83,12 @@ else, set a different path:
   }
 }
 ```
+
+## Rights
+
+Where the REST API asks for a token (`Surgewave:Security:RestApiAuth:Enabled`), `/ws/consume` and `/ws/subscribe` take
+any valid one, and `/ws/produce` one with the required role, as `POST` does on the REST API. The token is in the
+`Authorization` header, which a web page cannot set for a WebSocket.
 
 ## TLS
 

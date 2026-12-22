@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -49,7 +50,8 @@ public sealed class WebSocketProtocolAdapter
     {
         var basePath = _config.Path.TrimEnd('/');
 
-        endpoints.Map($"{basePath}/produce/{{topic}}", HandleProduceAsync);
+        // Opened with a GET as every WebSocket is, and yet it writes.
+        endpoints.Map($"{basePath}/produce/{{topic}}", HandleProduceAsync).WithMetadata(new ActsAs(HttpMethods.Post));
         endpoints.Map($"{basePath}/consume/{{topic}}", HandleConsumeAsync);
         endpoints.Map($"{basePath}/subscribe", HandleSubscribeAsync);
 

@@ -1234,6 +1234,14 @@ public sealed class TieredStorageConfig
 public sealed class SecurityConfig
 {
     /// <summary>
+    /// The web origins, as <c>https://dashboard.example.com</c>, whose pages may open a stream of the gRPC API over a
+    /// WebSocket (<c>/v3/streams</c>). A browser lets any page open a WebSocket to any address, so a page of another
+    /// origin than the broker's own is refused unless it is named here. Clients that are no browsers name no origin and
+    /// are not affected. Default: none.
+    /// </summary>
+    public string[] WebSocketOrigins { get; set; } = [];
+
+    /// <summary>
     /// Enable SASL authentication (default: false for dev convenience)
     /// </summary>
     public bool SaslEnabled { get; set; } = false;
