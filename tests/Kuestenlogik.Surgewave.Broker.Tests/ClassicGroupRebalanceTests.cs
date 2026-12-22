@@ -153,6 +153,25 @@ public sealed class ClassicGroupRebalanceTests
     [Fact]
     public async Task AJoinWhoseConnectionCloses_DoesNotCountAsRejoined()
     {
+        var (first, second) = await TwoMembersAsync();
+        await SyncAsync(first.MemberId, first.GenerationId, (first.MemberId, [1]), (second.MemberId, [2]));
+
+        using var gone = new CancellationTokenSource();
+        var abandoned = _coordinator.JoinGroupAsync(Command(second.MemberId), gone.Token);
+        await gone.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned);
+
+        // The first member rejoins; the second is still a member that has not, so the round waits — until its session
+        // runs out.
+        var rejoin = JoinAsync(first.MemberId);
+        Assert.False(rejoin.IsCompleted);
+        _time.Advance(TimeSpan.FromMilliseconds(SessionTimeoutMs));
+        Assert.Single((await rejoin).Members);
+    }
+
+    [Fact]
+    public async Task ANewcomerWhoseConnectionCloses_DoesNotHoldTheOthersUp()
+    {
         var first = await JoinAsync(string.Empty);
         await SyncAsync(first.MemberId, first.GenerationId, (first.MemberId, [1]));
 
@@ -161,12 +180,8 @@ public sealed class ClassicGroupRebalanceTests
         await gone.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned);
 
-        // The first member rejoins; the abandoned newcomer is still a member that has not, so the round waits —
-        // until the newcomer's session runs out.
-        var rejoin = JoinAsync(first.MemberId);
-        Assert.False(rejoin.IsCompleted);
-        _time.Advance(TimeSpan.FromMilliseconds(SessionTimeoutMs));
-        Assert.Single((await rejoin).Members);
+        // It was never told the member id it was given, and cannot come back under it.
+        Assert.Single((await JoinAsync(first.MemberId)).Members);
     }
 
     [Fact]
