@@ -1134,6 +1134,17 @@ project and why. CI fails for a project without a row, for one with another lice
 or SDK that is not under Apache-2.0, and for an Apache-2.0 project that references one under another licence. No licence changed:
 everything in this repository is under Apache-2.0, as ADR-011 says.
 
+### The schema registry's default compatibility mode has an effect (#147)
+
+`Surgewave:SchemaRegistry:DefaultCompatibility`, and `SchemaRegistry:DefaultCompatibility` of the standalone registry, were read
+and dropped: every registry started with `BACKWARD`. They are now the global mode until one is set through the API; a mode that was
+set and stored wins.
+
+`builder.AddSurgewaveSchemaRegistry()` of `Kuestenlogik.Surgewave.Hosting` registers the same services as the broker does, so that
+`app.MapSurgewaveSchemaRegistry()` can serve its API. Before, it was a store alone, and its options `CompatibilityMode` and
+`Storage` had no effect. An unknown value for either is refused at the start. `Storage = "File"` without a directory stores under
+`./data/schemas`.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
@@ -1168,6 +1179,16 @@ not connected to the produce path at all.
 
 The dynamic broker config `message.max.bytes` changed the request limit before. It changes the message limit now; the
 request limit is `MaxRequestSize`, which is read when the broker starts.
+
+### Unused types and references are gone (#147)
+
+- `Kuestenlogik.Surgewave.Core.Lineage` is removed: a topic lineage graph that nothing recorded into. What reads and writes a
+  topic is answered by the schema registry's impact analysis and by the pipeline lineage of the Control UI.
+- `LogManagerWatermarkProvider` exists once, in `Kuestenlogik.Surgewave.Broker`; the copy in
+  `Kuestenlogik.Surgewave.Core.Monitoring` is removed.
+- `Kuestenlogik.Surgewave.Api.GraphQL` no longer brings the client library with it, and `Kuestenlogik.Surgewave.Control.Sdk`
+  no longer the plugin contracts, only the core. A project that uses either through them references it itself. The marketplace
+  is published without the Connect runtime.
 
 ### <Title of the breaking change> (#issue)
 

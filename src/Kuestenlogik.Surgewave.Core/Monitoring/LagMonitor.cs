@@ -408,31 +408,6 @@ public sealed class DefaultLagCalculator : ILagCalculator
 }
 
 /// <summary>
-/// Adapter that wraps LogManager to provide high watermarks.
-/// </summary>
-public sealed class LogManagerWatermarkProvider : IHighWatermarkProvider
-{
-    private readonly LogManager _logManager;
-
-    public LogManagerWatermarkProvider(LogManager logManager)
-    {
-        _logManager = logManager;
-    }
-
-    public long GetHighWatermark(string topic, int partition)
-    {
-        var log = _logManager.GetLog(new TopicPartition { Topic = topic, Partition = partition });
-        return log?.HighWatermark ?? -1;
-    }
-
-    public long GetLogStartOffset(string topic, int partition)
-    {
-        var log = _logManager.GetLog(new TopicPartition { Topic = topic, Partition = partition });
-        return log?.LogStartOffset ?? 0;
-    }
-}
-
-/// <summary>
 /// Alert level for lag events.
 /// </summary>
 public enum LagAlertLevel

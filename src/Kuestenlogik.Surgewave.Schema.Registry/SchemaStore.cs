@@ -35,10 +35,17 @@ public sealed class SchemaStore : ISchemaStore, IDisposable
     // Global default compatibility
     private CompatibilityMode _globalCompatibility = CompatibilityMode.Backward;
 
-    public SchemaStore(ILogger<SchemaStore> logger, string? dataPath = null)
+    /// <param name="logger">The logger.</param>
+    /// <param name="dataPath">The directory of the schemas; without one they are kept in memory only.</param>
+    /// <param name="defaultCompatibility">The global mode until one is set. One that was stored in <paramref name="dataPath"/> wins.</param>
+    public SchemaStore(
+        ILogger<SchemaStore> logger,
+        string? dataPath = null,
+        CompatibilityMode defaultCompatibility = CompatibilityMode.Backward)
     {
         _logger = logger;
         _dataPath = dataPath;
+        _globalCompatibility = defaultCompatibility;
 
         if (!string.IsNullOrEmpty(dataPath))
         {
