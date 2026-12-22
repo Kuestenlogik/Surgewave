@@ -262,6 +262,17 @@ tried five times and then lost, with an error in the log. Set the group's topic 
 nodes of the quorum; both were fixed in code. `RaftIsolationTimeoutMs` (10000) and `RaftVoterChangeTimeoutMs` (30000)
 existed but could not be set in the broker's configuration. (#278)
 
+### An embedded broker lets clients in once it has caught up (#318, #296)
+
+An embedded broker of a controller quorum accepted clients before its cluster components existed, and answered them from
+metadata it had not applied, without knowing its controller. `SurgewaveRuntime` now does as the shipped host does: the
+client port is bound when `StartAsync` returns, a client that connects waits in the listen backlog, and it is let in once
+the broker has caught up with the metadata log, which includes knowing the controller. `StartAsync` of one broker of
+several still returns before that, since the quorum may not run yet; `WaitForMetadataCaughtUpAsync` completes when
+clients are let in, and `StartClusterAsync` waits for it on every broker. A broker without a cluster, and one that is its
+whole quorum, are ready when `StartAsync` returns, as before. `SurgewaveBroker.WaitUntilListeningAsync` is new: it
+completes when the port is bound.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to

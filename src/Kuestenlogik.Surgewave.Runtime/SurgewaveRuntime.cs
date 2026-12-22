@@ -61,6 +61,9 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     private QuotaManager? _quotaManager;
     private CancellationTokenSource? _cts;
     private Task? _brokerTask;
+
+    // Completed when this broker can answer: until then its client listener is bound and accepts nobody (#318).
+    private readonly TaskCompletionSource _clientsMayCome = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _actualPort;
     private int _actualReplicationPort;
     private bool _disposed;
@@ -190,24 +193,30 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
 
     /// <summary>
     /// The startup handshake of a broker in a cluster (#250): completes when it has caught up with the metadata log —
-    /// applied what the leader of the current term had committed, and taken up the partitions that gives it — at once
-    /// if it already has, and at once without a cluster, where there is no such log. Cancelled with
+    /// applied what the leader of the current term had committed, and taken up the partitions that gives it — and lets
+    /// clients in; at once if it already does, and at once without a cluster, where there is no such log. Cancelled with
     /// <paramref name="cancellationToken"/>, and when the broker stops first.
     /// </summary>
     /// <remarks>
     /// <see cref="StartAsync"/> waits for it itself where the broker is its whole quorum. A broker of a larger quorum
-    /// gets there only once a majority of the voters runs, which is after the host has started them; until then it
-    /// answers from metadata it has not applied, and a host that lets clients in waits for this first —
-    /// <see cref="StartClusterAsync"/> does, for the brokers it starts. A cluster component that failed to start is
+    /// gets there only once a majority of the voters runs, which is after the host has started them; until then its
+    /// port is bound and a client that connects waits (#318). <see cref="StartClusterAsync"/> waits for this, for the
+    /// brokers it starts. A cluster component that failed to start is
     /// reported here and not waited out (#264): the node behind it never leads, and its failure was logged only
     /// when the broker was disposed.
     /// </remarks>
     public async Task WaitForMetadataCaughtUpAsync(CancellationToken cancellationToken = default)
     {
-        if (_clusterController is not { } controller)
+        if (_clusterController is null)
             return;
 
-        var caughtUp = controller.WaitForMetadataCaughtUpAsync(cancellationToken);
+        await CaughtUpAsync(cancellationToken).ConfigureAwait(false);
+        await Broker.WaitUntilAcceptingAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task CaughtUpAsync(CancellationToken cancellationToken)
+    {
+        var caughtUp = _clusterController!.WaitForMetadataCaughtUpAsync(cancellationToken);
         if (_clusterTask is { } clusterTask && await Task.WhenAny(caughtUp, clusterTask).ConfigureAwait(false) == clusterTask)
             await clusterTask.ConfigureAwait(false);
         await caughtUp.ConfigureAwait(false);
@@ -541,15 +550,19 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             connectionHandlers: connectionHandlers, loggerFactory: _loggerFactory);
 
         _cts = new CancellationTokenSource();
-        _brokerTask = Task.Run(() => _broker.StartAsync(_cts.Token), cancellationToken);
+        _brokerTask = Task.Run(() => _broker.StartAsync(_clientsMayCome.Task, _cts.Token), cancellationToken);
 
-        // Wait until the listener is bound and accepts; a bind that failed is reported here.
-        await _broker.WaitUntilAcceptingAsync(cancellationToken);
+        // Wait until the listener is bound; a bind that failed is reported here. Nobody is let in yet (#318): a client
+        // that comes now waits in the listen backlog, as with the shipped host, until this broker can answer it.
+        await _broker.WaitUntilListeningAsync(cancellationToken);
 
         // Initialize cluster components if enabled
         if (_options.EnableCluster)
         {
             await InitializeClusterAsync(config, cancellationToken);
+            _ = LetClientsInOnceCaughtUpAsync(_cts.Token);
+            if (_raftNode!.CatchesUpAlone)
+                await WaitForMetadataCaughtUpAsync(cancellationToken);
         }
         else
         {
@@ -561,6 +574,27 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             await _offsetStore!.StartLocalAsync(cancellationToken);
             await _transactionStateLog!.StartLocalAsync(cancellationToken);
             await _shareStateStore!.StartLocalAsync(cancellationToken);
+            _clientsMayCome.TrySetResult();
+            await _broker.WaitUntilAcceptingAsync(cancellationToken);
+        }
+    }
+
+    // The rest of the startup handshake (#318): the connections to the client listener are accepted once this broker has
+    // caught up with the metadata log. One that never does, because a cluster component failed, answers nobody.
+    private async Task LetClientsInOnceCaughtUpAsync(CancellationToken stopping)
+    {
+        try
+        {
+            await CaughtUpAsync(stopping).ConfigureAwait(false);
+            _clientsMayCome.TrySetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            _clientsMayCome.TrySetCanceled(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _clientsMayCome.TrySetException(ex);
         }
     }
 
@@ -994,10 +1028,9 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // The startup handshake (#250), where this broker can complete it on its own: a broker that is its whole
         // quorum elects itself and applies its own log, so it is returned to the caller caught up — a topic created
         // before a restart is there for the first request. A broker of a larger quorum, and an observer, catch up
-        // only once a majority runs and knows them, and an embedding host starts its brokers one after the other; it
-        // waits on WaitForMetadataCaughtUpAsync once it has started them.
-        if (_raftNode.CatchesUpAlone)
-            await WaitForMetadataCaughtUpAsync(cancellationToken);
+        // only once a majority runs and knows them, and an embedding host starts its brokers one after the other: it
+        // gets a broker whose port is bound and that lets clients in once it has caught up, and can wait for that on
+        // WaitForMetadataCaughtUpAsync.
     }
 
     private string BuildClusterNodesString()
