@@ -19,6 +19,11 @@
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Control.Sdk\Kuestenlogik.Surgewave.Control.Sdk.csproj" />
   </ItemGroup>
 
+  <!-- The page whose links AppStaticAssetTests holds against the app's static web assets. -->
+  <ItemGroup>
+    <None Include="..\..\src\Kuestenlogik.Surgewave.Control\Components\App.razor" Link="App.razor.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
