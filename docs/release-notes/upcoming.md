@@ -1014,6 +1014,21 @@ The topic of a key-value bucket is led by the broker the bucket was created on, 
 an earlier release stays as it is, with its entries in that broker's own log where another leads the topic; create it
 again to have them replicated and readable by a consumer.
 
+### Every listener binds the address it is given (#293)
+
+The AMQP, MQTT, PostgreSQL and QUIC listeners were on every interface, whatever the broker was told. Each has a
+`BindAddress` now, and follows the client listener without one: `Surgewave:BindAddress`, or `Surgewave:Host`. With
+neither set, or with `0.0.0.0` as in the container images, nothing changes. **A broker with one address in either
+setting serves these protocols on that address alone now**; give the adapter a `BindAddress` of its own to have it on
+others.
+
+- With `Surgewave:GrpcUseTls=true` the HTTP endpoint keeps the host of its URL. It was on every interface.
+- The server of interactive queries is on loopback for the host `localhost`. It was on every interface.
+- The webhook trigger of Connect takes a `host`.
+- The replication listener keeps its own `ReplicationBindAddress`, and binds every IPv4 interface without one: the
+  other brokers may be on another network than the clients.
+- On Windows, a QUIC listener is on every interface whatever address it is given. That is MsQuic's.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

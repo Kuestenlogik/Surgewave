@@ -38,7 +38,7 @@ internal sealed class RemoteQueryServer : IAsyncDisposable
 
     public void Start()
     {
-        _listener = new TcpListener(IPAddress.Parse(_hostInfo.Host == "localhost" ? "0.0.0.0" : _hostInfo.Host), _hostInfo.Port);
+        _listener = new TcpListener(_hostInfo.Host == "localhost" ? IPAddress.Loopback : IPAddress.Parse(_hostInfo.Host), _hostInfo.Port);
         _listener.Start();
         _acceptTask = Task.Run(AcceptLoop);
         _logger.LogInformation("Remote query server started on {Host}:{Port}", _hostInfo.Host, _hostInfo.Port);

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Broker.ConsumerGroupV2;
 using Kuestenlogik.Surgewave.Broker.KeyValue;
 using Kuestenlogik.Surgewave.Broker.Native;
@@ -139,36 +140,14 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
                 return totalSize;
             }));
 
-        // Create listener - on BindAddress where one is set, Host then being only what clients are told;
-        // otherwise on Host, dual-stack for localhost if enabled
-        if (!string.IsNullOrEmpty(_config.BindAddress))
-        {
-            var address = IPAddress.Parse(_config.BindAddress);
-            _listener = new TcpListener(address, _config.Port);
-            if (address.Equals(IPAddress.IPv6Any))
-                _listener.Server.DualMode = _config.EnableDualMode;
-        }
-        else if (_config.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
-        {
-            if (_config.EnableDualMode)
-            {
-                // Dual-stack: accept both IPv4 and IPv6 connections
-                _listener = new TcpListener(IPAddress.IPv6Any, _config.Port);
-                _listener.Server.DualMode = true;
-            }
-            else
-            {
-                // IPv4 only: bind to 127.0.0.1 and advertise the resolved address
-                // so that clients (librdkafka) don't resolve "localhost" to ::1 (IPv6)
-                _listener = new TcpListener(IPAddress.Loopback, _config.Port);
-                _config.Host = "127.0.0.1";
-            }
-        }
-        else
-        {
-            var endpoint = new IPEndPoint(IPAddress.Parse(_config.Host), _config.Port);
-            _listener = new TcpListener(endpoint);
-        }
+        // On BindAddress where one is set, Host then being only what clients are told; otherwise on Host.
+        var address = ListenerAddress.Resolve(_config.BindAddress, _config.Host, _config.EnableDualMode);
+        _listener = new TcpListener(address, _config.Port);
+        if (address.Equals(IPAddress.IPv6Any))
+            _listener.Server.DualMode = _config.EnableDualMode;
+        // IPv4 only: the address is told, so that clients (librdkafka) do not resolve "localhost" to ::1.
+        if (string.IsNullOrEmpty(_config.BindAddress) && address.Equals(IPAddress.Loopback))
+            _config.Host = "127.0.0.1";
 
         // Initialize TLS handler if enabled
         if (_config.Security.TlsEnabled)

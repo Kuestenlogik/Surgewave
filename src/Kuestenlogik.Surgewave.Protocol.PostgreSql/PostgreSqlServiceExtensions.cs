@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,6 +21,7 @@ public static class PostgreSqlServiceExtensions
         IConfiguration configuration)
     {
         services.Configure<PostgreSqlConfig>(configuration.GetSection(PostgreSqlConfig.SectionName));
+        services.PostConfigure<PostgreSqlConfig>(c => c.BindAddress = string.IsNullOrEmpty(c.BindAddress) ? ListenerAddress.OfClientListener(configuration) : c.BindAddress);
         services.AddHostedService<PostgreSqlServer>();
         return services;
     }

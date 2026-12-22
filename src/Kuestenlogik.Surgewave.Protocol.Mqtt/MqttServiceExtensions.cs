@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,6 +16,7 @@ public static class MqttServiceExtensions
     public static IServiceCollection AddSurgewaveMqtt(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<MqttConfig>(configuration.GetSection(MqttConfig.SectionName));
+        services.PostConfigure<MqttConfig>(c => c.BindAddress = string.IsNullOrEmpty(c.BindAddress) ? ListenerAddress.OfClientListener(configuration) : c.BindAddress);
         services.AddHostedService<MqttProtocolAdapter>();
         return services;
     }

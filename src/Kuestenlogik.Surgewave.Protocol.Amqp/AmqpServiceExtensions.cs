@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Core.Queue;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,7 @@ public static class AmqpServiceExtensions
         IConfiguration configuration)
     {
         services.Configure<AmqpConfig>(configuration.GetSection(AmqpConfig.SectionName));
+        services.PostConfigure<AmqpConfig>(c => c.BindAddress = string.IsNullOrEmpty(c.BindAddress) ? ListenerAddress.OfClientListener(configuration) : c.BindAddress);
         services.AddHostedService<AmqpBrokerAdapter>();
         return services;
     }
