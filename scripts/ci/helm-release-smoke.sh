@@ -23,7 +23,11 @@ client=surgewave-smoke-voters
 forwards=()
 
 k() { kubectl --namespace "$namespace" "$@"; }
-raft() { k exec "$client" -- dotnet surgewave.dll --yes --format plain --broker-url "http://$release:9093" cluster raft "$@"; }
+# Its state is asked over the native protocol, its voters are changed over REST.
+raft() {
+    k exec "$client" -- dotnet surgewave.dll --yes --format plain --bootstrap-server "$release:9092" \
+        --broker-url "http://$release:9093" cluster raft "$@"
+}
 rolled_out() { k rollout status "statefulset/$release" --timeout="$timeout" || fail "rollout: $*"; }
 voters() { raft | grep -c $'^voter\t'; }
 
