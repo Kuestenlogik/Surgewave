@@ -356,6 +356,22 @@ is honoured and checked against it. Refused, as Kafka refuses them: a count that
 (`INVALID_PARTITIONS`), a placement that does not fit (`INVALID_REPLICA_ASSIGNMENT`), a replication factor the
 cluster has too few brokers for (`INVALID_REPLICATION_FACTOR`). A broker without a cluster is unchanged.
 
+### The packages with an open advisory, and the rest that was out of date (#174)
+
+`Microsoft.Bcl.Cryptography` moves to 10.0.16 ([GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg),
+through `Microsoft.IdentityModel.Tokens`), `System.Net.Http.WinHttpHandler` to 10.0.16
+([GHSA-8965-ccpx-x224](https://github.com/advisories/GHSA-8965-ccpx-x224), through `ApacheThrift`) and
+`Microsoft.AspNetCore.Grpc.JsonTranscoding` to 10.0.16
+([GHSA-r8j6-g85r-97q8](https://github.com/advisories/GHSA-r8j6-g85r-97q8)), with every other `Microsoft.AspNetCore.*`,
+`Microsoft.Extensions.*` and `System.*` 10.0.x dependency. The Kafka client the compatibility tests run against is
+`Confluent.Kafka` 2.16.0.
+
+### The Control UI asks for no asset it does not have (#280, #361)
+
+The page linked a stylesheet of its own components, of which there are none, and a language file Monaco no longer
+ships; both were 404 on every load. A test holds every local link of the page against the app's static web assets.
+`Z.Blazor.Diagrams` stays below 3.0.5, whose assets a 10.0 SDK does not read.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
