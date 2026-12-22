@@ -40,7 +40,7 @@ public sealed partial class ClusterMembershipService
 {
     private const string ReplicationListenerName = "REPLICATION";
 
-    private readonly ClusterIdManager _clusterIdManager;
+    private readonly ClusterIdManager? _clusterIdManager;
     private readonly ClusterState _clusterState;
     private readonly TimeSpan _minFencedDwell;
     private readonly TimeProvider _timeProvider;
@@ -52,8 +52,12 @@ public sealed partial class ClusterMembershipService
     // interleave their read-decide-write.
     private readonly Lock _epochLock = new();
 
+    /// <param name="clusterIdManager">
+    /// Takes over the cluster's id from the metadata log; null where no broker stands behind this, as where a snapshot of
+    /// the log is made.
+    /// </param>
     public ClusterMembershipService(
-        ClusterIdManager clusterIdManager,
+        ClusterIdManager? clusterIdManager,
         ClusterState clusterState,
         ILogger<ClusterMembershipService> logger,
         TimeSpan? minFencedDwell = null,
@@ -97,7 +101,7 @@ public sealed partial class ClusterMembershipService
             return;
         }
 
-        _clusterIdManager.Adopt(clusterId);
+        _clusterIdManager?.Adopt(clusterId);
     }
 
     /// <summary>
@@ -210,6 +214,15 @@ public sealed partial class ClusterMembershipService
     /// incarnation that registered: the cluster state of this broker holds it from then on (#271).
     /// </summary>
     public event Action<int, Guid>? RegistrationApplied;
+
+    /// <summary>The registrations known here, by broker id.</summary>
+    internal IReadOnlyList<(int BrokerId, Guid IncarnationId, long BrokerEpoch, bool IsFenced)> Registrations()
+    {
+        lock (_epochLock)
+        {
+            return [.. _registrations.Values.OrderBy(r => r.BrokerId).Select(r => (r.BrokerId, r.IncarnationId, r.BrokerEpoch, r.IsFenced))];
+        }
+    }
 
     /// <summary>The incarnation <paramref name="brokerId"/> is registered with here, if it is registered.</summary>
     public bool TryGetIncarnation(int brokerId, out Guid incarnationId)

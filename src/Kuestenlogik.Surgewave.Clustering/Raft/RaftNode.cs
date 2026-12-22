@@ -217,8 +217,8 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// </summary>
     public bool CatchesUpAlone => IsVoter && PeerIds.Count == 0 && !ExpectsClusterPeers();
 
-    public long LastLogIndex => _log.Count > 0 ? _log[^1].Index : 0;
-    public int LastLogTerm => _log.Count > 0 ? _log[^1].Term : 0;
+    public long LastLogIndex => _logBase + _log.Count;
+    public int LastLogTerm => _log.Count > 0 ? _log[^1].Term : _logBaseTerm;
 
     /// <summary>
     /// Get the match index for a peer (for DescribeQuorum API).
@@ -384,15 +384,21 @@ public sealed partial class RaftNode : IAsyncDisposable
     {
         var state = await _persistence.LoadStateAsync(CancellationToken.None).ConfigureAwait(false);
         var entries = await _persistence.LoadLogAsync(CancellationToken.None).ConfigureAwait(false);
+        var snapshot = _persistence.LoadLatestSnapshot();
+        var logWritten = Task.CompletedTask;
 
         lock (_lock)
         {
             _currentTerm = state.CurrentTerm;
             _votedFor = state.VotedFor;
             _log.AddRange(entries);
+            if (StartFromSnapshot(snapshot, _persistence.LogBase))
+                logWritten = _persistence.LogWritten;
             _persistedIndex = LastLogIndex;
             AdoptVotersOfLog();
         }
+
+        await logWritten.ConfigureAwait(false);
     }
 
     /// <summary>
@@ -730,40 +736,17 @@ public sealed partial class RaftNode : IAsyncDisposable
                 return new AppendEntriesResponse(_currentTerm, false, 0);
             }
 
-            // Reset election timeout (we heard from the leader)
-            _lastHeartbeat = DateTimeOffset.UtcNow;
-            _leaderContact = Stopwatch.GetTimestamp();
-            RestartElectionTimer();
-
-            stateChanged = false;
-
-            // Another leader of this very term: election safety is broken, which Raft rules out. Said loudly, then
-            // this node follows — staying leader while naming the other one as leader was the state of #213.
-            if (_state == RaftState.Leader && request.Term == _currentTerm && request.LeaderId != NodeId)
-            {
-                LogElectionSafetyViolation(_currentTerm, request.LeaderId);
-                BecomeFollower(request.Term);
-                stateChanged = true;
-            }
-
-            // If we see a newer term or we're candidate, become follower
-            if (request.Term > _currentTerm || _state == RaftState.Candidate)
-            {
-                BecomeFollower(request.Term);
-                stateChanged = true;
-            }
-
-            _leaderId = request.LeaderId;
+            stateChanged = HearFromLeader(request.Term, request.LeaderId);
 
             // Capture state for persistence
             termToSave = _currentTerm;
             votedForToSave = _votedFor;
 
-            // Check if log contains entry at prevLogIndex with prevLogTerm
-            if (request.PrevLogIndex > 0)
+            // Check if log contains entry at prevLogIndex with prevLogTerm. Up to the entry a snapshot reaches the log
+            // is committed, and so the leader's (#354).
+            if (request.PrevLogIndex > _logBase)
             {
-                var prevEntry = GetLogEntry(request.PrevLogIndex);
-                if (prevEntry == null || prevEntry.Term != request.PrevLogTerm)
+                if (TermAt(request.PrevLogIndex) != request.PrevLogTerm)
                 {
                     // Log doesn't contain matching entry
                     response = AppendEntriesResponse.Mismatch(_currentTerm, LastIndexThatMayMatch(request.PrevLogIndex));
@@ -780,6 +763,9 @@ public sealed partial class RaftNode : IAsyncDisposable
             {
                 foreach (var entry in request.Entries)
                 {
+                    if (entry.Index <= _logBase)
+                        continue;
+
                     var existing = GetLogEntry(entry.Index);
                     if (existing != null && existing.Term != entry.Term)
                     {
@@ -801,10 +787,15 @@ public sealed partial class RaftNode : IAsyncDisposable
                 LogEntriesAppended(request.Entries.Length, LastLogIndex);
             }
 
+            // How far this node's log is known to be the leader's: up to the last entry the request carried or followed
+            // on. It was taken to be the end of this node's log, and an entry a deposed leader had left there counted for
+            // the leader's own at that index: it was committed here, and towards a majority there.
+            var matched = Math.Max(_logBase, request.PrevLogIndex + request.Entries.Length);
+
             // Update commit index
-            if (request.LeaderCommit > _commitIndex)
+            if (Math.Min(request.LeaderCommit, matched) > _commitIndex)
             {
-                _commitIndex = Math.Min(request.LeaderCommit, LastLogIndex);
+                _commitIndex = Math.Min(request.LeaderCommit, matched);
                 timing.Applied = _commitIndex - _lastApplied;
             }
 
@@ -822,12 +813,14 @@ public sealed partial class RaftNode : IAsyncDisposable
             // Every write asked for so far, not only this request's: the answer says how far this node's log
             // matches the leader's, and that may be the entries of a request still being written.
             logWritten = _persistence.LogWritten;
-            response = new AppendEntriesResponse(_currentTerm, true, LastLogIndex);
+            response = new AppendEntriesResponse(_currentTerm, true, matched);
         }
 
     PersistAndReturn:
         timing.Unlocked = Stopwatch.GetTimestamp();
         ApplyCommittedEntries();
+        if (response.Success)
+            NoteCaughtUpByLeader(request.Term, request.LeaderCommit);
         timing.AppliedAt = Stopwatch.GetTimestamp();
         AnnounceLeadership();
         timing.Announced = Stopwatch.GetTimestamp();
@@ -987,7 +980,7 @@ public sealed partial class RaftNode : IAsyncDisposable
     // Under _lock, each time an entry has been applied.
     private void NoteEntryApplied()
     {
-        if (!_reachedCurrentTerm && GetLogEntry(_lastApplied)?.Term == _currentTerm)
+        if (!_reachedCurrentTerm && TermAt(_lastApplied) == _currentTerm)
             _reachedCurrentTerm = true;
     }
 
@@ -2046,8 +2039,7 @@ public sealed partial class RaftNode : IAsyncDisposable
 
             // Raft only commits an entry from the CURRENT term on the strength of a majority;
             // an older one follows once a current-term entry does.
-            var entry = GetLogEntry(newCommitIndex);
-            if (entry is null || entry.Term != _currentTerm)
+            if (TermAt(newCommitIndex) != _currentTerm)
                 return false;
 
             _commitIndex = newCommitIndex;
@@ -2099,6 +2091,13 @@ public sealed partial class RaftNode : IAsyncDisposable
     {
         try
         {
+            // A peer whose next entry is not in the log any more is given what has taken its place (#354).
+            if (NeedsSnapshot(peerId))
+            {
+                await SendSnapshotAsync(peerId, ct).ConfigureAwait(false);
+                return;
+            }
+
             long prevLogIndex;
             int prevLogTerm;
             RaftLogEntry[] entries;
@@ -2122,15 +2121,18 @@ public sealed partial class RaftNode : IAsyncDisposable
                 if (!_nextIndex.TryGetValue(peerId, out var nextIndex))
                     return;
 
+                // Dropped since it was asked for above: the next round sends the snapshot.
+                if (nextIndex <= _logBase)
+                    return;
+
                 prevLogIndex = nextIndex - 1;
-                var prevEntry = GetLogEntry(prevLogIndex);
-                prevLogTerm = prevEntry?.Term ?? 0;
+                prevLogTerm = TermAt(prevLogIndex) ?? 0;
 
                 // What this node has on disk, and no further. An entry still being written would reach the peer
                 // ahead of its commit — a lone voter commits it when its own write is done — and the peer would
                 // store it and not act on it (#177); and a peer would hold an entry its leader may yet lose (#260).
                 entries = nextIndex <= _persistedIndex
-                    ? _log.GetRange((int)(nextIndex - 1), (int)(_persistedIndex - nextIndex + 1)).ToArray()
+                    ? _log.GetRange((int)(nextIndex - 1 - _logBase), (int)(_persistedIndex - nextIndex + 1)).ToArray()
                     : [];
             }
 
@@ -2221,12 +2223,17 @@ public sealed partial class RaftNode : IAsyncDisposable
             Volatile.Write(ref _applyAsked, 0);
             while (true)
             {
+                if (RestoreSnapshot())
+                    continue;
+
                 long index;
                 RaftLogEntry? entry;
                 lock (_lock)
                 {
+                    if (_restore is not null)
+                        continue;
                     if (_lastApplied >= _commitIndex)
-                        return;
+                        break;
                     index = _lastApplied + 1;
                     entry = GetLogEntry(index);
                 }
@@ -2245,6 +2252,8 @@ public sealed partial class RaftNode : IAsyncDisposable
                 }
             }
         }
+
+        SnapshotWhereDue();
     }
 
     // Under the lock. The last index up to which this log may be the leader's, whose entry before `prevLogIndex + 1` it
@@ -2263,16 +2272,18 @@ public sealed partial class RaftNode : IAsyncDisposable
 
     private RaftLogEntry? GetLogEntry(long index)
     {
-        if (index <= 0 || index > _log.Count)
+        if (index <= _logBase || index > LastLogIndex)
             return null;
 
-        // The log starts at index 1 and has no gaps, on disk (RaftLogFile) as in memory.
-        return _log[(int)(index - 1)];
+        // The log starts behind the entry a snapshot reaches, or at index 1, and has no gaps, on disk (RaftLogFile) as
+        // in memory.
+        return _log[(int)(index - 1 - _logBase)];
     }
 
     private void TruncateLogFrom(long index)
     {
-        var kept = (int)Math.Min(index - 1, _log.Count);
+        var kept = (int)Math.Min(index - 1 - _logBase, _log.Count);
+        NoteCutOff(kept);
         _log.RemoveRange(kept, _log.Count - kept);
         _persistedIndex = Math.Min(_persistedIndex, index - 1);
 

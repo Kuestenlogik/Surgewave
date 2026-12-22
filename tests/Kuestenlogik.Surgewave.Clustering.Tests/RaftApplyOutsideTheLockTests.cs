@@ -153,9 +153,6 @@ public sealed class RaftApplyOutsideTheLockTests : IAsyncDisposable
             _indexes.Add(entry.Index);
         }
 
-        public Task<byte[]> CreateSnapshotAsync(CancellationToken ct) => Task.FromResult(Array.Empty<byte>());
-
-        public Task RestoreFromSnapshotAsync(byte[] snapshot, CancellationToken ct) => Task.CompletedTask;
 
         public void Dispose() => _go.Dispose();
     }

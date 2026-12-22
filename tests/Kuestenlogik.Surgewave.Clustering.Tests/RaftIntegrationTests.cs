@@ -1265,16 +1265,6 @@ public class RaftIntegrationTests : IAsyncLifetime
         {
             // No-op
         }
-
-        public Task<byte[]> CreateSnapshotAsync(CancellationToken ct)
-        {
-            return Task.FromResult(Array.Empty<byte>());
-        }
-
-        public Task RestoreFromSnapshotAsync(byte[] snapshot, CancellationToken ct)
-        {
-            return Task.CompletedTask;
-        }
     }
 
     #endregion

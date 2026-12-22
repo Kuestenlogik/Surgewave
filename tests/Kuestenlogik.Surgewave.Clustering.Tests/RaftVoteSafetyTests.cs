@@ -239,9 +239,5 @@ public sealed class RaftVoteSafetyTests : IAsyncDisposable
     private sealed class NoOpStateMachine : IRaftStateMachine
     {
         public void Apply(RaftLogEntry entry) { }
-
-        public Task<byte[]> CreateSnapshotAsync(CancellationToken ct) => Task.FromResult(Array.Empty<byte>());
-
-        public Task RestoreFromSnapshotAsync(byte[] snapshot, CancellationToken ct) => Task.CompletedTask;
     }
 }

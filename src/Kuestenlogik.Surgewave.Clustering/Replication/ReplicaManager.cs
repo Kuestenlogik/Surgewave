@@ -496,6 +496,34 @@ public sealed partial class ReplicaManager : IAsyncDisposable
         LogReplicaRetired(tp.Topic, tp.Partition);
     }
 
+    /// <summary>Whether this broker holds data of the topic with this id.</summary>
+    internal bool HoldsDataOf(string topic, Guid topicId) => _logManager.HoldsTopic(topic, topicId);
+
+    /// <summary>
+    /// Retires every partition this broker has a log of and is no replica of (#354): it was taken out of them by entries
+    /// of the metadata log it never saw, because a snapshot had taken their place.
+    /// </summary>
+    internal void RetireForeignReplicas()
+    {
+        foreach (var topic in _clusterState.Topics.Values)
+        {
+            // Data in shared storage is no replica's.
+            if (topic.IsDisaggregated)
+                continue;
+
+            for (var partition = 0; partition < topic.PartitionCount; partition++)
+            {
+                var tp = new TopicPartition { Topic = topic.Name, Partition = partition };
+                var replicas = _clusterState.ReplicasOf(tp);
+                if (replicas.Count > 0 && !replicas.Contains(_config.BrokerId) && !_retired.ContainsKey(tp)
+                    && _logManager.HoldsLogOf(tp))
+                {
+                    RetireReplica(tp);
+                }
+            }
+        }
+    }
+
     /// <summary>Deletes the logs of the partitions this broker was taken out of long enough ago and is no replica of.</summary>
     internal async Task DeleteRetiredLogsAsync(CancellationToken ct)
     {

@@ -48,7 +48,7 @@ public sealed class RegisteredListenersTests
     }
 
     [Fact]
-    public void TheMetadataLogKeepsThem_AndReadsAnEntryAndASnapshotWrittenBeforeThereWereAny()
+    public void TheMetadataLogKeepsThem_AndReadsAnEntryWrittenBeforeThereWereAny()
     {
         var entry = JsonSerializer.Deserialize(
             JsonSerializer.SerializeToUtf8Bytes(
@@ -57,17 +57,8 @@ public sealed class RegisteredListenersTests
             ClusteringJsonContext.Default.BrokerRegisteredCommand)!;
         Assert.Equal([External], entry.Listeners!);
 
-        var node = JsonSerializer.Deserialize(
-            JsonSerializer.SerializeToUtf8Bytes(
-                new BrokerNode { BrokerId = 1, Host = "10.0.0.1", Port = 9092, Listeners = [External] },
-                ClusteringJsonContext.Default.BrokerNode),
-            ClusteringJsonContext.Default.BrokerNode)!;
-        Assert.Equal([External], node.Listeners);
-
         Assert.Null(JsonSerializer.Deserialize(
             """{"brokerId":1,"host":"h","port":9092}""", ClusteringJsonContext.Default.BrokerRegisteredCommand)!.Listeners);
-        Assert.Empty(JsonSerializer.Deserialize(
-            """{"brokerId":1,"host":"h","port":9092}""", ClusteringJsonContext.Default.BrokerNode)!.Listeners);
     }
 
     [Fact]

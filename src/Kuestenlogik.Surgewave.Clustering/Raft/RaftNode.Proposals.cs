@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Kuestenlogik.Surgewave.Clustering.Raft;
 
 public sealed partial class RaftNode
@@ -18,8 +20,8 @@ public sealed partial class RaftNode
     /// </para>
     /// <para>
     /// The entry is known by its bytes rather than by its term: the node writes the array it is given into its log
-    /// as it is, an entry that survives a change of leader stays that object, and one that replaces it comes off the
-    /// wire with an array of its own. The term the entry was written in is not handed to the proposer.
+    /// as it is, and notes the arrays of the entries it cuts off. The term the entry was written in is not handed to the
+    /// proposer. What stands in the log at the index is not asked: a snapshot may have taken the entry's place by now.
     /// </para>
     /// </remarks>
     public async Task<bool> WaitForCommitOfAsync(long index, byte[] data, TimeSpan timeout, CancellationToken ct)
@@ -31,7 +33,20 @@ public sealed partial class RaftNode
 
         lock (_lock)
         {
-            return GetLogEntry(index) is { } entry && ReferenceEquals(entry.Data, data);
+            return !_cutOff.TryGetValue(data, out _);
+        }
+    }
+
+    // The data of the entries that were cut off this node's log, for as long as somebody holds it.
+    private readonly ConditionalWeakTable<byte[], object> _cutOff = [];
+
+    // Under _lock, before the entries of _log from the position on are removed.
+    private void NoteCutOff(int from)
+    {
+        for (var i = from; i < _log.Count; i++)
+        {
+            if (_log[i].Data.Length > 0)
+                _cutOff.AddOrUpdate(_log[i].Data, this);
         }
     }
 }

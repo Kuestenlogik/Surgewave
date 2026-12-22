@@ -17,6 +17,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
     private const short RequestVoteApiKey = 101;
     private const short AppendEntriesApiKey = 102;
     private const short PreVoteApiKey = 104; // After MetadataUpdate (103)
+    internal const short InstallSnapshotApiKey = 105;
 
     private readonly ILogger<RaftTransport> _logger;
     private readonly ClusterState _clusterState;
@@ -131,6 +132,9 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
 
     public Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct) =>
         SendAsync(peerId, "AppendEntries", id => SerializeAppendEntries(peerId, request, id), ParseAppendEntriesResponse, ct);
+
+    public Task<InstallSnapshotResponse> SendInstallSnapshotAsync(int peerId, InstallSnapshotRequest request, CancellationToken ct) =>
+        SendAsync(peerId, "InstallSnapshot", id => SerializeInstallSnapshot(peerId, request, id), ParseInstallSnapshotResponse, ct);
 
     /// <summary>
     /// Sends one request and returns its answer, in up to three attempts, each on a connection that carries nothing
@@ -424,6 +428,42 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         return bytes;
     }
 
+    private static byte[] SerializeInstallSnapshot(int peerId, InstallSnapshotRequest request, int correlationId)
+    {
+        using var ms = new MemoryStream();
+        using var writer = new BinaryWriter(ms);
+
+        // Reserve space for size
+        writer.Write(0);
+
+        writer.Write(BinaryPrimitives.ReverseEndianness(InstallSnapshotApiKey));
+        writer.Write(BinaryPrimitives.ReverseEndianness((short)0)); // API Version
+        writer.Write(BinaryPrimitives.ReverseEndianness(correlationId));
+        writer.Write(BinaryPrimitives.ReverseEndianness((short)-1)); // Client ID (null)
+
+        writer.Write(BinaryPrimitives.ReverseEndianness(request.Term));
+        writer.Write(BinaryPrimitives.ReverseEndianness(request.LeaderId));
+        writer.Write(BinaryPrimitives.ReverseEndianness(request.LastIndex));
+        writer.Write(BinaryPrimitives.ReverseEndianness(request.LastTerm));
+        writer.Write(BinaryPrimitives.ReverseEndianness(request.VotersIndex));
+
+        // The voters as the log's entry has them; -1 for none.
+        var voters = request.Voters is null ? null : VoterSetEntry.Encode(request.Voters);
+        writer.Write(BinaryPrimitives.ReverseEndianness(voters?.Length ?? -1));
+        if (voters is not null)
+            writer.Write(voters);
+
+        writer.Write(BinaryPrimitives.ReverseEndianness(request.TotalLength));
+        writer.Write(BinaryPrimitives.ReverseEndianness(request.Position));
+        writer.Write(BinaryPrimitives.ReverseEndianness(request.Data.Length));
+        writer.Write(request.Data.Span);
+        writer.Write(BinaryPrimitives.ReverseEndianness(peerId));
+
+        var bytes = ms.ToArray();
+        BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(0, 4), bytes.Length - 4);
+        return bytes;
+    }
+
     // One answer frame: the correlation id of the request it answers, then the answer.
     private static async Task<byte[]> ReadResponseAsync(Stream stream, CancellationToken ct)
     {
@@ -469,6 +509,10 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
 
         return new AppendEntriesResponse(term, success, matchIndex);
     }
+
+    private static InstallSnapshotResponse ParseInstallSnapshotResponse(byte[] body) => new(
+        BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(4)),
+        BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(8)));
 
     public async ValueTask DisposeAsync()
     {

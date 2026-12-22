@@ -162,15 +162,13 @@ public sealed class ClusterIdTests : IDisposable
     }
 
     [Fact]
-    public async Task ASnapshotCarriesTheClusterId()
+    public void ASnapshotCarriesTheClusterId()
     {
-        var ct = TestContext.Current.CancellationToken;
         var (source, _, _) = NewStateMachine(Dir("source"));
-        source.Apply(ClusterIdEntry(2, "the-cluster"));
-        var snapshot = await source.CreateSnapshotAsync(ct);
+        var snapshot = source.Snapshot(null, [ClusterIdEntry(2, "the-cluster")]);
 
         var (restored, state, identity) = NewStateMachine(Dir("restored"));
-        await restored.RestoreFromSnapshotAsync(snapshot, ct);
+        restored.Restore(snapshot);
 
         Assert.Equal("the-cluster", state.ClusterId);
         Assert.Equal("the-cluster", identity.ClusterId);

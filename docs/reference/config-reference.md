@@ -90,6 +90,8 @@ Section: `Surgewave`
 | `RaftVoterChangeTimeoutMs` | int | `30000` | How long a change of the voters may take where the request names no time |
 | `RaftConnectTimeoutMs` | int | `3000` | How long a node tries to connect to another one of the quorum |
 | `RaftRequestTimeoutMs` | int | `5000` | How long one attempt of a request between nodes may take |
+| `RaftSnapshotEntries` | int | `10000` | How many applied entries of the metadata log lie between two snapshots of it. `0` takes none and keeps the whole log. |
+| `RaftSnapshotRetainedEntries` | int | `1000` | How many of the entries a snapshot covers stay in the metadata log, for nodes that are a little behind. |
 | `AutoRebalanceEnabled` | bool | `true` | Automatic partition rebalancing |
 | `RebalanceCheckIntervalSeconds` | int | `300` | Rebalance check interval |
 | `RebalanceImbalanceThreshold` | double | `0.1` | Imbalance ratio to trigger rebalance |

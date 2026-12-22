@@ -384,18 +384,48 @@ public sealed class RaftChaosQuorum : IAsyncDisposable
         }
     }
 
-    // What a node hands to its state machine.
+    // What a node hands to its state machine. A snapshot holds every entry it covers, so that a node that is given one
+    // is seen to have applied them.
     private sealed class Recorder(RaftChaosQuorum quorum, int nodeId, int incarnation) : IRaftStateMachine
     {
+        private long _last;
+
         public void Apply(RaftLogEntry entry)
         {
+            _last = entry.Index;
             quorum.Observations.RecordApplied(new AppliedEntry(nodeId, incarnation, entry.Index, entry.Term, entry.CommandType, entry.Data));
             quorum.Changed();
         }
 
-        public Task<byte[]> CreateSnapshotAsync(CancellationToken ct) => Task.FromResult(Array.Empty<byte>());
+        public byte[] Snapshot(byte[]? before, IReadOnlyList<RaftLogEntry> entries)
+        {
+            using var written = new MemoryStream();
+            written.Write(before ?? []);
+            using var writer = new BinaryWriter(written);
+            foreach (var entry in entries.Where(e => e.CommandType != MetadataCommandType.Noop))
+            {
+                writer.Write(entry.Index);
+                writer.Write(entry.Term);
+                writer.Write((int)entry.CommandType);
+                writer.Write(entry.Data.Length);
+                writer.Write(entry.Data);
+            }
 
-        public Task RestoreFromSnapshotAsync(byte[] snapshot, CancellationToken ct) => Task.CompletedTask;
+            writer.Flush();
+            return written.ToArray();
+        }
+
+        public void Restore(byte[] snapshot)
+        {
+            using var reader = new BinaryReader(new MemoryStream(snapshot));
+            while (reader.BaseStream.Position < snapshot.Length)
+            {
+                var (index, term, type) = (reader.ReadInt64(), reader.ReadInt32(), (MetadataCommandType)reader.ReadInt32());
+                var data = reader.ReadBytes(reader.ReadInt32());
+                if (index > _last)
+                    Apply(new RaftLogEntry { Index = index, Term = term, CommandType = type, Data = data });
+            }
+        }
     }
 
     // A node's way to the others: what it claims is recorded, the faults are asked, and the call reaches the node
@@ -429,6 +459,12 @@ public sealed class RaftChaosQuorum : IAsyncDisposable
             return SendAsync(() => _chaos.SendAppendEntriesAsync(peerId, request, ct));
         }
 
+        public Task<InstallSnapshotResponse> SendInstallSnapshotAsync(int peerId, InstallSnapshotRequest request, CancellationToken ct)
+        {
+            _quorum.Observations.RecordLeaderClaim(request.Term, request.LeaderId);
+            return SendAsync(() => _chaos.SendInstallSnapshotAsync(peerId, request, ct));
+        }
+
         private async Task<T> SendAsync<T>(Func<Task<T>> send)
         {
             try
@@ -456,6 +492,9 @@ public sealed class RaftChaosQuorum : IAsyncDisposable
 
         public Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct) =>
             Target(peerId).HandleAppendEntriesAsync(request, ct);
+
+        public Task<InstallSnapshotResponse> SendInstallSnapshotAsync(int peerId, InstallSnapshotRequest request, CancellationToken ct) =>
+            Target(peerId).HandleInstallSnapshotAsync(request, ct);
 
         // A crashed node sends nothing and is reached by nothing.
         private RaftNode Target(int peerId)

@@ -864,6 +864,22 @@ public sealed class LogManager : IDisposable
         return held != Guid.Empty && held != topicId;
     }
 
+    /// <summary>Whether the data under the topic's name on this broker is that of the topic with this id.</summary>
+    public bool HoldsTopic(string topicName, Guid topicId)
+    {
+        if (topicId == Guid.Empty)
+            return false;
+
+        var held = GetTopicId(topicName);
+        return (held != Guid.Empty ? held : TopicIdFile.Read(_dataDirectory, topicName)) == topicId;
+    }
+
+    private string PartitionDirectory(TopicPartition tp) => Path.Combine(_dataDirectory, tp.Topic, $"partition-{tp.Partition}");
+
+    /// <summary>Whether this broker has a log of the partition, open or on its disk.</summary>
+    public bool HoldsLogOf(TopicPartition tp) =>
+        _logs.ContainsKey(tp) || Directory.Exists(PartitionDirectory(tp));
+
     /// <summary>
     /// Delete a single partition's log data.
     /// </summary>
@@ -875,7 +891,7 @@ public sealed class LogManager : IDisposable
         }
 
         // Delete partition directory
-        var partitionDirectory = Path.Combine(_dataDirectory, tp.Topic, $"partition-{tp.Partition}");
+        var partitionDirectory = PartitionDirectory(tp);
         if (Directory.Exists(partitionDirectory))
         {
             Directory.Delete(partitionDirectory, recursive: true);

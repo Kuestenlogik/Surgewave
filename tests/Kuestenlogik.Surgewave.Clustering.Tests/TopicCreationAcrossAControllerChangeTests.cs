@@ -391,8 +391,8 @@ public sealed class TopicCreationAcrossAControllerChangeTests : IAsyncDisposable
             inner.Apply(entry);
         }
 
-        public Task<byte[]> CreateSnapshotAsync(CancellationToken ct) => inner.CreateSnapshotAsync(ct);
+        public byte[]? Snapshot(byte[]? before, IReadOnlyList<RaftLogEntry> entries) => inner.Snapshot(before, entries);
 
-        public Task RestoreFromSnapshotAsync(byte[] snapshot, CancellationToken ct) => inner.RestoreFromSnapshotAsync(snapshot, ct);
+        public void Restore(byte[] snapshot) => inner.Restore(snapshot);
     }
 }

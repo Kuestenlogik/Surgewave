@@ -192,6 +192,18 @@ public sealed record SurgewaveRuntimeOptions
     public int RaftPeerDiscoveryTimeoutSeconds { get; init; } = 30;
 
     /// <summary>
+    /// How many entries of the metadata log are applied between two snapshots of it. 0 takes none and keeps the whole
+    /// log. Default: 10000.
+    /// </summary>
+    public int RaftSnapshotEntries { get; init; } = 10000;
+
+    /// <summary>
+    /// How many of the entries a snapshot covers stay in the metadata log, for a node that is a little behind.
+    /// Default: 1000.
+    /// </summary>
+    public int RaftSnapshotRetainedEntries { get; init; } = 1000;
+
+    /// <summary>
     /// Heartbeat interval in milliseconds.
     /// </summary>
     public int HeartbeatIntervalMs { get; init; } = 3000;

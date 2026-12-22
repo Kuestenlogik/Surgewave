@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Kuestenlogik.Surgewave.Clustering.Raft;
 using Kuestenlogik.Surgewave.Core.Models;
 using Microsoft.Extensions.Logging;
 
@@ -106,6 +107,20 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
         _channel.Writer.TryWrite(new PendingTransition(new TopicPartition { Topic = topic, Partition = -1 }, -1, 0, ConfigOnly: true));
 
     /// <summary>
+    /// Queues letting go of what this broker holds of topics that were deleted by entries of the metadata log it was given
+    /// a snapshot in the place of (#354).
+    /// </summary>
+    internal void EnqueueDeletedTopics(IReadOnlyList<DeletedTopicImage> deleted) =>
+        _channel.Writer.TryWrite(new PendingTransition(new TopicPartition { Topic = string.Empty, Partition = -1 }, -1, 0, Deleted: deleted));
+
+    /// <summary>
+    /// Queues letting go of the partitions this broker has a log of and is no replica of: entries it was given a snapshot
+    /// in the place of have taken it out of them (#354).
+    /// </summary>
+    internal void EnqueueForeignReplicas() =>
+        _channel.Writer.TryWrite(new PendingTransition(new TopicPartition { Topic = string.Empty, Partition = -1 }, -1, 0, Foreign: true));
+
+    /// <summary>
     /// Completes when every transition queued before this call has been carried out: the broker then acts as the
     /// metadata applied so far says — it leads and follows the partitions it should, with their topics' configs.
     /// Cancelled with <paramref name="ct"/>, and when the queue is disposed first.
@@ -163,6 +178,15 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
                     if (pending.Reached is { } reached)
                     {
                         reached.TrySetResult();
+                    }
+                    else if (pending.Deleted is { } deleted)
+                    {
+                        foreach (var topic in deleted.Where(t => _replicaManager.HoldsDataOf(t.Name, t.TopicId)))
+                            await _replicaManager.LetTopicGoAsync(topic.Name, topic.TopicId, ct).ConfigureAwait(false);
+                    }
+                    else if (pending.Foreign)
+                    {
+                        _replicaManager.RetireForeignReplicas();
                     }
                     else if (pending.TopicDeleted)
                     {
@@ -242,8 +266,11 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
     /// <param name="NoLeader">The partition has no leader: this broker, a replica, follows nobody.</param>
     /// <param name="TakenOut">This broker is no replica of the partition any more.</param>
     /// <param name="TopicId">The id of the partition's topic, empty where it is not known.</param>
+    /// <param name="Deleted">Topics that are deleted, of a snapshot; the partition says nothing.</param>
+    /// <param name="Foreign">The partitions this broker holds and is no replica of; the partition says nothing.</param>
     /// <param name="TopicDeleted">The whole topic is deleted; the partition says only its name.</param>
     internal readonly record struct PendingTransition(
         TopicPartition Partition, int LeaderBrokerId, int LeaderEpoch, bool ConfigOnly = false, TaskCompletionSource? Reached = null,
-        bool NoLeader = false, bool TakenOut = false, Guid TopicId = default, bool TopicDeleted = false);
+        bool NoLeader = false, bool TakenOut = false, Guid TopicId = default, bool TopicDeleted = false,
+        IReadOnlyList<DeletedTopicImage>? Deleted = null, bool Foreign = false);
 }

@@ -182,11 +182,15 @@ public sealed partial class RaftNode
     {
         for (var i = _log.Count - 1; i >= 0; i--)
         {
-            if (_log[i].CommandType != MetadataCommandType.VoterChange)
-                continue;
-
             if (TryAdopt(_log[i]))
                 return;
+        }
+
+        // The entry that named them may be one a snapshot has taken the place of (#354).
+        if (_snapshotVoters is { } voters)
+        {
+            Adopt(voters, _snapshotVotersIndex);
+            return;
         }
 
         _logVoters = null;
@@ -197,32 +201,43 @@ public sealed partial class RaftNode
     // The entry just appended: nothing to do unless it is a voter set.
     private void NoteAppended(RaftLogEntry entry)
     {
-        if (entry.CommandType == MetadataCommandType.VoterChange)
-            TryAdopt(entry);
+        TryAdopt(entry);
     }
 
     private bool TryAdopt(RaftLogEntry entry)
     {
-        RaftConfiguration voters;
+        if (VotersOf(entry) is not { } voters)
+            return false;
+
+        Adopt(voters, entry.Index);
+        return true;
+    }
+
+    // The voters an entry names; null where it is no voter set, or none that can be read.
+    private RaftConfiguration? VotersOf(RaftLogEntry entry)
+    {
+        if (entry.CommandType != MetadataCommandType.VoterChange)
+            return null;
+
         try
         {
-            voters = VoterSetEntry.Decode(entry.Data);
+            var voters = VoterSetEntry.Decode(entry.Data);
+            return voters.Voters.IsEmpty ? null : voters;
         }
         catch (InvalidDataException ex)
         {
             // Left as it is found: the node goes on with the voters it had.
             LogUnreadableVoterSet(entry.Index, ex);
-            return false;
+            return null;
         }
+    }
 
-        if (voters.Voters.IsEmpty)
-            return false;
-
+    private void Adopt(RaftConfiguration voters, long index)
+    {
         _logVoters = voters;
-        _voterChangeIndex = entry.Index;
+        _voterChangeIndex = index;
         _voterSet = new ConfiguredVoterSet(voters.Voters.Select(v => v.NodeId));
-        LogVotersAdopted(entry.Index, string.Join(", ", _voterSet.VoterIds));
-        return true;
+        LogVotersAdopted(index, string.Join(", ", _voterSet.VoterIds));
     }
 
     /// <summary>Makes <paramref name="change"/> where this node leads the log (#341).</summary>
@@ -451,7 +466,7 @@ public sealed partial class RaftNode
         // A leader may hold a voter set of an earlier term that it cannot know to be committed: only once an entry
         // of its own term is committed does it know what the voters before the change are (the correction to §4.1
         // of the Raft dissertation).
-        if (GetLogEntry(_commitIndex)?.Term != _currentTerm)
+        if (TermAt(_commitIndex) != _currentTerm)
             return Refused(VoterChangeOutcome.TimedOut, "The leader has not committed an entry of its term yet.");
 
         // One change at a time: two changes that overlap could each have a majority the other does not share.

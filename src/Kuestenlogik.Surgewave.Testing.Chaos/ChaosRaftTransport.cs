@@ -87,6 +87,16 @@ public sealed class ChaosRaftTransport : IRaftTransport
     }
 
     /// <inheritdoc />
+    public async Task<InstallSnapshotResponse> SendInstallSnapshotAsync(int peerId, InstallSnapshotRequest request, CancellationToken ct)
+    {
+        ThrowIfCrashed();
+        ThrowIfPartitioned(peerId);
+        ThrowIfConnectionReset(peerId);
+        await InjectLatencyAsync(peerId, ct);
+        return await _inner.SendInstallSnapshotAsync(peerId, request, ct);
+    }
+
+    /// <inheritdoc />
     public void UseVoters(Func<RaftConfiguration?> votersOfLog) => _inner.UseVoters(votersOfLog);
 
     public async Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct)

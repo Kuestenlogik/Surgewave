@@ -247,7 +247,7 @@ public sealed class RaftLogRecoveryTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var persistence = NewPersistence();
-        await persistence.SaveSnapshotAsync(new RaftSnapshot(EndOffset: 12, Epoch: 3, Data: [9, 8, 7, 6, 5, 4]), ct);
+        await persistence.SaveSnapshotAsync(new RaftSnapshot(LastIndex: 12, LastTerm: 3, Data: [9, 8, 7, 6, 5, 4]), ct);
         var file = Assert.Single(Directory.GetFiles(Path.Combine(_root, "snapshots"), "snapshot-*.bin"));
 
         Assert.Equal([9, 8, 7, 6, 5, 4], (await persistence.LoadSnapshotAsync(12, 3, ct))!.Data);
@@ -260,6 +260,6 @@ public sealed class RaftLogRecoveryTests : IDisposable
         }
 
         await Assert.ThrowsAsync<InvalidDataException>(() => persistence.LoadSnapshotAsync(12, 3, ct));
-        Assert.Throws<InvalidDataException>(() => persistence.GetLatestSnapshotInfo());
+        Assert.Throws<InvalidDataException>(() => persistence.LoadLatestSnapshot());
     }
 }
