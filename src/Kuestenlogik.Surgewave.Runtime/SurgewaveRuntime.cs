@@ -563,6 +563,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             config, _logManager, recordBatchSerializer, nativeGroupCoordinator,
             transactionCoordinator, _quotaManager, _metrics, brokerLogger,
             connectionHandlers: connectionHandlers, loggerFactory: _loggerFactory);
+        _broker.SetDynamicConfig(dynamicBrokerConfig);
 
         _cts = new CancellationTokenSource();
         _brokerTask = Task.Run(() => _broker.StartAsync(_clientsMayCome.Task, _cts.Token), cancellationToken);

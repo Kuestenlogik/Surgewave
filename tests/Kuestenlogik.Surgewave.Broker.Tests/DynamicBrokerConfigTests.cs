@@ -213,8 +213,88 @@ public sealed class DynamicBrokerConfigTests : IDisposable
 
         // Assert
         Assert.Equal(2, dynamicConfigs.Count);
-        Assert.Equal("5", dynamicConfigs["num.partitions"]);
-        Assert.Equal("24", dynamicConfigs["log.retention.hours"]);
+        Assert.Equal("5", dynamicConfigs["DefaultNumPartitions"]);
+        Assert.Equal("24", dynamicConfigs["LogRetentionHours"]);
+    }
+
+    [Fact]
+    public void ASetting_GoesByItsOwnNameAndByKafkas()
+    {
+        var staticConfig = new BrokerConfig { DataDirectory = _tempDir };
+        var config = new DynamicBrokerConfig(staticConfig, _loggerFactory.CreateLogger<DynamicBrokerConfig>());
+
+        Assert.Null(config.SetConfig("DefaultNumPartitions", "6"));
+        Assert.Null(config.SetConfig("quota.producer.default", "1000"));
+
+        Assert.Equal("6", config.GetConfig("num.partitions"));
+        Assert.True(config.IsDynamicallySet("num.partitions"));
+        Assert.Equal("1000", config.GetConfig("Quotas:ProducerBytesPerSecond"));
+        Assert.Equal(1000, staticConfig.Quotas.ProducerBytesPerSecond);
+        Assert.Null(config.SetConfig("num.partitions", null));
+        Assert.False(config.IsDynamicallySet("DefaultNumPartitions"));
+    }
+
+    [Theory]
+    [InlineData("DefaultNumPartitions", "0", "at least 1")]
+    [InlineData("DefaultNumPartitions", "many", "numeric")]
+    [InlineData("AutoCreateTopics", "maybe", "'true' or 'false'")]
+    [InlineData("MessageMaxBytes", "99999999999", "Int32")]
+    [InlineData("BrokerId", "4", "read-only")]
+    [InlineData("DataDirectory", "/elsewhere", "read-only")]
+    [InlineData("ReplicationPort", "4", "not a recognized")]
+    [InlineData("log.retention.ms", "60000", "whole number of hours")]
+    public void ASettingsOwnName_HasTheSameRules(string name, string value, string error)
+        => Assert.Contains(error, CreateConfig().SetConfig(name, value), StringComparison.Ordinal);
+
+    [Fact]
+    public void ARemovedOverride_GivesTheConfiguredValueBack()
+    {
+        var staticConfig = new BrokerConfig { DataDirectory = _tempDir, DefaultNumPartitions = 3 };
+        var config = new DynamicBrokerConfig(staticConfig, _loggerFactory.CreateLogger<DynamicBrokerConfig>());
+        config.SetConfig("num.partitions", "8");
+        config.SetConfig("num.partitions", "9");
+
+        config.SetConfig("num.partitions", null);
+
+        Assert.Equal(3, staticConfig.DefaultNumPartitions);
+        Assert.Equal("3", config.GetConfig("num.partitions"));
+    }
+
+    [Fact]
+    public void TheRetentionInMilliseconds_TakesEffect()
+    {
+        var staticConfig = new BrokerConfig { DataDirectory = _tempDir };
+        var config = new DynamicBrokerConfig(staticConfig, _loggerFactory.CreateLogger<DynamicBrokerConfig>());
+
+        Assert.Null(config.SetConfig("log.retention.ms", "7200000"));
+
+        Assert.Equal(2, staticConfig.LogRetentionHours);
+        Assert.Equal("7200000", config.GetConfig("log.retention.ms"));
+    }
+
+    [Fact]
+    public void AFileWithKafkasNames_IsStillRead()
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "dynamic-config.json"), """{ "num.partitions": "8", "compression.type": "lz4", "log.retention.ms": "5" }""");
+        var staticConfig = new BrokerConfig { DataDirectory = _tempDir, DefaultNumPartitions = 3 };
+
+        var config = new DynamicBrokerConfig(staticConfig, _loggerFactory.CreateLogger<DynamicBrokerConfig>());
+
+        Assert.Equal(8, staticConfig.DefaultNumPartitions);
+        Assert.Equal("lz4", config.GetConfig("compression.type"));
+        Assert.False(config.IsDynamicallySet("log.retention.ms"));
+        config.SetConfig("num.partitions", null);
+        Assert.Equal(3, staticConfig.DefaultNumPartitions);
+    }
+
+    [Fact]
+    public void EverySettingOfItsOwnName_IsOneTheBrokerHas()
+    {
+        var config = new BrokerConfig { ClusterId = "c" };
+
+        Assert.Contains("DefaultNumPartitions", DynamicBrokerConfig.DynamicSettings);
+        Assert.Contains("BrokerId", DynamicBrokerConfig.ReadOnlySettings);
+        Assert.DoesNotContain(DynamicBrokerConfig.DynamicSettings.Concat(DynamicBrokerConfig.ReadOnlySettings), s => Kuestenlogik.Surgewave.Broker.Configuration.BrokerSettings.Read(config, s) is null);
     }
 
     [Fact]
@@ -247,7 +327,7 @@ public sealed class DynamicBrokerConfigTests : IDisposable
         // Assert
         Assert.True(File.Exists(configFilePath));
         var content = File.ReadAllText(configFilePath);
-        Assert.Contains("num.partitions", content);
+        Assert.Contains("DefaultNumPartitions", content);
         Assert.Contains("7", content);
     }
 

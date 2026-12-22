@@ -468,6 +468,12 @@ Solution: Verify SurgewaveProtocol = "surgewave" is set
 Check: Broker logs for protocol detection
 ```
 
+### The broker's configuration
+
+`surgewave config from-kafka server.properties` translates the file of a Kafka broker into Surgewave's settings. Which
+property is which setting, and how the broker reads the file directly, is in
+[Kafka Properties](../setup/configuration.md#kafka-properties).
+
 ### Verification Commands
 
 ```bash

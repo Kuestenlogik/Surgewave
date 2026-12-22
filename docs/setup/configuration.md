@@ -381,6 +381,141 @@ export Surgewave__Quotas__Enabled=true
 
 Use double underscores (`__`) to represent nested settings.
 
+## Kafka Properties
+
+The settings on this page are Surgewave's own, and the broker needs no others. Kafka's names for them are a translation on
+top, for a broker that takes over from Kafka and for the clients that ask by those names.
+
+### Take over a server.properties
+
+Translate the file once and keep the result:
+
+```bash
+surgewave config from-kafka /etc/kafka/server.properties > appsettings.Production.json
+```
+
+The command names what it ignores, because Surgewave has no counterpart, and what it cannot express. In the second
+case it exits with 1.
+
+Or let the broker read the file at every start:
+
+```bash
+surgewave-broker --Surgewave:Kafka:PropertiesFile=/etc/kafka/server.properties
+```
+
+Single properties go to `Surgewave:Kafka:Properties` and win over the file:
+
+```json
+{
+  "Surgewave": {
+    "Kafka": {
+      "Properties": { "num.partitions": "3" }
+    }
+  }
+}
+```
+
+Without either setting nothing is translated. The order, the later one wins: `appsettings.json` and
+`appsettings.<environment>.json`, the Kafka properties, environment variables and command line. The broker logs the
+properties it ignores. It does not start with one it cannot express:
+
+| Property | What Surgewave needs |
+|---|---|
+| `log.dirs` | One directory |
+| `log.retention.ms`, `log.retention.minutes` | A whole number of hours, or -1 |
+| `listeners` | `PLAINTEXT` listeners that bind an IP address. TLS and SASL are set for the broker, in `Surgewave:Security` |
+| `advertised.listeners` | For the first listener, the port it listens on |
+
+The first of the `listeners` becomes `BindAddress`, `Port` and `Host`, the others become `Surgewave:Listeners`. The ones
+named in `controller.listener.names` are left out: a Surgewave broker talks to its controllers on `ReplicationPort`. The
+addresses in `controller.quorum.voters` have to be those ports.
+
+### Change a setting at runtime
+
+`surgewave broker config alter`, `kafka-configs.sh`, the Control UI, gRPC and REST change some settings while the broker runs. They take a setting by its
+own name, without `Surgewave:`, and by Kafka's; both mean the same setting:
+
+```bash
+surgewave broker config alter --set DefaultNumPartitions=3
+surgewave broker config alter --delete num.partitions
+
+curl -X PUT http://localhost:9093/v3/brokers/0/configs \
+  -H "Content-Type: application/json" \
+  -d '{"configs": [{"key": "DefaultNumPartitions", "value": "3"}]}'
+```
+
+The command uses the native protocol, which knows no rights: a broker with SASL or ACLs refuses it there and takes the
+change the other ways.
+
+An override is kept in `dynamic-config.json` in the data directory and wins over the configuration. Removed, it gives
+the configured value back. A list of all settings has Kafka's names, and the settings' own on a broker that runs with
+`Surgewave:Kafka:Enabled=false`.
+
+### Which property is which setting
+
+| Kafka property | Setting |
+|---|---|
+| `broker.id` | `Surgewave:BrokerId` |
+| `node.id` | `Surgewave:BrokerId` |
+| `broker.rack` | `Surgewave:Rack` |
+| `cluster.id` | `Surgewave:ClusterId` |
+| `process.roles` | `Surgewave:ProcessRoles` |
+| `controller.quorum.voters` | `Surgewave:ControllerQuorumVoters` |
+| `socket.send.buffer.bytes` | `Surgewave:SocketSendBufferBytes` |
+| `socket.receive.buffer.bytes` | `Surgewave:SocketReceiveBufferBytes` |
+| `socket.request.max.bytes` | `Surgewave:MaxRequestSize` |
+| `max.connections.per.ip` | `Surgewave:MaxConnectionsPerIp` |
+| `message.max.bytes` | `Surgewave:MessageMaxBytes` |
+| `log.segment.bytes` | `Surgewave:LogSegmentBytes` |
+| `log.retention.hours` | `Surgewave:LogRetentionHours` |
+| `log.retention.bytes` | `Surgewave:LogRetentionBytes` |
+| `log.message.timestamp.before.max.ms` | `Surgewave:LogMessageTimestampBeforeMaxMs` |
+| `log.message.timestamp.after.max.ms` | `Surgewave:LogMessageTimestampAfterMaxMs` |
+| `num.partitions` | `Surgewave:DefaultNumPartitions` |
+| `default.replication.factor` | `Surgewave:DefaultReplicationFactor` |
+| `auto.create.topics.enable` | `Surgewave:AutoCreateTopics` |
+| `min.insync.replicas` | `Surgewave:MinInSyncReplicas` |
+| `unclean.leader.election.enable` | `Surgewave:UncleanLeaderElectionEnable` |
+| `offsets.topic.num.partitions` | `Surgewave:OffsetsTopicNumPartitions` |
+| `offsets.topic.replication.factor` | `Surgewave:OffsetsTopicReplicationFactor` |
+| `transaction.state.log.num.partitions` | `Surgewave:TransactionStateLogNumPartitions` |
+| `transaction.state.log.replication.factor` | `Surgewave:TransactionStateLogReplicationFactor` |
+| `share.coordinator.state.topic.num.partitions` | `Surgewave:ShareStateTopicNumPartitions` |
+| `share.coordinator.state.topic.replication.factor` | `Surgewave:ShareStateTopicReplicationFactor` |
+| `replica.fetch.max.bytes` | `Surgewave:ReplicaFetchMaxBytes` |
+| `replica.fetch.wait.max.ms` | `Surgewave:ReplicaFetchWaitMaxMs` |
+| `replica.lag.time.max.ms` | `Surgewave:ReplicaLagTimeMaxMs` |
+| `replica.lag.max.messages` | `Surgewave:ReplicaLagMaxMessages` |
+| `auto.leader.rebalance.enable` | `Surgewave:AllowAutoLeaderRebalance` |
+| `leader.imbalance.check.interval.seconds` | `Surgewave:LeaderImbalanceCheckIntervalSeconds` |
+| `controlled.shutdown.max.retries` | `Surgewave:ControlledShutdownMaxRetries` |
+| `broker.heartbeat.interval.ms` | `Surgewave:HeartbeatIntervalMs` |
+| `broker.session.timeout.ms` | `Surgewave:BrokerSessionTimeoutMs` |
+| `initial.broker.registration.timeout.ms` | `Surgewave:InitialBrokerRegistrationTimeoutMs` |
+| `controller.quorum.request.timeout.ms` | `Surgewave:RaftRequestTimeoutMs` |
+| `group.initial.rebalance.delay.ms` | `Surgewave:GroupInitialRebalanceDelayMs` |
+| `group.coordinator.background.threads` | `Surgewave:GroupCoordinatorBackgroundThreads` |
+| `group.coordinator.cached.buffer.max.bytes` | `Surgewave:GroupCoordinatorCachedBufferMaxBytes` |
+| `share.coordinator.cached.buffer.max.bytes` | `Surgewave:ShareCoordinatorCachedBufferMaxBytes` |
+| `group.consumer.assignment.interval.ms` | `Surgewave:ConsumerGroupAssignmentIntervalMs` |
+| `group.share.assignment.interval.ms` | `Surgewave:ShareGroupAssignmentIntervalMs` |
+| `group.share.record.lock.duration.ms` | `Surgewave:ShareRecordLockDurationMs` |
+| `group.share.delivery.count.limit` | `Surgewave:ShareDeliveryCountLimit` |
+| `group.share.partition.max.record.locks` | `Surgewave:SharePartitionMaxRecordLocks` |
+| `group.streams.assignment.interval.ms` | `Surgewave:StreamsGroupAssignmentIntervalMs` |
+| `group.streams.session.timeout.ms` | `Surgewave:StreamsGroupSessionTimeoutMs` |
+| `group.streams.heartbeat.interval.ms` | `Surgewave:StreamsGroupHeartbeatIntervalMs` |
+| `group.streams.num.standby.replicas` | `Surgewave:StreamsGroupNumStandbyReplicas` |
+| `transaction.max.timeout.ms` | `Surgewave:Transactions:MaxTimeoutMs` |
+| `quota.producer.default` | `Surgewave:Quotas:ProducerBytesPerSecond` |
+| `quota.consumer.default` | `Surgewave:Quotas:ConsumerBytesPerSecond` |
+| `allow.everyone.if.no.acl.found` | `Surgewave:Security:AllowIfNoAclFound` |
+| `log.dirs`, `log.dir` | `Surgewave:DataDirectory` |
+| `log.retention.ms`, `log.retention.minutes` | `Surgewave:LogRetentionHours` |
+| `super.users` | `Surgewave:Security:SuperUsers` |
+| `sasl.enabled.mechanisms` | `Surgewave:Security:SaslMechanisms` |
+| `group.streams.rack.aware.assignment.tags` | `Surgewave:StreamsGroupRackAwareAssignmentTags` |
+
 ## Next Steps
 
 - [Storage Backends](../storage/index.md) - Storage configuration details

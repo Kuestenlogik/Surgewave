@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Kuestenlogik.Surgewave.Broker.Configuration;
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Broker;
@@ -18,9 +20,15 @@ public sealed class ConfigChangedEventArgs : EventArgs
 /// Manages dynamic broker configuration that can be modified at runtime via AlterConfigs API.
 /// Dynamic configs take precedence over static configs from appsettings.json.
 /// </summary>
+/// <remarks>
+/// A setting goes by its own name, the path below the <c>Surgewave</c> section (<c>DefaultNumPartitions</c>,
+/// <c>Quotas:ProducerBytesPerSecond</c>), and by Kafka's (<c>num.partitions</c>). Both name the same override, which is
+/// kept under the setting's own name (#70).
+/// </remarks>
 public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
 {
-    private readonly ConcurrentDictionary<string, string> _dynamicConfigs = new();
+    private readonly ConcurrentDictionary<string, string> _dynamicConfigs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _configuredValues = new(StringComparer.OrdinalIgnoreCase);
     private readonly BrokerConfig _staticConfig;
     private readonly ILogger<DynamicBrokerConfig> _logger;
     private readonly string _configFilePath;
@@ -103,6 +111,19 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
         "cluster.id"
     };
 
+    /// <summary>The settings that can be changed at runtime, by their own names.</summary>
+    public static IReadOnlySet<string> DynamicSettings { get; } = SettingsOf(DynamicConfigKeys);
+
+    /// <summary>The settings that are shown and need a restart to change, by their own names.</summary>
+    public static IReadOnlySet<string> ReadOnlySettings { get; } =
+        SettingsOf(ReadOnlyConfigKeys.Where(key => key is not ("listeners" or "advertised.listeners")).Append("process.roles"));
+
+    private static HashSet<string> SettingsOf(IEnumerable<string> kafkaNames)
+        => kafkaNames.Select(KafkaProperties.SettingOf).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    // What an override is kept under. Some of Kafka's names are taken and have no setting; they keep theirs.
+    private static string KeyOf(string name) => KafkaProperties.SettingOf(name) ?? name;
+
     // Explicit interface forwarders exposing the static allow/deny key sets as
     // instance members (the static/instance name collision requires explicit impl).
     IReadOnlySet<string> IDynamicBrokerConfig.DynamicConfigKeys => DynamicConfigKeys;
@@ -129,26 +150,22 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
     /// Get the effective value for a config, checking dynamic overrides first.
     /// </summary>
     public string? GetConfig(string name)
-    {
-        if (_dynamicConfigs.TryGetValue(name, out var dynamicValue))
-        {
-            return dynamicValue;
-        }
-
-        return GetStaticConfigValue(name);
-    }
+        => _dynamicConfigs.TryGetValue(KeyOf(name), out var overridden)
+            ? KafkaProperties.FromSetting(name, overridden)
+            : GetStaticConfigValue(name);
 
     /// <summary>
     /// Set a dynamic config value. Returns error message if config is read-only or invalid.
     /// </summary>
     public string? SetConfig(string name, string? value)
     {
-        if (ReadOnlyConfigKeys.Contains(name))
+        var key = KeyOf(name);
+        if (ReadOnlyConfigKeys.Contains(name) || ReadOnlySettings.Contains(key))
         {
             return $"Config '{name}' is read-only and requires broker restart to change";
         }
 
-        if (!DynamicConfigKeys.Contains(name))
+        if (!DynamicConfigKeys.Contains(name) && !DynamicSettings.Contains(key))
         {
             return $"Config '{name}' is not a recognized broker config";
         }
@@ -163,19 +180,19 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
 
         if (value == null)
         {
-            // Remove dynamic override, revert to static config
-            _dynamicConfigs.TryRemove(name, out _);
+            // Remove the override and go back to what was configured
+            if (_dynamicConfigs.TryRemove(key, out _) && _configuredValues.TryRemove(key, out var configured))
+            {
+                BrokerSettings.Write(_staticConfig, key, configured);
+            }
         }
         else
         {
-            _dynamicConfigs[name] = value;
+            Override(key, KafkaProperties.ToSetting(name, value));
         }
 
         // Persist changes
         PersistConfigs();
-
-        // Apply the change to the static config object where applicable
-        ApplyConfigToStaticConfig(name, value);
 
         _logger.LogInformation("Broker config '{Name}' changed from '{OldValue}' to '{NewValue}'",
             name, oldValue, value);
@@ -186,11 +203,11 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
     }
 
     /// <summary>
-    /// Get all dynamic config overrides.
+    /// Get all dynamic config overrides, by the settings' own names.
     /// </summary>
     public IReadOnlyDictionary<string, string> GetDynamicConfigs()
     {
-        return _dynamicConfigs.ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+        return _dynamicConfigs.ToDictionary(kvp => kvp.Key, kvp => kvp.Value, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -198,43 +215,33 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
     /// </summary>
     public bool IsDynamicallySet(string name)
     {
-        return _dynamicConfigs.ContainsKey(name);
+        return _dynamicConfigs.ContainsKey(KeyOf(name));
     }
 
-    private string? GetStaticConfigValue(string name)
+    // Keeps the override and puts it into the configuration the broker reads; what was configured is remembered for the
+    // day the override is removed.
+    private void Override(string key, string value)
     {
-        return name.ToLowerInvariant() switch
+        if (BrokerSettings.Read(_staticConfig, key) is { } configured)
         {
-            "broker.id" or "node.id" => _staticConfig.BrokerId.ToString(),
-            "socket.send.buffer.bytes" => _staticConfig.SocketSendBufferBytes.ToString(),
-            "socket.receive.buffer.bytes" => _staticConfig.SocketReceiveBufferBytes.ToString(),
-            "max.connections.per.ip" => _staticConfig.MaxConnectionsPerIp.ToString(),
-            "log.dirs" or "log.dir" => _staticConfig.DataDirectory,
-            "log.segment.bytes" => _staticConfig.LogSegmentBytes.ToString(),
-            "log.retention.hours" => _staticConfig.LogRetentionHours.ToString(),
-            "log.retention.ms" => (_staticConfig.LogRetentionHours == -1 ? -1 : _staticConfig.LogRetentionHours * 3600000L).ToString(),
-            "log.retention.bytes" => _staticConfig.LogRetentionBytes.ToString(),
-            "log.message.timestamp.before.max.ms" => _staticConfig.LogMessageTimestampBeforeMaxMs.ToString(),
-            "log.message.timestamp.after.max.ms" => _staticConfig.LogMessageTimestampAfterMaxMs.ToString(),
-            "num.partitions" => _staticConfig.DefaultNumPartitions.ToString(),
-            "default.replication.factor" => _staticConfig.DefaultReplicationFactor.ToString(),
-            "auto.create.topics.enable" => _staticConfig.AutoCreateTopics.ToString().ToLowerInvariant(),
-            "min.insync.replicas" => _staticConfig.MinInSyncReplicas.ToString(),
-            "message.max.bytes" => _staticConfig.MessageMaxBytes.ToString(),
-            "socket.request.max.bytes" => _staticConfig.MaxRequestSize.ToString(),
-            "replica.fetch.max.bytes" => _staticConfig.ReplicaFetchMaxBytes.ToString(),
-            "replica.lag.time.max.ms" => _staticConfig.ReplicaLagTimeMaxMs.ToString(),
-            "replica.lag.max.messages" => _staticConfig.ReplicaLagMaxMessages.ToString(),
-            "replica.fetch.wait.max.ms" => _staticConfig.ReplicaFetchWaitMaxMs.ToString(),
-            "auto.leader.rebalance.enable" => _staticConfig.AllowAutoLeaderRebalance.ToString().ToLowerInvariant(),
-            "leader.imbalance.check.interval.seconds" => _staticConfig.LeaderImbalanceCheckIntervalSeconds.ToString(),
-            "quota.producer.default" => _staticConfig.Quotas.ProducerBytesPerSecond.ToString(),
-            "quota.consumer.default" => _staticConfig.Quotas.ConsumerBytesPerSecond.ToString(),
-            "cluster.id" => _staticConfig.ResolvedClusterId,
-            "broker.rack" => _staticConfig.Rack ?? "",
-            _ => null
-        };
+            _configuredValues.TryAdd(key, configured);
+            BrokerSettings.Write(_staticConfig, key, value);
+        }
+
+        _dynamicConfigs[key] = value;
     }
+
+    /// <summary>
+    /// Get the static config value from BrokerConfig.
+    /// </summary>
+    private string? GetStaticConfigValue(string name) => name.ToLowerInvariant() switch
+    {
+        "listeners" => _staticConfig.DescribeListeners(),
+        "advertised.listeners" => _staticConfig.DescribeAdvertisedListeners(),
+        "cluster.id" or "clusterid" => _staticConfig.ResolvedClusterId,
+        "broker.rack" or "rack" => _staticConfig.Rack ?? "",
+        _ => BrokerSettings.Read(_staticConfig, KeyOf(name)) is { } value ? KafkaProperties.FromSetting(name, value) : null,
+    };
 
     private string? ValidateConfigValue(string name, string? value)
     {
@@ -243,7 +250,10 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
             return null; // Null means "revert to default"
         }
 
-        var lowerName = name.ToLowerInvariant();
+        // The rules are written for Kafka's names; a setting's own name has the same ones.
+        var lowerName = (DynamicConfigKeys.Contains(name)
+            ? name
+            : DynamicConfigKeys.FirstOrDefault(key => string.Equals(KafkaProperties.SettingOf(key), name, StringComparison.OrdinalIgnoreCase)) ?? name).ToLowerInvariant();
 
         // Numeric validations
         if (lowerName.EndsWith(".bytes", StringComparison.Ordinal) || lowerName.EndsWith(".ms", StringComparison.Ordinal) ||
@@ -307,102 +317,15 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
             }
         }
 
-        return null;
-    }
-
-    private void ApplyConfigToStaticConfig(string name, string? value)
-    {
-        if (value == null) return;
-
-        var lowerName = name.ToLowerInvariant();
-
-        // Apply changes that can be immediately reflected in BrokerConfig
-        switch (lowerName)
+        try
         {
-            case "socket.send.buffer.bytes":
-                if (int.TryParse(value, out var sendBuffer))
-                    _staticConfig.SocketSendBufferBytes = sendBuffer;
-                break;
-            case "socket.receive.buffer.bytes":
-                if (int.TryParse(value, out var recvBuffer))
-                    _staticConfig.SocketReceiveBufferBytes = recvBuffer;
-                break;
-            case "max.connections.per.ip":
-                if (int.TryParse(value, out var maxConn))
-                    _staticConfig.MaxConnectionsPerIp = maxConn;
-                break;
-            case "log.retention.hours":
-                if (int.TryParse(value, out var retHours))
-                    _staticConfig.LogRetentionHours = retHours;
-                break;
-            case "log.retention.bytes":
-                if (long.TryParse(value, out var retBytes))
-                    _staticConfig.LogRetentionBytes = retBytes;
-                break;
-            case "log.segment.bytes":
-                if (long.TryParse(value, out var segBytes))
-                    _staticConfig.LogSegmentBytes = segBytes;
-                break;
-            case "log.message.timestamp.before.max.ms":
-                if (long.TryParse(value, out var beforeMax))
-                    _staticConfig.LogMessageTimestampBeforeMaxMs = beforeMax;
-                break;
-            case "log.message.timestamp.after.max.ms":
-                if (long.TryParse(value, out var afterMax))
-                    _staticConfig.LogMessageTimestampAfterMaxMs = afterMax;
-                break;
-            case "num.partitions":
-                if (int.TryParse(value, out var numParts))
-                    _staticConfig.DefaultNumPartitions = numParts;
-                break;
-            case "default.replication.factor":
-                if (short.TryParse(value, out var repFactor))
-                    _staticConfig.DefaultReplicationFactor = repFactor;
-                break;
-            case "auto.create.topics.enable":
-                if (bool.TryParse(value, out var autoCreate))
-                    _staticConfig.AutoCreateTopics = autoCreate;
-                break;
-            case "min.insync.replicas":
-                if (int.TryParse(value, out var minIsr))
-                    _staticConfig.MinInSyncReplicas = minIsr;
-                break;
-            case "message.max.bytes":
-                if (int.TryParse(value, out var maxMsg))
-                    _staticConfig.MessageMaxBytes = maxMsg;
-                break;
-            case "replica.fetch.max.bytes":
-                if (int.TryParse(value, out var fetchMax))
-                    _staticConfig.ReplicaFetchMaxBytes = fetchMax;
-                break;
-            case "replica.lag.time.max.ms":
-                if (int.TryParse(value, out var lagTime))
-                    _staticConfig.ReplicaLagTimeMaxMs = lagTime;
-                break;
-            case "replica.lag.max.messages":
-                if (long.TryParse(value, out var lagMsgs))
-                    _staticConfig.ReplicaLagMaxMessages = lagMsgs;
-                break;
-            case "replica.fetch.wait.max.ms":
-                if (int.TryParse(value, out var fetchWait))
-                    _staticConfig.ReplicaFetchWaitMaxMs = fetchWait;
-                break;
-            case "auto.leader.rebalance.enable":
-                if (bool.TryParse(value, out var autoRebal))
-                    _staticConfig.AllowAutoLeaderRebalance = autoRebal;
-                break;
-            case "leader.imbalance.check.interval.seconds":
-                if (int.TryParse(value, out var imbalCheck))
-                    _staticConfig.LeaderImbalanceCheckIntervalSeconds = imbalCheck;
-                break;
-            case "quota.producer.default":
-                if (long.TryParse(value, out var prodQuota))
-                    _staticConfig.Quotas.ProducerBytesPerSecond = prodQuota;
-                break;
-            case "quota.consumer.default":
-                if (long.TryParse(value, out var consQuota))
-                    _staticConfig.Quotas.ConsumerBytesPerSecond = consQuota;
-                break;
+            return BrokerSettings.Problem(_staticConfig, KeyOf(name), KafkaProperties.ToSetting(name, value)) is { } problem
+                ? $"Config '{name}': {problem}"
+                : null;
+        }
+        catch (FormatException error)
+        {
+            return $"Config {error.Message}";
         }
     }
 
@@ -422,10 +345,10 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
             {
                 foreach (var kvp in configs)
                 {
-                    if (DynamicConfigKeys.Contains(kvp.Key))
+                    // Until 0.7 the file had Kafka's names. One of those may hold a value that is refused now.
+                    if ((DynamicConfigKeys.Contains(kvp.Key) || DynamicSettings.Contains(kvp.Key)) && ValidateConfigValue(kvp.Key, kvp.Value) is null)
                     {
-                        _dynamicConfigs[kvp.Key] = kvp.Value;
-                        ApplyConfigToStaticConfig(kvp.Key, kvp.Value);
+                        Override(KeyOf(kvp.Key), KafkaProperties.ToSetting(kvp.Key, kvp.Value));
                     }
                 }
 
