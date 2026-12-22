@@ -393,6 +393,13 @@ as text, so such an ACL never matched anybody, and a deny on a network denied no
 listener is matched by its IPv4 address. An ACL whose network cannot be read is refused over Kafka, the native protocol
 and REST; one already stored allows nobody and denies everybody. See `docs/security/acl.md`.
 
+### Embedded brokers with memory storage do not meet in one directory (#292)
+
+A broker added with `builder.AddSurgewave()` and `Storage` `Memory` wrote its cluster id to `./surgewave-data` like one
+that keeps its data. Two of them started together in one process failed on each other's temporary file, and later ones
+shared a cluster id nobody had given them. Unless `DataDirectory` names a directory, such a broker now has a temporary
+one of its own, deleted when it stops.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
