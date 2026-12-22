@@ -40,9 +40,9 @@ public sealed class MirrorTopicLogForgingTests
         var (manager, logger) = CreateManager();
 
         var promoted = await manager.PromoteMirrorTopicAsync(
-            ForgedTopicName, fetcher: null, timeout: TimeSpan.FromMilliseconds(50));
+            ForgedTopicName, _ => Task.FromResult(0L), timeout: TimeSpan.FromMilliseconds(50));
 
-        Assert.False(promoted);
+        Assert.Null(promoted);
         var message = Assert.Single(logger.Messages);
         Assert.DoesNotContain('\n', message);
         Assert.DoesNotContain('\r', message);
@@ -54,7 +54,7 @@ public sealed class MirrorTopicLogForgingTests
     {
         var (manager, logger) = CreateManager();
 
-        var failed = await manager.FailoverMirrorTopicAsync(ForgedTopicName, fetcher: null);
+        var failed = await manager.FailoverMirrorTopicAsync(ForgedTopicName);
 
         Assert.False(failed);
         var message = Assert.Single(logger.Messages);

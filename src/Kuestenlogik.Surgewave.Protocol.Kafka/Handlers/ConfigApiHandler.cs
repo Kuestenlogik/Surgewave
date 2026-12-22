@@ -85,6 +85,10 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             // Retriable: the controller was changing hands or not reachable; the admin client asks again.
             return ErrorCode.NotController;
         }
+        catch (ReservedTopicConfigException)
+        {
+            return ErrorCode.InvalidConfig;
+        }
     }
 
     private DescribeConfigsResponse HandleDescribeConfigs(DescribeConfigsRequest request)
@@ -288,11 +292,15 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
                 : (defaultValue, ConfigSource.DefaultConfig);
         }
 
+        // That the topic is a mirror, and of what (#7): a link of another cluster passes it over by this.
+        foreach (var (name, value) in metadata.Config.Where(c => MirrorTopicConfig.IsReserved(c.Key)))
+            allConfigs[name] = (value, ConfigSource.DynamicTopicConfig);
+
         IEnumerable<string> configsToReturn = requestedConfigs == null || requestedConfigs.Count == 0 ? allConfigs.Keys : requestedConfigs;
         return configsToReturn.Where(n => allConfigs.ContainsKey(n)).Select(name =>
         {
             var config = allConfigs[name];
-            return new DescribeConfigsResponse.ConfigEntry { Name = name, Value = config.value, ReadOnly = false, IsDefault = config.source == ConfigSource.DefaultConfig, IsSensitive = false, ConfigSource = config.source, ConfigType = GetConfigType(name) };
+            return new DescribeConfigsResponse.ConfigEntry { Name = name, Value = config.value, ReadOnly = MirrorTopicConfig.IsReserved(name), IsDefault = config.source == ConfigSource.DefaultConfig, IsSensitive = false, ConfigSource = config.source, ConfigType = GetConfigType(name) };
         }).ToList();
     }
 

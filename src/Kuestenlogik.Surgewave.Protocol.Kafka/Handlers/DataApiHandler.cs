@@ -315,28 +315,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
             }
             topic ??= string.Empty;
 
-            // Reject writes to read-only mirror topics (geo-replication)
             var topicMetadata = _logManager.GetTopicMetadata(topic);
-            if (topicMetadata is { IsReadOnly: true })
-            {
-                foreach (var partitionData in topicData.PartitionData)
-                {
-                    partitionResponses.Add(new ProduceResponse.PartitionProduceResponse
-                    {
-                        Index = partitionData.Index,
-                        ErrorCode = ErrorCode.TopicAuthorizationFailed,
-                        BaseOffset = -1,
-                        LogAppendTimeMs = -1
-                    });
-                }
-                responses.Add(new ProduceResponse.TopicProduceResponse
-                {
-                    Name = topic,
-                    TopicId = topicData.TopicId,
-                    PartitionResponses = partitionResponses
-                });
-                continue;
-            }
 
             // Check authorization for producing to this topic
             if (!AuthorizeTopic(connectionState, topic, AclOperation.Write))
@@ -468,6 +447,21 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                             ErrorCode = ErrorCode.UnknownTopicOrPartition,
                             BaseOffset = -1,
                             LogAppendTimeMs = -1
+                        });
+                        continue;
+                    }
+
+                    // A mirror is written by its cluster link alone (#7). Before the idempotence validation below, for
+                    // the reason the admission is.
+                    if (topicMetadata is { IsReadOnly: true })
+                    {
+                        partitionResponses.Add(new ProduceResponse.PartitionProduceResponse
+                        {
+                            Index = partitionData.Index,
+                            ErrorCode = ErrorCode.InvalidRequest,
+                            BaseOffset = -1,
+                            LogAppendTimeMs = -1,
+                            ErrorMessage = TopicReadOnlyException.RefusalFor(topic),
                         });
                         continue;
                     }
@@ -1038,6 +1032,18 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
         try
         {
             totalBytesFetched = await FetchTopicsIntoAsync(request, connectionState, response, cancellationToken);
+            if (request.MaxWaitMs > 0 && totalBytesFetched < request.MinBytes)
+            {
+                var deadline = Environment.TickCount64 + request.MaxWaitMs;
+                while (totalBytesFetched < request.MinBytes
+                    && await WaitForMoreAsync(request, responses, deadline, cancellationToken).ConfigureAwait(false))
+                {
+                    // What was read before the wait is read again, so its leases go back first.
+                    responses.Clear();
+                    response.ReleaseBorrowedMemory();
+                    totalBytesFetched = await FetchTopicsIntoAsync(request, connectionState, response, cancellationToken);
+                }
+            }
         }
         catch
         {
@@ -1057,6 +1063,61 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
         }
 
         return response;
+    }
+
+    /// <summary>
+    /// Waits until one of the partitions of a fetch that found too little has more than when it was read, or until
+    /// <paramref name="deadline"/>: <c>fetch.max.wait.ms</c>. Answered at once, an idle consumer asked again at once, and
+    /// kept a core of the broker and one of its own busy.
+    /// </summary>
+    /// <returns>Whether to read again.</returns>
+    private async Task<bool> WaitForMoreAsync(
+        FetchRequest request,
+        List<FetchResponse.FetchableTopicResponse> read,
+        long deadline,
+        CancellationToken cancellationToken)
+    {
+        var left = deadline - Environment.TickCount64;
+        // A partition with an error is told of now, as Kafka does it, and a fetch of nothing has nothing to wait for.
+        if (left <= 0 || request.Topics.Count == 0 || read.Exists(t => t.Partitions.Exists(p => p.ErrorCode != ErrorCode.None)))
+            return false;
+
+        // A partition nobody has written to has no log yet that would tell.
+        var longest = left;
+        using var enough = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var waits = new List<Task<bool>>();
+        foreach (var topic in read)
+        {
+            var name = string.IsNullOrEmpty(topic.Topic) ? _logManager.ResolveTopicId(topic.TopicId) : topic.Topic;
+            foreach (var partition in topic.Partitions)
+            {
+                // From the high watermark the read saw, not from the offset asked for: what is there and was held back,
+                // of an open transaction, would end the wait at once.
+                if (name is not null
+                    && _logManager.GetLog(new TopicPartition { Topic = name, Partition = partition.Partition }) is { } log)
+                {
+                    waits.Add(log.WaitForDataAsync(partition.HighWatermark, TimeSpan.FromMilliseconds(left), enough.Token));
+                }
+                else
+                {
+                    longest = Math.Min(left, 100);
+                }
+            }
+        }
+
+        if (longest < left || waits.Count == 0)
+            waits.Add(PauseAsync(TimeSpan.FromMilliseconds(longest), enough.Token));
+        await Task.WhenAny(waits).ConfigureAwait(false);
+        await enough.CancelAsync().ConfigureAwait(false);
+        await Task.WhenAll(waits).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return true;
+
+        static async Task<bool> PauseAsync(TimeSpan time, CancellationToken cancellationToken)
+        {
+            await Task.Delay(time, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            return true;
+        }
     }
 
     /// <summary>
@@ -1244,6 +1305,16 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                             });
                             continue;
                         }
+                    }
+
+                    // Records that are gone, or an offset past the end. Answered as "nothing yet", a consumer that the
+                    // retention had overtaken asked for the same offset for good; told so, it goes where its
+                    // auto.offset.reset says.
+                    if (log is not null
+                        && (partitionData.FetchOffset < log.LogStartOffset || partitionData.FetchOffset > log.NextOffset))
+                    {
+                        partitionResponses.Add(NotFetched(partitionData.Partition, ErrorCode.OffsetOutOfRange));
+                        continue;
                     }
 
                     if (!needsFiltering)

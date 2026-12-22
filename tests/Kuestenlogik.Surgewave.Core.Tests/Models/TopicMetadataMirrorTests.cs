@@ -29,42 +29,18 @@ public sealed class TopicMetadataMirrorTests
         Assert.Null(metadata.SourceLinkId);
     }
 
+    /// <summary>What makes it one is in the configuration, which every broker has, and again after a restart (#7).</summary>
     [Fact]
-    public void MirrorProperties_SetAndGet()
+    public void MirrorProperties_FollowFromTheConfiguration()
     {
-        // Arrange
         var metadata = CreateMetadata();
 
-        // Act
-        metadata.IsMirror = true;
-        metadata.IsReadOnly = true;
-        metadata.SourceLinkId = "link-1";
+        metadata.Config[MirrorTopicConfig.Link] = "link-1";
+        metadata.Config[MirrorTopicConfig.Source] = "orders";
 
-        // Assert
         Assert.True(metadata.IsMirror);
         Assert.True(metadata.IsReadOnly);
         Assert.Equal("link-1", metadata.SourceLinkId);
-    }
-
-    [Fact]
-    public void MirrorProperties_IndependentFlags()
-    {
-        // Arrange
-        var metadata = CreateMetadata();
-
-        // Act - set IsMirror but not IsReadOnly
-        metadata.IsMirror = true;
-
-        // Assert
-        Assert.True(metadata.IsMirror);
-        Assert.False(metadata.IsReadOnly);
-
-        // Act - set IsReadOnly but clear IsMirror
-        metadata.IsMirror = false;
-        metadata.IsReadOnly = true;
-
-        // Assert
-        Assert.False(metadata.IsMirror);
-        Assert.True(metadata.IsReadOnly);
+        Assert.Equal("orders", metadata.SourceTopic);
     }
 }

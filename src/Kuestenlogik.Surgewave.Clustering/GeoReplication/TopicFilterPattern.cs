@@ -48,4 +48,20 @@ public static class TopicFilterPattern
 
         return new Regex(pattern, RegexOptions.CultureInvariant, MatchTimeout);
     }
+
+    /// <summary>
+    /// Whether the pattern matches a name of the remote cluster's. A name that a pattern takes too long over does not:
+    /// a hostile remote could otherwise hold up the link with it.
+    /// </summary>
+    internal static bool Matches(Regex pattern, string name)
+    {
+        try
+        {
+            return pattern.IsMatch(name);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
 }

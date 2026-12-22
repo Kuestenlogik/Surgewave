@@ -83,6 +83,8 @@ public static class ConfigValidationApi
                     continue;
                 }
                 section.Bind(instance);
+                if (instance is BrokerConfig broker)
+                    BrokerConfigLists.Apply(section, broker);
                 var errors = instance.Validate();
                 results.Add(new SectionResult(
                     sectionName,

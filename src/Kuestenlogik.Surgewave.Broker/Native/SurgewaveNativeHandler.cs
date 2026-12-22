@@ -12,6 +12,7 @@ using Kuestenlogik.Surgewave.Broker.Transactions;
 using Kuestenlogik.Surgewave.Connect;
 using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Plugins.Repository;
+using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Schema.Registry;
@@ -523,10 +524,11 @@ public sealed class SurgewaveNativeHandler
                     cancellationToken);
                 return;
             }
-            catch (InvalidReplicationFactorException ex)
+            catch (Exception ex) when (ex is InvalidReplicationFactorException or TopicReadOnlyException or ReservedTopicConfigException)
             {
-                // A topic asked for, or auto-created, with more replicas than the cluster has brokers (#315): the
-                // request's own fault, not the broker's.
+                // A topic asked for, or auto-created, with more replicas than the cluster has brokers (#315), records
+                // for a mirror topic, a configuration entry of the broker's own (#7): the request's own fault, not the
+                // broker's.
                 _logger.LogInformation("Native request {RequestId} ({OpCode}) was answered {ErrorCode}: {Reason}",
                     request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.InvalidRequest, ex.Message);
                 await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,

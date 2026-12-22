@@ -18,12 +18,11 @@ public class ListLinksCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
 
         try
         {
-            using var http = BrokerAdminHttp.Create(host);
+            using var http = LinkApi.Open(parseResult, TimeSpan.FromSeconds(30));
             var response = await http.GetAsync("/api/cluster-links", ct);
             var json = await response.Content.ReadAsStringAsync(ct);
 
@@ -49,7 +48,7 @@ public class ListLinksCommand : CommandBase
                     Console.WriteLine(
                         $"{LinkApi.GetString(link, "linkId")}\t{LinkApi.GetString(link, "state")}\t" +
                         $"{LinkApi.GetString(link, "remoteClusterId")}\t{LinkApi.GetInt64(link, "mirroredTopicCount")}\t" +
-                        $"{LinkApi.GetInt64(link, "totalLag")}\t{LinkApi.GetString(link, "lastFetch")}");
+                        $"{LinkApi.GetInt64(link, "totalLagMessages")}\t{LinkApi.GetString(link, "lastFetchTimestamp")}");
                 }
                 return 0;
             }
@@ -76,8 +75,8 @@ public class ListLinksCommand : CommandBase
                     $"[{LinkApi.StateColor(state)}]{Markup.Escape(state)}[/]",
                     Markup.Escape(LinkApi.GetString(link, "remoteClusterId") ?? "unknown"),
                     LinkApi.GetInt64(link, "mirroredTopicCount").ToString(),
-                    LinkApi.GetInt64(link, "totalLag").ToString(),
-                    Markup.Escape(LinkApi.GetString(link, "lastFetch") ?? "never"));
+                    LinkApi.GetInt64(link, "totalLagMessages").ToString(),
+                    Markup.Escape(LinkApi.GetString(link, "lastFetchTimestamp") ?? "never"));
             }
 
             AnsiConsole.Write(table);

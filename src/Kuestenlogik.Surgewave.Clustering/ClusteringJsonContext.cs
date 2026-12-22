@@ -25,6 +25,7 @@ namespace Kuestenlogik.Surgewave.Clustering;
 [JsonSerializable(typeof(LeaderChangedCommand))]
 [JsonSerializable(typeof(ConfigChangedCommand))]
 [JsonSerializable(typeof(GroupConfigChangedCommand))]
+[JsonSerializable(typeof(GeoReplication.StoredClusterLink))]
 [JsonSerializable(typeof(ClusterIdSetCommand))]
 [JsonSerializable(typeof(BrokerFenceChangedCommand))]
 [JsonSerializable(typeof(Dictionary<string, Dictionary<string, string>>))]

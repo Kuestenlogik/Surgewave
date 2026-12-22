@@ -401,7 +401,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     /// <summary>The broker's configuration: the host's section, where it named one, and over it what the options say.</summary>
     private BrokerConfig CreateBrokerConfig()
     {
-        var config = _options.Configuration?.Get<BrokerConfig>() ?? new BrokerConfig();
+        var config = _options.Configuration is { } section ? BrokerConfigLists.Read(section) : new BrokerConfig();
 
         config.Host = _options.Host;
         config.Port = _actualPort;

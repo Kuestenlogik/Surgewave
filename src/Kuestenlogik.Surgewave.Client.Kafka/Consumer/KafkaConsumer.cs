@@ -478,6 +478,12 @@ public sealed class KafkaConsumer : IAsyncDisposable
         {
             foreach (var partition in topic.Partitions)
             {
+                // The records are gone, or never came: from where the reset says, before the next fetch.
+                if (partition.ErrorCode == ErrorCode.OffsetOutOfRange && _config.AutoOffsetReset != "none")
+                {
+                    _subscriptions[topicPartition] = StartOffset;
+                    continue;
+                }
                 if (partition.ErrorCode != ErrorCode.None)
                 {
                     throw new BrokerResponseException(

@@ -27,7 +27,7 @@ public abstract class CommandBase : Command
     /// <summary>
     /// Gets the bootstrap servers from the parse result
     /// </summary>
-    protected static string GetBootstrapServers(ParseResult parseResult)
+    protected internal static string GetBootstrapServers(ParseResult parseResult)
         => parseResult.GetValue(GlobalOptions.BootstrapServers) ?? "localhost:9092";
 
     /// <summary>
@@ -46,7 +46,7 @@ public abstract class CommandBase : Command
     /// <summary>
     /// Parses bootstrap server string into host and port
     /// </summary>
-    protected static (string host, int port) ParseBootstrapServer(string bootstrapServers)
+    protected internal static (string host, int port) ParseBootstrapServer(string bootstrapServers)
     {
         var broker = BrokerAddress.ParseFirst(bootstrapServers);
         return (broker.Host, broker.Port);

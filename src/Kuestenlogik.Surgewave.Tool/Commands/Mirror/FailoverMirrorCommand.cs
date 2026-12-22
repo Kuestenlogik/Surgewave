@@ -23,7 +23,6 @@ public class FailoverMirrorCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetValue(_topicArgument)!;
         var linkId = parseResult.GetValue(_linkOption)!;
         var localYes = parseResult.GetValue(_yesOption);
@@ -40,7 +39,7 @@ public class FailoverMirrorCommand : CommandBase
 
         try
         {
-            using var http = BrokerAdminHttp.Create(host);
+            using var http = LinkApi.Open(parseResult, TimeSpan.FromSeconds(30));
             var response = await http.PostAsync(
                 $"/api/cluster-links/{Uri.EscapeDataString(linkId)}/mirror-topics/{Uri.EscapeDataString(topic)}/failover",
                 null,
@@ -64,7 +63,6 @@ public class FailoverMirrorCommand : CommandBase
             else
             {
                 WriteSuccess($"Mirror topic '{topic}' failed over to writable.");
-                WriteWarning("Consumers may need to restart to pick up the new state.");
             }
 
             return 0;

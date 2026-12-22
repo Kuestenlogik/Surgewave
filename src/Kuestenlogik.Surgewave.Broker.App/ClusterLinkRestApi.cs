@@ -1,4 +1,5 @@
 using Kuestenlogik.Surgewave.Clustering.GeoReplication;
+using Kuestenlogik.Surgewave.Core.Storage;
 
 namespace Kuestenlogik.Surgewave.Broker;
 
@@ -69,12 +70,19 @@ public static class ClusterLinkRestApi
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status502BadGateway);
 
+        // GET /api/cluster-links/{linkId}/mirror-topics
+        group.MapGet("/{linkId}/mirror-topics", (string linkId, CancellationToken ct) => ListMirrorTopics(linkManager, linkId, ct))
+            .WithName("ListMirrorTopics")
+            .WithSummary("List the mirror topics of a link with the progress of each partition, whichever broker leads it")
+            .Produces<MirrorTopicsResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         // POST /api/cluster-links/{linkId}/mirror-topics/{topic}/promote
         group.MapPost("/{linkId}/mirror-topics/{topic}/promote",
                 (string linkId, string topic, int? timeoutSeconds, CancellationToken ct) =>
                     PromoteMirrorTopic(linkManager, linkId, topic, timeoutSeconds, ct))
             .WithName("PromoteMirrorTopic")
-            .WithSummary("Promote a mirror topic to writable (planned migration — waits up to timeoutSeconds for zero lag)")
+            .WithSummary("Promote a mirror topic to writable (planned migration — waits up to timeoutSeconds for zero lag, and leaves it a mirror if there is any left)")
             .Produces<MirrorTopicActionResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -112,27 +120,20 @@ public static class ClusterLinkRestApi
             RemoteBootstrapServers = request.RemoteBootstrapServers ?? "",
             TopicFilter = string.IsNullOrWhiteSpace(request.TopicFilter) ? ".*" : request.TopicFilter,
             SyncConsumerOffsets = request.SyncConsumerOffsets ?? true,
-            SyncTopicConfigs = request.SyncTopicConfigs ?? true
+            SyncTopicConfigs = request.SyncTopicConfigs ?? true,
+            SyncAcls = request.SyncAcls ?? false,
+            RemoteClusterId = request.RemoteClusterId,
+            TopicExcludes = [.. request.TopicExcludes ?? []],
+            TopicPrefix = request.TopicPrefix ?? "",
+            ConsumerGroupFilter = string.IsNullOrWhiteSpace(request.ConsumerGroupFilter) ? ".*" : request.ConsumerGroupFilter,
+            SecurityProtocol = request.SecurityProtocol ?? "PLAINTEXT",
+            SslCaLocation = request.SslCaLocation,
         };
 
         var errors = config.Validate();
         if (errors.Count > 0)
         {
             return Results.BadRequest(new { message = string.Join(" ", errors) });
-        }
-
-        // The TopicFilter is evaluated as a regex later — catch invalid patterns here
-        // instead of letting them fail silently in the topic discovery.
-        try
-        {
-            // Same factory the discovery sink uses, so a filter accepted here cannot
-            // fail — or hang — later inside ClusterLinkManager, where the exception
-            // would be swallowed and replication would go quiet.
-            _ = TopicFilterPattern.Compile(config.TopicFilter);
-        }
-        catch (ArgumentException ex)
-        {
-            return Results.BadRequest(new { message = $"topicFilter rejected: {ex.Message}" });
         }
 
         if (linkManager.GetLinkStatusOrNull(config.LinkId) is not null)
@@ -152,6 +153,11 @@ public static class ClusterLinkRestApi
             // A concurrent create raced us — CreateLinkAsync only throws for duplicate link ids.
             return Results.Conflict(new { message = ex.Message });
         }
+        catch (Exception ex) when (ex is TopicNotCreatedException or TopicConfigNotChangedException)
+        {
+            // The links of a cluster are kept by its controller, which is not to be had right now.
+            return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
 
     private static IResult GetLink(ClusterLinkManager linkManager, string linkId)
@@ -162,8 +168,24 @@ public static class ClusterLinkRestApi
             : Results.Ok(ToResponse(status));
     }
 
+    private static async Task<IResult> ListMirrorTopics(ClusterLinkManager linkManager, string linkId, CancellationToken ct)
+    {
+        if (linkManager.GetLinkStatusOrNull(linkId) is null)
+            return Results.NotFound(new { message = $"Cluster link '{linkId}' not found" });
+
+        var mirrors = await linkManager.GetMirrorsAsync(linkId, ct);
+        return Results.Ok(new MirrorTopicsResponse(linkId,
+        [
+            .. mirrors.Select(m => new MirrorTopicResponse(m.Topic, m.SourceTopic, m.Lag,
+                [.. m.Partitions.Select(p => new MirrorPartitionResponse(p.Partition, p.EndOffset, p.SourceEndOffset, p.Lag, p.Problem))])),
+        ]));
+    }
+
     private static async Task<IResult> RemoveLink(ClusterLinkManager linkManager, string linkId)
     {
+        if (linkManager.IsConfigured(linkId))
+            return Results.Conflict(new { message = $"Cluster link '{linkId}' is set up in Surgewave:ClusterLinks of the brokers' configuration, and is removed there" });
+
         try
         {
             await linkManager.RemoveLinkAsync(linkId);
@@ -241,11 +263,14 @@ public static class ClusterLinkRestApi
 
         try
         {
-            var promoted = await linkManager.PromoteMirrorTopicAsync(topic, timeout, ct);
-            return promoted
-                ? Results.Ok(new MirrorTopicActionResponse(
-                    linkId, topic, "promote", "Mirror topic promoted to writable"))
-                : Results.Conflict(new { message = $"Topic '{topic}' is not (or no longer) a mirror topic" });
+            return await linkManager.PromoteMirrorTopicAsync(topic, timeout, ct) switch
+            {
+                0 => Results.Ok(new MirrorTopicActionResponse(
+                    linkId, topic, "promote", "Mirror topic promoted to writable")),
+                null => Results.Conflict(new { message = $"Topic '{topic}' is not (or no longer) a mirror topic" }),
+                long.MaxValue => Results.Conflict(new { message = $"Mirror topic '{topic}' was not promoted: the remote cluster does not say where it ends. Fail over instead if that cluster is lost" }),
+                var lag => Results.Conflict(new { message = $"Mirror topic '{topic}' was not promoted: it is {lag} records behind after {timeout.TotalSeconds:0} s. Stop the producers of the remote cluster, or fail over without those records" }),
+            };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -339,6 +364,15 @@ public sealed record ClusterLinkStatusResponse(
     DateTimeOffset? LastFetchTimestamp,
     string? ErrorMessage);
 
+/// <summary>The mirror topics of one cluster link.</summary>
+public sealed record MirrorTopicsResponse(string LinkId, IReadOnlyList<MirrorTopicResponse> MirrorTopics);
+
+/// <summary>A mirror topic; the lag is missing while the remote cluster, or the leader of a partition, does not answer.</summary>
+public sealed record MirrorTopicResponse(string Topic, string SourceTopic, long? LagMessages, IReadOnlyList<MirrorPartitionResponse> Partitions);
+
+/// <summary>A partition of a mirror topic: where it ends, where the partition it mirrors ends, and what holds it up.</summary>
+public sealed record MirrorPartitionResponse(int Partition, long? EndOffset, long? SourceEndOffset, long? LagMessages, string? Problem);
+
 /// <summary>
 /// Request to create a new cluster link. <c>topicFilter</c> defaults to <c>.*</c>,
 /// the sync flags default to <c>true</c> (matching <see cref="Kuestenlogik.Surgewave.Clustering.GeoReplication.ClusterLinkConfig"/>).
@@ -348,7 +382,14 @@ public sealed record CreateClusterLinkRequest(
     string? RemoteBootstrapServers,
     string? TopicFilter,
     bool? SyncConsumerOffsets,
-    bool? SyncTopicConfigs);
+    bool? SyncTopicConfigs,
+    bool? SyncAcls = null,
+    string? RemoteClusterId = null,
+    IReadOnlyList<string>? TopicExcludes = null,
+    string? TopicPrefix = null,
+    string? ConsumerGroupFilter = null,
+    string? SecurityProtocol = null,
+    string? SslCaLocation = null);
 
 /// <summary>Result of removing a cluster link.</summary>
 public sealed record RemoveClusterLinkResponse(string LinkId, string Message);

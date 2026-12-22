@@ -204,6 +204,16 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                     });
                     continue;
                 }
+                catch (ReservedTopicConfigException ex)
+                {
+                    results.Add(new CreateTopicsResponse.TopicResult
+                    {
+                        Name = topic.Name,
+                        ErrorCode = ErrorCode.InvalidConfig,
+                        ErrorMessage = ex.Message
+                    });
+                    continue;
+                }
                 catch (TopicNotCreatedException)
                 {
                     // Retriable: the controller was changing hands or not reachable; the admin client asks again.

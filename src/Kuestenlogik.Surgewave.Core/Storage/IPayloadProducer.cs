@@ -65,6 +65,7 @@ public readonly record struct PayloadProduceResult(PayloadProduceStatus Status, 
         PayloadProduceStatus.NotLeader => $"This broker does not lead {topic}-{Partition}, and its leader did not take the record",
         PayloadProduceStatus.InvalidRecord => $"{CompactedTopicKeys.Refusal}: {topic}",
         PayloadProduceStatus.TooLarge => $"The message is larger than the max.message.bytes of {topic}",
+        PayloadProduceStatus.ReadOnlyTopic => Models.TopicReadOnlyException.RefusalFor(topic),
         _ => Status.ToString(),
     };
 }
@@ -92,4 +93,7 @@ public enum PayloadProduceStatus
 
     /// <summary>The client chose a partition the topic does not have.</summary>
     UnknownPartition = 5,
+
+    /// <summary>The topic is a mirror, which only its cluster link writes to (#7).</summary>
+    ReadOnlyTopic = 6,
 }

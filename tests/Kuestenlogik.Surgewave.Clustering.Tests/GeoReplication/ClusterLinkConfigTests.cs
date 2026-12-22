@@ -69,4 +69,34 @@ public sealed class ClusterLinkConfigTests
         Assert.True(config.SyncTopicConfigs);
         Assert.False(config.SyncAcls);
     }
+
+    [Theory]
+    [InlineData("PLAINTEXT", "PLAIN", null, null, true)]
+    [InlineData("SSL", "PLAIN", null, null, true)]
+    [InlineData("SASL_SSL", "SCRAM-SHA-512", "link", "secret", true)]
+    [InlineData("sasl_plaintext", "plain", "link", "secret", true)]
+    [InlineData("SASL_SSL", "SCRAM-SHA-256", "link", null, false)]
+    [InlineData("SASL_SSL", "GSSAPI", "link", "secret", false)]
+    [InlineData("TLS", "PLAIN", null, null, false)]
+    public void HowTheRemoteIsSpokenTo_IsChecked(string protocol, string mechanism, string? user, string? password, bool valid)
+    {
+        var config = new ClusterLinkConfig
+        {
+            LinkId = "link-1", RemoteBootstrapServers = "remote:9092",
+            SecurityProtocol = protocol, SaslMechanism = mechanism, SaslUsername = user, SaslPassword = password,
+        };
+
+        Assert.Equal(valid, config.Validate().Count == 0);
+    }
+
+    [Fact]
+    public void ANameNoTopicMayHave_AndAPatternThatIsNone_AreRefused()
+    {
+        var config = new ClusterLinkConfig
+        {
+            LinkId = "link-1", RemoteBootstrapServers = "remote:9092", TopicPrefix = "west/", TopicFilter = "(", ConsumerGroupFilter = "[",
+        };
+
+        Assert.Equal(3, config.Validate().Count);
+    }
 }

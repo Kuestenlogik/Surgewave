@@ -455,6 +455,36 @@ The API was code of the `surgewave-broker` executable. It is now the package `Ku
 both hosts use. Without `WithHttpApi` an embedded broker opens no HTTP port, as before. The Schema Registry, GraphQL and
 Connect stay with the broker application. See `docs/setup/embedded.md`.
 
+### Cluster links that mirror another cluster (#7)
+
+A cluster link mirrors topics of another Surgewave or Kafka cluster at the same offsets, with their configuration, the
+offsets of the consumer groups and, where asked, the ACLs. [Cluster Linking](../features/cluster-linking.md) describes
+it, and compares it with Confluent's.
+
+The links there were did not carry a cluster: they asked one broker of the remote cluster for everything, wrote on
+every broker to partitions it did not lead, and forgot after a restart that a mirror is one, so that clients could write
+to it. Now:
+
+- A mirror refuses records of clients over every protocol, before and after a restart and on every broker.
+- Each broker fetches the partitions it leads from their leaders in the remote cluster, over one connection for many
+  partitions, and follows when a leader moves. A remote cluster that is away is tried until it is back.
+- A link signs in with SASL/PLAIN or SCRAM and speaks TLS (`SecurityProtocol`, `SaslMechanism`, `Ssl…`).
+- A link made over REST or with `surgewave link create` runs on every broker and outlasts a restart.
+- `TopicPrefix` lets two clusters mirror each other. `ConsumerGroupFilter` and `SyncAcls` say what else comes along.
+- `GET /api/cluster-links/{linkId}/mirror-topics` and `surgewave link describe` show the lag of each partition and what
+  holds it up. The meter `Kuestenlogik.Surgewave.GeoReplication` is exported.
+- The `surgewave link` commands and `mirror promote` / `failover` take `--broker-url`, and show the lag, which was 0
+  whatever it was.
+
+### A waiting Kafka consumer waits
+
+- A fetch waits for `fetch.max.wait.ms` until there are `fetch.min.bytes`, and is answered when they arrive. It was
+  answered at once with nothing, and a consumer at the end of its partitions asked again without a pause, which kept the
+  consumer and the broker busy while nothing happened.
+- A fetch from an offset whose records retention or `DeleteRecords` has removed, or from one past the end, is answered
+  with `OFFSET_OUT_OF_RANGE`, and the client goes where its `auto.offset.reset` says. It was answered with nothing, and
+  such a consumer never got a record again. Over the native protocol the consumer goes on with the oldest record there is.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1476,6 +1506,17 @@ answered `InternalError`: the broker did not know the topic yet, asked for its c
 exists for a failure of its own. The broker now waits for the topic, which is on its way through the metadata log, and
 answers `NotLeader`, which clients ask again on, where it does not come.
 
+### Lists in the configuration are the lists that are written
+
+`"SaslMechanisms": ["PLAIN"]`, as the documentation has it, kept the broker from starting: the value was added to the
+default, and PLAIN was there twice. `["SCRAM-SHA-256"]` left PLAIN switched on beside it. The same went for
+`Security:OAuth2:AllowedAlgorithms`. **If you relied on PLAIN beside another mechanism, name both.**
+
+### ACLs over REST on a broker without an ACL file
+
+Creating or deleting an ACL over REST answered 500 on a broker without `Security:AclFile`, though it was done. The
+ACLs of such a broker are kept in memory, as those made over Kafka are.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
@@ -1595,6 +1636,19 @@ with an error 500.
 `SurgewaveRuntime` wrote files where `WithStorageEngine` or `AddSurgewave`'s `Storage` named an engine it does not have, and
 for `zerocopy-memory` too. It now uses `zerocopy-memory`, and stops the start for a name nobody brought, as the
 broker application does. Name `file` where files were meant, pass a log segment factory, or install the plugin of the engine.
+
+### Mirror topics and cluster links (#7)
+
+- `TopicMetadata.IsMirror`, `IsReadOnly` and `SourceLinkId` can no longer be set; they follow from the topic's
+  configuration. `LogManager.CreateMirrorTopicAsync` makes a mirror and `StopMirroringAsync` ends it.
+- A topic cannot be created with a configuration entry that begins with `surgewave.mirror.`.
+- Producing to a mirror over Kafka is refused with `INVALID_REQUEST`, no longer with `TOPIC_AUTHORIZATION_FAILED`.
+- `promote` answers 409 and leaves the topic a mirror when records are missing after the timeout. It promoted it, and
+  they were lost. `failover` does that on purpose.
+- A link of the broker's configuration cannot be deleted over REST (409): it was back after the next start.
+- The classes in `Kuestenlogik.Surgewave.Clustering.GeoReplication` have other constructors and methods.
+- Topics that an earlier version mirrored are ordinary topics after its restart, and stay so. To mirror them on, delete
+  them, and the link makes them anew.
 
 ### <Title of the breaking change> (#issue)
 

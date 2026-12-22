@@ -12,25 +12,28 @@ public class PromoteMirrorCommand : CommandBase
     private readonly Argument<string> _topicArgument = new("topic") { Description = "Name of the mirror topic to promote" };
     private readonly Option<string> _linkOption = new("--link", "-l") { Description = "Cluster link ID the mirror topic belongs to", Required = true };
 
+    private readonly Option<int> _waitOption = new("--wait") { Description = "Seconds to wait for the records still missing", DefaultValueFactory = _ => 30 };
+
     public PromoteMirrorCommand() : base("promote", "Promote a mirror topic to writable (planned migration)")
     {
         Arguments.Add(_topicArgument);
         Options.Add(_linkOption);
+        Options.Add(_waitOption);
         this.SetAction(ExecuteAsync);
     }
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetValue(_topicArgument)!;
         var linkId = parseResult.GetValue(_linkOption)!;
         var format = GetFormat(parseResult);
+        var wait = Math.Max(1, parseResult.GetValue(_waitOption));
 
         try
         {
-            using var http = BrokerAdminHttp.Create(host);
+            using var http = LinkApi.Open(parseResult, TimeSpan.FromSeconds(30 + (double)wait));
             var response = await http.PostAsync(
-                $"/api/cluster-links/{Uri.EscapeDataString(linkId)}/mirror-topics/{Uri.EscapeDataString(topic)}/promote",
+                $"/api/cluster-links/{Uri.EscapeDataString(linkId)}/mirror-topics/{Uri.EscapeDataString(topic)}/promote?timeoutSeconds={wait}",
                 null,
                 ct);
             var body = await response.Content.ReadAsStringAsync(ct);
@@ -52,7 +55,6 @@ public class PromoteMirrorCommand : CommandBase
             else
             {
                 WriteSuccess($"Mirror topic '{topic}' promoted to writable.");
-                WriteWarning("Consumers may need to restart to pick up the new state.");
             }
 
             return 0;

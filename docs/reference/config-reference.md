@@ -97,7 +97,8 @@ Section: `Surgewave`
 | `RebalanceImbalanceThreshold` | double | `0.1` | Imbalance ratio to trigger rebalance |
 | `ReassignmentThrottleBytesPerSec` | long | `50000000` | Reassignment throttle (50 MB/s) |
 | `ReassignmentMaxConcurrent` | int | `5` | Max concurrent reassignments |
-| `GeoReplicationEnabled` | bool | `false` | Enable geo-replication (cluster linking) |
+| `GeoReplicationEnabled` | bool | `false` | Enable geo-replication ([cluster linking](../features/cluster-linking.md)) |
+| `ClusterLinks` | object[] | `[]` | The links to other clusters; [their options](../features/cluster-linking.md#set-up-a-link) |
 | `ActiveReplicationEnabled` | bool | `false` | Enable active-active multi-DC replication |
 
 ### Replication

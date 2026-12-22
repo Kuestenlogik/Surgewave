@@ -233,6 +233,7 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
         PayloadProduceStatus.NotLeader => "NOT_LEADER",
         PayloadProduceStatus.InvalidRecord => "INVALID_RECORD",
         PayloadProduceStatus.TooLarge => "MESSAGE_TOO_LARGE",
+        PayloadProduceStatus.ReadOnlyTopic => "READ_ONLY_TOPIC",
         _ => "INTERNAL_ERROR",
     };
 
