@@ -230,7 +230,7 @@ echo, e.g. malformed header).
 | `0x0002` | Ping                          |                                        |
 | `0x0003` | Pong                          |                                        |
 | `0x0004` | GetMetadata                   |                                        |
-| `0x0100` | Produce                       | Single record                          |
+| `0x0100` | Produce                       | Records of one partition; an INT16 `acks` may follow them: `-1` answers once every in-sync replica has them, without it the leader answers |
 | `0x0101` | ProduceBatch                  | Multiple records in one request        |
 | `0x0102` | ProduceAck                    | Response to Produce/ProduceBatch       |
 | `0x0103` | ProduceTransactional          | Transactional id (string), producer id (int64) and epoch (int16), then the payload of Produce |
@@ -400,6 +400,8 @@ the request.
 | 22   | InternalError                   |
 | 23   | NotController                   |
 | 24   | InvalidRecord                   |
+| 25   | NotEnoughReplicas               |
+| 26   | NotEnoughReplicasAfterAppend    |
 | 30-37 | Transaction errors             |
 | 40-42 | Security errors                |
 | 50-51 | Config errors                  |

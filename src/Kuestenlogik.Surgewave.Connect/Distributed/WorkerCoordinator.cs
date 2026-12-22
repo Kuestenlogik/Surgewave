@@ -88,7 +88,7 @@ public sealed class WorkerCoordinator : IAsyncDisposable
             _workerId, _surgewaveClient.Protocol);
 
         // Create producer for heartbeats and assignments
-        _producer = _surgewaveClient.CreateProducer<string, string>();
+        _producer = _surgewaveClient.CreateProducer<string, string>(options => options.RequiredAcks = -1);
 
         // Create consumer for assignment topic
         _consumer = _surgewaveClient.CreateConsumer<string, string>(opts =>

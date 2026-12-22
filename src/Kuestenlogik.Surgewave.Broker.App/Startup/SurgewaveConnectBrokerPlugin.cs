@@ -1,6 +1,9 @@
 using Grpc.Core;
+using Kuestenlogik.Surgewave.Broker.EmbeddedConnect;
+using Kuestenlogik.Surgewave.Broker.Hosting;
+using Kuestenlogik.Surgewave.Clustering.Cluster;
+using TopicPartition = Kuestenlogik.Surgewave.Core.Models.TopicPartition;
 using Kuestenlogik.Surgewave.Api.Grpc.Server;
-using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Connect;
 using Kuestenlogik.Surgewave.Plugins.Packaging;
 using Kuestenlogik.Surgewave.Connect.Pipelines;
@@ -27,8 +30,13 @@ namespace Kuestenlogik.Surgewave.Broker.Startup;
 /// liveness probe unanswered, and one whose worker waited for a topic was never ready. Until the worker has started,
 /// the Connect and pipeline endpoints answer 503.
 /// </para>
+/// <para>
+/// In a cluster one broker runs the worker, the leader of the config topic's partition, and the others pass the
+/// requests of the Connect and pipeline API on to it (#282). When that broker goes, the partition's next leader starts
+/// the worker with the connectors and pipelines that are stored.
+/// </para>
 /// </summary>
-public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin
+public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin, IAsyncDisposable
 {
     /// <inheritdoc />
     public string FeatureId => "Surgewave.Connect";
@@ -50,11 +58,12 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin
             var cfg = sp.GetRequiredService<IConfiguration>();
             return new ConnectWorkerConfig
             {
-                BootstrapServers = $"{brokerConfig.Host}:{brokerConfig.Port}",
+                BootstrapServers = brokerConfig.LocalListenerAddress(),
                 GroupId = brokerConfig.Connect.GroupId,
                 ConfigTopic = brokerConfig.Connect.ConfigTopic,
                 OffsetsTopic = brokerConfig.Connect.OffsetsTopic,
                 StatusTopic = brokerConfig.Connect.StatusTopic,
+                InternalTopicReplicationFactor = EmbeddedConnectInCluster.StoreReplicationFactor(brokerConfig),
                 PluginsDirectory = cfg.GetValue<string>("Surgewave:Connect:PluginsDirectory")
                     ?? brokerConfig.Connect.PluginsDirectory ?? ""
             };
@@ -65,10 +74,18 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin
         services.AddSurgewavePipelines();
     }
 
-    // The worker once it has started; the Connect service answers UNAVAILABLE, which REST transcodes to 503, before.
-    private volatile ConnectWorker? _worker;
+    private static readonly TimeSpan RetryPause = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
 
-    private ConnectWorker Worker() => _worker
+    // The worker while it runs here; before, the Connect service answers UNAVAILABLE, which REST transcodes to 503.
+    private volatile ConnectRun? _run;
+
+    private readonly CancellationTokenSource _stopping = new();
+
+    // How the broker calls the one that runs the worker.
+    private HttpClient? _peers;
+
+    private ConnectWorker Worker() => _run?.Worker
         ?? throw new RpcException(new Status(StatusCode.Unavailable, "The Connect worker has not started yet"));
 
     /// <inheritdoc />
@@ -145,28 +162,61 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin
         app.MapGrpcService<ConnectServiceImpl>();
         app.MapSurgewavePipelines();
         app.MapSurgewavePipelineChat();
+
+        // Behind the gates of the host, which are in the pipeline already, and ahead of every endpoint.
+        var clusterState = services.GetRequiredService<ClusterState>();
+        _peers = PeerHttpEndpoints.CreateClient(config, app.Configuration);
+        var forwarding = new ConnectForwarding(_peers,
+            grpc => WorkerElsewhere(config, clusterState, grpc), services.GetRequiredService<ILogger<ConnectForwarding>>());
+        app.Use((context, next) => forwarding.InvokeAsync(context, next));
         app.Logger.LogInformation("Pipeline REST API mapped at /api/pipelines (+ /chat)");
 
         programLogger.LogInformation("  - Connect API:         {Host}:{GrpcPort}/connectors (gRPC + REST + Pipelines)",
             config.Host, config.GrpcPort);
 
         // Not awaited: the host goes on to bind its HTTP port and to say ready without the worker.
-        _ = StartOnceTheBrokerAcceptsAsync(app, services, pluginDiscovery);
+        var running = RunOnceTheBrokerAcceptsAsync(app, services, pluginDiscovery, clusterState, _stopping.Token);
+        // Registered after the broker's own, so called before it: the connectors stop while the broker still takes
+        // what they have to flush and to commit.
+        app.Lifetime.ApplicationStopping.Register(() =>
+        {
+            _stopping.Cancel();
+            running.GetAwaiter().GetResult();
+        });
         return Task.CompletedTask;
     }
 
     /// <summary>
-    /// Connects the worker's client, starts the worker and the pipelines, once the broker accepts clients. A start
-    /// that fails stops the broker, as it did when it was a step of the host's start: a broker that runs with Connect
-    /// enabled and no worker would answer for connectors it does not run.
+    /// Runs the worker and the pipelines whenever it is this broker's turn, once the broker accepts clients. On a
+    /// single broker a start that fails stops the broker, as it did when it was a step of the host's start: a broker
+    /// that runs with Connect enabled and no worker would answer for connectors it does not run. A broker of a cluster
+    /// has more to do than that, and what a start fails for there is often another broker on its way: it says so and
+    /// tries again.
     /// </summary>
-    private async Task StartOnceTheBrokerAcceptsAsync(WebApplication app, IServiceProvider services, PluginDiscovery pluginDiscovery)
+    private async Task RunOnceTheBrokerAcceptsAsync(
+        WebApplication app, IServiceProvider services, PluginDiscovery pluginDiscovery, ClusterState clusterState, CancellationToken stopping)
     {
-        var stopping = app.Lifetime.ApplicationStopping;
+        var config = services.GetRequiredService<BrokerConfig>();
+        var workerConfig = services.GetRequiredService<ConnectWorkerConfig>();
+        var loggers = services.GetRequiredService<ILoggerFactory>();
+        var ofSeveral = EmbeddedConnectInCluster.Applies(config);
         try
         {
             await services.GetRequiredService<ClientListenerSignal>().WaitUntilAcceptingAsync(stopping).ConfigureAwait(false);
-            await StartAsync(app, services, pluginDiscovery, stopping).ConfigureAwait(false);
+            // The config topic says whose turn it is, so it is there first.
+            await EnsureTopicsAsync(config, workerConfig, ofSeveral, app.Logger, stopping).ConfigureAwait(false);
+
+            var seat = new ConnectSeat(
+                () => LeaderOfTheConfigTopic(config, clusterState) is var leader && (leader == config.BrokerId || (leader is null && !ofSeveral)),
+                () => clusterState.PartitionsChanged,
+                async ct =>
+                {
+                    var run = await ConnectRun.StartAsync(config, workerConfig, pluginDiscovery, loggers, ct).ConfigureAwait(false);
+                    _run = run;
+                    return new Occupied(this, run);
+                },
+                RetryPause, StopTimeout, loggers.CreateLogger<ConnectSeat>());
+            await seat.RunAsync(failedStartEnds: !ofSeveral, stopping).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
@@ -176,54 +226,64 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin
         {
             app.Logger.LogCritical(ex, "The Connect worker did not start; stopping the broker");
             Environment.ExitCode = 1;
-            app.Lifetime.StopApplication();
+            // Not from here: the callbacks of the stop wait for this method.
+            _ = Task.Run(app.Lifetime.StopApplication, CancellationToken.None);
         }
     }
 
-    private async Task StartAsync(WebApplication app, IServiceProvider services, PluginDiscovery pluginDiscovery, CancellationToken stopping)
+    private static async Task EnsureTopicsAsync(
+        BrokerConfig config, ConnectWorkerConfig workerConfig, bool ofSeveral, ILogger logger, CancellationToken stopping)
     {
-        var config = services.GetRequiredService<BrokerConfig>();
-        var connectConfig = services.GetRequiredService<ConnectWorkerConfig>();
-        var loggerFactory = services.GetRequiredService<ILoggerFactory>();
+        while (true)
+        {
+            try
+            {
+                var client = await ConnectRun.ConnectAsync(config, stopping).ConfigureAwait(false);
+                await using (client.ConfigureAwait(false))
+                {
+                    await ConnectInternalTopics.EnsureAsync(client, workerConfig, logger, stopping).ConfigureAwait(false);
+                }
+                return;
+            }
+            catch (Exception ex) when (ofSeveral && !stopping.IsCancellationRequested)
+            {
+                // Fewer brokers than replicas while the cluster starts, or no controller for a moment.
+                logger.LogWarning("The topics of the Connect worker are not there yet, trying again in {Seconds} s: {Reason}",
+                    RetryPause.TotalSeconds, ex.Message);
+                await Task.Delay(RetryPause, stopping).ConfigureAwait(false);
+            }
+        }
+    }
 
-        // Pipeline metrics + worker services
-        var pipelineMetrics = new PipelineMetricsCollector();
-        var workerServices = new ConnectWorkerServices { MetricsCollector = pipelineMetrics };
+    private static int? LeaderOfTheConfigTopic(BrokerConfig config, ClusterState clusterState) =>
+        clusterState.GetPartitionState(new TopicPartition { Topic = config.Connect.ConfigTopic, Partition = 0 }) is { LeaderBrokerId: >= 0 } state
+            ? state.LeaderBrokerId
+            : null;
 
-        // Local loopback client to the broker's own listener. Uses the native Surgewave
-        // protocol (same socket, magic-byte dispatched alongside the Kafka wire) so the
-        // broker does not depend on the Kafka wire *client* (Client.Kafka) and its binary
-        // stays Protocol.Kafka-free (#59). A loopback to the co-located broker never needs
-        // the Kafka wire; native is also the faster path.
-        var localClient = await SurgewaveClient
-            .Create(config.LocalListenerAddress())
-            .UseSurgewaveProtocol()
-            .BuildAsync(stopping).ConfigureAwait(false);
-        await localClient.ConnectAsync(stopping).ConfigureAwait(false);
+    /// <summary>The broker to ask instead of this one; null when this one runs the worker, or is alone.</summary>
+    private static ConnectForwarding.Target? WorkerElsewhere(BrokerConfig config, ClusterState clusterState, bool grpc)
+    {
+        var leader = LeaderOfTheConfigTopic(config, clusterState);
+        if (leader == config.BrokerId || (leader is null && !EmbeddedConnectInCluster.Applies(config)))
+            return null;
+        return new ConnectForwarding.Target(leader,
+            leader is { } id && clusterState.GetBroker(id) is { } broker ? PeerHttpEndpoints.Of(broker, grpc) : null);
+    }
 
-        var connectLogger = loggerFactory.CreateLogger<ConnectWorker>();
-#pragma warning disable CA2000 // Lifecycle managed by the application (runs until broker shutdown)
-        var connectWorker = new ConnectWorker(connectConfig, localClient, connectLogger, workerServices, ownsClient: true);
-#pragma warning restore CA2000
-        connectWorker.SetTypeResolver(className => pluginDiscovery.LoadPluginType(className));
-        await connectWorker.StartAsync(stopping).ConfigureAwait(false);
-        _worker = connectWorker;
-        app.Logger.LogInformation("Kafka Connect framework started");
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        _peers?.Dispose();
+        _stopping.Dispose();
+        return ValueTask.CompletedTask;
+    }
 
-        // Pipeline orchestrator
-        var pipelineStore = services.GetRequiredService<PipelineStore>();
-        var pipelineTopicManager = services.GetRequiredService<PipelineTopicManager>();
-        var pipelineLogger = loggerFactory.CreateLogger<PipelineOrchestrator>();
-        var pipelineOrchestrator = new PipelineOrchestrator(
-            pipelineStore, pipelineTopicManager, connectWorker, pluginDiscovery, pipelineLogger, pipelineMetrics);
-        await pipelineOrchestrator.InitializeAsync(stopping).ConfigureAwait(false);
-
-        // Pipeline chat (agent pipelines): the manager behind /api/pipelines/{id}/chat. Without the holder
-        // assignment every chat endpoint answers 503.
-        PipelineChatManagerHolder.Instance = new PipelineChatManager(connectConfig, loggerFactory.CreateLogger<PipelineChatManager>());
-
-        // Last: from here /api/pipelines answers, with the pipelines loaded.
-        PipelineOrchestratorHolder.Instance = pipelineOrchestrator;
-        app.Logger.LogInformation("Pipeline Orchestration framework started");
+    private sealed class Occupied(SurgewaveConnectBrokerPlugin plugin, ConnectRun run) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            plugin._run = null;
+            return run.DisposeAsync();
+        }
     }
 }

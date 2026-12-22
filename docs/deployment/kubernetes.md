@@ -156,9 +156,9 @@ Two of three brokers keep the quorum; a node drain may take one.
 The ConfigMap replaces the image's `appsettings.json`. It names the image's two HTTP endpoints and
 sets `GrpcUseTls` to `false`, which binds REST, `/health` and `/metrics` on port 9093 and gRPC on
 port 9094, both in cleartext (see [TLS](tls.md#on-kubernetes) to serve them over HTTPS), and leaves the
-embedded Connect worker off. With it on, each broker runs a
-worker that reads and writes its stores through its own broker, and only the one on the broker
-that leads the stores' partitions has the stored connectors and pipelines.
+embedded Connect worker off. With it on, one of
+the brokers runs the connectors and pipelines and the others pass requests on to it
+([Embedded Connect](docker.md#embedded-connect)).
 
 ### Storage
 

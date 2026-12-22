@@ -79,7 +79,7 @@ public static class HealthProbe
     /// <summary>
     /// The certificate the endpoint is configured with, or null where the configuration names none that can be read.
     /// </summary>
-    private static X509Certificate2? ConfiguredCertificate(IConfiguration configuration)
+    internal static X509Certificate2? ConfiguredCertificate(IConfiguration configuration)
     {
         const string section = "Kestrel:Endpoints:Grpc:Certificate";
         var replaced = BrokerEndpoints.Resolve(configuration);

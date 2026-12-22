@@ -37,6 +37,8 @@ Enum: `Kuestenlogik.Surgewave.Protocol.Native.SurgewaveErrorCode` (type: `ushort
 | `22` | `InternalError` | The broker failed while carrying out the request in a way the operation does not account for; the message names the request id, under which the broker's log has the cause. The request may or may not have taken effect |
 | `23` | `NotController` | The request is the controller's to carry out and no controller took it now, as while the office changes hands. Nothing was done; ask again |
 | `24` | `InvalidRecord` | A record of the request is one the topic does not take: a record without a key for a compacted topic. Nothing of the request was appended; sending it again changes nothing |
+| `25` | `NotEnoughReplicas` | The send asked for all in-sync replicas (`RequiredAcks = -1`) and the partition has fewer than `min.insync.replicas`. Nothing was appended; send it again later |
+| `26` | `NotEnoughReplicasAfterAppend` | The records are in the leader's log and the in-sync replicas did not confirm them within 30 s. Sending them again may store them twice |
 
 ### Transaction Errors
 

@@ -161,6 +161,13 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
         set => _connectionManager.ConnectTimeout = value;
     }
 
+    /// <summary>
+    /// What a send is answered after: 1, the default, once the partition's leader has the records; -1 once every
+    /// in-sync replica has them, so that they outlive the leader (#282). 0 is taken as 1: the native protocol answers
+    /// every send.
+    /// </summary>
+    public short RequiredAcks { get; set; } = NativeAcks.Leader;
+
     /// <inheritdoc cref="SurgewaveConnectionManager.ResponseTimeout"/>
     public TimeSpan ResponseTimeout
     {

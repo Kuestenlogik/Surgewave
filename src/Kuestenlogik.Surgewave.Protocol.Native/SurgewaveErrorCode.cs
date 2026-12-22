@@ -46,6 +46,18 @@ public enum SurgewaveErrorCode : ushort
     /// </summary>
     InvalidRecord = 24,
 
+    /// <summary>
+    /// The request asked for its records to be on every in-sync replica, and the partition has fewer of them than
+    /// <c>min.insync.replicas</c> (#282). Nothing was appended.
+    /// </summary>
+    NotEnoughReplicas = 25,
+
+    /// <summary>
+    /// The records were appended to the leader's log, and the in-sync replicas did not confirm them in time (#282).
+    /// Sending them again may store them twice.
+    /// </summary>
+    NotEnoughReplicasAfterAppend = 26,
+
     // Transaction errors
     InvalidProducerEpoch = 30,
     UnknownProducerId = 31,

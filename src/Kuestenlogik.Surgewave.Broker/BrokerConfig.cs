@@ -85,6 +85,12 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     private const string OwnListenerName = "PLAINTEXT";
     private const string ReplicationListenerName = "REPLICATION";
 
+    /// <summary>The name a broker registers its REST endpoint with in its cluster (#282).</summary>
+    public const string HttpListenerName = "HTTP";
+
+    /// <summary>The name a broker registers its gRPC endpoint with, where that is not the one REST is on (#282).</summary>
+    public const string GrpcListenerName = "GRPC";
+
     // Where a listener without an address of its own binds: where the broker's own listener does.
     private string BoundAddress(ClientListener? listener)
         => listener?.BindAddress is { Length: > 0 } address ? address
@@ -692,7 +698,10 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     /// </summary>
     private void ValidateListeners(List<string> errors)
     {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { OwnListenerName, ReplicationListenerName };
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) 
+        {
+            OwnListenerName, ReplicationListenerName, HttpListenerName, GrpcListenerName,
+        };
         var ports = new Dictionary<int, string>
         {
             [Port] = nameof(Port),
@@ -706,7 +715,7 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
             if (string.IsNullOrWhiteSpace(listener.Name))
                 errors.Add($"{at} has no {nameof(ClientListener.Name)}.");
             else if (!names.Add(listener.Name))
-                errors.Add($"{at}: the name '{listener.Name}' is taken. {OwnListenerName} is the broker's own client listener and {ReplicationListenerName} the one for the other brokers.");
+                errors.Add($"{at}: the name '{listener.Name}' is taken. {OwnListenerName} is the broker's own client listener, {ReplicationListenerName} the one for the other brokers, {HttpListenerName} and {GrpcListenerName} its HTTP endpoints.");
 
             if (listener.Port is < 1 or > 65535)
                 errors.Add($"{at}: {nameof(ClientListener.Port)} {listener.Port} is not a port.");
@@ -1503,6 +1512,15 @@ public sealed class ConnectConfig
     /// Topic for storing connector status
     /// </summary>
     public string StatusTopic { get; set; } = "surgewave-connect-status";
+
+    /// <summary>
+    /// Replication factor of the topics the embedded worker creates for itself: its config, offsets and status topics,
+    /// the pipeline store and the topics between the nodes of a pipeline. Unset, it is
+    /// <see cref="BrokerConfig.DefaultReplicationFactor"/> on a broker of a cluster, where another broker takes the
+    /// worker over with what they hold (#282), and 1 on a single broker.
+    /// </summary>
+    [Range(1, short.MaxValue)]
+    public short? InternalTopicReplicationFactor { get; set; }
 
     /// <summary>
     /// Directory to scan for connectors. Empty means the resolved scopes —
