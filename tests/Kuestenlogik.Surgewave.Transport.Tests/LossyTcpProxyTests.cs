@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Kuestenlogik.Surgewave.Testing.Network;
+using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 
 namespace Kuestenlogik.Surgewave.Transport.Tests;
@@ -105,12 +106,5 @@ public class LossyTcpProxyTests
             $"Expected >= {latencyMs}ms, got {sw.ElapsedMilliseconds}ms");
     }
 
-    private static int GetFreePort()
-    {
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        return port;
-    }
+    private static int GetFreePort() => TestPorts.Reserve();
 }

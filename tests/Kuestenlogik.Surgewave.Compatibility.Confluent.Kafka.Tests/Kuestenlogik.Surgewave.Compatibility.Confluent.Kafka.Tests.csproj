@@ -17,4 +17,9 @@
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Runtime\Kuestenlogik.Surgewave.Runtime.csproj" />
   </ItemGroup>
 
+  <!-- The file and not the project: Kuestenlogik.Surgewave.Testing brings the Confluent client this package stands in for. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Kuestenlogik.Surgewave.Testing\TestPorts.cs" Link="TestPorts.cs" />
+  </ItemGroup>
+
 </Project>

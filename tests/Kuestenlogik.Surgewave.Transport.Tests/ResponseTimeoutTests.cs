@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Runtime.Versioning;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Testing.Network;
+using Kuestenlogik.Surgewave.Testing;
 using Kuestenlogik.Surgewave.Transport.Tests.Fakes;
 using Xunit;
 
@@ -291,10 +292,5 @@ public sealed class ResponseTimeoutTests
         Assert.False(new ResponseWatch(Timeout.InfiniteTimeSpan).IsEnabled);
     }
 
-    private static int FreeUdpPort()
-    {
-        using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        probe.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)probe.LocalEndPoint!).Port;
-    }
+    private static int FreeUdpPort() => TestPorts.ReserveUdp();
 }

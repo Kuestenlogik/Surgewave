@@ -56,13 +56,6 @@ public sealed class ConsumerConnectsOnFirstUseTests
         Assert.Null(typeof(SurgewaveClientBuilder).GetMethod("Build", Type.EmptyTypes));
     }
 
-    /// <summary>A port nothing listens on: bound, read, released.</summary>
-    private static int UnusedPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
-    }
+    /// <summary>A port nothing listens on, and nothing else in this process gets.</summary>
+    private static int UnusedPort() => TestPorts.Reserve();
 }
