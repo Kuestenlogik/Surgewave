@@ -143,19 +143,26 @@ public sealed partial class PartitionLog
     // Compaction can take the last batches of a closed segment, or all of them: the offset is then read from the next one.
     private static bool HoldsNothingFrom(ILogSegment segment, long offset) => offset >= segment.CurrentOffset;
 
+    // A compaction puts a new segment in the place of one after the other, so a read can meet several of them. It is
+    // bounded only so that a segment that stays closed is an error and no endless loop.
+    private const int MaxReadAttempts = 100;
+
     /// <summary>
-    /// <paramref name="read"/>, a second time where compaction closed a segment under the first one.
+    /// <paramref name="read"/>, again where compaction closed a segment under it.
     /// </summary>
     private async ValueTask<T> ReadAcrossCompactionAsync<T>(
         Func<PartitionLog, long, int, CancellationToken, ValueTask<T>> read, long startOffset, int maxBytes, CancellationToken cancellationToken)
     {
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            return await read(this, startOffset, maxBytes, cancellationToken).ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException) when (!_disposed)
-        {
-            return await read(this, startOffset, maxBytes, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await read(this, startOffset, maxBytes, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException) when (!_disposed && attempt < MaxReadAttempts)
+            {
+                // The segment is replaced by now: the next read takes the new one.
+            }
         }
     }
 
