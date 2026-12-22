@@ -73,6 +73,47 @@ public sealed class RaftVoterChangeTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WhatANodeSaysOfItselfIsWrittenOnlyWhereItsEntrySaysSomethingElse()
+    {
+        // #356: a voter is heard before it holds the log, so it cannot look at its entry. The leader does.
+        var ct = TestContext.Current.CancellationToken;
+        var leader = await StartedAsync(ct);
+        var directory = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
+        static VoterChange At(int node, Guid directory, int port) => OwnVoterEntry.Statement(node, directory, $"node-{node}", port);
+
+        // The log names no voters yet, and is given none for this.
+        var before = await leader.ChangeVoterAsync(At(2, directory, 9002), ct);
+        Assert.Equal(VoterChangeOutcome.Done, before.Outcome);
+        Assert.NotNull(before.Message);
+        Assert.Null(leader.VotersOfLog);
+
+        var controller = new RaftListener { Name = "CONTROLLER", Host = "node-4", Port = 9093 };
+        var replication = new RaftListener { Name = "REPLICATION", Host = "node-4", Port = 9004 };
+        Assert.Equal(VoterChangeOutcome.Done, (await leader.AddVoterAsync(4, directory, [replication, controller], Bound, ct)).Outcome);
+        var sequence = leader.VotersOfLog!.ConfigurationSequence;
+
+        // As the entry has it, and from a node that is none of the voters: done, and nothing written.
+        foreach (var statement in new[] { At(4, directory, 9004), At(9, directory, 9009) })
+        {
+            var kept = await leader.ChangeVoterAsync(statement, ct);
+            Assert.Equal(VoterChangeOutcome.Done, kept.Outcome);
+            Assert.NotNull(kept.Message);
+            Assert.Equal(sequence, leader.VotersOfLog!.ConfigurationSequence);
+        }
+
+        // Moved: the entry follows and keeps the listener the node said nothing of.
+        var moved = await leader.ChangeVoterAsync(At(4, directory, 9014), ct);
+        Assert.Equal((VoterChangeOutcome.Done, null), (moved.Outcome, moved.Message));
+        var entry = leader.VotersOfLog!.Voters.Single(v => v.NodeId == 4);
+        Assert.Equal([replication with { Port = 9014 }, controller], entry.Listeners);
+
+        // Another node under the voter's id does not take its entry.
+        var other = await leader.ChangeVoterAsync(At(4, Guid.Parse("7c9e6679-7425-40de-944b-e07fc1f90ae7"), 9024), ct);
+        Assert.Equal(VoterChangeOutcome.VoterNotFound, other.Outcome);
+        Assert.Equal(9014, leader.VotersOfLog!.Voters.Single(v => v.NodeId == 4).Listeners[0].Port);
+    }
+
+    [Fact]
     public async Task AChangeThatDoesNotFitIsRefusedWithItsReason()
     {
         var ct = TestContext.Current.CancellationToken;

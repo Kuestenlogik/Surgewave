@@ -25,6 +25,15 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
     private readonly ConcurrentDictionary<int, IPeerConnection> _connections = new();
     private int _correlationId;
 
+    // The voter set of the node's log (#356); names nothing until the node has said where to read it.
+    private Func<RaftConfiguration?> _votersOfLog = static () => null;
+
+    // The endpoint a peer did not answer at last. It is dialled after the peer's other one, where it has two.
+    private readonly ConcurrentDictionary<int, (string Host, int Port)> _unanswered = new();
+
+    // Where each connection in use leads, to know which endpoint a request on it failed at.
+    private readonly ConcurrentDictionary<int, (string Host, int Port)> _connectedTo = new();
+
     // An answer is 13 or 21 bytes; anything far from that is a stream out of step, not an answer to allocate for.
     private const int MaxResponseBytes = 1024;
 
@@ -40,11 +49,62 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         _peerTransport = peerTransport;
     }
 
+    public void UseVoters(Func<RaftConfiguration?> votersOfLog)
+    {
+        ArgumentNullException.ThrowIfNull(votersOfLog);
+        _votersOfLog = votersOfLog;
+    }
+
+    /// <summary>The nodes there is an endpoint for: the brokers of the cluster and the voters the log names one for.</summary>
     public IReadOnlyList<int> GetPeerIds()
     {
-        return _clusterState.Brokers.Keys
-            .Where(id => id != _config.BrokerId)
-            .ToList();
+        var peers = _clusterState.Brokers.Keys.Where(id => id != _config.BrokerId).ToList();
+        if (_votersOfLog() is { } voters)
+        {
+            foreach (var voter in voters.Voters)
+            {
+                if (voter.NodeId != _config.BrokerId && !peers.Contains(voter.NodeId) && ReplicationOf(voter) is not null)
+                    peers.Add(voter.NodeId);
+            }
+        }
+
+        return peers;
+    }
+
+    private static (string Host, int Port)? ReplicationOf(RaftVoter voter)
+    {
+        foreach (var listener in voter.Listeners)
+        {
+            if (listener.Name == OwnVoterEntry.ReplicationListener)
+                return (listener.Host, listener.Port);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Where <paramref name="peerId"/> may be reached, in the order to try: the replication endpoint of its entry in
+    /// the voter set, then the one its broker registered with (#356).
+    /// </summary>
+    /// <remarks>
+    /// The voter set is what decides about the log, so what it says of a voter's place comes first. The registered
+    /// endpoint stands in where it says nothing — the voters of the configuration, an observer — and behind it where
+    /// the two differ: a voter that moved has registered from its new place before a leader could write that into
+    /// its entry, and where several moved at once there is no leader to write anything until they reach each other.
+    /// An endpoint that was not answered at goes behind the other, so that a peer whose old place accepts connections
+    /// and answers nothing is not asked there over and over.
+    /// </remarks>
+    internal IReadOnlyList<(string Host, int Port)> EndpointsOf(int peerId)
+    {
+        var endpoints = new List<(string Host, int Port)>(2);
+        if (_votersOfLog()?.Voters.FirstOrDefault(v => v.NodeId == peerId) is { } voter && ReplicationOf(voter) is { } named)
+            endpoints.Add(named);
+        if (_clusterState.Brokers.TryGetValue(peerId, out var broker) && !endpoints.Contains((broker.Host, broker.ReplicationPort)))
+            endpoints.Add((broker.Host, broker.ReplicationPort));
+
+        if (endpoints.Count == 2 && _unanswered.TryGetValue(peerId, out var last) && endpoints[0] == last)
+            endpoints.Reverse();
+        return endpoints;
     }
 
     public async Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct)
@@ -64,13 +124,13 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
     }
 
     public Task<PreVoteResponse> SendPreVoteAsync(int peerId, PreVoteRequest request, CancellationToken ct) =>
-        SendAsync(peerId, "PreVote", id => SerializePreVote(request, id), ParsePreVoteResponse, ct);
+        SendAsync(peerId, "PreVote", id => SerializePreVote(peerId, request, id), ParsePreVoteResponse, ct);
 
     public Task<RequestVoteResponse> SendRequestVoteAsync(int peerId, RequestVoteRequest request, CancellationToken ct) =>
-        SendAsync(peerId, "RequestVote", id => SerializeRequestVote(request, id), ParseRequestVoteResponse, ct);
+        SendAsync(peerId, "RequestVote", id => SerializeRequestVote(peerId, request, id), ParseRequestVoteResponse, ct);
 
     public Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct) =>
-        SendAsync(peerId, "AppendEntries", id => SerializeAppendEntries(request, id), ParseAppendEntriesResponse, ct);
+        SendAsync(peerId, "AppendEntries", id => SerializeAppendEntries(peerId, request, id), ParseAppendEntriesResponse, ct);
 
     /// <summary>
     /// Sends one request and returns its answer, in up to three attempts, each on a connection that carries nothing
@@ -140,6 +200,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
                         $"Peer {peerId} answered request {answered} where {rpc} request {correlationId} was asked");
                 }
 
+                _unanswered.TryRemove(peerId, out _);
                 return parse(body);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -151,6 +212,8 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
             }
             catch (Exception ex)
             {
+                if (connection is not null && _connectedTo.TryGetValue(peerId, out var asked))
+                    _unanswered[peerId] = asked;
                 await DropConnectionAsync(peerId, connection);
                 if (attempt >= maxRetries)
                     throw;
@@ -167,23 +230,34 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         if (_connections.TryGetValue(peerId, out var existing) && existing.IsConnected)
             return existing;
 
-        if (!_clusterState.Brokers.TryGetValue(peerId, out var broker))
-            return null;
+        // The PEER's replication port, not this node's. Dialling _config.ReplicationPort sent
+        // every Raft RPC to ourselves whenever the peer was on the same host — so each node
+        // answered its own RequestVote, voted for itself and became leader, and a three-broker
+        // cluster produced three leaders in the same term (#176).
+        //
+        // Invisible until now: Raft was off by default and the push path used a different
+        // client with the correct port, and a single-node quorum never dials anyone.
+        foreach (var (host, port) in EndpointsOf(peerId))
+        {
+            if (await ConnectAsync(peerId, host, port, ct) is { } connection)
+                return connection;
+            if (ct.IsCancellationRequested)
+                return null;
+            _unanswered[peerId] = (host, port);
+        }
 
+        return null;
+    }
+
+    private async Task<IPeerConnection?> ConnectAsync(int peerId, string host, int port, CancellationToken ct)
+    {
         IPeerConnection? connection = null;
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(_config.RaftConnectTimeoutMs);
 
-            // The PEER's replication port, not this node's. Dialling _config.ReplicationPort sent
-            // every Raft RPC to ourselves whenever the peer was on the same host — so each node
-            // answered its own RequestVote, voted for itself and became leader, and a three-broker
-            // cluster produced three leaders in the same term (#176).
-            //
-            // Invisible until now: Raft was off by default and the push path used a different
-            // client with the correct port, and a single-node quorum never dials anyone.
-            connection = await _peerTransport.ConnectAsync(broker.Host, broker.ReplicationPort, cts.Token);
+            connection = await _peerTransport.ConnectAsync(host, port, cts.Token);
 
             // Of two that connected at the same time one connection is kept. An entry that is dead is none to keep: it
             // was handed out here, and the request it was handed out for failed (#278).
@@ -200,7 +274,8 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
                 await DropConnectionAsync(peerId, known);
             }
 
-            LogConnectedToPeer(peerId, broker.Host, broker.ReplicationPort);
+            _connectedTo[peerId] = (host, port);
+            LogConnectedToPeer(peerId, host, port);
             var result = connection;
             connection = null; // ownership transferred to _connections
             return result;
@@ -216,7 +291,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         }
     }
 
-    private static byte[] SerializePreVote(PreVoteRequest request, int correlationId)
+    private static byte[] SerializePreVote(int peerId, PreVoteRequest request, int correlationId)
     {
         using var ms = new MemoryStream();
         using var writer = new BinaryWriter(ms);
@@ -242,6 +317,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         writer.Write(BinaryPrimitives.ReverseEndianness(request.LastLogIndex));
         writer.Write(BinaryPrimitives.ReverseEndianness(request.LastLogTerm));
         WriteClusterId(writer, request.ClusterId);
+        WriteReceiver(writer, peerId);
 
         var bytes = ms.ToArray();
         BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(0, 4), bytes.Length - 4);
@@ -249,7 +325,12 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         return bytes;
     }
 
-    private static byte[] SerializeRequestVote(RequestVoteRequest request, int correlationId)
+    // The node a request is for, last in it (#356): an endpoint may have passed to another node since it was written
+    // down, and the answer of that one is not the peer's. A broker of a version before leaves the field unread.
+    private static void WriteReceiver(BinaryWriter writer, int peerId)
+        => writer.Write(BinaryPrimitives.ReverseEndianness(peerId));
+
+    private static byte[] SerializeRequestVote(int peerId, RequestVoteRequest request, int correlationId)
     {
         using var ms = new MemoryStream();
         using var writer = new BinaryWriter(ms);
@@ -275,6 +356,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         writer.Write(BinaryPrimitives.ReverseEndianness(request.LastLogIndex));
         writer.Write(BinaryPrimitives.ReverseEndianness(request.LastLogTerm));
         WriteClusterId(writer, request.ClusterId);
+        WriteReceiver(writer, peerId);
 
         var bytes = ms.ToArray();
         BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(0, 4), bytes.Length - 4);
@@ -296,7 +378,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         writer.Write(bytes);
     }
 
-    private static byte[] SerializeAppendEntries(AppendEntriesRequest request, int correlationId)
+    private static byte[] SerializeAppendEntries(int peerId, AppendEntriesRequest request, int correlationId)
     {
         using var ms = new MemoryStream();
         using var writer = new BinaryWriter(ms);
@@ -334,6 +416,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
             writer.Write(BinaryPrimitives.ReverseEndianness(entry.Data.Length));
             writer.Write(entry.Data);
         }
+        WriteReceiver(writer, peerId);
 
         var bytes = ms.ToArray();
         BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(0, 4), bytes.Length - 4);
