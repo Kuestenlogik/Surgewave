@@ -183,7 +183,8 @@ ConnectServiceHolder.Instance = new ConnectServiceImpl(
     deleteConnector: connectWorker.StopConnectorAsync,
     updateConnectorConfig: async (name, config) =>
     {
-        // For now, we don't support config updates - would need to stop and recreate
+        if (connectWorker.GetConnectorStatus(name) is null) return null;
+        await connectWorker.ReplaceConnectorConfigAsync(name, config);
         var status = connectWorker.GetConnectorStatus(name);
         if (status == null) return null;
         return new ConnectorInfoDto(

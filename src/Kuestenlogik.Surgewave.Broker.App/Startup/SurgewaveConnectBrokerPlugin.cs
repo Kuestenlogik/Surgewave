@@ -117,7 +117,8 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin
             updateConnectorConfig: async (name, cfg) =>
             {
                 var worker = Worker();
-                await worker.RestartConnectorAsync(name);
+                if (worker.GetConnectorStatus(name) is null) return null;
+                await worker.ReplaceConnectorConfigAsync(name, cfg);
                 var info = worker.GetConnectorStatus(name);
                 if (info == null) return null;
                 return new ConnectorInfoDto(
