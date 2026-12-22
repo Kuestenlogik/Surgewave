@@ -767,6 +767,35 @@ itself. It refuses a group with members now (`NON_EMPTY_GROUP`), and removes the
 refuses a topic a member subscribes to. Offsets an admin client sets for such a group while it is stopped are taken
 instead of refused with `UNKNOWN_MEMBER_ID`.
 
+### A failed Kafka request is answered with an error (#288)
+
+A request whose handling failed closed the connection. It is now answered the way Kafka answers it: with the API's own
+response, `UNKNOWN_SERVER_ERROR` for the whole request where the API has a place for that, and else for each topic,
+partition, group or resource the request named; a timeout inside the broker is `REQUEST_TIMED_OUT`, which clients retry
+on. The connection stays, and the requests after it are served. What went wrong is in the broker's log and not in the
+answer. The responses are derived from Kafka's message definitions, for every API and version the broker takes.
+
+A client can tell the difference: a Java client takes a closed connection as one to retry on, and
+`UNKNOWN_SERVER_ERROR` as the end of that request, as it does with a Kafka broker. The connection is still closed where
+there is no such response: for a request that cannot be read, a produce with `acks=0`, a login, `DescribeLogDirs` before
+version 3, and what a broker that is stopping leaves behind.
+
+### Writing to a Kafka topic that does not exist is refused
+
+A produce over the Kafka wire to a topic or a partition that is not there was acknowledged: the append created a log no
+topic had, and every consumer was told the topic does not exist. It is `UNKNOWN_TOPIC_OR_PARTITION`, as with Kafka. A
+Kafka client asks for a topic's metadata before it writes, which creates the topic where `AutoCreateTopics` is on, so
+only a client that skipped that step sees a difference. Surgewave's own Kafka wire client skipped it and now asks.
+
+The offsets of a KIP-848 or streams group that has committed none yet are answered `GROUP_SUBSCRIBED_TO_TOPIC` on a
+delete while a member reads the topic, not `GROUP_ID_NOT_FOUND`.
+
+### A read that met two segments being compacted failed
+
+A read of a partition log that is compacted at that moment starts again where a segment was closed under it, but it did
+so only once. A compaction replaces the closed segments one after the other, so on a busy broker the second attempt could
+meet the next one, and the fetch failed. It now goes on until it has read.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

@@ -473,7 +473,9 @@ public sealed partial class ConsumerGroupCoordinator(
             foreach (var partitionIndex in topicReq.Partitions)
             {
                 var status = groupError;
-                if (status == ConsumerGroupErrorStatus.None && (v2Coordinator?.IsSubscribedTo(request.GroupId, topicReq.Name) == true
+                // Also where the group is not known here: this coordinator knows such a group only by its offsets.
+                if (status is (ConsumerGroupErrorStatus.None or ConsumerGroupErrorStatus.GroupIdNotFound)
+                    && (v2Coordinator?.IsSubscribedTo(request.GroupId, topicReq.Name) == true
                     || streamsCoordinator?.IsSubscribedTo(request.GroupId, topicReq.Name) == true))
                     status = ConsumerGroupErrorStatus.GroupSubscribedToTopic;
                 if (status == ConsumerGroupErrorStatus.None)

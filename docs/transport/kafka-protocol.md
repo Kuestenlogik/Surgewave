@@ -115,6 +115,18 @@ OffsetCommit/OffsetFetch v9-10:
 - MemberId field
 - MemberEpoch field
 
+### Failed Requests
+
+A request that fails inside the broker is answered as Kafka answers it: with the API's own response and
+`UNKNOWN_SERVER_ERROR`, for the whole request or for each topic, partition, group or resource it named. A timeout
+inside the broker is `REQUEST_TIMED_OUT`. The connection stays open; the broker's log says what went wrong.
+
+The connection is closed for a request that cannot be read or is in a version the broker does not advertise, and where
+the API has no response for the error (a produce with `acks=0`, a login).
+
+A produce to a topic or partition that does not exist is `UNKNOWN_TOPIC_OR_PARTITION`; it creates neither. Clients
+create a topic by asking for its metadata, where `AutoCreateTopics` is on.
+
 ## Wire Format
 
 The first 12 bytes of every Kafka frame are fixed; everything from byte 12

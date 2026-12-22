@@ -47,6 +47,7 @@ public sealed class ProduceDurabilityAdmissionTests : IDisposable
         Directory.CreateDirectory(_dataDir);
 
         _logManager = new LogManager(_dataDir, new MemoryLogSegmentFactory(), persistTopicsToFile: false);
+        _logManager.EnsureTopicMetadata(Topic, Guid.NewGuid(), partitionCount: 1, replicationFactor: 1);
 
         var config = new BrokerConfig();
         _offsetStore = OffsetStore.InMemory();
