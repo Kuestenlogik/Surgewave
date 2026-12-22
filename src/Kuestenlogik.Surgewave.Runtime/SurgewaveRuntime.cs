@@ -862,7 +862,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             _loggerFactory.CreateLogger<NativeBrokerLifecycleClient>());
         _lifecycleLoop = new Kuestenlogik.Surgewave.Clustering.Cluster.BrokerLifecycleLoop(
             lifecycleClient, clusteringConfig, _loggerFactory.CreateLogger<Kuestenlogik.Surgewave.Clustering.Cluster.BrokerLifecycleLoop>(),
-            metadataPosition: () => _raftNode?.CommitIndex ?? 0,
+            metadataPosition: () => _raftNode?.LastAppliedIndex ?? 0,
             offlineLogDirs: () => _logManager!.OfflineLogDirectoryIds,
             clusterIdentity: clusterIdManager,
             directoryId: () => _logManager!.LogDirectory.Id);

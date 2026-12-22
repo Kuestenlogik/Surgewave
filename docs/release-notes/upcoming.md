@@ -856,6 +856,13 @@ those was created again under another id, and brokers that held data of the firs
 controller creates the internal topics if they are missing, so `__share_group_state` was the one seen. The controller now
 applies its predecessors' entries before it creates, extends or deletes a topic. (#258)
 
+### A metadata change that takes long to apply does not hold up the controller quorum
+
+A broker applied the entries of the metadata log under the lock its votes and heartbeats need. A topic of fifty
+partitions took a loaded machine up to 210 ms, longer than the shortest election timeout. The entries are applied
+outside that lock now, and a leader goes on with its heartbeats meanwhile. The metadata offset a broker reports is the
+last entry it has applied. (#360)
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
