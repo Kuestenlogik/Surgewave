@@ -195,6 +195,17 @@ marks that the empty pipeline lists mean "nobody could answer", not "nobody read
 
 ## Client Usage
 
+Serializers and deserializers take the registry as a client of its REST API, Surgewave's own or any that speaks
+Confluent's:
+
+```csharp
+using Kuestenlogik.Surgewave.Schema.Registry.Client;
+
+using var registry = new SchemaRegistryClient(new Uri("http://localhost:8081"));
+```
+
+`new SchemaRegistryClient(httpClient)` takes an `HttpClient` of yours, with its credentials and headers.
+
 ### .NET Producer
 
 ```csharp
@@ -205,10 +216,7 @@ await using var producer = new SurgewaveProducer<string, User>(options =>
 {
     options.BootstrapServers = "localhost:9092";
     options.AsyncValueSerializer = new SchemaRegistryAvroSerializer<User>(
-        new AvroSerializerConfig
-        {
-            SchemaRegistryUrl = "http://localhost:9093"
-        });
+        new AvroSerializerConfig(registry));
 });
 
 await producer.ProduceAsync("users", "user-1", new User { Id = 1, Name = "Alice" });
@@ -222,10 +230,7 @@ await using var consumer = new SurgewaveConsumer<string, User>(options =>
     options.BootstrapServers = "localhost:9092";
     options.GroupId = "user-processor";
     options.AsyncValueDeserializer = new SchemaRegistryAvroDeserializer<User>(
-        new AvroSerializerConfig
-        {
-            SchemaRegistryUrl = "http://localhost:9093"
-        });
+        new AvroSerializerConfig(registry));
 });
 
 consumer.Subscribe("users");
@@ -236,6 +241,26 @@ while (true)
         Console.WriteLine($"User: {record.Value.Name}");
 }
 ```
+
+### Looking into a Topic without its Types
+
+A tool that shows what is in a topic has no classes for it. The same client says what there is, and `PayloadReader`
+turns the keys and values of records into JSON by the schemas they name:
+
+```csharp
+IReadOnlyList<string> subjects = await registry.GetSubjectsAsync();
+SchemaInfo? schema = await registry.GetTopicSchemaAsync("orders");   // the newest one of orders-value
+
+var reader = new PayloadReader(registry, new AvroPayloadDecoder(), new MessagePackPayloadDecoder());
+DecodedPayload read = await reader.ReadAsync(recordValue);
+Console.WriteLine(read.Json ?? read.Error);
+```
+
+JSON needs no decoder. `AvroPayloadDecoder` comes with `Kuestenlogik.Surgewave.Schema.Registry.Serdes.Avro`,
+`MessagePackPayloadDecoder` with `Kuestenlogik.Surgewave.Schema.Registry.Serdes.MessagePack`; implement
+`IPayloadDecoder` for another format. Avro is written for reading, not in Avro's own JSON encoding: a union is the value
+it holds, bytes are base64, a decimal is a number, and dates and times are ISO 8601. A value that cannot be decoded is
+answered with the reason in `Error`; a value that names no schema is shown where it is JSON.
 
 ## Schema Types
 
@@ -301,6 +326,11 @@ Surgewave supports 8 additional serialization formats via Schema Registry handle
 Schemaless formats (Hyperion, MessagePack, CBOR, MemoryPack, Orleans) use the type name as a hint.
 Schema-based formats (Bond, Thrift, Cap'n Proto) support schema validation and compatibility checking.
 
+The broker and the standalone registry know Avro, JSON Schema, Protobuf, FlatBuffers and the schemaless formats. The
+handlers of Bond, Thrift and Cap'n Proto are packages of their own for a registry you host, added with
+`AddBondSchemaHandler()`, `AddThriftSchemaHandler()` and `AddCapnProtoSchemaHandler()`. A schema of a type the registry
+has no handler for is refused with the error 42201.
+
 All formats use the Confluent wire format: `[0x00][4-byte schema ID][payload]`.
 
 ## Best Practices
@@ -308,7 +338,7 @@ All formats use the Confluent wire format: `[0x00][4-byte schema ID][payload]`.
 1. **Use Backward Compatibility** - Consumers can handle new data
 2. **Add Optional Fields** - Never remove or rename required fields
 3. **Version Subjects** - Use `-value` and `-key` suffixes
-4. **Cache Schemas** - Use `CachedSchemaRegistryClient`
+4. **Share one `SchemaRegistryClient`** - It keeps every schema it was asked for by id
 
 ## Next Steps
 

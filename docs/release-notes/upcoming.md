@@ -378,6 +378,14 @@ Upgrade every node before the log is cut: an older version cannot read a log tha
 `RaftSnapshotEntries` set to 0 keeps the log whole for that time. See
 [Raft log](../clustering/raft.md#raft-log).
 
+### A client of the schema registry in the SDK, and records as JSON (#62)
+
+`SchemaRegistryClient` in `Kuestenlogik.Surgewave.Schema.Registry.Client` talks to the registry over its REST API,
+Surgewave's own or any that speaks Confluent's. Serializers take it, and it lists the subjects and finds the schema of a
+topic. `PayloadReader` reads keys and values as JSON by the schemas they name, for tools that have no types for them:
+JSON by itself, Avro and MessagePack with the decoders in the packages of their formats. See
+[Looking into a topic without its types](../features/schema-registry.md#looking-into-a-topic-without-its-types).
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1309,6 +1317,14 @@ Thirty-four packages were published with NuGet's placeholder "Package Descriptio
 project that is packed without a description fails the build with `SURGEWAVE0065`. The packages of the schema registry
 have carried their final names, `Kuestenlogik.Surgewave.Schema.Registry.Client`, `.Serdes.<Format>` and
 `.Handlers.<Format>`, since they were renamed; the documentation no longer names the old ones.
+
+### The schema registry takes the formats it documents, and subjects with a slash
+
+A schema of the type MSGPACK, CBOR, HYPERION, MEMORYPACK, ORLEANS, BOND, THRIFT or CAPNPROTO was taken for Avro and
+refused as invalid, so the serializers of those formats could not register theirs. The broker and the standalone registry
+take the schemaless ones now, and any registry those whose handler it is given. A type nobody knows is refused by its
+name, over REST and over the native protocol, where it was taken for Avro as well. A subject with a slash in its name was
+kept with the slash escaped.
 
 ### <Grouped fix headline> (#issue, #issue)
 

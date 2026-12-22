@@ -8,12 +8,18 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Apache.Avro" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry\Kuestenlogik.Surgewave.Schema.Registry.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Protobuf\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Protobuf.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Json\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Json.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Handlers.FlatBuffers\Kuestenlogik.Surgewave.Schema.Registry.Handlers.FlatBuffers.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Avro\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Avro.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Schemaless\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Schemaless.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Bond\Kuestenlogik.Surgewave.Schema.Registry.Handlers.Bond.csproj" />
@@ -22,6 +28,8 @@
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Testing\Kuestenlogik.Surgewave.Testing.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Serdes.Avro\Kuestenlogik.Surgewave.Schema.Registry.Serdes.Avro.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Serdes.Json\Kuestenlogik.Surgewave.Schema.Registry.Serdes.Json.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Serdes.MessagePack\Kuestenlogik.Surgewave.Schema.Registry.Serdes.MessagePack.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Hosting\Kuestenlogik.Surgewave.Schema.Registry.Hosting.csproj" />
   </ItemGroup>
 
 </Project>

@@ -64,7 +64,49 @@ public enum SchemaType
     /// <summary>
     /// FlatBuffers schema.
     /// </summary>
-    FlatBuffers
+    FlatBuffers,
+
+    /// <summary>MessagePack; the schema is a hint at the type.</summary>
+    MsgPack,
+
+    /// <summary>CBOR; the schema is a hint at the type.</summary>
+    Cbor,
+
+    /// <summary>Hyperion; the schema is a hint at the type.</summary>
+    Hyperion,
+
+    /// <summary>MemoryPack; the schema is a hint at the type.</summary>
+    MemoryPack,
+
+    /// <summary>Microsoft Orleans; the schema is a hint at the type.</summary>
+    Orleans,
+
+    /// <summary>Microsoft Bond schema.</summary>
+    Bond,
+
+    /// <summary>Apache Thrift schema.</summary>
+    Thrift,
+
+    /// <summary>Cap'n Proto schema.</summary>
+    CapnProto
+}
+
+/// <summary>
+/// The names schema types have on the wire: those of the enum in upper case, which are the
+/// <see cref="ISchemaTypeHandler.TypeName"/> of their handlers.
+/// </summary>
+public static class SchemaTypes
+{
+    /// <summary>
+    /// Reads a type's name, in upper or lower case. A request that names none is about Avro, as with Confluent's registry.
+    /// </summary>
+    /// <returns>False for a name that is no type: it used to be taken for Avro.</returns>
+    public static bool TryParse(string? name, out SchemaType type)
+    {
+        type = SchemaType.Avro;
+        return string.IsNullOrEmpty(name)
+            || (name.All(char.IsAsciiLetter) && Enum.TryParse(name, ignoreCase: true, out type) && Enum.IsDefined(type));
+    }
 }
 
 /// <summary>

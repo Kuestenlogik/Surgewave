@@ -191,7 +191,8 @@ public static class SchemaRegistryRestApi
         }
 
         var group = app.MapGroup("")
-            .WithTags("Schema Registry");
+            .WithTags("Schema Registry")
+            .AddEndpointFilterFactory(WithSlashesInSubjects);
 
         // Root - get schema types
         group.MapGet("/", GetSchemaTypes)
@@ -454,7 +455,8 @@ public static class SchemaRegistryRestApi
             return Results.BadRequest(new ErrorResponse { ErrorCode = 42201, Message = "Schema cannot be empty" });
         }
 
-        var schemaType = ParseSchemaType(request.SchemaType);
+        if (!SchemaTypes.TryParse(request.SchemaType, out var schemaType))
+            return UnknownSchemaType(request.SchemaType);
 
         // Validate schema - even with force: a syntactically broken schema helps nobody.
         var (isValid, error) = checker.ValidateSchema(request.Schema, schemaType);
@@ -533,7 +535,8 @@ public static class SchemaRegistryRestApi
             return Results.BadRequest(new ErrorResponse { ErrorCode = 42201, Message = "Schema cannot be empty" });
         }
 
-        var schemaType = ParseSchemaType(request.SchemaType);
+        if (!SchemaTypes.TryParse(request.SchemaType, out var schemaType))
+            return UnknownSchemaType(request.SchemaType);
         var (isValid, error) = checker.ValidateSchema(request.Schema, schemaType);
         if (!isValid)
         {
@@ -618,7 +621,8 @@ public static class SchemaRegistryRestApi
             return Results.BadRequest(new ErrorResponse { ErrorCode = 42201, Message = "Schema cannot be empty" });
         }
 
-        var schemaType = ParseSchemaType(request.SchemaType);
+        if (!SchemaTypes.TryParse(request.SchemaType, out var schemaType))
+            return UnknownSchemaType(request.SchemaType);
         var schemaId = store.LookupSchemaId(subject, request.Schema, schemaType);
 
         if (schemaId == null)
@@ -713,7 +717,8 @@ public static class SchemaRegistryRestApi
             return Results.BadRequest(new ErrorResponse { ErrorCode = 42201, Message = "Schema cannot be empty" });
         }
 
-        var schemaType = ParseSchemaType(request.SchemaType);
+        if (!SchemaTypes.TryParse(request.SchemaType, out var schemaType))
+            return UnknownSchemaType(request.SchemaType);
         var compatibility = store.GetCompatibility(subject);
 
         Schema? existingSchema;
@@ -797,16 +802,24 @@ public static class SchemaRegistryRestApi
 
     private static ModeResponse GetGlobalMode() => new() { Mode = "READWRITE" };
 
-    private static SchemaType ParseSchemaType(string? schemaType)
+    // A route value comes with its %2F as it is, as a slash would part the path: a subject with one was kept under the
+    // escaped name. Confluent's registry takes it for the slash.
+    private static EndpointFilterDelegate WithSlashesInSubjects(EndpointFilterFactoryContext context, EndpointFilterDelegate next)
     {
-        return schemaType?.ToUpperInvariant() switch
+        var position = Array.FindIndex(context.MethodInfo.GetParameters(), p => p.Name == "subject" && p.ParameterType == typeof(string));
+        if (position < 0)
+            return next;
+
+        return invocation =>
         {
-            "JSON" => SchemaType.Json,
-            "PROTOBUF" => SchemaType.Protobuf,
-            "FLATBUFFERS" => SchemaType.FlatBuffers,
-            _ => SchemaType.Avro // Default to Avro
+            if (invocation.Arguments[position] is string subject)
+                invocation.Arguments[position] = subject.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
+            return next(invocation);
         };
     }
+
+    private static IResult UnknownSchemaType(string? schemaType) =>
+        Results.BadRequest(new ErrorResponse { ErrorCode = 42201, Message = $"Unknown schema type '{schemaType}'" });
 
     private static CompatibilityMode ParseCompatibilityMode(string? compatibility)
     {
