@@ -256,6 +256,12 @@ In a cluster, letters for a partition another broker leads go there over a new i
 earlier version does not know it: while such a broker leads a partition of the dead letter topic, its letters are
 tried five times and then lost, with an error in the log. Set the group's topic once every broker is upgraded.
 
+### More settings for the controller quorum
+
+`RaftConnectTimeoutMs` (3000) and `RaftRequestTimeoutMs` (5000) bound a connection attempt and a request between two
+nodes of the quorum; both were fixed in code. `RaftIsolationTimeoutMs` (10000) and `RaftVoterChangeTimeoutMs` (30000)
+existed but could not be set in the broker's configuration. (#278)
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -869,6 +875,20 @@ The controller moved the partitions off a broker with a failed log directory onc
 it. What it could not move then stayed: a partition whose other replicas were out of sync at that moment, or everything
 the controller had not come to before it lost its office. It now tries again with every heartbeat. A controller whose own
 disk failed kept its partitions too, as it sends itself no heartbeat; it now moves them to the other brokers. (#312)
+
+### Connections between brokers recover after a failed request
+
+- Over TCP one request at a time has a connection between two brokers. When one failed and gave the connection up, a
+  request that waited for its turn waited for good: a controller stopped sending that broker the metadata log until one of
+  the two was restarted. The waiting request is told now, and connects anew. (#283)
+- A connection that had died was handed out once more instead of the new one made in its place. (#278)
+- A follower checks that a fetch response answers the request it sent. (#283)
+- A controller that is deposed by a broker with a newer term waits an election timeout before it campaigns again. (#278)
+
+### Topic changes keep to the time the client allows
+
+`CreateTopics`, `CreatePartitions` and `DeleteTopics` waited for the next controller for as long as the connection lived.
+They answer `REQUEST_TIMED_OUT` after the request's `timeoutMs` now, as Kafka does; the change may still come about. (#283)
 
 ### <Grouped fix headline> (#issue, #issue)
 

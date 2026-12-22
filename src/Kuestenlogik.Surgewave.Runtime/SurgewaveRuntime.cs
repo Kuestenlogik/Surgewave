@@ -608,7 +608,11 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             shareStateTopicReplicationFactor: config.ShareStateTopicReplicationFactor,
             replicationBindAddress: config.ReplicationBindAddress,
             brokerSessionTimeoutMs: config.BrokerSessionTimeoutMs,
-            brokerMinFencedDwellMs: config.BrokerMinFencedDwellMs
+            brokerMinFencedDwellMs: config.BrokerMinFencedDwellMs,
+            raftIsolationTimeoutMs: config.RaftIsolationTimeoutMs,
+            raftVoterChangeTimeoutMs: config.RaftVoterChangeTimeoutMs,
+            raftConnectTimeoutMs: config.RaftConnectTimeoutMs,
+            raftRequestTimeoutMs: config.RaftRequestTimeoutMs
         );
 
         // #170 — an invalid configuration stops the runtime here rather than surfacing later as a
