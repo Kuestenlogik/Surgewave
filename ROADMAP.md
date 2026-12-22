@@ -34,9 +34,7 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
 - [#178](https://github.com/Kuestenlogik/Surgewave/issues/178) **Keep the licence assignment per project and check it in CI** `area:multi`
 - [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
-- [#192](https://github.com/Kuestenlogik/Surgewave/issues/192) **feat(streams): Streams groups v1 — StreamsGroupHeartbeat/Describe v1, API 93, AssignorName, MISSING_CLIENT_TAGS (KIP-1331, KIP-1357)** 
 - [#193](https://github.com/Kuestenlogik/Surgewave/issues/193) **feat(share-groups): share.version 2 dead-letter queue and the AlterOffsets epoch bump (KIP-1191, KAFKA-20910)** 
-- [#239](https://github.com/Kuestenlogik/Surgewave/issues/239) **chore(kafka): StreamsGroup RPCs are offered without a streams.version feature** 
 - [#258](https://github.com/Kuestenlogik/Surgewave/issues/258) **bug(clustering): __share_group_state is created again after a controller change** 
 - [#263](https://github.com/Kuestenlogik/Surgewave/issues/263) **feat(broker): a broker that falls behind its metadata log, or never gets a quorum — decide the behaviour** 
 - [#273](https://github.com/Kuestenlogik/Surgewave/issues/273) **feat(broker): separate advertised listeners for clients inside and outside the cluster network** 
@@ -47,8 +45,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#282](https://github.com/Kuestenlogik/Surgewave/issues/282) **bug(connect): the embedded Connect worker is usable on one broker of a cluster only** 
 - [#283](https://github.com/Kuestenlogik/Surgewave/issues/283) **bug(clustering): errors seen in cluster starts that were not traced** 
 - [#284](https://github.com/Kuestenlogik/Surgewave/issues/284) **bug(deploy): the Helm chart cannot enable TLS, and docs outside the deployment pages still describe the ports wrongly** 
-- [#286](https://github.com/Kuestenlogik/Surgewave/issues/286) **feat(groups): initial rebalance delay for a new group, and leftovers from the consumer-close investigation** 
-- [#288](https://github.com/Kuestenlogik/Surgewave/issues/288) **feat(kafka): answer a failed request with UNKNOWN_SERVER_ERROR instead of closing the connection** 
 - [#293](https://github.com/Kuestenlogik/Surgewave/issues/293) **bug(endpoints): listeners that ignore the address they are given** 
 - [#296](https://github.com/Kuestenlogik/Surgewave/issues/296) **feat(clustering): a starting broker knows its controller before startup returns, and the cluster fixture waits for every broker to know it** 
 - [#298](https://github.com/Kuestenlogik/Surgewave/issues/298) **feat(clustering): leftovers of the leaderless partition (#253)** 
@@ -66,8 +62,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#130](https://github.com/Kuestenlogik/Surgewave/issues/130) **chore(api): declare and enforce the public contract surface for the plugin ecosystem** 
 - [#244](https://github.com/Kuestenlogik/Surgewave/issues/244) **feat(clustering): gaps left by offline log directories (#162)** 
 - [#245](https://github.com/Kuestenlogik/Surgewave/issues/245) **feat(clustering): check the cluster id on Raft RPCs too (#203)** 
-- [#247](https://github.com/Kuestenlogik/Surgewave/issues/247) **docs(kafka): conformance page and KIP-951 leader hints** 
-- [#249](https://github.com/Kuestenlogik/Surgewave/issues/249) **bug(kafka): admin API gaps found behind kafka-topics --describe (#240)** 
 
 ### v0.10 — Multi-tenancy & data mesh
 
