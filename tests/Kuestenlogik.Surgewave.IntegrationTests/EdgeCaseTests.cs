@@ -189,6 +189,21 @@ public class EdgeCaseTests
             MessageMaxBytes = 10 * 1024 * 1024 // 10MB
         };
 
+        // A value of 1 MB and its key are more than a topic takes by default, as on Kafka.
+        using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = BrokerFixture.BootstrapServers }).Build())
+        {
+            await admin.CreateTopicsAsync(
+            [
+                new TopicSpecification
+                {
+                    Name = topic,
+                    NumPartitions = 1,
+                    ReplicationFactor = 1,
+                    Configs = new Dictionary<string, string> { ["max.message.bytes"] = "10485760" },
+                },
+            ]);
+        }
+
         using var producer = new ProducerBuilder<string, string>(producerConfig).Build();
 
         foreach (var size in messageSizes)
