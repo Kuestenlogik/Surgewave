@@ -5,7 +5,7 @@ namespace Kuestenlogik.Surgewave.Control.Services.Alerting;
 /// <summary>
 /// Server-side alerting engine: holds rules, channels and the alert history,
 /// evaluates rules against broker state and dispatches notifications. State is
-/// persisted on the Control host, so alerts fire without an open browser.
+/// persisted by Control, so alerts fire without an open browser.
 /// </summary>
 public interface IAlertingService
 {
@@ -22,8 +22,14 @@ public interface IAlertingService
     IReadOnlyList<NotificationChannel> GetChannels();
     IReadOnlyList<AlertEvent> GetEvents();
 
-    void SaveRules(IEnumerable<AlertRule> rules);
-    void SaveChannels(IEnumerable<NotificationChannel> channels);
+    /// <summary>Stores the rules; whether that worked.</summary>
+    /// <param name="rules">The rules as they were edited.</param>
+    /// <param name="loaded">The rules as they were before the edit. What somebody else has added or changed since is
+    /// kept then; without it the edited rules replace all.</param>
+    bool SaveRules(IEnumerable<AlertRule> rules, IEnumerable<AlertRule>? loaded = null);
+
+    /// <summary>Stores the channels, in the same way as <see cref="SaveRules"/>.</summary>
+    bool SaveChannels(IEnumerable<NotificationChannel> channels, IEnumerable<NotificationChannel>? loaded = null);
 
     bool Acknowledge(string eventId, string acknowledgedBy);
     int AcknowledgeAll(string acknowledgedBy);

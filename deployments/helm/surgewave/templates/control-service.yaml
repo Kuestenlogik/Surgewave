@@ -7,6 +7,10 @@ metadata:
     {{- include "surgewave.control.labels" . | nindent 4 }}
 spec:
   type: ClusterIP
+  {{- if gt (int .Values.control.replicaCount) 1 }}
+  # A page lives in the replica that made it.
+  sessionAffinity: ClientIP
+  {{- end }}
   selector:
     {{- include "surgewave.control.selectorLabels" . | nindent 4 }}
   ports:

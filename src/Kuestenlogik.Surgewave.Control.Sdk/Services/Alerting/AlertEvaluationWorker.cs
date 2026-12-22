@@ -18,18 +18,21 @@ public sealed class AlertEvaluationWorker : BackgroundService
     private readonly IAlertingService _alerting;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeSpan _interval;
+    private readonly IAlertEvaluationTurn? _turn;
     private readonly ILogger<AlertEvaluationWorker>? _logger;
 
     public AlertEvaluationWorker(
         IAlertingService alerting,
         IServiceScopeFactory scopeFactory,
         TimeSpan interval,
-        ILogger<AlertEvaluationWorker>? logger = null)
+        ILogger<AlertEvaluationWorker>? logger = null,
+        IAlertEvaluationTurn? turn = null)
     {
         _alerting = alerting;
         _scopeFactory = scopeFactory;
         _interval = interval;
         _logger = logger;
+        _turn = turn;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -41,7 +44,7 @@ public sealed class AlertEvaluationWorker : BackgroundService
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                if (!_alerting.HasRules)
+                if (!_alerting.HasRules || _turn is { IsMine: false })
                     continue;
 
                 try

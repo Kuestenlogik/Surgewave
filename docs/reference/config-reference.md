@@ -453,6 +453,19 @@ The [MCP server](../ai/mcp-server.md) of the broker.
 
 ---
 
+## Surgewave:SharedState (Surgewave Control)
+
+Settings of the Control UI, not of a broker. See [Several instances of Control](../operations/control.md).
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `BootstrapServers` | string | - | Client port of the brokers, `host:port` separated by commas. Unset, each instance keeps its state in files |
+| `Key` | string | - | Secret of at least 32 characters, the same for all instances; encrypts the topic. Required with `BootstrapServers` |
+| `Topic` | string | `__surgewave_control` | Compacted topic with one partition, created if it is missing |
+| `ReplicationFactor` | short | `1` | Replicas of the topic when it is created |
+
+---
+
 ## Surgewave:AutoTuning
 
 | Key | Type | Default | Description |

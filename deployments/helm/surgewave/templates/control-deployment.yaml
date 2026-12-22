@@ -35,6 +35,19 @@ spec:
             # UI speaks REST to the broker, which is on this port with and without TLS.
             - name: Broker__ApiUrl
               value: "{{ include "surgewave.httpScheme" . }}://{{ include "surgewave.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.broker.ports.grpc }}"
+            {{- if .Values.control.sharedState.enabled }}
+            - name: Surgewave__SharedState__BootstrapServers
+              value: "{{ include "surgewave.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.broker.ports.kafka }}"
+            - name: Surgewave__SharedState__Topic
+              value: {{ .Values.control.sharedState.topic | quote }}
+            - name: Surgewave__SharedState__ReplicationFactor
+              value: {{ .Values.broker.config.defaultReplicationFactor | quote }}
+            - name: Surgewave__SharedState__Key
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "control.sharedState.existingSecret names the Secret with the key of the shared state" .Values.control.sharedState.existingSecret }}
+                  key: key
+            {{- end }}
             {{- if and .Values.security.tls.http.enabled .Values.security.tls.caKey }}
             # .NET trusts the authorities of this file beside those of the image's /etc/ssl/certs.
             - name: SSL_CERT_FILE

@@ -4,5 +4,7 @@
   href: troubleshooting.md
 - name: Maintenance
   href: maintenance.md
+- name: Several Instances of Control
+  href: control.md
 - name: Backup & Recovery
   href: backup.md

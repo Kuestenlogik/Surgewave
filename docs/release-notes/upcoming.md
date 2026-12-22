@@ -415,6 +415,14 @@ be rebuilt for each release of the client. `Kuestenlogik.Surgewave.Schema.Regist
 keep their namespaces, and the client forwards them: an application that was compiled before keeps running, and it needs no new
 reference. See [.NET client](../clients/dotnet.md#using-a-client-in-a-library). (#115)
 
+### Several instances of Control share roles and alert rules
+
+With `Surgewave:SharedState` set, Control keeps its roles, assignments, alert rules, notification channels and alert history in a
+compacted topic of the brokers instead of two files on its host. All instances see a change at once, changes at the same time
+are both kept, and one instance evaluates the alert rules, so that nobody is notified twice. The topic is encrypted with a key
+you choose. The Helm chart has `control.sharedState` for it. Nothing changes for a single instance without the setting. See
+[Several instances of Control](../operations/control.md). (#67)
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1359,6 +1367,12 @@ kept with the slash escaped.
 
 `log.retention.ms` was accepted and did nothing: it sets the retention now, in whole hours. Removing an override left the
 overridden value in place until the restart; the configured one is back at once.
+
+### Saving alert rules no longer undoes somebody else's change
+
+The page *Alerts* wrote its whole list of rules or channels when it was saved, and with it took back what another user had added
+or changed since the page was opened. That is kept now. A list that could not be stored is reported instead of
+*Alert rules saved*. (#67)
 
 ### <Grouped fix headline> (#issue, #issue)
 

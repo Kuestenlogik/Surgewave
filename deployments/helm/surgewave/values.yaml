@@ -68,6 +68,13 @@ control:
     tag: ""
     pullPolicy: IfNotPresent
   port: 5050
+  # Roles and alert rules in a topic of the brokers instead of a file in the pod: for more than one
+  # replica, and to keep them when the pod is replaced.
+  sharedState:
+    enabled: false
+    # A Secret with the entry `key`: at least 32 characters, with which the topic is encrypted.
+    existingSecret: ""
+    topic: __surgewave_control
   resources:
     requests:
       cpu: "100m"
