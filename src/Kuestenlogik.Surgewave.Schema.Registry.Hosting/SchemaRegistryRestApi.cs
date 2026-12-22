@@ -30,7 +30,7 @@ public static class SchemaRegistryRestApi
         services.AddSingleton<SchemaStore>(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<SchemaStore>>();
-            return new SchemaStore(logger, config.DataPath);
+            return new SchemaStore(logger, config.DataPath, config.DefaultCompatibility);
         });
         services.AddSingleton<ISchemaStore>(sp => sp.GetRequiredService<SchemaStore>());
 

@@ -6,12 +6,12 @@ namespace Kuestenlogik.Surgewave.Schema.Registry;
 public sealed class SchemaRegistryConfig
 {
     /// <summary>
-    /// Path to store schema data.
+    /// The directory of the schemas. An empty one keeps them in memory only.
     /// </summary>
     public string DataPath { get; init; } = "./data/schemas";
 
     /// <summary>
-    /// Default compatibility mode for new subjects.
+    /// The global compatibility mode until one is set through the API.
     /// </summary>
     public CompatibilityMode DefaultCompatibility { get; init; } = CompatibilityMode.Backward;
 }
