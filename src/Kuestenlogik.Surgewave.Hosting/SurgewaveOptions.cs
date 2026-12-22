@@ -61,9 +61,19 @@ public sealed class SurgewaveOptions
 
     /// <summary>
     /// Data directory for logs, offsets, and state.
-    /// Default: "./surgewave-data".
+    /// Default: "./surgewave-data"; with <see cref="Storage"/> "Memory", unless a directory is named here, a temporary
+    /// one of the broker's own that is deleted when it stops.
     /// </summary>
-    public string DataDirectory { get; set; } = "./surgewave-data";
+    public string DataDirectory { get; set; } = DefaultDataDirectory;
+
+    private const string DefaultDataDirectory = "./surgewave-data";
+
+    /// <summary>
+    /// Whether the broker's directory is a temporary one of its own (#292): a broker with memory storage has nothing to
+    /// come back to, and in the default directory it met the cluster id of every other such broker started there.
+    /// </summary>
+    internal bool UsesTemporaryDirectory =>
+        GetStorageEngine() == StorageEngines.Memory && DataDirectory == DefaultDataDirectory;
 
     /// <summary>
     /// Storage backend to use. Default: "File".
