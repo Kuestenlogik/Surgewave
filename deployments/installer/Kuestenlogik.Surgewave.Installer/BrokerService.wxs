@@ -35,7 +35,7 @@
 
     <!-- The broker's configuration, which is the operator's once it is installed: an upgrade does not replace it, and
          removing Surgewave leaves it with the data. -->
-    <Component Id="BrokerConfigComponent" Directory="BrokerDir" Guid="B8C9D0E1-F2A3-4567-BCDE-678901234567" NeverOverwrite="yes" Permanent="yes">
+    <Component Id="BrokerConfigComponent" Directory="BrokerDir" Guid="3FEB2093-87A0-4B17-9CE6-2A6C35C15D3C" NeverOverwrite="yes" Permanent="yes">
       <File Id="AppSettings" Source="$(var.BrokerPublishDir)\appsettings.json" KeyPath="yes" />
     </Component>
   </Fragment>
