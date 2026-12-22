@@ -41,6 +41,10 @@ internal sealed class BrokerProcess : IAsyncDisposable
     private readonly TaskCompletionSource _appStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<int> _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    private readonly TaskCompletionSource _outputRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _openStreams = 2; // standard output and standard error
+    private ProcessGuard? _guard;
+
     private BrokerProcess(Process process, BrokerPorts ports)
     {
         _process = process;
@@ -153,17 +157,19 @@ internal sealed class BrokerProcess : IAsyncDisposable
         var broker = new BrokerProcess(new Process { StartInfo = psi, EnableRaisingEvents = true }, ports);
         broker._process.OutputDataReceived += (_, e) => broker.OnLine(e.Data);
         broker._process.ErrorDataReceived += (_, e) => broker.OnLine(e.Data);
-        broker._process.Exited += (_, _) => broker._exited.TrySetResult(broker._process.ExitCode);
+        broker._process.Exited += (_, _) => _ = broker.NoteExitAsync();
 
         try
         {
             Assert.True(broker._process.Start(), "Failed to start the broker process.");
+            broker._guard = ProcessGuard.Over(broker._process);
             broker._process.BeginOutputReadLine();
             broker._process.BeginErrorReadLine();
             return broker;
         }
         catch
         {
+            broker._guard?.Dispose();
             broker._process.Dispose();
             throw;
         }
@@ -230,9 +236,25 @@ internal sealed class BrokerProcess : IAsyncDisposable
     /// <summary>The broker output with a header, for a failure message.</summary>
     public string Dump() => "--- broker output ---\n" + Log;
 
+    // The exit is told once the output has been read to its end (#351): the process is gone before its last lines have
+    // come through the pipe, and a test that asks for them right after the exit did not find them. A child of the broker
+    // may hold the pipe open, hence the bound.
+    private async Task NoteExitAsync()
+    {
+        var exitCode = _process.ExitCode;
+        await Task.WhenAny(_outputRead.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+        _exited.TrySetResult(exitCode);
+    }
+
     private void OnLine(string? line)
     {
-        if (line is null) return;
+        if (line is null)
+        {
+            // The end of one of the two streams.
+            if (Interlocked.Decrement(ref _openStreams) == 0)
+                _outputRead.TrySetResult();
+            return;
+        }
         lock (_log)
         {
             _log.AppendLine(line);
@@ -330,6 +352,7 @@ internal sealed class BrokerProcess : IAsyncDisposable
         catch { /* best-effort teardown; never mask the test's own assertion */ }
         finally
         {
+            _guard?.Dispose();
             _process.Dispose();
         }
     }
