@@ -43,4 +43,8 @@ public sealed class ClusterStatePartitionLeadership : IPartitionLeadership
         var state = _clusterState.GetPartitionState(partition);
         return state is null || state.LeaderBrokerId < 0 ? null : new PartitionLeader(state.LeaderBrokerId, state.LeaderEpoch);
     }
+
+    /// <inheritdoc />
+    public BrokerEndpoint? EndpointOf(int brokerId)
+        => _clusterState.GetBroker(brokerId) is { } broker ? new BrokerEndpoint(broker.Host, broker.Port, broker.Rack) : null;
 }

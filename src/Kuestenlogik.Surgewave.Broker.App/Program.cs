@@ -780,7 +780,10 @@ builder.Services.AddSingleton(sp => new ConsumerGroupCoordinator(
     sp.GetRequiredService<LogManager>(),
     aclAuthorizer: null,
     observability: sp.GetService<Kuestenlogik.Surgewave.Core.Observability.SurgewaveBrokerObservability>(),
-    v2Coordinator: sp.GetRequiredService<Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator>()));
+    v2Coordinator: sp.GetRequiredService<Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator>())
+{
+    InitialRebalanceDelay = TimeSpan.FromMilliseconds(sp.GetRequiredService<BrokerConfig>().GroupInitialRebalanceDelayMs),
+});
 // Neutral contract (#59) resolves to the same singleton so the Kafka adapter (ConsumerGroupApiHandler)
 // depends only on Coordination, not the broker-internal coordinator type.
 builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupCoordinator>(

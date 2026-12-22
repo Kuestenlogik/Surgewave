@@ -198,6 +198,23 @@ Kafka's own `kafka-reassign-partitions.sh` executes, verifies and cancels agains
 Replication is not throttled: `ReassignmentThrottleBytesPerSec` was documented as if it were, and the documentation now
 says that it has no effect. See `docs/clustering/replication.md`.
 
+### A new consumer group waits for its members before the first assignment
+
+The first consumer of an empty group got every partition, and gave most of them back seconds later when the second one
+arrived. The broker now holds the first assignment for 3 seconds, as Kafka does (`group.initial.rebalance.delay.ms`), so
+consumers started together share it. Each further consumer extends the wait by as much, up to the group's rebalance
+timeout. A consumer that starts alone therefore gets its first records up to 3 seconds later than before.
+
+`GroupInitialRebalanceDelayMs` sets the delay, 0 turns it off. The embedded runtime keeps none unless
+`WithInitialRebalanceDelay` sets one. The classic protocol only; groups of the new protocol (KIP-848) are not affected.
+(#286)
+
+### A client is told where a partition's leader is
+
+A produce or fetch that reaches a broker that does not lead the partition was refused without a hint, and the client had
+to ask for the cluster's metadata before it could go on. The answer now names the leader, its epoch and its address
+(KIP-951), in Produce from v10, Fetch from v16 and the share-group requests. (#247)
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -705,6 +722,11 @@ metadata log from the front, and tells by it the data of a topic from that of a 
 
 A topic that was deleted with an earlier version may be listed again after the upgrade, without its records on the
 broker it was deleted from. Delete it once more.
+
+### A fetch of a topic that is not there is answered so
+
+A consumer that fetched a deleted topic got an empty answer without an error, and went on asking for good. It gets
+`UNKNOWN_TOPIC_OR_PARTITION`, or `UNKNOWN_TOPIC_ID` where it names the topic by its id, and refreshes its metadata. (#247)
 
 ### <Grouped fix headline> (#issue, #issue)
 

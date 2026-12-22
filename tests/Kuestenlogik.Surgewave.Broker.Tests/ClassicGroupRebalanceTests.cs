@@ -35,6 +35,82 @@ public sealed class ClassicGroupRebalanceTests
         Assert.Single(join.Members);
     }
 
+    // #286 — Kafka holds the first round of an empty group, so consumers started together share its first generation.
+    [Fact]
+    public async Task ConsumersThatStartTogetherShareTheFirstGeneration()
+    {
+        var coordinator = WithInitialDelay();
+        var firstJoin = coordinator.JoinGroupAsync(Command(string.Empty), _ct);
+        _time.Advance(InitialDelay / 2);
+        var secondJoin = coordinator.JoinGroupAsync(Command(string.Empty), _ct);
+
+        // The second one prolongs the wait by as much again, as others may be on their way.
+        _time.Advance(InitialDelay / 2);
+        Assert.False(firstJoin.IsCompleted);
+        _time.Advance(InitialDelay);
+
+        var first = await firstJoin;
+        var second = await secondJoin;
+        Assert.Equal((1, 1), (first.GenerationId, second.GenerationId));
+        Assert.Equal(2, first.Members.Count);
+    }
+
+    [Fact]
+    public async Task AMemberThatStaysAloneWaitsForTheInitialDelayOnce()
+    {
+        var coordinator = WithInitialDelay();
+        var join = coordinator.JoinGroupAsync(Command(string.Empty), _ct);
+        Assert.False(join.IsCompleted);
+        _time.Advance(InitialDelay);
+        var member = await join;
+        Assert.Single(member.Members);
+
+        // It is the wait of a group without members only: whoever rejoins a running one is answered at once.
+        Assert.Equal(2, (await coordinator.JoinGroupAsync(Command(member.MemberId), _ct)).GenerationId);
+
+        // Once everybody left, the next one starts it again.
+        coordinator.LeaveGroup(new LeaveGroupCommand { GroupId = Group, MemberId = member.MemberId, Members = [] });
+        Assert.False(coordinator.JoinGroupAsync(Command(string.Empty), _ct).IsCompleted);
+    }
+
+    [Fact]
+    public async Task MembersThatKeepComingDoNotProlongTheInitialDelayPastTheRebalanceTimeout()
+    {
+        var coordinator = WithInitialDelay();
+        var joins = new List<Task<JoinGroupResult>>();
+        for (var elapsed = TimeSpan.Zero; elapsed < TimeSpan.FromMilliseconds(RebalanceTimeoutMs); elapsed += InitialDelay / 2)
+        {
+            joins.Add(coordinator.JoinGroupAsync(Command(string.Empty), _ct));
+            Assert.All(joins, join => Assert.False(join.IsCompleted));
+            _time.Advance(InitialDelay / 2);
+        }
+
+        var joined = await Task.WhenAll(joins);
+        Assert.All(joined, join => Assert.Equal(1, join.GenerationId));
+        Assert.Equal(joins.Count, joined.Single(join => join.MemberId == join.LeaderId).Members.Count);
+    }
+
+    [Fact]
+    public async Task AMemberThatGoesAwayDuringTheInitialDelayDoesNotHoldTheOthersUp()
+    {
+        var coordinator = WithInitialDelay();
+        using var gone = new CancellationTokenSource();
+        var leaves = coordinator.JoinGroupAsync(Command(string.Empty), gone.Token);
+        var stays = coordinator.JoinGroupAsync(Command(string.Empty), _ct);
+        await gone.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => leaves);
+        Assert.False(stays.IsCompleted);
+
+        _time.Advance(InitialDelay);
+        _time.Advance(InitialDelay);
+        Assert.Single((await stays).Members);
+    }
+
+    private static readonly TimeSpan InitialDelay = TimeSpan.FromSeconds(3);
+
+    private ConsumerGroupCoordinator WithInitialDelay() =>
+        new(NullLogger<ConsumerGroupCoordinator>.Instance, timeProvider: _time) { InitialRebalanceDelay = InitialDelay };
+
     [Fact]
     public async Task ASecondMemberStartsARebalanceThatBothJoin()
     {

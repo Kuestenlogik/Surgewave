@@ -59,6 +59,9 @@ public sealed record SurgewaveRuntimeOptions
     /// </summary>
     public int MessageMaxBytes { get; init; } = MessageSizeLimit.Default;
 
+    /// <summary>How long the first members of a consumer group are waited for (#286); none by default.</summary>
+    public TimeSpan InitialRebalanceDelay { get; init; }
+
     // ==================== Storage Options ====================
 
     /// <summary>

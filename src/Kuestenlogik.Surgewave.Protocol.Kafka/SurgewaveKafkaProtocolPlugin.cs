@@ -177,9 +177,13 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             return handler;
         });
 
-        services.AddSingleton<IKafkaRequestHandler>(sp => new ShareGroupApiHandler(
-            sp.GetRequiredService<IShareGroupCoordinator>(),
-            sp.GetRequiredService<ILogger<ShareGroupApiHandler>>()));
+        services.AddSingleton<IKafkaRequestHandler>(sp =>
+        {
+            var handler = new ShareGroupApiHandler(
+                sp.GetRequiredService<IShareGroupCoordinator>(), sp.GetRequiredService<ILogger<ShareGroupApiHandler>>());
+            handler.SetPartitionLeadership(sp.GetService<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>());
+            return handler;
+        });
 
         services.AddSingleton<IKafkaRequestHandler>(sp => new TransactionApiHandler(
             sp.GetRequiredService<ITransactionCoordinator>(),

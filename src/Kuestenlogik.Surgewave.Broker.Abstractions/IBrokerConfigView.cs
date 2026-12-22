@@ -45,6 +45,9 @@ public interface IBrokerConfigView
     int MaxPartitionsPerCreateTopicsRequest { get; }
     int MinInSyncReplicas { get; }
 
+    // Consumer group settings
+    int GroupInitialRebalanceDelayMs { get; }
+
     // Replication settings
     int ReplicaLagTimeMaxMs { get; }
     long ReplicaLagMaxMessages { get; }

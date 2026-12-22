@@ -72,6 +72,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     private NativeGroupCoordinator? _nativeGroupCoordinator;
     private ConsumerGroupV2ApiHandler? _consumerGroupV2ApiHandler;
     private DataApiHandler? _dataApiHandler;
+    private ShareGroupApiHandler? _shareGroupApiHandler;
     // Kept so the inter-broker handler (registered after the broker is up) can share the same
     // coordinator instance for WriteTxnMarkers (#69). This runtime creates it, so this runtime
     // disposes it — the note that used to stand here said SurgewaveBroker owned it, which was
@@ -345,6 +346,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             BrokerId = _options.BrokerId,
             Rack = _options.Rack,
             MessageMaxBytes = _options.MessageMaxBytes,
+            GroupInitialRebalanceDelayMs = (int)_options.InitialRebalanceDelay.TotalMilliseconds,
             DataDirectory = _dataDirectory,
             AutoCreateTopics = _options.AutoCreateTopics,
             DefaultNumPartitions = _options.DefaultNumPartitions,
@@ -453,7 +455,10 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // in the classic state map.
         var consumerGroupCoordinator = new ConsumerGroupCoordinator(
             coordinatorLogger, _offsetStore,
-            v2Coordinator: consumerGroupV2Coordinator);
+            v2Coordinator: consumerGroupV2Coordinator)
+        {
+            InitialRebalanceDelay = TimeSpan.FromMilliseconds(config.GroupInitialRebalanceDelayMs),
+        };
         var streamsGroupCoordinator = new Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator(
             _loggerFactory.CreateLogger<Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator>(), _logManager);
         var producerStateManager = new ProducerStateManager(new ProducerIdBlocks(_options.BrokerId, _dataDirectory));
@@ -507,7 +512,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
                 // Transaction + share-group (KIP-932) APIs also route through the dispatcher now
                 // (broker fast-paths removed when the coordinators went protocol-neutral, #59).
                 new TransactionApiHandler(transactionCoordinator, _loggerFactory.CreateLogger<TransactionApiHandler>()),
-                new ShareGroupApiHandler(shareGroupCoordinator, _loggerFactory.CreateLogger<ShareGroupApiHandler>()),
+                _shareGroupApiHandler = new ShareGroupApiHandler(shareGroupCoordinator, _loggerFactory.CreateLogger<ShareGroupApiHandler>()),
                 // Advertised by ApiVersions like the rest, so they are answered here as in the broker host (#240).
                 new QuotaApiHandler(_quotaManager, _loggerFactory.CreateLogger<QuotaApiHandler>()),
                 new DelegationTokenApiHandler(
@@ -720,6 +725,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // a runtime without clustering never calls this, and its produce path is unchanged.
         var partitionLeadership = new ClusterStatePartitionLeadership(_clusterState, clusteringConfig.BrokerId);
         _dataApiHandler?.SetPartitionLeadership(partitionLeadership);
+        _shareGroupApiHandler?.SetPartitionLeadership(partitionLeadership);
 
         // The native path is this product's default and gets the same refusal — checking
         // only the Kafka compatibility surface would protect the wrong one. It lives on

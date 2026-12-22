@@ -629,8 +629,8 @@ public sealed class LogManager : IDisposable
     /// </summary>
     public string? ResolveTopicId(Guid topicId)
     {
-        _topicIdToName.TryGetValue(topicId, out var topicName);
-        return topicName;
+        // A broker that hosts no replica of the topic knows it from the cluster alone.
+        return _topicIdToName.TryGetValue(topicId, out var topicName) ? topicName : _topicCreator?.KnownTopic(topicId)?.Name;
     }
 
     /// <summary>

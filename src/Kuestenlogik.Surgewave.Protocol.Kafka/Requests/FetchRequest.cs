@@ -289,7 +289,7 @@ public sealed class FetchResponse : KafkaResponse
     /// Broker endpoint information for direct connections (v16+ tagged field).
     /// Allows clients to connect directly to partition leaders.
     /// </summary>
-    public List<NodeEndpoint>? NodeEndpoints { get; init; }
+    public List<NodeEndpoint>? NodeEndpoints { get; set; }
 
     /// <summary>
     /// Read a Fetch response the way a client receives it (#236). <paramref name="body"/> is

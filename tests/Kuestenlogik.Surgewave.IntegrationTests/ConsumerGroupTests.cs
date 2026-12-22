@@ -169,94 +169,62 @@ public class ConsumerGroupTests
     }
 
     /// <summary>
-    /// Test that consumer leaving group triggers rebalancing.
+    /// The consumer that stays when the other leaves reads what is written to the other's partitions from then on.
     /// </summary>
-    [Fact]
+    [Fact(Timeout = 120_000)]
     public async Task ConsumerLeaving_TriggersRebalance()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var ct = TestContext.Current.CancellationToken;
         var topic = $"leave-rebalance-test-{Guid.NewGuid():N}";
         var groupId = $"leave-group-{Guid.NewGuid():N}";
-        var messageCount = 50;
 
-        await ProduceMessages(topic, messageCount);
-        _output.WriteLine($"Produced {messageCount} messages");
-
-        // Start two consumers
-        var config1 = CreateConsumerConfig(groupId, "consumer-1");
-        var config2 = CreateConsumerConfig(groupId, "consumer-2");
-
-        var consumer1Partitions = new List<TopicPartition>();
-        var consumer2Partitions = new List<TopicPartition>();
-        var consumer2ReassignedPartitions = new List<TopicPartition>();
-
-        using var consumer1 = new ConsumerBuilder<string, string>(config1)
-            .SetPartitionsAssignedHandler((c, p) =>
-            {
-                consumer1Partitions.AddRange(p);
-                _output.WriteLine($"Consumer 1 assigned: {string.Join(", ", p)}");
-            })
-            .Build();
-
-        using var consumer2 = new ConsumerBuilder<string, string>(config2)
-            .SetPartitionsAssignedHandler((c, p) =>
-            {
-                if (consumer2Partitions.Count > 0)
-                {
-                    consumer2ReassignedPartitions.AddRange(p);
-                    _output.WriteLine($"Consumer 2 reassigned (after leave): {string.Join(", ", p)}");
-                }
-                else
-                {
-                    consumer2Partitions.AddRange(p);
-                    _output.WriteLine($"Consumer 2 initial assignment: {string.Join(", ", p)}");
-                }
-            })
-            .Build();
-
-        consumer1.Subscribe(topic);
-        consumer2.Subscribe(topic);
-
-        // Wait for both consumers to get assignments
-        var assigned1 = await TestWaitHelpers.WaitForConsumerAssignmentAsync(consumer1, minPartitionCount: 1, ct: cts.Token, output: _output);
-        var assigned2 = await TestWaitHelpers.WaitForConsumerAssignmentAsync(consumer2, minPartitionCount: 1, ct: cts.Token, output: _output);
-        _output.WriteLine($"Consumer 1 assigned: {assigned1}, Consumer 2 assigned: {assigned2}");
-
-        // Consume a few messages with both
-        for (int i = 0; i < 5; i++)
+        using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = BrokerFixture.BootstrapServers }).Build())
         {
-            consumer1.Consume(TimeSpan.FromMilliseconds(100));
-            consumer2.Consume(TimeSpan.FromMilliseconds(100));
+            await admin.CreateTopicsAsync([new Confluent.Kafka.Admin.TopicSpecification { Name = topic, NumPartitions = 4, ReplicationFactor = 1 }]);
         }
 
-        var initialConsumer1Partitions = consumer1Partitions.Count;
-        var initialConsumer2Partitions = consumer2Partitions.Count;
+        using var leaving = new ConsumerBuilder<string, string>(CreateConsumerConfig(groupId, "consumer-1")).Build();
+        using var staying = new ConsumerBuilder<string, string>(CreateConsumerConfig(groupId, "consumer-2")).Build();
+        leaving.Subscribe(topic);
+        staying.Subscribe(topic);
 
-        _output.WriteLine($"Initial: Consumer1 has {initialConsumer1Partitions}, Consumer2 has {initialConsumer2Partitions} partitions");
+        // Both are driven until the group is settled: a consumer closed with a rebalance event unserved can stay in
+        // Close() for good, see ConsumerCloseExtensions.
+        var split = ClientDrive.Until(
+            () =>
+            {
+                leaving.Consume(TimeSpan.FromMilliseconds(50));
+                staying.Consume(TimeSpan.FromMilliseconds(50));
+                return leaving.Assignment.Count == 2 && staying.Assignment.Count == 2
+                    && !leaving.Assignment.Intersect(staying.Assignment).Any();
+            },
+            TimeSpan.FromSeconds(60), ct);
+        Assert.True(split,
+            $"the consumers did not split the partitions: [{string.Join(",", leaving.Assignment)}] and [{string.Join(",", staying.Assignment)}]");
+        var given = leaving.Assignment.Select(p => p.Partition.Value).ToHashSet();
 
-        // Close consumer1 - should trigger rebalance
-        consumer1.CloseWithinBound();
-        _output.WriteLine("Consumer 1 closed");
+        leaving.CloseWithinBound();
 
-        // Wait for consumer 2 to get reassigned all partitions
-        // After consumer 1 leaves, consumer 2 should get all partitions
-        var reassigned = await TestWaitHelpers.WaitForConsumerAssignmentAsync(
-            consumer2,
-            minPartitionCount: initialConsumer1Partitions + initialConsumer2Partitions,
-            ct: cts.Token,
-            output: _output);
-        _output.WriteLine($"Consumer 2 reassignment after leave: {reassigned}");
-
-        // Consumer 2 should continue consuming
-        for (int i = 0; i < 10; i++)
+        using (var producer = new ProducerBuilder<string, string>(new ProducerConfig { BootstrapServers = BrokerFixture.BootstrapServers }).Build())
         {
-            consumer2.Consume(TimeSpan.FromMilliseconds(200));
+            foreach (var partition in given)
+                await producer.ProduceAsync(new TopicPartition(topic, partition), new Message<string, string> { Key = "k", Value = $"to {partition}" }, ct);
         }
 
-        consumer2.CloseWithinBound();
+        var read = new HashSet<int>();
+        var readAll = ClientDrive.Until(
+            () =>
+            {
+                if (staying.Consume(TimeSpan.FromMilliseconds(100)) is { IsPartitionEOF: false } record)
+                    read.Add(record.Partition.Value);
+                return read.IsSupersetOf(given);
+            },
+            TimeSpan.FromSeconds(60), ct);
+        Assert.True(readAll,
+            $"the consumer that stayed read partitions [{string.Join(",", read)}] of [{string.Join(",", given)}] and holds [{string.Join(",", staying.Assignment)}]");
+        Assert.Equal(4, staying.Assignment.Count);
 
-        // Consumer 2 should have been reassigned more partitions
-        _output.WriteLine($"Consumer 2 final partitions after rebalance: {consumer2ReassignedPartitions.Count}");
+        staying.CloseWithinBound();
     }
 
     /// <summary>

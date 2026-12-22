@@ -136,6 +136,92 @@ public sealed class KafkaClusterTopicWithoutLocalReplicaTests : IDisposable
         Assert.Null(_logManager.GetTopicMetadata(Topic));
     }
 
+    // #247, KIP-951 — the answer names the leader and where it is, so the client goes there without asking for the
+    // metadata first; from the versions on that have the fields.
+    [Theory]
+    [InlineData((short)9, false)]
+    [InlineData((short)10, true)]
+    public async Task ARefusedProduceNamesTheLeader(short version, bool named)
+    {
+        var response = Assert.IsType<ProduceResponse>(await _handler.HandleAsync(
+            new ProduceRequest
+            {
+                ApiKey = ApiKey.Produce, ApiVersion = version, CorrelationId = 1, ClientId = "no-replica-test", RequiredAcks = 1, TimeoutMs = 30_000,
+                TopicData =
+                [
+                    new ProduceRequest.TopicProduceData
+                    {
+                        Name = Topic,
+                        PartitionData =
+                        [
+                            new ProduceRequest.PartitionProduceData { Index = 0, Records = Batch() },
+                            new ProduceRequest.PartitionProduceData { Index = 1, Records = Batch() },
+                        ],
+                    },
+                ],
+            },
+            Context(),
+            TestContext.Current.CancellationToken));
+
+        Assert.All(response.Responses[0].PartitionResponses, partition =>
+        {
+            Assert.Equal(ErrorCode.NotLeaderForPartition, partition.ErrorCode);
+            Assert.Equal(named ? "1 since 7" : null, partition.CurrentLeader is { } leader ? $"{leader.LeaderId} since {leader.LeaderEpoch}" : null);
+        });
+        AssertEndpoints(named, response.NodeEndpoints);
+    }
+
+    [Theory]
+    [InlineData((short)12, false)]
+    [InlineData((short)16, true)]
+    public async Task ARefusedFetchNamesTheLeader(short version, bool named)
+    {
+        var response = await FetchAsync(version, new FetchRequest.FetchTopic
+        {
+            Topic = Topic,
+            Partitions = [new FetchRequest.FetchPartition { Partition = 0, FetchOffset = 0, MaxBytes = 1024 }],
+        });
+
+        var partition = Assert.Single(response.Responses[0].Partitions);
+        Assert.Equal(ErrorCode.NotLeaderForPartition, partition.ErrorCode);
+        Assert.Equal(named ? "1 since 7" : null, partition.CurrentLeader is { } leader ? $"{leader.LeaderId} since {leader.LeaderEpoch}" : null);
+        AssertEndpoints(named, response.NodeEndpoints);
+    }
+
+    // A topic that was deleted: a consumer that is told nothing goes on asking for it.
+    [Fact]
+    public async Task AFetchOfATopicThatIsNotThereIsAnsweredSo()
+    {
+        _handler.SetPartitionLeadership(null);
+
+        var byName = await FetchAsync(12, new FetchRequest.FetchTopic
+        {
+            Topic = "nobody-has-it",
+            Partitions = [new FetchRequest.FetchPartition { Partition = 0, FetchOffset = 0, MaxBytes = 1024 }],
+        });
+        var byId = await FetchAsync(16, new FetchRequest.FetchTopic
+        {
+            TopicId = Guid.NewGuid(),
+            Partitions = [new FetchRequest.FetchPartition { Partition = 0, FetchOffset = 0, MaxBytes = 1024 }],
+        });
+
+        Assert.Equal(ErrorCode.UnknownTopicOrPartition, Assert.Single(byName.Responses[0].Partitions).ErrorCode);
+        Assert.Equal(ErrorCode.UnknownTopicId, Assert.Single(byId.Responses[0].Partitions).ErrorCode);
+    }
+
+    private static void AssertEndpoints(bool named, List<NodeEndpoint>? endpoints)
+        => Assert.Equal(named ? [(1, "broker-1", 9192, "rack-a")] : [], (endpoints ?? []).Select(e => (e.NodeId, e.Host, e.Port, e.Rack)));
+
+    private async Task<FetchResponse> FetchAsync(short version, FetchRequest.FetchTopic topic)
+        => Assert.IsType<FetchResponse>(await _handler.HandleAsync(
+            new FetchRequest
+            {
+                ApiKey = ApiKey.Fetch, ApiVersion = version, CorrelationId = 2, ClientId = "no-replica-test",
+                ReplicaId = -1, MaxWaitMs = 0, MinBytes = 1, MaxBytes = 1024 * 1024, Topics = [topic],
+            },
+            Context(),
+            TestContext.Current.CancellationToken));
+
     private static RequestContext Context() => new() { ConnectionState = new ConnectionState("no-replica-test"), ClientId = "no-replica-test" };
 
     private static ReadOnlyMemory<byte> Batch()
@@ -158,7 +244,9 @@ public sealed class KafkaClusterTopicWithoutLocalReplicaTests : IDisposable
     {
         public bool IsNotLedHere(TopicPartition partition) => true;
 
-        public PartitionLeader? LeaderOf(TopicPartition partition) => new PartitionLeader(1, 0);
+        public PartitionLeader? LeaderOf(TopicPartition partition) => new PartitionLeader(1, 7);
+
+        public BrokerEndpoint? EndpointOf(int brokerId) => brokerId == 1 ? new BrokerEndpoint("broker-1", 9192, "rack-a") : null;
     }
 
     /// <summary>The cluster's creator for a topic it already has: it refuses, as the metadata log does.</summary>

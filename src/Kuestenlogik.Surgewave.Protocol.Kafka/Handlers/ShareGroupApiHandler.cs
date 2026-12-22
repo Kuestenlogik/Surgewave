@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Broker.Abstractions.Routing;
 using Kuestenlogik.Surgewave.Coordination.ShareGroups;
 using Kuestenlogik.Surgewave.Protocol.Kafka;
 using Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
@@ -37,6 +38,14 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
         _coordinator = coordinator;
         _logger = logger;
     }
+
+    private IPartitionLeadership? _leadership;
+
+    /// <summary>
+    /// Supplies where the leaders are that a share consumer is sent to (KIP-951, #247). A setter as for
+    /// <see cref="DataApiHandler.SetPartitionLeadership"/>: the embedded runtime makes the handler before its cluster.
+    /// </summary>
+    public void SetPartitionLeadership(IPartitionLeadership? leadership) => _leadership = leadership;
 
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
@@ -233,8 +242,9 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
         return result;
     }
 
-    private static ShareFetchResponse ToShareFetchResponse(ShareFetchResult result, ShareFetchRequest r)
+    private ShareFetchResponse ToShareFetchResponse(ShareFetchResult result, ShareFetchRequest r)
     {
+        var leaders = new LeaderEndpoints(_leadership);
         var responses = new List<ShareFetchResponse.ShareFetchableTopicResponse>(result.Responses.Count);
         foreach (var t in result.Responses)
         {
@@ -251,6 +261,8 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
                         DeliveryCount = ar.DeliveryCount,
                     });
                 }
+                if (p.CurrentLeader.LeaderId >= 0 && p.Status == ShareGroupErrorStatus.NotLeaderOrFollower)
+                    leaders.Add(p.CurrentLeader.LeaderId);
                 partitions.Add(new ShareFetchResponse.PartitionData
                 {
                     PartitionIndex = p.PartitionIndex,
@@ -270,7 +282,10 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
             ApiVersion = r.ApiVersion,
             ErrorCode = ToErrorCode(result.Status),
             Responses = responses,
-            NodeEndpoints = [],
+            NodeEndpoints = leaders.As(static (id, endpoint) => new ShareFetchResponse.NodeEndpoint
+            {
+                NodeId = id, Host = endpoint.Host, Port = endpoint.Port, Rack = endpoint.Rack,
+            }),
         };
     }
 
@@ -305,14 +320,17 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
         return result;
     }
 
-    private static ShareAcknowledgeResponse ToShareAcknowledgeResponse(ShareAcknowledgeResult result, ShareAcknowledgeRequest r)
+    private ShareAcknowledgeResponse ToShareAcknowledgeResponse(ShareAcknowledgeResult result, ShareAcknowledgeRequest r)
     {
+        var leaders = new LeaderEndpoints(_leadership);
         var responses = new List<ShareAcknowledgeResponse.ShareAcknowledgeTopicResponse>(result.Responses.Count);
         foreach (var t in result.Responses)
         {
             var partitions = new List<ShareAcknowledgeResponse.PartitionData>(t.Partitions.Count);
             foreach (var p in t.Partitions)
             {
+                if (p.CurrentLeader.LeaderId >= 0 && p.Status == ShareGroupErrorStatus.NotLeaderOrFollower)
+                    leaders.Add(p.CurrentLeader.LeaderId);
                 partitions.Add(new ShareAcknowledgeResponse.PartitionData
                 {
                     PartitionIndex = p.PartitionIndex,
@@ -329,7 +347,10 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
             ApiVersion = r.ApiVersion,
             ErrorCode = ToErrorCode(result.Status),
             Responses = responses,
-            NodeEndpoints = [],
+            NodeEndpoints = leaders.As(static (id, endpoint) => new ShareAcknowledgeResponse.NodeEndpoint
+            {
+                NodeId = id, Host = endpoint.Host, Port = endpoint.Port, Rack = endpoint.Rack,
+            }),
         };
     }
 
