@@ -218,6 +218,7 @@ for scenario in "${scenarios[@]}"; do
     echo "== $scenario"
     case "$scenario" in
         ready) run_ready ;;
+        outside) run_outside ;;
         delete-one) run_delete_one ;;
         delete-all) run_delete_all ;;
         rolling-restart) run_rolling_restart ;;
