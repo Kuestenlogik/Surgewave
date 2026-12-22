@@ -575,6 +575,13 @@ transaction then committed. It is now answered `UNSTABLE_OFFSET_COMMIT`, on whic
 protocol FetchOffset can ask for the same, and TxnOffsetCommit can carry the member and its generation, so that the
 offsets of a member the group has replaced are refused.
 
+### Connect sources with `ExactlyOnceSupport` write in their transaction (#44)
+
+The records of a source task were written by an ordinary producer, and the transaction around them held nothing: a
+consumer of committed records saw a batch that had failed halfway. They are part of the transaction now. A batch
+whose transaction fails is written again until it is committed, where it was dropped before; with a dead letter queue
+it goes there after `DlqMaxRetries` attempts. A record that names its partition is written there.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

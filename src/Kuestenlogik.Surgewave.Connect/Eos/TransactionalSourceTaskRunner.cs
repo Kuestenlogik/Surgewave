@@ -10,7 +10,7 @@ namespace Kuestenlogik.Surgewave.Connect.Eos;
 
 /// <summary>
 /// Runs a source connector task with exactly-once semantics (EOS).
-/// Uses transactional producers to ensure each message is produced exactly once.
+/// Each batch the task hands out is one transaction: a consumer of committed records gets all of it, once.
 /// </summary>
 public sealed class TransactionalSourceTaskRunner : ITaskRunner
 {
@@ -24,6 +24,9 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
     private readonly ISurgewaveClient _surgewaveClient;
     private readonly ConnectWorkerServices _services;
     private readonly string _transactionalId;
+    private readonly Dictionary<string, int> _partitionCounts = [];
+    private TransactionBuilder? _transaction;
+    private int _withoutKey;
     private Task? _runLoop;
     private CancellationTokenSource? _cts;
     private volatile bool _isPaused;
@@ -152,26 +155,6 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
             return;
         }
 
-        // Initialize the transactional producer
-        TransactionBuilder? txnBuilder = null;
-        try
-        {
-            txnBuilder = await nativeClient.Transactions
-                .BeginTransaction(_transactionalId)
-                .WithTimeout(TimeSpan.FromMilliseconds(_workerConfig.TransactionTimeoutMs))
-                .InitAsync(cancellationToken);
-
-            _logger.LogDebug("Initialized transactional producer for {TxnId}", _transactionalId);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to initialize transactional producer for {TxnId}", _transactionalId);
-            State = TaskRunnerState.Failed;
-            return;
-        }
-
-        await using var producer = _surgewaveClient.CreateProducer<byte[]?, byte[]>();
-
         while (!cancellationToken.IsCancellationRequested)
         {
             try
@@ -185,129 +168,8 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
                     continue;
                 }
 
-                // Collect topics and partitions for this batch
-                var topicsToPartitions = new Dictionary<string, List<int>>();
-                var recordsWithMetadata = new List<(SourceRecord Record, RecordMetadata? Metadata)>();
-
-                // Begin transaction for this batch
-                // Note: We re-initialize for each batch to get fresh producer ID if needed
-                // In production, you might want to reuse the transaction builder
-                txnBuilder = await nativeClient.Transactions
-                    .BeginTransaction(_transactionalId)
-                    .WithTimeout(TimeSpan.FromMilliseconds(_workerConfig.TransactionTimeoutMs))
-                    .InitAsync(cancellationToken);
-
-                try
-                {
-                    // Produce all records
-                    foreach (var record in records)
-                    {
-                        var headers = record.Headers != null
-                            ? new Dictionary<string, byte[]>(record.Headers) as IReadOnlyDictionary<string, byte[]>
-                            : null;
-
-                        var result = await producer.ProduceAsync(
-                            record.Topic,
-                            record.Key,
-                            record.Value,
-                            headers,
-                            cancellationToken);
-
-                        // Track partition for AddPartitionsToTxn
-                        if (!topicsToPartitions.TryGetValue(result.Topic, out var partitions))
-                        {
-                            partitions = [];
-                            topicsToPartitions[result.Topic] = partitions;
-                        }
-                        if (!partitions.Contains(result.Partition))
-                        {
-                            partitions.Add(result.Partition);
-                        }
-
-                        var metadata = new RecordMetadata
-                        {
-                            Topic = result.Topic,
-                            Partition = result.Partition,
-                            Offset = result.Offset,
-                            Timestamp = result.Timestamp
-                        };
-                        recordsWithMetadata.Add((record, metadata));
-                    }
-
-                    // Add partitions to transaction
-                    if (topicsToPartitions.Count > 0)
-                    {
-                        var addResult = await txnBuilder.AddPartitionsAsync(topicsToPartitions, cancellationToken);
-
-                        // Check for errors
-                        foreach (var (topic, partitionResults) in addResult)
-                        {
-                            foreach (var partResult in partitionResults)
-                            {
-                                if (partResult.ErrorCode != SurgewaveErrorCode.None)
-                                {
-                                    throw new InvalidOperationException(
-                                        $"Failed to add partition {topic}-{partResult.Partition} to transaction: {partResult.ErrorCode}");
-                                }
-                            }
-                        }
-                    }
-
-                    // Commit the transaction
-                    var commitResult = await txnBuilder.CommitAsync(cancellationToken);
-                    if (commitResult != SurgewaveErrorCode.None)
-                    {
-                        throw new InvalidOperationException($"Failed to commit transaction: {commitResult}");
-                    }
-
-                    _logger.LogDebug(
-                        "Committed transaction for {Count} records in {Connector}/{TaskId}",
-                        records.Count, _connectorName, TaskId);
-
-                    // Notify task of successful commits
-                    foreach (var (record, metadata) in recordsWithMetadata)
-                    {
-                        if (metadata != null)
-                        {
-                            _task.CommitRecord(record, metadata);
-                        }
-                    }
-
-                    await _task.CommitAsync(cancellationToken);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _logger.LogWarning(ex,
-                        "Transaction failed for {Connector}/{TaskId}, aborting",
-                        _connectorName, TaskId);
-
-                    try
-                    {
-                        var abortResult = await txnBuilder.AbortAsync(cancellationToken);
-                        if (abortResult != SurgewaveErrorCode.None)
-                        {
-                            _logger.LogWarning(
-                                "Failed to abort transaction for {TxnId}: {Error}",
-                                _transactionalId, abortResult);
-                        }
-                    }
-                    catch (Exception abortEx)
-                    {
-                        _logger.LogWarning(abortEx, "Error aborting transaction for {TxnId}", _transactionalId);
-                    }
-
-                    // Route to DLQ if enabled
-                    if (_dlqHandler != null)
-                    {
-                        foreach (var record in records)
-                        {
-                            await _dlqHandler.HandleSourceRecordErrorAsync(record, ex, 1, cancellationToken);
-                        }
-                    }
-
-                    // Delay before retry
-                    await Task.Delay(_workerConfig.DlqRetryBackoffMs, cancellationToken);
-                }
+                await WriteBatchAsync(nativeClient, records, cancellationToken);
+                await _task.CommitAsync(cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -319,6 +181,95 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
                 State = TaskRunnerState.Failed;
                 await Task.Delay(5000, cancellationToken);
             }
+        }
+    }
+
+    // The task hands a batch out once, so one whose transaction fails is written again, in another. Only a dead letter
+    // queue lets the task go on without it.
+    private async Task WriteBatchAsync(SurgewaveNativeClient client, IReadOnlyList<SourceRecord> records, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                _transaction ??= await client.Transactions
+                    .BeginTransaction(_transactionalId)
+                    .WithTimeout(TimeSpan.FromMilliseconds(_workerConfig.TransactionTimeoutMs))
+                    .InitAsync(cancellationToken);
+
+                var written = new List<(SourceRecord Record, RecordMetadata Metadata)>(records.Count);
+                foreach (var record in records)
+                    written.Add((record, await WriteAsync(client, _transaction, record, cancellationToken)));
+
+                var committed = await _transaction.CommitAsync(cancellationToken);
+                if (committed != SurgewaveErrorCode.None)
+                    throw new InvalidOperationException($"Failed to commit transaction: {committed}");
+
+                _logger.LogDebug("Committed transaction for {Count} records in {Connector}/{TaskId}",
+                    records.Count, _connectorName, TaskId);
+                foreach (var (record, metadata) in written)
+                    _task.CommitRecord(record, metadata);
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Transaction failed for {Connector}/{TaskId} in attempt {Attempt}, aborting",
+                    _connectorName, TaskId, attempt);
+                await AbortAsync(cancellationToken);
+
+                if (_dlqHandler != null && attempt > _workerConfig.DlqMaxRetries)
+                {
+                    foreach (var record in records)
+                        await _dlqHandler.HandleSourceRecordErrorAsync(record, ex, attempt, cancellationToken);
+                    return;
+                }
+
+                await Task.Delay(_workerConfig.DlqRetryBackoffMs, cancellationToken);
+            }
+        }
+    }
+
+    private async Task<RecordMetadata> WriteAsync(
+        SurgewaveNativeClient client, TransactionBuilder transaction, SourceRecord record, CancellationToken cancellationToken)
+    {
+        var partition = record.Partition ?? await ChoosePartitionAsync(client, record, cancellationToken);
+        var headers = record.Headers is null ? null : new Dictionary<string, byte[]>(record.Headers);
+        var offset = await transaction.SendAsync(record.Topic, partition, record.Key, record.Value, headers, cancellationToken);
+        return new RecordMetadata { Topic = record.Topic, Partition = partition, Offset = offset, Timestamp = DateTimeOffset.UtcNow };
+    }
+
+    private async Task<int> ChoosePartitionAsync(SurgewaveNativeClient client, SourceRecord record, CancellationToken cancellationToken)
+    {
+        if (!_partitionCounts.TryGetValue(record.Topic, out var count))
+        {
+            // Asking for an offset creates the topic, if the broker creates topics by itself.
+            await client.Messaging.GetEarliestOffsetAsync(record.Topic, 0, cancellationToken);
+            count = (await client.Topics.DescribeAsync(record.Topic, cancellationToken)).PartitionCount;
+            _partitionCounts[record.Topic] = count;
+        }
+
+        return record.Key is { Length: > 0 } key
+            ? Partitioner.ByKey.SelectPartition(key, count)
+            : (int)((uint)_withoutKey++ % (uint)count);
+    }
+
+    private async Task AbortAsync(CancellationToken cancellationToken)
+    {
+        var transaction = _transaction;
+        _transaction = null; // the next one gets an epoch of its own, whatever became of this one
+        _partitionCounts.Clear();
+        if (transaction is null)
+            return;
+
+        try
+        {
+            var aborted = await transaction.AbortAsync(cancellationToken);
+            if (aborted != SurgewaveErrorCode.None)
+                _logger.LogWarning("Failed to abort transaction for {TxnId}: {Error}", _transactionalId, aborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Error aborting transaction for {TxnId}", _transactionalId);
         }
     }
 
