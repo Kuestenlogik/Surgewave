@@ -104,7 +104,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
             {
                 var tsKey = new byte[8];
                 BinaryPrimitives.WriteInt64BigEndian(tsKey, maxTimestamp);
-                txn.Put(tsDb, tsKey, keyBuffer);
+                txn.Put(tsDb, tsKey, keyBuffer, PutOptions.NoOverwrite);
 
                 if (maxTimestamp > _maxTimestamp)
                 {

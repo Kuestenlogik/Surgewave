@@ -2,6 +2,7 @@ using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage.Engine;
 using Kuestenlogik.Surgewave.Storage.Engine.FileSystem;
+using Kuestenlogik.Surgewave.Storage.Engine.Memory;
 using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 
@@ -194,6 +195,40 @@ public class DeleteRecordsTests : IDisposable
         Assert.Null(result);
 
         logManager.Dispose();
+    }
+
+    [Fact]
+    public async Task ATimestampLookupFindsNoDeletedRecord()
+    {
+        using var log = new PartitionLog(
+            _testDirectory, new TopicPartition { Topic = "test-topic", Partition = 0 }, FileLogSegmentFactory.Create());
+        for (var i = 0; i < 3; i++)
+            await log.AppendBatchAsync(TestRecordBatch.Create(i * 2, 2, timestampMs: 1000 + i), TestContext.Current.CancellationToken);
+        Assert.Equal(0, log.FindOffsetByTimestamp(1000));
+
+        // One segment holds them all, so the deleted records are still in it and in its index.
+        log.DeleteRecordsToOffset(3);
+
+        Assert.Equal(3, log.FindOffsetByTimestamp(1000));
+        Assert.Equal(3, log.FindOffsetByTimestamp(1001));
+        Assert.Equal(4, log.FindOffsetByTimestamp(1002));
+
+        log.DeleteRecordsToOffset(6);
+        Assert.Null(log.FindOffsetByTimestamp(1000));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATimestampLookupFindsTheFirstOfSeveralBatchesOfOneMillisecond(bool inMemory)
+    {
+        using var log = new PartitionLog(
+            _testDirectory, new TopicPartition { Topic = "test-topic", Partition = 0 },
+            inMemory ? new MemoryLogSegmentFactory() : FileLogSegmentFactory.Create());
+        for (var i = 0; i < 3; i++)
+            await log.AppendBatchAsync(TestRecordBatch.Create(i, 1, timestampMs: 1000), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, log.FindOffsetByTimestamp(1000));
     }
 
     [Fact]

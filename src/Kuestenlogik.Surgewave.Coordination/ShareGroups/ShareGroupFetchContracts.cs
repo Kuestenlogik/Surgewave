@@ -31,6 +31,10 @@ public sealed record ShareFetchCommand
 {
     public required string? GroupId { get; init; }
     public required string? MemberId { get; init; }
+
+    /// <summary>
+    /// The most records the fetch brings, over all its partitions; 0 brings none and only applies the acknowledgements.
+    /// </summary>
     public required int MaxRecords { get; init; }
 
     /// <summary>
