@@ -1,9 +1,10 @@
 using System.Collections.Concurrent;
 using Kuestenlogik.Surgewave.Client;
+using Kuestenlogik.Surgewave.Client.Consumer;
 using Kuestenlogik.Surgewave.Client.Native;
+using Kuestenlogik.Surgewave.Client.Native.Commands;
 using Kuestenlogik.Surgewave.Transport;
 using Microsoft.Extensions.Logging;
-using TopicInfo = Kuestenlogik.Surgewave.Client.Native.Operations.Topics.TopicInfo;
 
 namespace Kuestenlogik.Surgewave.Streams.Runtime;
 
@@ -12,10 +13,10 @@ namespace Kuestenlogik.Surgewave.Streams.Runtime;
 /// Manages subscription, polling, and offset tracking for stream tasks.
 ///
 /// Connects lazily to the broker configured in <see cref="StreamsConfig.BootstrapServers"/>
-/// via the Surgewave native protocol on the first <see cref="PollAsync"/>. All partitions
-/// of the subscribed topics are self-assigned to this instance (single-instance semantics);
-/// cross-instance rebalancing via the broker's group coordinator is a follow-up.
-/// Offsets are committed to the consumer group named after <see cref="StreamsConfig.ApplicationId"/>.
+/// via the Surgewave native protocol on the first <see cref="PollAsync"/>. The instances of an
+/// application form the consumer group named after <see cref="StreamsConfig.ApplicationId"/>, which
+/// shares the partitions of the subscribed topics out to them and holds their offsets. When an
+/// instance comes or goes, only the partitions that change hands are revoked and assigned.
 ///
 /// When <see cref="SimulateAssignment"/> is used (testing/standalone mode) no broker
 /// connection is established and the consumer behaves purely in-memory.
@@ -23,6 +24,12 @@ namespace Kuestenlogik.Surgewave.Streams.Runtime;
 internal sealed class StreamsConsumer : IDisposable
 {
     private const int DefaultFetchMaxBytes = 1024 * 1024;
+
+    // How long the group waits in a rebalance for an instance that is still processing, as Kafka's consumer has it.
+    private const int RebalanceTimeoutMs = 300_000;
+
+    // How long the last commit and the goodbye to the group may hold up a close.
+    private static readonly TimeSpan FarewellLimit = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan InitialReconnectBackoff = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxReconnectBackoff = TimeSpan.FromSeconds(30);
 
@@ -33,7 +40,19 @@ internal sealed class StreamsConsumer : IDisposable
     private readonly ConcurrentDictionary<TopicPartition, long> _committedOffsets = new();
     private readonly ConcurrentDictionary<TopicPartition, long> _highWatermarks = new();
     private readonly ConcurrentDictionary<TopicPartition, byte> _pausedPartitions = new();
-    private readonly HashSet<string> _discoveredTopics = [];
+
+    // Up to where records have been processed, which is what is committed; _currentOffsets is up to where they have
+    // been fetched.
+    private readonly ConcurrentDictionary<TopicPartition, long> _processedOffsets = new();
+
+    private readonly ConsumerGroupMembership _group;
+
+    // The join in progress. It goes on when the poll that began it runs into its timeout: it takes as long as the
+    // slowest instance.
+    private Task<List<(string Topic, int Partition)>>? _joining;
+    private bool _joined;
+    private readonly CancellationTokenSource _disposing = new();
+    private long _lastCommitTick = Environment.TickCount64;
     private readonly object _clientLock = new();
 
     private SurgewaveNativeClient? _client;
@@ -46,20 +65,24 @@ internal sealed class StreamsConsumer : IDisposable
     public event Action<IEnumerable<TopicPartition>>? PartitionsAssigned;
     public event Action<IEnumerable<TopicPartition>>? PartitionsRevoked;
 
+    /// <summary>
+    /// Awaited before offsets are committed on behalf of a rebalance or the commit interval: has the records that
+    /// <see cref="PollAsync"/> handed out finished, and what they changed in the state stores flushed.
+    /// </summary>
+    public Func<CancellationToken, Task>? FinishProcessing { get; set; }
+
     public IReadOnlyList<TopicPartition> Assignment => _currentOffsets.Keys.ToList();
 
     public StreamsConsumer(StreamsConfig config, ILogger logger)
     {
         _config = config;
         _logger = logger;
+        _group = new ConsumerGroupMembership(
+            () => _client ?? throw new InvalidOperationException("Not connected"),
+            config.ApplicationId, $"{config.ApplicationId}-streams",
+            config.SessionTimeoutMs, RebalanceTimeoutMs, config.HeartbeatIntervalMs,
+            new StreamsAssignor().Assign);
     }
-
-    /// <summary>
-    /// The member id used for broker-side offset commits. The native group coordinator
-    /// auto-creates the group on commit and does not validate member/generation for
-    /// simple (non-rebalancing) offset storage.
-    /// </summary>
-    private string GroupMemberId => $"{_config.ApplicationId}-streams";
 
     /// <summary>
     /// Subscribes to a list of topics.
@@ -68,7 +91,7 @@ internal sealed class StreamsConsumer : IDisposable
     {
         _subscribedTopics.Clear();
         _subscribedTopics.AddRange(topics);
-        _discoveredTopics.Clear();
+        _joined = false;
         _logger.LogInformation("Subscribed to topics: {Topics}", string.Join(", ", _subscribedTopics));
     }
 
@@ -93,9 +116,11 @@ internal sealed class StreamsConsumer : IDisposable
             return [];
         }
 
-        await MaybeDiscoverPartitionsAsync(client, cancellationToken).ConfigureAwait(false);
+        await MaybeCommitAsync(cancellationToken).ConfigureAwait(false);
 
-        var records = await FetchAssignedAsync(client, deadline, cancellationToken).ConfigureAwait(false);
+        var records = await EnsureAssignedAsync(client, deadline, cancellationToken).ConfigureAwait(false)
+            ? await FetchAssignedAsync(client, deadline, cancellationToken).ConfigureAwait(false)
+            : [];
 
         if (records.Count == 0)
         {
@@ -113,6 +138,7 @@ internal sealed class StreamsConsumer : IDisposable
     public void Seek(TopicPartition partition, long offset)
     {
         _currentOffsets[partition] = offset;
+        _processedOffsets[partition] = offset;
         _logger.LogDebug("Seeking {Topic}-{Partition} to offset {Offset}",
             partition.Topic, partition.Partition, offset);
     }
@@ -134,42 +160,75 @@ internal sealed class StreamsConsumer : IDisposable
     }
 
     /// <summary>
-    /// Commits offsets asynchronously to the consumer group named after the ApplicationId.
+    /// Notes that every record before <paramref name="nextOffset"/> has been processed.
+    /// </summary>
+    public void MarkProcessed(TopicPartition partition, long nextOffset)
+    {
+        // Not for a partition that has been revoked in the meantime.
+        if (_processedOffsets.TryGetValue(partition, out var processed))
+            _processedOffsets.TryUpdate(partition, nextOffset, processed);
+    }
+
+    private async Task MaybeCommitAsync(CancellationToken cancellationToken)
+    {
+        if (Environment.TickCount64 - _lastCommitTick < _config.CommitIntervalMs)
+            return;
+        _lastCommitTick = Environment.TickCount64;
+
+        if (FinishProcessing is not null)
+            await FinishProcessing(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Logged. What is not committed now is the next time, or is processed again.
+        }
+    }
+
+    /// <summary>
+    /// Commits the offsets of what has been processed to the consumer group named after the ApplicationId.
     /// Without a broker connection (test mode) only the in-memory tracking is updated.
     /// </summary>
-    public async Task CommitAsync()
+    public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
         var client = _simulatedMode ? null : _client;
         var count = 0;
 
-        foreach (var (partition, offset) in _currentOffsets)
+        foreach (var (partition, offset) in _processedOffsets)
         {
+            if (_committedOffsets.TryGetValue(partition, out var committed) && committed == offset)
+                continue;
+
             if (client != null)
-            {
-                try
-                {
-                    await client.Groups.CommitOffsetAsync(
-                        _config.ApplicationId,
-                        GroupMemberId,
-                        generationId: 0,
-                        partition.Topic,
-                        partition.Partition,
-                        offset).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _logger.LogError(ex, "Failed to commit offset {Offset} for {Topic}-{Partition} to group {GroupId}",
-                        offset, partition.Topic, partition.Partition, _config.ApplicationId);
-                    HandleClientFailure(ex);
-                    throw;
-                }
-            }
+                await CommitAsync(client, partition, offset, cancellationToken).ConfigureAwait(false);
 
             _committedOffsets[partition] = offset;
             count++;
         }
 
         _logger.LogDebug("Committed offsets for {Count} partitions", count);
+    }
+
+    private async Task CommitAsync(
+        SurgewaveNativeClient client, TopicPartition partition, long offset, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await client.Groups.CommitOffsetAsync(
+                _config.ApplicationId, _group.MemberId ?? "", _group.Generation,
+                partition.Topic, partition.Partition, offset, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Failed to commit offset {Offset} for {Topic}-{Partition} to group {GroupId}",
+                offset, partition.Topic, partition.Partition, _config.ApplicationId);
+            if (ex is not (ProtocolException or SurgewaveProtocolException))
+                HandleClientFailure(ex);
+            throw;
+        }
     }
 
     /// <summary>
@@ -182,28 +241,11 @@ internal sealed class StreamsConsumer : IDisposable
         foreach (var (partition, offset) in offsets)
         {
             if (client != null)
-            {
-                try
-                {
-                    client.Groups.CommitOffsetAsync(
-                        _config.ApplicationId,
-                        GroupMemberId,
-                        generationId: 0,
-                        partition.Topic,
-                        partition.Partition,
-                        offset).GetAwaiter().GetResult();
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _logger.LogError(ex, "Failed to commit offset {Offset} for {Topic}-{Partition} to group {GroupId}",
-                        offset, partition.Topic, partition.Partition, _config.ApplicationId);
-                    HandleClientFailure(ex);
-                    throw;
-                }
-            }
+                CommitAsync(client, partition, offset, CancellationToken.None).GetAwaiter().GetResult();
 
             _committedOffsets[partition] = offset;
             _currentOffsets[partition] = offset;
+            _processedOffsets[partition] = offset;
         }
     }
 
@@ -300,6 +342,7 @@ internal sealed class StreamsConsumer : IDisposable
         foreach (var partition in partitionList)
         {
             _currentOffsets[partition] = 0;
+            _processedOffsets[partition] = 0;
         }
         PartitionsAssigned?.Invoke(partitionList);
     }
@@ -309,12 +352,52 @@ internal sealed class StreamsConsumer : IDisposable
     /// </summary>
     public void SimulateRevocation(IEnumerable<TopicPartition> partitions)
     {
-        var partitionList = partitions.ToList();
-        foreach (var partition in partitionList)
+        Revoke([.. partitions]);
+    }
+
+    private void Revoke(List<TopicPartition> partitions)
+    {
+        PartitionsRevoked?.Invoke(partitions);
+        foreach (var partition in partitions)
         {
             _currentOffsets.TryRemove(partition, out _);
+            _processedOffsets.TryRemove(partition, out _);
+            _committedOffsets.TryRemove(partition, out _);
+            _highWatermarks.TryRemove(partition, out _);
         }
-        PartitionsRevoked?.Invoke(partitionList);
+    }
+
+    /// <summary>
+    /// Commits what has been processed, leaves the group, so that the other instances take the partitions over at once,
+    /// and disposes the consumer.
+    /// </summary>
+    public async Task CloseAsync()
+    {
+        if (_disposed)
+            return;
+
+        await _disposing.CancelAsync().ConfigureAwait(false);
+        if (_joining is { } joining)
+            await ((Task)joining).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await _group.DisposeAsync().ConfigureAwait(false);
+
+        if (_client is { } client && !_simulatedMode)
+        {
+            // Without an answer the session runs out, and what is not committed is processed again.
+            using var limit = new CancellationTokenSource(FarewellLimit);
+            try
+            {
+                if (!_group.Dropped)
+                    await CommitAsync(limit.Token).ConfigureAwait(false);
+                await _group.LeaveAsync(client, limit.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "StreamsConsumer could not say goodbye to group {GroupId}", _config.ApplicationId);
+            }
+        }
+
+        Dispose();
     }
 
     public void Dispose()
@@ -330,6 +413,9 @@ internal sealed class StreamsConsumer : IDisposable
             _client = null;
         }
 
+        _disposing.Cancel();
+        _group.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
         if (client != null)
         {
             try
@@ -342,8 +428,10 @@ internal sealed class StreamsConsumer : IDisposable
             }
         }
 
+        _disposing.Dispose();
         _subscribedTopics.Clear();
         _currentOffsets.Clear();
+        _processedOffsets.Clear();
         _committedOffsets.Clear();
         _highWatermarks.Clear();
         _pausedPartitions.Clear();
@@ -415,99 +503,113 @@ internal sealed class StreamsConsumer : IDisposable
     }
 
     /// <summary>
-    /// Discovers partitions for subscribed topics that are not yet assigned and
-    /// self-assigns all of them (single-instance semantics). Start offsets come from
-    /// the committed offsets of the group (ApplicationId) if present, otherwise from
-    /// AutoOffsetReset ("earliest" → log start, "latest" → high watermark).
-    /// Topics that do not exist yet are retried on subsequent polls.
+    /// Sees to it that this instance has the partitions the group gives it, and says whether it has: false while the
+    /// group rebalances, or the broker cannot be reached.
     /// </summary>
-    private async Task MaybeDiscoverPartitionsAsync(SurgewaveNativeClient client, CancellationToken cancellationToken)
+    private async Task<bool> EnsureAssignedAsync(SurgewaveNativeClient client, long deadline, CancellationToken cancellationToken)
     {
-        if (_simulatedMode || _subscribedTopics.Count == 0)
-            return;
+        if (_subscribedTopics.Count == 0 || (_joining is null && _joined && !_group.RejoinDue))
+            return true;
 
-        var missing = _subscribedTopics.Where(t => !_discoveredTopics.Contains(t)).ToList();
-        if (missing.Count == 0)
-            return;
-
-        List<TopicInfo> topicInfos;
         try
         {
-            // Trigger broker-side auto-creation for topics that don't exist yet
-            // (same mechanism as SurgewaveConsumer: ListOffsets auto-creates).
-            foreach (var topic in missing)
+            if (_joining is null)
             {
-                try
-                {
-                    await client.Messaging.GetEarliestOffsetAsync(topic, 0, cancellationToken).ConfigureAwait(false);
-                }
-                catch (ProtocolException)
-                {
-                    // Auto-creation disabled — the topic may appear later; retried on next poll.
-                }
+                await PrepareToRejoinAsync(cancellationToken).ConfigureAwait(false);
+                _joining = JoinAsync(client, [.. _subscribedTopics], _disposing.Token);
             }
 
-            topicInfos = await client.Topics.ListAsync(cancellationToken).ConfigureAwait(false);
+            var joining = _joining;
+            var remaining = TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64));
+            List<(string Topic, int Partition)> partitions;
+            try
+            {
+                partitions = await joining.WaitAsync(remaining, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException) when (!joining.IsFaulted)
+            {
+                return false;
+            }
+            finally
+            {
+                if (joining.IsCompleted)
+                    _joining = null;
+            }
+
+            await TakeOverAsync(client, [.. partitions.Select(p => new TopicPartition(p.Topic, p.Partition))], cancellationToken)
+                .ConfigureAwait(false);
+            _joined = true;
+            return true;
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            throw;
-        }
-        catch (Exception ex)
-        {
+            _joined = false;
             HandleClientFailure(ex);
+            return false;
+        }
+    }
+
+    // Whoever gets a partition of this instance goes on where it stopped.
+    private async Task PrepareToRejoinAsync(CancellationToken cancellationToken)
+    {
+        if (_currentOffsets.IsEmpty)
+            return;
+
+        if (FinishProcessing is not null)
+            await FinishProcessing(cancellationToken).ConfigureAwait(false);
+
+        if (_group.Dropped)
+        {
+            // The others have taken the partitions over, and may be ahead by now.
+            Revoke([.. _currentOffsets.Keys]);
             return;
         }
 
-        var assigned = new List<TopicPartition>();
+        await CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
 
-        foreach (var topic in missing)
+    private async Task<List<(string Topic, int Partition)>> JoinAsync(
+        SurgewaveNativeClient client, List<string> topics, CancellationToken cancellationToken)
+    {
+        // Trigger broker-side auto-creation for topics that don't exist yet
+        // (same mechanism as SurgewaveConsumer: ListOffsets auto-creates).
+        foreach (var topic in topics)
         {
-            var info = topicInfos.FirstOrDefault(t => t.Name == topic);
-            if (info == null)
-            {
-                _logger.LogDebug("Topic {Topic} not found on broker yet; will retry discovery", topic);
-                continue;
-            }
-
-            // Resolve all partition start offsets first so a mid-topic failure
-            // does not leave a half-assigned topic behind.
-            var resolved = new List<(TopicPartition Tp, long Offset)>(info.PartitionCount);
             try
             {
-                for (var partition = 0; partition < info.PartitionCount; partition++)
-                {
-                    var tp = new TopicPartition(topic, partition);
-                    var startOffset = await ResolveStartOffsetAsync(client, tp, cancellationToken).ConfigureAwait(false);
-                    resolved.Add((tp, startOffset));
-                }
+                await client.Messaging.GetEarliestOffsetAsync(topic, 0, cancellationToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (Exception ex) when (ex is ProtocolException or SurgewaveProtocolException)
             {
-                throw;
+                // Auto-creation disabled; the topic may appear later, and the group is joined again then.
             }
-            catch (Exception ex)
-            {
-                HandleClientFailure(ex);
-                break;
-            }
-
-            foreach (var (tp, offset) in resolved)
-            {
-                _currentOffsets[tp] = offset;
-                assigned.Add(tp);
-            }
-            _discoveredTopics.Add(topic);
         }
+
+        return await _group.JoinAsync(client, topics, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task TakeOverAsync(SurgewaveNativeClient client, HashSet<TopicPartition> partitions, CancellationToken cancellationToken)
+    {
+        var assigned = new List<(TopicPartition Partition, long Offset)>();
+        foreach (var partition in partitions.Where(p => !_currentOffsets.ContainsKey(p)))
+            assigned.Add((partition, await ResolveStartOffsetAsync(client, partition, cancellationToken).ConfigureAwait(false)));
+
+        var revoked = _currentOffsets.Keys.Where(p => !partitions.Contains(p)).ToList();
+        if (revoked.Count > 0)
+            Revoke(revoked);
+
+        foreach (var (partition, offset) in assigned)
+        {
+            _currentOffsets[partition] = offset;
+            _processedOffsets[partition] = offset;
+        }
+
+        _logger.LogInformation(
+            "Group {GroupId} generation {Generation}: {Count} partition(s), {Assigned} new, {Revoked} given up",
+            _config.ApplicationId, _group.Generation, partitions.Count, assigned.Count, revoked.Count);
 
         if (assigned.Count > 0)
-        {
-            _logger.LogInformation(
-                "Self-assigned {Count} partition(s) (single-instance mode): {Partitions}",
-                assigned.Count,
-                string.Join(", ", assigned.Select(p => $"{p.Topic}-{p.Partition}")));
-            PartitionsAssigned?.Invoke(assigned);
-        }
+            PartitionsAssigned?.Invoke(assigned.Select(a => a.Partition).ToList());
     }
 
     /// <summary>

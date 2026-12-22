@@ -325,13 +325,29 @@ var config = new StreamsConfig
 {
     ApplicationId = "my-streams-app",
     BootstrapServers = "localhost:9092",
-    DefaultKeySerde = Serdes.String(),
-    DefaultValueSerde = Serdes.String(),
+    NumStreamThreads = 2,
     StateDir = "/var/surgewave/streams",
-    CommitIntervalMs = 1000,
-    CacheMaxBytesBuffering = 10 * 1024 * 1024
+    CommitIntervalMs = 1000
 };
 ```
+
+## Running Several Instances
+
+Instances started with the same `ApplicationId` share the partitions of the source topics. They form the consumer group
+of that name, and the broker moves partitions when an instance starts, closes or goes silent:
+
+- Partitions with the same number stay together over all source topics, so that a join finds both of its sides in one
+  instance. Join topics with the same number of partitions.
+- Only partitions that change hands are taken from an instance. It finishes the records it has, flushes its state
+  stores and commits first, and the new owner goes on from there.
+- An instance that does not close properly is missed after `SessionTimeoutMs` (45 seconds by default; it gives a sign of
+  life every `HeartbeatIntervalMs`, 3 seconds). Its partitions are then processed from the last commit, so records since
+  then are processed again: `CommitIntervalMs` bounds how many.
+- An instance beyond the number of partitions has nothing to do and waits as a spare.
+- A topic that is created later, or gets more partitions, is shared out too.
+
+An instance keeps the state of the partitions it processes to itself. State does **not** move with a partition: the new
+owner builds it up from the records it reads.
 
 ## Foreign Key Table-Table Joins
 

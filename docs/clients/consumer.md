@@ -195,6 +195,13 @@ var consumer = new SurgewaveConsumer<string, string>(options =>
 await consumer.SubscribeAsync(cancellationToken, "topic1", "topic2");
 ```
 
+The broker shares the partitions out once every member of the group has joined. A `ConsumeAsync` with a timeout returns
+`null` while that goes on, and the next call goes on with the same join. A member without a partition, in a group with
+more members than partitions, waits for one. Keep calling `ConsumeAsync`: the consumer joins again from there when a
+member comes or goes, and commits its offsets first with `EnableAutoCommit`. A member that has not been heard of for
+`SessionTimeoutMs`, or that has not joined again within `MaxPollIntervalMs`, is dropped and its partitions go to the
+others.
+
 ### Rebalancing Events
 
 Handle partition assignment changes using events:

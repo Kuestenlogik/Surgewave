@@ -1,7 +1,14 @@
 using Kuestenlogik.Surgewave.Broker.Coordination;
 using Kuestenlogik.Surgewave.Core;
 using Kuestenlogik.Surgewave.Broker.Native.Coordination;
+using Kuestenlogik.Surgewave.Coordination.Consumer;
 using Microsoft.Extensions.Logging;
+using DeleteGroupResult = Kuestenlogik.Surgewave.Broker.Native.Coordination.DeleteGroupResult;
+using DescribeGroupResult = Kuestenlogik.Surgewave.Broker.Native.Coordination.DescribeGroupResult;
+using JoinGroupMemberInfo = Kuestenlogik.Surgewave.Broker.Native.Coordination.JoinGroupMemberInfo;
+using JoinGroupResult = Kuestenlogik.Surgewave.Broker.Native.Coordination.JoinGroupResult;
+using LeaveGroupResult = Kuestenlogik.Surgewave.Broker.Native.Coordination.LeaveGroupResult;
+using SyncGroupResult = Kuestenlogik.Surgewave.Broker.Native.Coordination.SyncGroupResult;
 
 namespace Kuestenlogik.Surgewave.Broker.Native;
 
@@ -15,13 +22,21 @@ public sealed class NativeGroupCoordinator
     // The offsets every group commits, in __consumer_offsets (#205); in memory without a store.
     private readonly OffsetStore _offsetStore;
     private readonly SubscriptionManager _subscriptionManager = new();
-    private readonly Dictionary<string, NativeConsumerGroup> _groups = new();
+
+    // Membership and rebalancing are the same as for groups of the Kafka protocol, in groups of their own: a join
+    // round that waits for every member, a sync that waits for the leader's assignment, a session that runs out (#42).
+    private readonly ConsumerGroupCoordinator _groups;
+
+    // Groups known only by a commit: nobody has joined them.
+    private readonly HashSet<string> _memberless = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
 
-    public NativeGroupCoordinator(ILogger<NativeGroupCoordinator> logger, OffsetStore? offsetStore = null)
+    public NativeGroupCoordinator(
+        ILogger<NativeGroupCoordinator> logger, OffsetStore? offsetStore = null, TimeProvider? timeProvider = null)
     {
         _logger = logger;
         _offsetStore = offsetStore ?? OffsetStore.InMemory();
+        _groups = new ConsumerGroupCoordinator(logger, timeProvider: timeProvider);
     }
 
     /// <summary>
@@ -29,114 +44,11 @@ public sealed class NativeGroupCoordinator
     /// </summary>
     public SubscriptionManager SubscriptionManager => _subscriptionManager;
 
-    public JoinGroupResult JoinGroup(
-        string groupId,
-        string? memberId,
-        string? groupInstanceId,
-        string clientId,
-        string protocolType,
-        int sessionTimeoutMs,
-        int rebalanceTimeoutMs,
-        List<GroupProtocol> protocols)
-    {
-        lock (_lock)
-        {
-            _logger.LogDebug("JoinGroup request: groupId={GroupId}, memberId={MemberId}, clientId={ClientId}",
-                groupId, memberId, clientId);
-
-            if (!_groups.TryGetValue(groupId, out var group))
-            {
-                group = new NativeConsumerGroup
-                {
-                    GroupId = groupId,
-                    GenerationId = 1,
-                    ProtocolType = protocolType,
-                    ProtocolName = protocols.FirstOrDefault()?.Name ?? "range",
-                    State = GroupState.Empty
-                };
-                _groups[groupId] = group;
-                _logger.LogInformation("Created new consumer group: {GroupId}", groupId);
-            }
-
-            // Clean up stale members
-            var sessionTimeout = TimeSpan.FromMilliseconds(sessionTimeoutMs > 0 ? sessionTimeoutMs : 10000);
-            var now = DateTime.UtcNow;
-            var staleMembers = group.Members
-                .Where(kvp => now - kvp.Value.LastHeartbeat > sessionTimeout)
-                .Select(kvp => kvp.Key)
-                .ToList();
-
-            foreach (var staleMember in staleMembers)
-            {
-                group.Members.Remove(staleMember);
-                _logger.LogDebug("Removed stale member {MemberId} from group {GroupId}", staleMember, groupId);
-            }
-
-            if (staleMembers.Count > 0)
-            {
-                group.GenerationId++;
-                group.State = group.Members.Count > 0 ? GroupState.PreparingRebalance : GroupState.Empty;
-            }
-
-            // Generate member ID if empty
-            var actualMemberId = string.IsNullOrEmpty(memberId)
-                ? $"{clientId}-{Guid.NewGuid()}"
-                : memberId;
-
-            // Add or update member
-            if (!group.Members.TryGetValue(actualMemberId, out var member))
-            {
-                member = new NativeGroupMember
-                {
-                    MemberId = actualMemberId,
-                    GroupInstanceId = groupInstanceId,
-                    ClientId = clientId,
-                    Metadata = protocols.FirstOrDefault()?.Metadata ?? Array.Empty<byte>()
-                };
-                group.Members[actualMemberId] = member;
-                _logger.LogDebug("Added member {MemberId} to group {GroupId}", actualMemberId, groupId);
-            }
-            else
-            {
-                member.Metadata = protocols.FirstOrDefault()?.Metadata ?? Array.Empty<byte>();
-            }
-
-            member.LastHeartbeat = DateTime.UtcNow;
-
-            // Update group state
-            group.State = GroupState.PreparingRebalance;
-
-            // First member becomes the leader
-            var leaderId = group.Members.Keys.First();
-            var isLeader = actualMemberId == leaderId;
-
-            // Prepare member list (only for leader)
-            var members = isLeader
-                ? group.Members.Values.Select(m => new JoinGroupMemberInfo
-                {
-                    MemberId = m.MemberId,
-                    GroupInstanceId = m.GroupInstanceId,
-                    Metadata = m.Metadata
-                }).ToList()
-                : new List<JoinGroupMemberInfo>();
-
-            return new JoinGroupResult
-            {
-                ErrorCode = 0,
-                GenerationId = group.GenerationId,
-                ProtocolName = group.ProtocolName,
-                LeaderId = leaderId,
-                MemberId = actualMemberId,
-                Members = members
-            };
-        }
-    }
-
     /// <summary>
-    /// JoinGroup with subscription type support. For non-Standard types, the subscription
-    /// manager handles consumer admission (e.g., rejecting second consumer for Exclusive).
+    /// Joins the group and waits until every member has: the answer names the generation, and to the leader the
+    /// members. A member that does not come back holds the round up until its session or the rebalance timeout runs out.
     /// </summary>
-    public JoinGroupResult JoinGroup(
+    public async Task<JoinGroupResult> JoinGroupAsync(
         string groupId,
         string? memberId,
         string? groupInstanceId,
@@ -145,42 +57,74 @@ public sealed class NativeGroupCoordinator
         int sessionTimeoutMs,
         int rebalanceTimeoutMs,
         List<GroupProtocol> protocols,
-        SubscriptionType subscriptionType)
+        CancellationToken cancellationToken = default)
     {
-        if (subscriptionType == SubscriptionType.Standard)
+        var joined = await _groups.JoinGroupAsync(new Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupCommand
         {
-            return JoinGroup(groupId, memberId, groupInstanceId, clientId, protocolType,
-                sessionTimeoutMs, rebalanceTimeoutMs, protocols);
-        }
+            GroupId = groupId,
+            MemberId = memberId ?? "",
+            TakesUnknownMemberId = true,
+            ClientId = clientId,
+            GroupInstanceId = groupInstanceId,
+            ProtocolType = protocolType,
+            SessionTimeoutMs = sessionTimeoutMs,
+            RebalanceTimeoutMs = rebalanceTimeoutMs,
+            Protocols = [.. protocols.Select(p => new GroupJoinProtocol(p.Name, p.Metadata))],
+        }, cancellationToken).ConfigureAwait(false);
 
-        // Generate member ID early so we can use it for subscription check
-        var actualMemberId = string.IsNullOrEmpty(memberId)
-            ? $"{clientId}-{Guid.NewGuid()}"
-            : memberId;
-
-        // Check subscription admission before modifying group state
-        var subResult = _subscriptionManager.Subscribe(groupId, subscriptionType, actualMemberId);
-        if (subResult.ErrorCode != 0)
+        return new JoinGroupResult
         {
-            _logger.LogDebug(
-                "Subscription rejected for {MemberId} on group {GroupId}: {Error}",
-                actualMemberId, groupId, subResult.ErrorMessage);
-
-            return new JoinGroupResult
+            ErrorCode = ToNativeErrorCode(joined.Status),
+            GenerationId = joined.GenerationId,
+            ProtocolName = joined.ProtocolName,
+            LeaderId = joined.LeaderId,
+            MemberId = joined.MemberId,
+            Members = [.. joined.Members.Select(m => new JoinGroupMemberInfo
             {
-                ErrorCode = (ushort)subResult.ErrorCode,
-                MemberId = actualMemberId,
-                Members = []
-            };
-        }
-
-        // Proceed with normal group join using the pre-generated member ID
-        return JoinGroup(groupId, actualMemberId, groupInstanceId, clientId, protocolType,
-            sessionTimeoutMs, rebalanceTimeoutMs, protocols);
+                MemberId = m.MemberId,
+                GroupInstanceId = m.GroupInstanceId,
+                Metadata = m.Metadata
+            })],
+        };
     }
 
     /// <summary>
-    /// Handle consumer disconnect by notifying the subscription manager for failover processing.
+    /// Join a consumer group with a specific subscription type.
+    /// The subscription type determines how messages are dispatched and how many consumers can join.
+    /// </summary>
+    public async Task<JoinGroupResult> JoinGroupAsync(
+        string groupId,
+        string? memberId,
+        string? groupInstanceId,
+        string clientId,
+        string protocolType,
+        int sessionTimeoutMs,
+        int rebalanceTimeoutMs,
+        List<GroupProtocol> protocols,
+        SubscriptionType subscriptionType,
+        CancellationToken cancellationToken = default)
+    {
+        if (subscriptionType != SubscriptionType.Standard)
+        {
+            // The subscription is admitted or refused by member, so the id is given out before the group is joined.
+            if (string.IsNullOrEmpty(memberId))
+                memberId = $"{clientId}-{Guid.NewGuid()}";
+
+            var admitted = _subscriptionManager.Subscribe(groupId, subscriptionType, memberId);
+            if (admitted.ErrorCode != 0)
+            {
+                _logger.LogDebug("Subscription rejected for {MemberId} on group {GroupId}: {Error}",
+                    memberId, groupId, admitted.ErrorMessage);
+                return new JoinGroupResult { ErrorCode = (ushort)admitted.ErrorCode, MemberId = memberId, Members = [] };
+            }
+        }
+
+        return await JoinGroupAsync(groupId, memberId, groupInstanceId, clientId, protocolType,
+            sessionTimeoutMs, rebalanceTimeoutMs, protocols, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Handle consumer disconnection for failover subscriptions.
     /// </summary>
     public void HandleConsumerDisconnect(string memberId)
     {
@@ -188,176 +132,120 @@ public sealed class NativeGroupCoordinator
         _logger.LogDebug("Handled consumer disconnect for subscription failover: {MemberId}", memberId);
     }
 
-    public SyncGroupResult SyncGroup(
+    /// <summary>Hands in the leader's assignment, or waits for it, and answers with the member's own part.</summary>
+    public async Task<SyncGroupResult> SyncGroupAsync(
         string groupId,
         string memberId,
         int generationId,
-        List<MemberAssignment> assignments)
+        List<MemberAssignment> assignments,
+        CancellationToken cancellationToken = default)
     {
-        lock (_lock)
+        if (!Exists(groupId))
+            return new SyncGroupResult { ErrorCode = GroupNotFound };
+
+        var synced = await _groups.SyncGroupAsync(new Kuestenlogik.Surgewave.Coordination.Consumer.SyncGroupCommand
         {
-            _logger.LogDebug("SyncGroup request: groupId={GroupId}, memberId={MemberId}, generationId={GenerationId}",
-                groupId, memberId, generationId);
-
-            if (!_groups.TryGetValue(groupId, out var group))
-            {
-                return new SyncGroupResult { ErrorCode = 10 }; // GroupNotFound
-            }
-
-            if (!group.Members.ContainsKey(memberId))
-            {
-                return new SyncGroupResult { ErrorCode = 15 }; // UnknownMemberId
-            }
-
-            // Store assignments if this is the leader
-            if (assignments.Count > 0)
-            {
-                foreach (var assignment in assignments)
-                {
-                    if (group.Members.TryGetValue(assignment.MemberId, out var member))
-                    {
-                        member.Assignment = assignment.Assignment;
-                    }
-                }
-                group.State = GroupState.Stable;
-            }
-
-            // Return the assignment for this member
-            var memberAssignment = group.Members.TryGetValue(memberId, out var m)
-                ? m.Assignment
-                : Array.Empty<byte>();
-
-            return new SyncGroupResult
-            {
-                ErrorCode = 0,
-                Assignment = memberAssignment
-            };
-        }
+            GroupId = groupId,
+            MemberId = memberId,
+            GenerationId = generationId,
+            Assignments = [.. assignments.Select(a => new SyncGroupAssignmentInput(a.MemberId, a.Assignment))],
+        }, cancellationToken).ConfigureAwait(false);
+        return new SyncGroupResult { ErrorCode = ToNativeErrorCode(synced.Status), Assignment = synced.Assignment };
     }
 
     public HeartbeatResult Heartbeat(string groupId, string memberId, int generationId)
-    {
-        lock (_lock)
+        => new()
         {
-            if (!_groups.TryGetValue(groupId, out var group))
-            {
-                return new HeartbeatResult { ErrorCode = 10 }; // GroupNotFound
-            }
-
-            if (!group.Members.TryGetValue(memberId, out var member))
-            {
-                return new HeartbeatResult { ErrorCode = 15 }; // UnknownMemberId
-            }
-
-            if (generationId != group.GenerationId)
-            {
-                return new HeartbeatResult { ErrorCode = 16 }; // IllegalGeneration
-            }
-
-            // Tell members whose generation is still current that the group is
-            // rebalancing, so they rejoin. Without this the signal never reaches them:
-            // JoinGroup of a new member sets PreparingRebalance but does NOT bump the
-            // generation, so every existing member would keep heartbeating happily and
-            // never learn that the assignment changed (#116). Matches Kafka, where a
-            // member also heartbeats REBALANCE_IN_PROGRESS until SyncGroup completes.
-            if (group.State == GroupState.PreparingRebalance)
-            {
-                member.LastHeartbeat = DateTime.UtcNow;
-                return new HeartbeatResult { ErrorCode = 11 }; // RebalanceInProgress
-            }
-
-            member.LastHeartbeat = DateTime.UtcNow;
-            return new HeartbeatResult { ErrorCode = 0 };
-        }
-    }
+            ErrorCode = Exists(groupId)
+                ? ToNativeErrorCode(_groups.Heartbeat(new GroupHeartbeatCommand(groupId, memberId, generationId)).Status)
+                : GroupNotFound
+        };
 
     public LeaveGroupResult LeaveGroup(string groupId, string memberId)
     {
-        lock (_lock)
-        {
-            _logger.LogDebug("LeaveGroup request: groupId={GroupId}, memberId={MemberId}", groupId, memberId);
+        if (!Exists(groupId))
+            return new LeaveGroupResult { ErrorCode = GroupNotFound };
 
-            if (!_groups.TryGetValue(groupId, out var group))
-            {
-                return new LeaveGroupResult { ErrorCode = 10 }; // GroupNotFound
-            }
-
-            var removed = group.Members.Remove(memberId);
-            if (removed)
-            {
-                group.GenerationId++;
-                group.State = group.Members.Count > 0 ? GroupState.PreparingRebalance : GroupState.Empty;
-                _logger.LogDebug("Member {MemberId} left group {GroupId}", memberId, groupId);
-            }
-
-            return new LeaveGroupResult { ErrorCode = 0 };
-        }
+        // Leaving a group one is no longer a member of is what was asked for.
+        _groups.LeaveGroup(new LeaveGroupCommand { GroupId = groupId, MemberId = memberId, Members = [] });
+        return new LeaveGroupResult { ErrorCode = 0 };
     }
 
     public List<GroupInfo> ListGroups()
     {
+        var groups = _groups.ListGroups(statesFilter: null)
+            .Select(g => new GroupInfo { GroupId = g.GroupId, ProtocolType = g.ProtocolType, State = g.GroupState })
+            .ToList();
         lock (_lock)
         {
-            return _groups.Values.Select(g => new GroupInfo
-            {
-                GroupId = g.GroupId,
-                ProtocolType = g.ProtocolType,
-                State = GetGroupStateString(g.State)
-            }).ToList();
+            groups.AddRange(_memberless
+                .Where(id => !groups.Exists(g => g.GroupId == id))
+                .Select(id => new GroupInfo { GroupId = id, ProtocolType = "consumer", State = "Empty" }));
         }
+        return groups;
     }
 
     public DescribeGroupResult DescribeGroup(string groupId)
     {
-        lock (_lock)
+        if (_groups.GenerationOf(groupId) is not { } generation)
         {
-            if (!_groups.TryGetValue(groupId, out var group))
-            {
-                return new DescribeGroupResult { ErrorCode = 10 }; // GroupNotFound
-            }
-
-            return new DescribeGroupResult
-            {
-                ErrorCode = 0,
-                GroupId = group.GroupId,
-                State = GetGroupStateString(group.State),
-                ProtocolType = group.ProtocolType,
-                ProtocolName = group.ProtocolName,
-                GenerationId = group.GenerationId,
-                Members = group.Members.Values.Select(m => new GroupMemberInfo
-                {
-                    MemberId = m.MemberId,
-                    GroupInstanceId = m.GroupInstanceId,
-                    ClientId = m.ClientId,
-                    Metadata = m.Metadata,
-                    Assignment = m.Assignment
-                }).ToList()
-            };
+            return Exists(groupId)
+                ? new DescribeGroupResult { GroupId = groupId, State = "Empty", ProtocolType = "consumer" }
+                : new DescribeGroupResult { ErrorCode = GroupNotFound };
         }
+
+        var group = _groups.DescribeGroups([groupId])[0];
+        return new DescribeGroupResult
+        {
+            ErrorCode = 0,
+            GroupId = groupId,
+            State = group.GroupState,
+            ProtocolType = group.ProtocolType,
+            ProtocolName = group.ProtocolData,
+            GenerationId = generation,
+            Members = [.. group.Members.Select(m => new GroupMemberInfo
+            {
+                MemberId = m.MemberId,
+                GroupInstanceId = m.GroupInstanceId,
+                ClientId = m.ClientId,
+                Metadata = m.MemberMetadata,
+                Assignment = m.MemberAssignment
+            })]
+        };
     }
 
     public DeleteGroupResult DeleteGroup(string groupId)
     {
+        if (!Exists(groupId))
+            return new DeleteGroupResult { ErrorCode = GroupNotFound };
+        if (!_groups.TryRemoveEmpty(groupId))
+            return new DeleteGroupResult { ErrorCode = 18 }; // GroupNotEmpty
+
         lock (_lock)
-        {
-            _logger.LogDebug("DeleteGroup request: groupId={GroupId}", groupId);
-
-            if (!_groups.TryGetValue(groupId, out var group))
-            {
-                return new DeleteGroupResult { ErrorCode = 10 }; // GroupNotFound
-            }
-
-            if (group.Members.Count > 0)
-            {
-                return new DeleteGroupResult { ErrorCode = 18 }; // GroupNotEmpty
-            }
-
-            _groups.Remove(groupId);
-            _logger.LogInformation("Deleted consumer group: {GroupId}", groupId);
-
-            return new DeleteGroupResult { ErrorCode = 0 };
-        }
+            _memberless.Remove(groupId);
+        _logger.LogInformation("Deleted consumer group: {GroupId}", groupId);
+        return new DeleteGroupResult { ErrorCode = 0 };
     }
+
+    private const ushort GroupNotFound = 10;
+
+    private bool Exists(string groupId)
+    {
+        if (_groups.GenerationOf(groupId) is not null)
+            return true;
+        lock (_lock)
+            return _memberless.Contains(groupId);
+    }
+
+    private static ushort ToNativeErrorCode(ConsumerGroupErrorStatus status) => status switch
+    {
+        ConsumerGroupErrorStatus.None => 0,
+        ConsumerGroupErrorStatus.RebalanceInProgress => 11,
+        ConsumerGroupErrorStatus.UnknownMember => 15,
+        ConsumerGroupErrorStatus.IllegalGeneration => 16,
+        ConsumerGroupErrorStatus.NotCoordinator => 20,
+        _ => 21, // CoordinatorNotAvailable
+    };
 
     private Kuestenlogik.Surgewave.Coordination.Coordinators.ICoordinatorLocator? _coordinators;
 
@@ -403,17 +291,7 @@ public sealed class NativeGroupCoordinator
         lock (_lock)
         {
             // A commit for a group nobody joined creates it, as Kafka does for a group without members.
-            if (!_groups.ContainsKey(groupId))
-            {
-                _groups[groupId] = new NativeConsumerGroup
-                {
-                    GroupId = groupId,
-                    GenerationId = 0,
-                    ProtocolType = "consumer",
-                    ProtocolName = "",
-                    State = GroupState.Empty
-                };
-            }
+            _memberless.Add(groupId);
         }
 
         var written = await _offsetStore.CommitOffsetAsync(groupId, topic, partition, offset, cancellationToken).ConfigureAwait(false);
@@ -437,34 +315,4 @@ public sealed class NativeGroupCoordinator
             _ => new FetchOffsetResult { ErrorCode = 20, Offset = -1 }, // NotCoordinator
         };
     }
-
-    private static string GetGroupStateString(GroupState state) => state switch
-    {
-        GroupState.Empty => "Empty",
-        GroupState.PreparingRebalance => "PreparingRebalance",
-        GroupState.CompletingRebalance => "CompletingRebalance",
-        GroupState.Stable => "Stable",
-        GroupState.Dead => "Dead",
-        _ => "Unknown"
-    };
-}
-
-internal sealed class NativeConsumerGroup
-{
-    public required string GroupId { get; init; }
-    public required int GenerationId { get; set; }
-    public required string ProtocolType { get; init; }
-    public required string ProtocolName { get; set; }
-    public required GroupState State { get; set; }
-    public Dictionary<string, NativeGroupMember> Members { get; } = new();
-}
-
-internal sealed class NativeGroupMember
-{
-    public required string MemberId { get; init; }
-    public string? GroupInstanceId { get; init; }
-    public required string ClientId { get; init; }
-    public required byte[] Metadata { get; set; }
-    public byte[] Assignment { get; set; } = Array.Empty<byte>();
-    public DateTime LastHeartbeat { get; set; } = DateTime.UtcNow;
 }

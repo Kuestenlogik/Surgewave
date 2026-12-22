@@ -173,12 +173,7 @@ public class ChangelogRestoreTests
         var metrics = new StreamsMetrics();
         var context = new ProcessorContext(config, metrics, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
 
-        var taskId = new TaskId(0, 0)
-        {
-            Partitions = [new TopicPartition("input-topic", 0)]
-        };
-
-        var task = new StreamTask(taskId, topology, context, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var task = new StreamTask(new TaskId(0, 0), [new TopicPartition("input-topic", 0)], topology, context, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
 
         // Should complete without errors — no changelog stores to restore
         await task.InitializeWithRestoreAsync();

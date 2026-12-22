@@ -95,6 +95,30 @@ public delegate SyncGroupResultDto SyncGroupDelegate(
     List<(string MemberId, byte[] Assignment)> assignments);
 
 /// <summary>
+/// <see cref="JoinGroupDelegate"/> for a coordinator that answers once every member has joined.
+/// </summary>
+public delegate Task<JoinGroupResultDto> JoinGroupAsyncDelegate(
+    string groupId,
+    string? memberId,
+    string? groupInstanceId,
+    string clientId,
+    string protocolType,
+    int sessionTimeoutMs,
+    int rebalanceTimeoutMs,
+    List<(string Name, byte[] Metadata)> protocols,
+    CancellationToken cancellationToken);
+
+/// <summary>
+/// <see cref="SyncGroupDelegate"/> for a coordinator that answers once the leader has handed in the assignment.
+/// </summary>
+public delegate Task<SyncGroupResultDto> SyncGroupAsyncDelegate(
+    string groupId,
+    string memberId,
+    int generationId,
+    List<(string MemberId, byte[] Assignment)> assignments,
+    CancellationToken cancellationToken);
+
+/// <summary>
 /// Delegate for Heartbeat operation.
 /// </summary>
 public delegate HeartbeatResultDto HeartbeatDelegate(string groupId, string memberId, int generationId);
@@ -129,8 +153,8 @@ public delegate FindCoordinatorResultDto FindCoordinatorDelegate(string key, int
 /// </summary>
 public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServiceBase
 {
-    private readonly JoinGroupDelegate _joinGroup;
-    private readonly SyncGroupDelegate _syncGroup;
+    private readonly JoinGroupAsyncDelegate _joinGroup;
+    private readonly SyncGroupAsyncDelegate _syncGroup;
     private readonly HeartbeatDelegate _heartbeat;
     private readonly LeaveGroupDelegate _leaveGroup;
     private readonly ListGroupsDelegate _listGroups;
@@ -141,6 +165,25 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
     public ConsumerGroupServiceImpl(
         JoinGroupDelegate joinGroup,
         SyncGroupDelegate syncGroup,
+        HeartbeatDelegate heartbeat,
+        LeaveGroupDelegate leaveGroup,
+        ListGroupsDelegate listGroups,
+        DescribeGroupDelegate describeGroup,
+        DeleteGroupDelegate deleteGroup,
+        FindCoordinatorDelegate findCoordinator)
+        : this(
+            (groupId, memberId, groupInstanceId, clientId, protocolType, sessionTimeoutMs, rebalanceTimeoutMs, protocols, _) =>
+                Task.FromResult(joinGroup(groupId, memberId, groupInstanceId, clientId, protocolType, sessionTimeoutMs, rebalanceTimeoutMs, protocols)),
+            (groupId, memberId, generationId, assignments, _) =>
+                Task.FromResult(syncGroup(groupId, memberId, generationId, assignments)),
+            heartbeat, leaveGroup, listGroups, describeGroup, deleteGroup, findCoordinator)
+    {
+    }
+
+    /// <summary>Creates the service over a coordinator whose join and sync wait for the group's other members.</summary>
+    public ConsumerGroupServiceImpl(
+        JoinGroupAsyncDelegate joinGroup,
+        SyncGroupAsyncDelegate syncGroup,
         HeartbeatDelegate heartbeat,
         LeaveGroupDelegate leaveGroup,
         ListGroupsDelegate listGroups,
@@ -158,13 +201,13 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         _findCoordinator = findCoordinator;
     }
 
-    public override Task<JoinGroupResponse> JoinGroup(JoinGroupRequest request, ServerCallContext context)
+    public override async Task<JoinGroupResponse> JoinGroup(JoinGroupRequest request, ServerCallContext context)
     {
         var protocols = request.Protocols
             .Select(p => (p.Name, p.Metadata.ToByteArray()))
             .ToList();
 
-        var result = _joinGroup(
+        var result = await _joinGroup(
             request.GroupId,
             string.IsNullOrEmpty(request.MemberId) ? null : request.MemberId,
             string.IsNullOrEmpty(request.GroupInstanceId) ? null : request.GroupInstanceId,
@@ -172,7 +215,8 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
             request.ProtocolType,
             request.SessionTimeoutMs,
             request.RebalanceTimeoutMs,
-            protocols);
+            protocols,
+            context.CancellationToken);
 
         var response = new JoinGroupResponse
         {
@@ -193,26 +237,27 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
             });
         }
 
-        return Task.FromResult(response);
+        return response;
     }
 
-    public override Task<SyncGroupResponse> SyncGroup(SyncGroupRequest request, ServerCallContext context)
+    public override async Task<SyncGroupResponse> SyncGroup(SyncGroupRequest request, ServerCallContext context)
     {
         var assignments = request.Assignments
             .Select(a => (a.MemberId, a.Assignment.ToByteArray()))
             .ToList();
 
-        var result = _syncGroup(
+        var result = await _syncGroup(
             request.GroupId,
             request.MemberId,
             request.GenerationId,
-            assignments);
+            assignments,
+            context.CancellationToken);
 
-        return Task.FromResult(new SyncGroupResponse
+        return new SyncGroupResponse
         {
             Assignment = ByteString.CopyFrom(result.Assignment),
             Status = new ResponseStatus { ErrorCode = MapErrorCode(result.ErrorCode) }
-        });
+        };
     }
 
     public override Task<HeartbeatResponse> Heartbeat(HeartbeatRequest request, ServerCallContext context)

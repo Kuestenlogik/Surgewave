@@ -1263,10 +1263,10 @@ var nativeGroupCoordinator = app.Services.GetRequiredService<NativeGroupCoordina
 
 // Register ConsumerGroupServiceImpl with delegates wired to NativeGroupCoordinator
 ConsumerGroupServiceImplHolder.Instance = new ConsumerGroupServiceImpl(
-    joinGroup: (groupId, memberId, groupInstanceId, clientId, protocolType, sessionTimeoutMs, rebalanceTimeoutMs, protocols) =>
+    joinGroup: async (groupId, memberId, groupInstanceId, clientId, protocolType, sessionTimeoutMs, rebalanceTimeoutMs, protocols, cancellationToken) =>
     {
         var protoList = protocols.Select(p => new GroupProtocol(p.Name, p.Metadata)).ToList();
-        var result = nativeGroupCoordinator.JoinGroup(groupId, memberId, groupInstanceId, clientId, protocolType, sessionTimeoutMs, rebalanceTimeoutMs, protoList);
+        var result = await nativeGroupCoordinator.JoinGroupAsync(groupId, memberId, groupInstanceId, clientId, protocolType, sessionTimeoutMs, rebalanceTimeoutMs, protoList, cancellationToken);
         return new JoinGroupResultDto(
             result.ErrorCode,
             result.GenerationId,
@@ -1275,10 +1275,10 @@ ConsumerGroupServiceImplHolder.Instance = new ConsumerGroupServiceImpl(
             result.MemberId,
             result.Members.Select(m => new JoinGroupMemberDto(m.MemberId, m.GroupInstanceId, m.Metadata)).ToList());
     },
-    syncGroup: (groupId, memberId, generationId, assignments) =>
+    syncGroup: async (groupId, memberId, generationId, assignments, cancellationToken) =>
     {
         var assignList = assignments.Select(a => new MemberAssignment(a.MemberId, a.Assignment)).ToList();
-        var result = nativeGroupCoordinator.SyncGroup(groupId, memberId, generationId, assignList);
+        var result = await nativeGroupCoordinator.SyncGroupAsync(groupId, memberId, generationId, assignList, cancellationToken);
         return new SyncGroupResultDto(result.ErrorCode, result.Assignment);
     },
     heartbeat: (groupId, memberId, generationId) =>

@@ -56,7 +56,7 @@ public sealed partial class ConsumerGroupCoordinator
             }
 
             // A member id the group does not know is one it dropped: the client starts over with an empty id.
-            if (!string.IsNullOrEmpty(request.MemberId) && !group.Members.ContainsKey(request.MemberId))
+            if (!request.TakesUnknownMemberId && !string.IsNullOrEmpty(request.MemberId) && !group.Members.ContainsKey(request.MemberId))
             {
                 return JoinGroupResult.Failed(ConsumerGroupErrorStatus.UnknownMember, request.MemberId);
             }
@@ -115,11 +115,16 @@ public sealed partial class ConsumerGroupCoordinator
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // The connection went away; the member stays until its session runs out.
+            // The connection went away; the member stays until its session runs out. One that was never told the id it
+            // was given cannot come back, and would only hold the others up.
             lock (_groupLock)
             {
                 if (group.PendingJoins.TryGetValue(memberId, out var pending) && ReferenceEquals(pending, joined))
+                {
                     group.PendingJoins.Remove(memberId);
+                    if (string.IsNullOrEmpty(request.MemberId) && RemoveMember(group, memberId))
+                        AfterMembersLeft(group, "a member went away while joining");
+                }
             }
             throw;
         }
@@ -251,6 +256,25 @@ public sealed partial class ConsumerGroupCoordinator
                 return new LeaveGroupResult(ConsumerGroupErrorStatus.UnknownMember, null);
             AfterMembersLeft(group, "a member left");
             return new LeaveGroupResult(ConsumerGroupErrorStatus.None, null);
+        }
+    }
+
+    /// <summary>The generation the group has reached; null for a group nobody has joined here.</summary>
+    internal int? GenerationOf(string groupId)
+    {
+        lock (_groupLock)
+            return _consumerGroups.TryGetValue(groupId, out var group) ? group.GenerationId : null;
+    }
+
+    /// <summary>Forgets a group without members, or one that is not there; false for a group that has some.</summary>
+    internal bool TryRemoveEmpty(string groupId)
+    {
+        lock (_groupLock)
+        {
+            if (_consumerGroups.TryGetValue(groupId, out var group) && group.Members.Count > 0)
+                return false;
+            _consumerGroups.Remove(groupId);
+            return true;
         }
     }
 

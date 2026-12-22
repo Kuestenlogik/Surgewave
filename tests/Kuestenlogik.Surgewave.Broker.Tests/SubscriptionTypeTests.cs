@@ -340,33 +340,33 @@ public class SubscriptionTypeTests
     #region NativeGroupCoordinator Integration Tests
 
     [Fact]
-    public void Coordinator_ExclusiveSubscription_RejectsSecondJoin()
+    public async Task Coordinator_ExclusiveSubscription_RejectsSecondJoin()
     {
         var coordinator = new NativeGroupCoordinator(NullLogger<NativeGroupCoordinator>.Instance);
         var protocols = new List<GroupProtocol> { new("range", []) };
 
-        var result1 = coordinator.JoinGroup(
+        var result1 = await coordinator.JoinGroupAsync(
             "exclusive-group", null, null, "client-1", "consumer",
-            10000, 30000, protocols, SubscriptionType.Exclusive);
+            10000, 30000, protocols, SubscriptionType.Exclusive, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, result1.ErrorCode);
 
-        var result2 = coordinator.JoinGroup(
+        var result2 = await coordinator.JoinGroupAsync(
             "exclusive-group", null, null, "client-2", "consumer",
-            10000, 30000, protocols, SubscriptionType.Exclusive);
+            10000, 30000, protocols, SubscriptionType.Exclusive, TestContext.Current.CancellationToken);
 
         Assert.Equal(50, result2.ErrorCode);
     }
 
     [Fact]
-    public void Coordinator_StandardSubscription_FallsThrough()
+    public async Task Coordinator_StandardSubscription_FallsThrough()
     {
         var coordinator = new NativeGroupCoordinator(NullLogger<NativeGroupCoordinator>.Instance);
         var protocols = new List<GroupProtocol> { new("range", []) };
 
-        var result = coordinator.JoinGroup(
+        var result = await coordinator.JoinGroupAsync(
             "standard-group", null, null, "client-1", "consumer",
-            10000, 30000, protocols, SubscriptionType.Standard);
+            10000, 30000, protocols, SubscriptionType.Standard, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, result.ErrorCode);
         Assert.NotEmpty(result.MemberId);

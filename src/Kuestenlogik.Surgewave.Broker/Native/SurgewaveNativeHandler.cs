@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Pipelines;
+using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Broker.KeyValue;
@@ -233,12 +234,9 @@ public sealed class SurgewaveNativeHandler
                 // as long as the processor answers.
                 using var readerStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, draining);
 
-                // What the reader has read and the processor has not begun: a fetch that waits for data gives
-                // way to a request that waits behind it (#308), and to the broker stopping (#256).
-                var backlog = new ConnectionBacklog();
-                using var stopsWaiting = draining.Register(backlog.StopWaiting);
-                var readerTask = ReadRequestsAsync(pipeReader, requestChannel.Writer, backlog, readerStop.Token);
-                var processorTask = ProcessPipelinedRequestsAsync(responder, subscriptionManager, requestChannel.Reader, backlog, cancellationToken);
+                var readerTask = ReadRequestsAsync(pipeReader, requestChannel.Writer, readerStop.Token);
+                var processorTask = ProcessPipelinedRequestsAsync(responder, subscriptionManager, requestChannel.Reader,
+                    readerStop, draining, cancellationToken);
 
                 // Wait for either to complete (reader finishes on disconnect, processor on channel completion)
                 var first = await Task.WhenAny(readerTask, processorTask);
@@ -286,7 +284,6 @@ public sealed class SurgewaveNativeHandler
     private async Task ReadRequestsAsync(
         PipeReader pipeReader,
         ChannelWriter<PendingNativeRequest> writer,
-        ConnectionBacklog backlog,
         CancellationToken cancellationToken)
     {
         try
@@ -340,9 +337,6 @@ public sealed class SurgewaveNativeHandler
                         decompressedPayload = NativeCompressionCodec.DecompressWithHeader(
                             rentedPayload.AsSpan(0, header.PayloadLength));
                     }
-
-                    // Said before it is queued: the request being carried out may be waiting for exactly this.
-                    backlog.Arrived(header.OpCode);
 
                     // Enqueue for processing (blocks if channel is full = backpressure)
                     await writer.WriteAsync(new PendingNativeRequest(header, rentedPayload, header.PayloadLength, decompressedPayload), cancellationToken);
@@ -408,92 +402,152 @@ public sealed class SurgewaveNativeHandler
         NativeConnectionResponder responder,
         StreamSubscriptionManager? subscriptionManager,
         ChannelReader<PendingNativeRequest> reader,
-        ConnectionBacklog backlog,
+        CancellationTokenSource readerStop,
+        CancellationToken draining,
         CancellationToken cancellationToken)
     {
-        // One reusable context per connection: this loop is the single reader and awaits each
-        // handler to completion, so only Header changes between requests (#83).
-        var context = new NativeRequestContext(responder, _config, subscriptionManager, backlog);
+        // Ends what waits when no request is to come any more: the client went, or the broker stops (#256).
+        using var waitsOver = CancellationTokenSource.CreateLinkedTokenSource(draining);
+        var beside = new List<Task>();
 
-        await foreach (var request in reader.ReadAllAsync(cancellationToken))
+        // Reused from request to request, since each is carried out to its end before the next (#83).
+        var context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token);
+        try
         {
-            backlog.Taken(request.Header.OpCode);
+            await foreach (var request in reader.ReadAllAsync(cancellationToken))
+            {
+                context.SetHeader(request.Header);
+                var carriedOut = CarryOutAsync(responder, context, request, cancellationToken);
+                if (carriedOut.IsCompleted || !MayWait(request.Header.OpCode))
+                {
+                    await carriedOut;
+                    continue;
+                }
+
+                // It waits, for records or for the other members of its group. The requests behind it are not held
+                // up: the answers name the request they are for (#310).
+                beside.RemoveAll(static task => task.IsCompletedSuccessfully);
+                beside.Add(StopReadingOnFailureAsync(carriedOut.AsTask()));
+                if (beside.Count >= _config.NativeProtocolPipelineDepth)
+                    await Task.WhenAny(beside);
+                context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token);
+            }
+        }
+        finally
+        {
+            await waitsOver.CancelAsync();
+            await Task.WhenAll(beside);
+        }
+
+        // An answer that could not be written ends the connection, also while no further request comes.
+        async Task StopReadingOnFailureAsync(Task carriedOut)
+        {
             try
             {
-                // Determine actual payload (decompressed or original slice)
-                ReadOnlyMemory<byte> actualPayload = request.DecompressedPayload != null
-                    ? request.DecompressedPayload
-                    : request.RentedPayload.AsMemory(0, request.PayloadLength);
-
-                context.SetHeader(request.Header);
-
-                // Dispatch to appropriate handler using O(1) lookup
-                bool handled;
-                try
-                {
-                    handled = await _dispatcher.TryDispatchAsync(context, actualPayload, cancellationToken);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception) when (responder.WriteFailed)
-                {
-                    // The handler failed on writing its answer: the client has gone, or a frame is partly on
-                    // the wire. That is the connection's end, which the caller logs, not a failed request.
-                    throw;
-                }
-                catch (SurgewavePayloadException ex)
-                {
-                    _logger.LogDebug("Native request {RequestId} ({OpCode}) could not be read and was answered {ErrorCode}: {Reason}",
-                        request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.InvalidRequest, ex.Message);
-                    await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
-                        SurgewaveErrorCode.InvalidRequest,
-                        $"The payload of {request.Header.OpCode} (request {request.Header.RequestId}) could not be read: {ex.Message}",
-                        cancellationToken);
-                    continue;
-                }
-                catch (InvalidReplicationFactorException ex)
-                {
-                    // A topic asked for, or auto-created, with more replicas than the cluster has brokers (#315): the
-                    // request's own fault, not the broker's.
-                    _logger.LogInformation("Native request {RequestId} ({OpCode}) was answered {ErrorCode}: {Reason}",
-                        request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.InvalidRequest, ex.Message);
-                    await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
-                        SurgewaveErrorCode.InvalidRequest, ex.Message, cancellationToken);
-                    continue;
-                }
-                catch (Exception ex) when (ex is TopicNotCreatedException or TopicConfigNotChangedException)
-                {
-                    _logger.LogInformation("Native request {RequestId} ({OpCode}) was answered {ErrorCode}: {Reason}",
-                        request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.NotController, ex.Message);
-                    await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
-                        SurgewaveErrorCode.NotController, ex.Message, cancellationToken);
-                    continue;
-                }
-                catch (Exception ex)
-                {
-                    // The exception is the operator's; the client gets the request to ask the operator about.
-                    _logger.LogError(ex, "Native request {RequestId} ({OpCode}) failed in its handler and was answered {ErrorCode}",
-                        request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.InternalError);
-                    await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
-                        SurgewaveErrorCode.InternalError,
-                        $"The broker failed to carry out {request.Header.OpCode} (request {request.Header.RequestId}); the cause is in the broker's log",
-                        cancellationToken);
-                    continue;
-                }
-
-                if (!handled)
-                {
-                    await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
-                        SurgewaveErrorCode.InvalidRequest, $"Unknown opcode: {request.Header.OpCode}", cancellationToken);
-                }
+                await carriedOut;
             }
-            finally
+            catch
             {
-                // Always return rented buffer to pool
-                ArrayPool<byte>.Shared.Return(request.RentedPayload);
+                await readerStop.CancelAsync();
+                throw;
             }
+        }
+    }
+
+    private static bool MayWait(SurgewaveOpCode opCode)
+        => opCode is SurgewaveOpCode.Fetch or SurgewaveOpCode.JoinGroup or SurgewaveOpCode.SyncGroup;
+
+    // Pooled: most requests wait for the disk or the network once, and none is awaited twice.
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
+    private async ValueTask CarryOutAsync(
+        NativeConnectionResponder responder,
+        NativeRequestContext context,
+        PendingNativeRequest request,
+        CancellationToken cancellationToken)
+    {
+        // A fetch that stops waiting has an answer, the records there are; a join and a sync have none.
+        using var linked = request.Header.OpCode is SurgewaveOpCode.JoinGroup or SurgewaveOpCode.SyncGroup
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.WaitsOver)
+            : null;
+        try
+        {
+            // Determine actual payload (decompressed or original slice)
+            ReadOnlyMemory<byte> actualPayload = request.DecompressedPayload != null
+                ? request.DecompressedPayload
+                : request.RentedPayload.AsMemory(0, request.PayloadLength);
+
+            // Dispatch to appropriate handler using O(1) lookup
+            bool handled;
+            try
+            {
+                handled = await _dispatcher.TryDispatchAsync(context, actualPayload, linked?.Token ?? cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (linked is { IsCancellationRequested: true })
+            {
+                await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
+                    SurgewaveErrorCode.CoordinatorNotAvailable, "The broker is stopping", cancellationToken);
+                return;
+            }
+            catch (Exception) when (responder.WriteFailed)
+            {
+                // The handler failed on writing its answer: the client has gone, or a frame is partly on
+                // the wire. That is the connection's end, which the caller logs, not a failed request.
+                throw;
+            }
+            catch (SurgewavePayloadException ex)
+            {
+                _logger.LogDebug("Native request {RequestId} ({OpCode}) could not be read and was answered {ErrorCode}: {Reason}",
+                    request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.InvalidRequest, ex.Message);
+                await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
+                    SurgewaveErrorCode.InvalidRequest,
+                    $"The payload of {request.Header.OpCode} (request {request.Header.RequestId}) could not be read: {ex.Message}",
+                    cancellationToken);
+                return;
+            }
+            catch (InvalidReplicationFactorException ex)
+            {
+                // A topic asked for, or auto-created, with more replicas than the cluster has brokers (#315): the
+                // request's own fault, not the broker's.
+                _logger.LogInformation("Native request {RequestId} ({OpCode}) was answered {ErrorCode}: {Reason}",
+                    request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.InvalidRequest, ex.Message);
+                await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
+                    SurgewaveErrorCode.InvalidRequest, ex.Message, cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (ex is TopicNotCreatedException or TopicConfigNotChangedException)
+            {
+                _logger.LogInformation("Native request {RequestId} ({OpCode}) was answered {ErrorCode}: {Reason}",
+                    request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.NotController, ex.Message);
+                await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
+                    SurgewaveErrorCode.NotController, ex.Message, cancellationToken);
+                return;
+            }
+            catch (Exception ex)
+            {
+                // The exception is the operator's; the client gets the request to ask the operator about.
+                _logger.LogError(ex, "Native request {RequestId} ({OpCode}) failed in its handler and was answered {ErrorCode}",
+                    request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.InternalError);
+                await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
+                    SurgewaveErrorCode.InternalError,
+                    $"The broker failed to carry out {request.Header.OpCode} (request {request.Header.RequestId}); the cause is in the broker's log",
+                    cancellationToken);
+                return;
+            }
+
+            if (!handled)
+            {
+                await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode,
+                    SurgewaveErrorCode.InvalidRequest, $"Unknown opcode: {request.Header.OpCode}", cancellationToken);
+            }
+        }
+        finally
+        {
+            // Always return rented buffer to pool
+            ArrayPool<byte>.Shared.Return(request.RentedPayload);
         }
     }
 

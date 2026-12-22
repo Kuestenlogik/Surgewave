@@ -87,20 +87,22 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     private readonly Lock _connectLock = new();
     private Task? _connect;
 
-    // Consumer group state
-    private string? _memberId;
-    private int _generationId;
-    private CancellationTokenSource? _heartbeatCts;
-    private Task? _heartbeatTask;
+    // Group membership; null without a group id. It DETECTS that the group has to be joined again; the assignment is
+    // given up and taken on by the consumer thread (Kafka's model): _offsets, _decodedBuffers and _prefetches are
+    // plain dictionaries with one owner (#116).
+    private readonly ConsumerGroupMembership? _group;
+
+    // Finding out the partitions to consume, by joining the group or by asking for the topics' partitions. It goes on
+    // when the consume that began it runs into its timeout, and a later one takes its result over (#45): a group's
+    // join takes as long as its slowest member, and one that starts over with every poll never gets through.
+    private Task<Dictionary<(string Topic, int Partition), long>>? _assigning;
+    private int _assigningTopics;
     private bool _initialized;
-    // Rebalance is DETECTED by the heartbeat task but EXECUTED on the consumer thread
-    // (Kafka's model). The heartbeat task must never touch _offsets/_decodedBuffers/
-    // _prefetches: they are plain dictionaries owned by the consumer thread, and a
-    // concurrent rejoin used to race every await inside ConsumeAsync (#116).
-    private volatile bool _rebalanceRequested;
-    // Set alongside _rebalanceRequested when the broker no longer knows this member —
-    // the rejoin then has to ask for a fresh member id instead of reusing the stale one.
-    private volatile bool _rejoinAsNewMember;
+    private CancellationTokenSource _stopAssigning = new();
+
+    // How long the last commit and the goodbye to the group may hold up a dispose.
+    private static readonly TimeSpan FarewellLimit = TimeSpan.FromSeconds(5);
+
     // Auto-commit is poll-driven, again like Kafka: committing from a timer task would
     // read _offsets from a second thread (#116).
     private long _lastAutoCommitTicks;
@@ -158,6 +160,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         _options.Validate();
 
         _client = CreateClient(_options);
+        _group = CreateMembership();
     }
 
     /// <summary>
@@ -171,6 +174,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         _options.Validate();
 
         _client = CreateClient(_options);
+        _group = CreateMembership();
     }
 
     /// <summary>
@@ -193,6 +197,19 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         _isConnected = true;
         _reconnectAttempts = 0;
         _connect = Task.CompletedTask; // CreateAsync connected it
+        _group = CreateMembership();
+    }
+
+    private ConsumerGroupMembership? CreateMembership()
+    {
+        if (string.IsNullOrEmpty(_options.GroupId))
+            return null;
+
+        var group = new ConsumerGroupMembership(
+            () => _client, _options.GroupId, _options.ClientId ?? "surgewave-consumer",
+            _options.SessionTimeoutMs, _options.MaxPollIntervalMs, _options.HeartbeatIntervalMs);
+        group.HeartbeatFailed += () => _isConnected = false;
+        return group;
     }
 
     /// <summary>
@@ -288,13 +305,19 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     }
 
     /// <summary>
-    /// Subscribe to topics. Partition discovery and consumer group join happen lazily on first consume.
+    /// Subscribe to topics, in addition to those subscribed to already. Partition discovery and consumer group join
+    /// happen lazily on the next consume.
     /// </summary>
     public void Subscribe(params string[] topics)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _subscribedTopics.AddRange(topics);
-        // Partition discovery/group join deferred to first ConsumeAsync()
+        foreach (var topic in topics)
+        {
+            if (_subscribedTopics.Contains(topic))
+                continue;
+            _subscribedTopics.Add(topic);
+            _initialized = false;
+        }
     }
 
     /// <summary>
@@ -302,37 +325,172 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     /// </summary>
     public async Task SubscribeAsync(CancellationToken cancellationToken = default, params string[] topics)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        _subscribedTopics.AddRange(topics);
-        await InitializeSubscriptionAsync(cancellationToken);
+        Subscribe(topics);
+        await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureAssignedAsync(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Initialize subscription by discovering partitions or joining consumer group.
+    /// Gives up every subscription and every partition, and leaves the consumer group.
     /// </summary>
-    private async Task InitializeSubscriptionAsync(CancellationToken cancellationToken)
+    public async Task UnsubscribeAsync(CancellationToken cancellationToken = default)
     {
-        if (_initialized) return;
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
-        await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
+        await StopAssigningAsync().ConfigureAwait(false);
+        _stopAssigning.Dispose();
+        _stopAssigning = new CancellationTokenSource();
+        await GiveUpAssignmentAsync(cancellationToken).ConfigureAwait(false);
+        _subscribedTopics.Clear();
+        _pausedPartitions.Clear();
+        _initialized = false;
+        if (_group is not null)
+            await _group.LeaveAsync(_client, cancellationToken).ConfigureAwait(false);
+    }
 
-        // Ensure topics exist on the broker (triggers auto-creation if enabled)
-        await EnsureTopicsExistAsync(cancellationToken);
+    private async Task StopAssigningAsync()
+    {
+        await _stopAssigning.CancelAsync().ConfigureAwait(false);
+        if (_assigning is not { } assigning)
+            return;
+        _assigning = null;
+        await ((Task)assigning).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
 
-        if (!string.IsNullOrEmpty(_options.GroupId))
+    /// <summary>
+    /// Sees to it that the consumer has the partitions it is to consume, and says whether it has: false when
+    /// <paramref name="timeout"/> ran out first. Runs on the consumer thread, which alone changes the assignment.
+    /// </summary>
+    private async Task<bool> EnsureAssignedAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        while (true)
         {
-            // Consumer group mode - join group and wait for assignment
-            await JoinConsumerGroupAsync(cancellationToken);
+            if (_assigning is null)
+            {
+                if (_subscribedTopics.Count == 0 || (_initialized && _group is not { RejoinDue: true }))
+                    return true;
+                if (_offsets.Count > 0 && _group is not null)
+                    await GiveUpAssignmentAsync(cancellationToken).ConfigureAwait(false);
+                _assigningTopics = _subscribedTopics.Count;
+                _assigning = FindPositionsAsync([.. _subscribedTopics], [.. _offsets.Keys], _stopAssigning.Token);
+            }
+
+            var assigning = _assigning;
+            try
+            {
+                var positions = await assigning.WaitAsync(timeout.TotalMilliseconds > int.MaxValue ? Timeout.InfiniteTimeSpan : timeout, cancellationToken).ConfigureAwait(false);
+                _assigning = null;
+                TakeOver(positions);
+                return true;
+            }
+            catch (TimeoutException) when (!assigning.IsFaulted)
+            {
+                return false;
+            }
+            catch (Exception ex) when (assigning.IsFaulted || assigning.IsCanceled)
+            {
+                // The next consume starts over.
+                _assigning = null;
+                if (!IsConnectionError(ex))
+                    throw;
+                await HandleDisconnectionAsync(ex, cancellationToken).ConfigureAwait(false);
+            }
         }
-        else
+    }
+
+    private void TakeOver(Dictionary<(string Topic, int Partition), long> positions)
+    {
+        foreach (var (partition, offset) in positions)
+            _offsets[partition] = offset;
+
+        // A member can be without a partition, when the group has more members than partitions. A topic without one
+        // does not exist yet, and is asked for again; so is everything after a subscription to one more topic.
+        _initialized = _assigningTopics == _subscribedTopics.Count && (_group is not null || _offsets.Count > 0);
+        if (_group is not null || positions.Count > 0)
+            OnPartitionsAssigned([.. positions.Keys]);
+    }
+
+    /// <summary>
+    /// Gives the partitions up before the group is joined again or left: what was consumed is committed first, as
+    /// Kafka's consumer does, so that whoever gets a partition goes on where this consumer stopped.
+    /// </summary>
+    private async Task GiveUpAssignmentAsync(CancellationToken cancellationToken)
+    {
+        if (_offsets.Count == 0)
+            return;
+
+        if (_options.EnableAutoCommit && _group is { MemberId: not null, Dropped: false })
         {
-            // Standalone mode - discover all partitions via topic metadata
-            await DiscoverTopicPartitionsAsync(cancellationToken);
+            try
+            {
+                await CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // As with every auto-commit: what is not committed is consumed again.
+            }
         }
 
-        // Only mark initialized if we actually have partition assignments
-        _initialized = _offsets.Count > 0;
+        OnPartitionsRevoked([.. _offsets.Keys]);
+        _offsets.Clear();
+
+        // Nothing decoded or fetched for the old assignment may serve or adopt (#80/#80 C2), as after a reconnect.
+        _decodedBuffers.Clear();
+        _prefetches.Clear();
+        _prefetchGeneration++;
+    }
+
+    // Beside the consumer thread: touches none of its state.
+    private async Task<Dictionary<(string Topic, int Partition), long>> FindPositionsAsync(
+        IReadOnlyList<string> topics, HashSet<(string Topic, int Partition)> known, CancellationToken cancellationToken)
+    {
+        // Triggers auto-creation if enabled.
+        if (_group is not { MemberId: not null })
+            await EnsureTopicsExistAsync(topics, cancellationToken).ConfigureAwait(false);
+
+        IReadOnlyList<(string Topic, int Partition)> partitions = _group is not null
+            ? await _group.JoinAsync(_client, topics, cancellationToken).ConfigureAwait(false)
+            : [.. (await PartitionsOfAsync(topics, cancellationToken).ConfigureAwait(false)).Where(p => !known.Contains(p))];
+
+        var positions = new Dictionary<(string Topic, int Partition), long>();
+        foreach (var (topic, partition) in partitions)
+            positions[(topic, partition)] = await StartPositionAsync(topic, partition, cancellationToken).ConfigureAwait(false);
+        return positions;
+    }
+
+    private async Task<List<(string Topic, int Partition)>> PartitionsOfAsync(IReadOnlyList<string> topics, CancellationToken cancellationToken)
+    {
+        var known = (await _client.Topics.ListAsync(cancellationToken).ConfigureAwait(false))
+            .ToDictionary(t => t.Name, t => t.PartitionCount);
+        return [.. topics.SelectMany(topic => Enumerable.Range(0, known.GetValueOrDefault(topic)).Select(p => (topic, p)))];
+    }
+
+    private async Task<long> StartPositionAsync(string topic, int partition, CancellationToken cancellationToken)
+    {
+        if (_group is not null)
+        {
+            var committed = -1L;
+            try
+            {
+                committed = await _client.Groups.FetchOffsetAsync(_options.GroupId!, topic, partition, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is SurgewaveProtocolException or ProtocolException)
+            {
+                // No committed offset to be had: the reset below decides.
+            }
+
+            // A committed offset beyond the topic's end, of a topic created again say, would wait for records that
+            // never come; Kafka resets an offset out of range as well.
+            if (committed >= 0
+                && committed <= await _client.Messaging.GetLatestOffsetAsync(topic, partition, cancellationToken).ConfigureAwait(false))
+            {
+                return committed;
+            }
+        }
+
+        return _options.AutoOffsetReset == AutoOffsetReset.Earliest
+            ? await _client.Messaging.GetEarliestOffsetAsync(topic, partition, cancellationToken).ConfigureAwait(false)
+            : await _client.Messaging.GetLatestOffsetAsync(topic, partition, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -341,10 +499,10 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     /// to auto-create the topic if AutoCreateTopics is enabled.
     /// Respects TopicDiscoveryTimeoutMs for waiting.
     /// </summary>
-    private async Task EnsureTopicsExistAsync(CancellationToken cancellationToken)
+    private async Task EnsureTopicsExistAsync(IReadOnlyList<string> topics, CancellationToken cancellationToken)
     {
         var startTime = DateTime.UtcNow;
-        var pendingTopics = new HashSet<string>(_subscribedTopics);
+        var pendingTopics = new HashSet<string>(topics);
 
         while (pendingTopics.Count > 0)
         {
@@ -392,184 +550,6 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     }
 
     /// <summary>
-    /// Discover partitions for subscribed topics, waiting if topics don't exist yet.
-    /// Topics should already exist at this point (ensured by EnsureTopicsExistAsync).
-    /// </summary>
-    private async Task DiscoverTopicPartitionsAsync(CancellationToken cancellationToken)
-    {
-        var topicInfos = await _client.Topics.ListAsync(cancellationToken);
-        var topicMap = topicInfos.ToDictionary(t => t.Name, t => t.PartitionCount);
-
-        foreach (var topic in _subscribedTopics)
-        {
-            if (topicMap.TryGetValue(topic, out var partitionCount))
-            {
-                for (int partition = 0; partition < partitionCount; partition++)
-                {
-                    var startOffset = _options.AutoOffsetReset == AutoOffsetReset.Earliest
-                        ? await _client.Messaging.GetEarliestOffsetAsync(topic, partition, cancellationToken)
-                        : await _client.Messaging.GetLatestOffsetAsync(topic, partition, cancellationToken);
-                    _offsets[(topic, partition)] = startOffset;
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// Join a consumer group and receive partition assignment.
-    /// </summary>
-    private async Task JoinConsumerGroupAsync(CancellationToken cancellationToken)
-    {
-        // Build consumer protocol metadata (topics to subscribe)
-        var metadata = ConsumerProtocolCodec.BuildConsumerMetadata(_subscribedTopics);
-        var protocols = new List<(string Name, byte[] Metadata)>
-        {
-            ("range", metadata),
-            ("roundrobin", metadata)
-        };
-
-        // Join group
-        var joinResult = await _client.Groups.JoinAsync(
-            _options.GroupId!,
-            _memberId,
-            _options.ClientId ?? "surgewave-consumer",
-            "consumer",
-            _options.SessionTimeoutMs,
-            _options.MaxPollIntervalMs, // rebalance timeout
-            protocols,
-            cancellationToken);
-
-        if (joinResult.ErrorCode != 0)
-        {
-            throw new ProtocolException(
-                SurgewaveOpCode.JoinGroup,
-                (SurgewaveErrorCode)joinResult.ErrorCode);
-        }
-
-        _memberId = joinResult.MemberId;
-        _generationId = joinResult.GenerationId;
-
-        // If we're the leader, compute assignments
-        List<(string MemberId, byte[] Assignment)> assignments = [];
-
-        if (joinResult.LeaderId == _memberId)
-        {
-            assignments = ComputeAssignments(joinResult.Members, _subscribedTopics);
-        }
-
-        // Sync group to get our assignment
-        var syncResult = await _client.Groups.SyncAsync(
-            _options.GroupId!,
-            _memberId,
-            _generationId,
-            assignments,
-            cancellationToken);
-
-        if (syncResult.ErrorCode != 0)
-        {
-            throw new ProtocolException(
-                SurgewaveOpCode.SyncGroup,
-                (SurgewaveErrorCode)syncResult.ErrorCode);
-        }
-
-        // Parse assignment and update offsets
-        var assignedPartitions = ConsumerProtocolCodec.ParseAssignment(syncResult.Assignment);
-
-        // Fetch committed offsets for assigned partitions
-        foreach (var (topic, partition) in assignedPartitions)
-        {
-            try
-            {
-                var committed = await _client.Groups.FetchOffsetAsync(
-                    _options.GroupId!, topic, partition, cancellationToken);
-
-                if (committed >= 0)
-                {
-                    // Validate committed offset against topic bounds (like Kafka's auto.offset.reset
-                    // behavior for out-of-range offsets). A stale committed offset that is beyond the
-                    // topic's current end would cause the consumer to wait forever for non-existent data.
-                    var latestOffset = await _client.Messaging.GetLatestOffsetAsync(topic, partition, cancellationToken);
-                    if (committed <= latestOffset)
-                    {
-                        _offsets[(topic, partition)] = committed;
-                    }
-                    else
-                    {
-                        // Committed offset is beyond topic end — fall back to auto offset reset
-                        var offset = _options.AutoOffsetReset == AutoOffsetReset.Earliest
-                            ? await _client.Messaging.GetEarliestOffsetAsync(topic, partition, cancellationToken)
-                            : latestOffset;
-                        _offsets[(topic, partition)] = offset;
-                    }
-                }
-                else
-                {
-                    var offset = _options.AutoOffsetReset == AutoOffsetReset.Earliest
-                        ? await _client.Messaging.GetEarliestOffsetAsync(topic, partition, cancellationToken)
-                        : await _client.Messaging.GetLatestOffsetAsync(topic, partition, cancellationToken);
-                    _offsets[(topic, partition)] = offset;
-                }
-            }
-            catch
-            {
-                // No committed offset, query actual offset from broker
-                var offset = _options.AutoOffsetReset == AutoOffsetReset.Earliest
-                    ? await _client.Messaging.GetEarliestOffsetAsync(topic, partition, cancellationToken)
-                    : await _client.Messaging.GetLatestOffsetAsync(topic, partition, cancellationToken);
-                _offsets[(topic, partition)] = offset;
-            }
-        }
-
-        // Trigger PartitionsAssigned event
-        OnPartitionsAssigned(assignedPartitions);
-
-        // Start heartbeat background task (no-op if one is already running — a rejoin
-        // must not spawn a second loop, #116). Auto-commit is poll-driven and needs no
-        // task at all.
-        StartHeartbeatTask();
-    }
-
-    /// <summary>
-    /// Compute partition assignments as leader.
-    /// Uses simple round-robin assignment.
-    /// </summary>
-    private List<(string MemberId, byte[] Assignment)> ComputeAssignments(
-        List<JoinGroupMember> members,
-        List<string> topics)
-    {
-        // Get topic metadata to know partition counts
-        var topicInfos = _client.Topics.ListAsync().GetAwaiter().GetResult();
-        var topicPartitions = new List<(string Topic, int Partition)>();
-
-        foreach (var topic in topics)
-        {
-            var info = topicInfos.FirstOrDefault(t => t.Name == topic);
-            var partitionCount = info?.PartitionCount ?? 1;
-
-            for (int p = 0; p < partitionCount; p++)
-            {
-                topicPartitions.Add((topic, p));
-            }
-        }
-
-        // Round-robin assign partitions to members
-        var memberAssignments = members.ToDictionary(
-            m => m.MemberId,
-            _ => new List<(string Topic, int Partition)>());
-
-        var memberIds = members.Select(m => m.MemberId).ToList();
-        for (int i = 0; i < topicPartitions.Count; i++)
-        {
-            var memberId = memberIds[i % memberIds.Count];
-            memberAssignments[memberId].Add(topicPartitions[i]);
-        }
-
-        // Encode assignments
-        return memberAssignments.Select(kvp =>
-            (kvp.Key, ConsumerProtocolCodec.BuildAssignment(kvp.Value))).ToList();
-    }
-
-    /// <summary>
     /// Assign specific topic-partition.
     /// </summary>
     public void Assign(string topic, int partition, long offset = 0)
@@ -600,22 +580,16 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
 
         await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
 
-        // Lazy initialization on first consume (for fire-and-forget Subscribe())
-        // Also retry initialization if previous attempt yielded 0 partitions (topic didn't exist yet)
-        if (_subscribedTopics.Count > 0 && _offsets.Count == 0)
-        {
-            _initialized = false;
-            await InitializeSubscriptionAsync(cancellationToken);
-        }
-
-        // Execute a rejoin the heartbeat task flagged, and run auto-commit — both on
-        // this thread, so consumer state has exactly one writer (#116).
-        if (_rebalanceRequested)
-            await HandleRebalanceAsync(cancellationToken).ConfigureAwait(false);
+        // The first consume after Subscribe() finds out the partitions, and one after a heartbeat that said so
+        // joins the group again. That and auto-commit run on this thread, so consumer state has exactly one
+        // writer (#116).
+        if (!await EnsureAssignedAsync(timeout, cancellationToken).ConfigureAwait(false))
+            return null;
 
         await MaybeAutoCommitAsync(cancellationToken).ConfigureAwait(false);
 
-        if (_offsets.Count == 0)
+        // Without a partition of its own a member waits for the next rebalance.
+        if (_offsets.Count == 0 && !(_initialized && _group is not null))
             throw new InvalidConfigurationException("Topics", null, "No topics subscribed or assigned. Use Subscribe() or Assign() first");
 
         foreach (var ((topic, partition), offset) in _offsets.ToList())
@@ -916,15 +890,15 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         if (string.IsNullOrEmpty(_options.GroupId))
             throw new InvalidConfigurationException(nameof(_options.GroupId), null, "Offset commit requires a consumer group");
 
-        if (_memberId == null)
+        if (_group is not { MemberId: { } memberId })
             throw new InvalidConfigurationException("MemberId", null, "Consumer has not joined a group. Use SubscribeAsync() first");
 
         foreach (var ((topic, partition), offset) in _offsets.ToList())
         {
             await _client.Groups.CommitOffsetAsync(
                 _options.GroupId,
-                _memberId,
-                _generationId,
+                memberId,
+                _group.Generation,
                 topic,
                 partition,
                 offset,
@@ -940,13 +914,13 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         if (string.IsNullOrEmpty(_options.GroupId))
             throw new InvalidConfigurationException(nameof(_options.GroupId), null, "Offset commit requires a consumer group");
 
-        if (_memberId == null)
+        if (_group is not { MemberId: { } memberId })
             throw new InvalidConfigurationException("MemberId", null, "Consumer has not joined a group. Use SubscribeAsync() first");
 
         await _client.Groups.CommitOffsetAsync(
             _options.GroupId,
-            _memberId,
-            _generationId,
+            memberId,
+            _group.Generation,
             topic,
             partition,
             offset,
@@ -985,7 +959,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         if (string.IsNullOrEmpty(_options.GroupId))
             throw new InvalidConfigurationException(nameof(_options.GroupId), null, "Offset commit requires a consumer group");
 
-        if (_memberId == null)
+        if (_group is not { MemberId: { } memberId })
             throw new InvalidConfigurationException("MemberId", null, "Consumer has not joined a group. Use SubscribeAsync() first");
 
         // Batch commit - commit all offsets
@@ -993,8 +967,8 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         {
             await _client.Groups.CommitOffsetAsync(
                 _options.GroupId,
-                _memberId,
-                _generationId,
+                memberId,
+                _group.Generation,
                 offset.Topic,
                 offset.Partition,
                 offset.Offset,
@@ -1005,118 +979,6 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     }
 
     /// <summary>
-    /// Start the heartbeat background task. Idempotent: a rejoin runs inside the
-    /// existing loop instead of starting a second one — replacing the CTS without
-    /// cancelling the old loop leaked one heartbeat (and auto-commit) task per
-    /// rebalance, each still holding a live token (#116).
-    /// </summary>
-    private void StartHeartbeatTask()
-    {
-        if (_heartbeatTask != null) return;
-
-        _heartbeatCts = new CancellationTokenSource();
-        _heartbeatTask = HeartbeatLoopAsync(_heartbeatCts.Token);
-    }
-
-    /// <summary>
-    /// Heartbeat loop to keep the consumer group session alive. It only DETECTS that a
-    /// rejoin is due and flags it; the rejoin itself runs on the consumer thread in
-    /// <see cref="ConsumeAsync(TimeSpan, CancellationToken)"/> (#116).
-    /// </summary>
-    private async Task HeartbeatLoopAsync(CancellationToken cancellationToken)
-    {
-        var interval = TimeSpan.FromMilliseconds(_options.HeartbeatIntervalMs);
-
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            try
-            {
-                await Task.Delay(interval, cancellationToken);
-
-                var errorCode = await _client.Groups.HeartbeatAsync(
-                    _options.GroupId!,
-                    _memberId!,
-                    _generationId,
-                    cancellationToken);
-
-                if (!RequestRebalanceIfNeeded((SurgewaveErrorCode)errorCode) && errorCode != 0)
-                {
-                    // Other error - may need to rejoin
-                    _isConnected = false;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (SurgewaveProtocolException ex)
-            {
-                // Group errors arrive in the response HEADER, which makes the command
-                // layer throw before the payload is parsed — so the rejoin triggers are
-                // only reachable here, not via the returned error code (#116).
-                if (!RequestRebalanceIfNeeded(ex.ErrorCode))
-                    _isConnected = false;
-            }
-            catch (Exception)
-            {
-                // Log and continue - heartbeat failed, session may expire
-                _isConnected = false;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Flags a rejoin for the consumer thread if the broker reported one of the
-    /// group errors that require it. Returns whether the code was such a trigger.
-    /// </summary>
-    private bool RequestRebalanceIfNeeded(SurgewaveErrorCode errorCode)
-    {
-        switch (errorCode)
-        {
-            case SurgewaveErrorCode.RebalanceInProgress:
-            case SurgewaveErrorCode.IllegalGeneration:
-                _rebalanceRequested = true;
-                return true;
-            case SurgewaveErrorCode.UnknownMemberId:
-                // The broker forgot this member (session timeout / group reset): the
-                // stale member id must not be reused on rejoin.
-                _rejoinAsNewMember = true;
-                _rebalanceRequested = true;
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    /// <summary>
-    /// Handle a rebalance event by revoking partitions and rejoining the group.
-    /// Runs on the consumer thread only (flagged by the heartbeat loop, #116).
-    /// </summary>
-    private async Task HandleRebalanceAsync(CancellationToken cancellationToken)
-    {
-        if (_rejoinAsNewMember)
-            _memberId = null; // the broker forgot us — ask for a fresh member id
-
-        // Revoke current partitions
-        var currentPartitions = _offsets.Keys.ToList();
-        OnPartitionsRevoked(currentPartitions);
-        _offsets.Clear();
-        // Positions will be re-resolved from committed offsets — nothing decoded or
-        // fetched for the old assignment may serve or adopt (#80/#80 C2), same as the
-        // reconnect path.
-        _decodedBuffers.Clear();
-        _prefetches.Clear();
-        _prefetchGeneration++;
-
-        // Rejoin group. The flags are cleared only after a successful rejoin, so a failed
-        // one is retried on the next poll instead of leaving the consumer silently stuck
-        // on a revoked assignment.
-        await JoinConsumerGroupAsync(cancellationToken);
-        _rebalanceRequested = false;
-        _rejoinAsNewMember = false;
-    }
-
-    /// <summary>
     /// Commits the current positions if auto-commit is enabled and its interval has
     /// elapsed. Called from the consumer thread inside ConsumeAsync — like Kafka,
     /// auto-commit happens on poll, never from a timer task that would read the
@@ -1124,7 +986,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     /// </summary>
     private async Task MaybeAutoCommitAsync(CancellationToken cancellationToken)
     {
-        if (!_options.EnableAutoCommit || string.IsNullOrEmpty(_options.GroupId) || _memberId == null)
+        if (!_options.EnableAutoCommit || _group is not { MemberId: not null })
             return;
         if (_offsets.Count == 0)
             return;
@@ -1333,52 +1195,35 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         _prefetchCts.Cancel();
         _prefetchCts.Dispose();
 
-        // Stop background tasks
-        if (_heartbeatCts != null)
+        await StopAssigningAsync().ConfigureAwait(false);
+        _stopAssigning.Dispose();
+
+        if (_group is not null)
         {
-            await _heartbeatCts.CancelAsync();
+            await _group.DisposeAsync().ConfigureAwait(false);
 
-            if (_heartbeatTask != null)
-            {
-                try
-                {
-                    await _heartbeatTask;
-                }
-                catch (OperationCanceledException)
-                {
-                    // Expected
-                }
-            }
-
-            _heartbeatCts.Dispose();
-        }
-
-        // Final auto-commit before leaving, like Kafka's close(): auto-commit is
-        // poll-driven now, so without this the progress made since the last poll-commit
-        // would be lost (#116).
-        if (_options.EnableAutoCommit && !string.IsNullOrEmpty(_options.GroupId)
-            && _memberId != null && _offsets.Count > 0)
-        {
+            // The final auto-commit, like Kafka's close(): auto-commit is poll-driven, so without this the progress
+            // since the last one would be lost (#116). Both are a courtesy, and a broker that does not answer ends
+            // neither: what is not committed is consumed again, and the session of a member that did not say goodbye
+            // runs out (#310).
+            using var limit = new CancellationTokenSource(FarewellLimit);
             try
             {
-                await CommitAsync();
+                if (_options.EnableAutoCommit && _group is { MemberId: not null, Dropped: false } && _offsets.Count > 0)
+                    await CommitAsync(limit.Token).ConfigureAwait(false);
             }
-            catch
+            catch (Exception)
             {
-                // Best effort - a failed final commit must not break disposal
+                // Leaving is still worth a try.
             }
-        }
 
-        // Leave consumer group gracefully
-        if (!string.IsNullOrEmpty(_options.GroupId) && _memberId != null)
-        {
             try
             {
-                await _client.Groups.LeaveAsync(_options.GroupId, _memberId);
+                await _group.LeaveAsync(_client, limit.Token).ConfigureAwait(false);
             }
-            catch
+            catch (Exception)
             {
-                // Best effort - ignore errors on leave
+                // The session runs out.
             }
         }
 

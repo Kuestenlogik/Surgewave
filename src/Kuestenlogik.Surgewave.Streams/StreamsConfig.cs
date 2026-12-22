@@ -45,6 +45,17 @@ public sealed class StreamsConfig : IValidatableConfig
     [Range(1, long.MaxValue)]
     public long CommitIntervalMs { get; init; } = 30_000;
 
+    /// <summary>
+    /// How long the other instances of the application wait for a sign of life from this one before they take its
+    /// partitions over.
+    /// </summary>
+    [Range(1, int.MaxValue)]
+    public int SessionTimeoutMs { get; init; } = 45_000;
+
+    /// <summary>Interval in milliseconds between two signs of life; must be below <see cref="SessionTimeoutMs"/>.</summary>
+    [Range(1, int.MaxValue)]
+    public int HeartbeatIntervalMs { get; init; } = 3_000;
+
     /// <summary>Maximum time to wait for new records during each poll cycle.</summary>
     public TimeSpan PollTimeout { get; init; } = TimeSpan.FromMilliseconds(100);
 
@@ -145,6 +156,11 @@ public sealed class StreamsConfig : IValidatableConfig
         {
             errors.Add($"{nameof(EnableIdempotence)}: must be true when " +
                        $"{nameof(ProcessingGuarantee)} is ExactlyOnce.");
+        }
+
+        if (HeartbeatIntervalMs >= SessionTimeoutMs)
+        {
+            errors.Add($"{nameof(HeartbeatIntervalMs)}: must be below {nameof(SessionTimeoutMs)}.");
         }
 
         if (PollTimeout <= TimeSpan.Zero)

@@ -23,12 +23,12 @@ public class NativeGroupCoordinatorTests
     #region JoinGroup Tests
 
     [Fact]
-    public void JoinGroup_NewGroup_CreatesGroupAndAssignsMember()
+    public async Task JoinGroup_NewGroup_CreatesGroupAndAssignsMember()
     {
         var groupId = "test-group";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        var result = _coordinator.JoinGroup(
+        var result = await _coordinator.JoinGroupAsync(
             groupId,
             memberId: null,
             groupInstanceId: null,
@@ -48,55 +48,93 @@ public class NativeGroupCoordinatorTests
     }
 
     [Fact]
-    public void JoinGroup_ExistingGroup_AddsMemberAndTriggersRebalance()
+    public async Task ASecondMemberWaitsForTheFirstToRejoin_AndTheLeadersAssignmentReachesIt()
     {
-        var groupId = "test-group-2";
+        var ct = TestContext.Current.CancellationToken;
+        const string groupId = "test-group-2";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
+        var first = await _coordinator.JoinGroupAsync(
+            groupId, null, null, "client-1", "consumer", 10000, 30000, protocols, ct);
+        await _coordinator.SyncGroupAsync(groupId, first.MemberId, first.GenerationId, [new(first.MemberId, [1])], ct);
 
-        // First member joins
-        var result1 = _coordinator.JoinGroup(
-            groupId, null, null, "client-1", "consumer", 10000, 30000, protocols);
+        var joining = _coordinator.JoinGroupAsync(groupId, null, null, "client-2", "consumer", 10000, 30000, protocols, ct);
+        Assert.False(joining.IsCompleted);
+        Assert.Equal(11, _coordinator.Heartbeat(groupId, first.MemberId, first.GenerationId).ErrorCode); // RebalanceInProgress
 
-        // Second member joins
-        var result2 = _coordinator.JoinGroup(
-            groupId, null, null, "client-2", "consumer", 10000, 30000, protocols);
+        var leader = await _coordinator.JoinGroupAsync(
+            groupId, first.MemberId, null, "client-1", "consumer", 10000, 30000, protocols, ct);
+        var follower = await joining;
 
-        Assert.Equal(0, result1.ErrorCode);
-        Assert.Equal(0, result2.ErrorCode);
-        Assert.NotEqual(result1.MemberId, result2.MemberId);
-        Assert.Equal(result1.MemberId, result1.LeaderId); // First member is leader
-        Assert.Equal(result1.MemberId, result2.LeaderId); // Same leader for second
-        Assert.Single(result1.Members); // Only leader gets member list
-        Assert.Empty(result2.Members); // Non-leader gets empty list
+        Assert.Equal(first.GenerationId + 1, leader.GenerationId);
+        Assert.Equal(leader.GenerationId, follower.GenerationId);
+        Assert.Equal(first.MemberId, follower.LeaderId);
+        Assert.Equal(2, leader.Members.Count);
+        Assert.Empty(follower.Members); // only the leader gets the members
+
+        // The follower's sync used to be answered at once, with nothing: it then never learned its partitions (#42).
+        var syncing = _coordinator.SyncGroupAsync(groupId, follower.MemberId, follower.GenerationId, [], ct);
+        Assert.False(syncing.IsCompleted);
+        await _coordinator.SyncGroupAsync(groupId, leader.MemberId, leader.GenerationId,
+            [new(leader.MemberId, [1]), new(follower.MemberId, [2])], ct);
+        Assert.Equal([2], (await syncing).Assignment);
+        Assert.Equal(0, _coordinator.Heartbeat(groupId, first.MemberId, leader.GenerationId).ErrorCode);
+    }
+
+    /// <summary>
+    /// A member that has gone without leaving is out of the group when its session runs out, and the others rebalance.
+    /// It used to stay until somebody else joined, and its partitions with it.
+    /// </summary>
+    [Fact]
+    public async Task AMemberThatIsNoLongerHeardFromIsDropped()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string groupId = "session-group";
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var coordinator = new NativeGroupCoordinator(NullLogger<NativeGroupCoordinator>.Instance, timeProvider: time);
+        var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
+        var first = await coordinator.JoinGroupAsync(groupId, null, null, "a", "consumer", 10000, 30000, protocols, ct);
+        var joining = coordinator.JoinGroupAsync(groupId, null, null, "b", "consumer", 10000, 30000, protocols, ct);
+        first = await coordinator.JoinGroupAsync(groupId, first.MemberId, null, "a", "consumer", 10000, 30000, protocols, ct);
+        var second = await joining;
+        await coordinator.SyncGroupAsync(groupId, first.MemberId, first.GenerationId,
+            [new(first.MemberId, [1]), new(second.MemberId, [2])], ct);
+
+        time.Advance(TimeSpan.FromSeconds(6));
+        Assert.Equal(0, coordinator.Heartbeat(groupId, first.MemberId, first.GenerationId).ErrorCode);
+        time.Advance(TimeSpan.FromSeconds(6));
+
+        Assert.Equal(11, coordinator.Heartbeat(groupId, first.MemberId, first.GenerationId).ErrorCode); // RebalanceInProgress
+        Assert.Equal(15, coordinator.Heartbeat(groupId, second.MemberId, second.GenerationId).ErrorCode); // UnknownMemberId
+        Assert.Single(coordinator.DescribeGroup(groupId).Members);
     }
 
     [Fact]
-    public void JoinGroup_WithExistingMemberId_UpdatesMember()
+    public async Task JoinGroup_WithExistingMemberId_UpdatesMember()
     {
         var groupId = "test-group-3";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
         // First join
-        var result1 = _coordinator.JoinGroup(
+        var result1 = await _coordinator.JoinGroupAsync(
             groupId, null, null, "client-1", "consumer", 10000, 30000, protocols);
 
         // Rejoin with same member ID
-        var result2 = _coordinator.JoinGroup(
+        var result2 = await _coordinator.JoinGroupAsync(
             groupId, result1.MemberId, null, "client-1", "consumer", 10000, 30000, protocols);
 
         Assert.Equal(0, result2.ErrorCode);
         Assert.Equal(result1.MemberId, result2.MemberId);
-        Assert.Equal(result1.GenerationId, result2.GenerationId); // Same generation for rejoin
+        Assert.Equal(result1.GenerationId + 1, result2.GenerationId); // every round is a generation
     }
 
     [Fact]
-    public void JoinGroup_WithStaticMembership_UsesGroupInstanceId()
+    public async Task JoinGroup_WithStaticMembership_UsesGroupInstanceId()
     {
         var groupId = "test-group-static";
         var instanceId = "static-instance-1";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        var result = _coordinator.JoinGroup(
+        var result = await _coordinator.JoinGroupAsync(
             groupId, null, instanceId, "client-1", "consumer", 10000, 30000, protocols);
 
         Assert.Equal(0, result.ErrorCode);
@@ -108,13 +146,13 @@ public class NativeGroupCoordinatorTests
     #region SyncGroup Tests
 
     [Fact]
-    public void SyncGroup_LeaderWithAssignments_StoresAssignments()
+    public async Task SyncGroup_LeaderWithAssignments_StoresAssignments()
     {
         var groupId = "sync-group-1";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
         // Join
-        var joinResult = _coordinator.JoinGroup(
+        var joinResult = await _coordinator.JoinGroupAsync(
             groupId, null, null, "client-1", "consumer", 10000, 30000, protocols);
 
         // Sync with assignments
@@ -124,7 +162,7 @@ public class NativeGroupCoordinatorTests
             new(joinResult.MemberId, assignment)
         };
 
-        var syncResult = _coordinator.SyncGroup(
+        var syncResult = await _coordinator.SyncGroupAsync(
             groupId, joinResult.MemberId, joinResult.GenerationId, assignments);
 
         Assert.Equal(0, syncResult.ErrorCode);
@@ -132,24 +170,24 @@ public class NativeGroupCoordinatorTests
     }
 
     [Fact]
-    public void SyncGroup_UnknownGroup_ReturnsError()
+    public async Task SyncGroup_UnknownGroup_ReturnsError()
     {
-        var result = _coordinator.SyncGroup(
+        var result = await _coordinator.SyncGroupAsync(
             "unknown-group", "member-1", 1, new List<MemberAssignment>());
 
         Assert.Equal(10, result.ErrorCode); // GroupNotFound
     }
 
     [Fact]
-    public void SyncGroup_UnknownMember_ReturnsError()
+    public async Task SyncGroup_UnknownMember_ReturnsError()
     {
         var groupId = "sync-group-2";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        _coordinator.JoinGroup(
+        await _coordinator.JoinGroupAsync(
             groupId, null, null, "client-1", "consumer", 10000, 30000, protocols);
 
-        var result = _coordinator.SyncGroup(
+        var result = await _coordinator.SyncGroupAsync(
             groupId, "unknown-member", 1, new List<MemberAssignment>());
 
         Assert.Equal(15, result.ErrorCode); // UnknownMemberId
@@ -160,16 +198,16 @@ public class NativeGroupCoordinatorTests
     #region Heartbeat Tests
 
     [Fact]
-    public void Heartbeat_ValidMember_ReturnsSuccess()
+    public async Task Heartbeat_ValidMember_ReturnsSuccess()
     {
         var groupId = "heartbeat-group-1";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        var joinResult = _coordinator.JoinGroup(
+        var joinResult = await _coordinator.JoinGroupAsync(
             groupId, null, null, "client-1", "consumer", 10000, 30000, protocols);
         // JoinGroup leaves the group in PreparingRebalance; only a completed SyncGroup
         // makes it Stable, which is when heartbeats succeed (#116).
-        _coordinator.SyncGroup(groupId, joinResult.MemberId, joinResult.GenerationId,
+        await _coordinator.SyncGroupAsync(groupId, joinResult.MemberId, joinResult.GenerationId,
             [new MemberAssignment(joinResult.MemberId, [1])]);
 
         var result = _coordinator.Heartbeat(groupId, joinResult.MemberId, joinResult.GenerationId);
@@ -178,21 +216,20 @@ public class NativeGroupCoordinatorTests
     }
 
     [Fact]
-    public void Heartbeat_WhileGroupIsRebalancing_ReturnsRebalanceInProgress()
+    public async Task Heartbeat_WhileGroupIsRebalancing_ReturnsRebalanceInProgress()
     {
         var groupId = "heartbeat-group-rebalance";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        var first = _coordinator.JoinGroup(
+        var first = await _coordinator.JoinGroupAsync(
             groupId, null, null, "client-1", "consumer", 10000, 30000, protocols);
-        _coordinator.SyncGroup(groupId, first.MemberId, first.GenerationId,
+        await _coordinator.SyncGroupAsync(groupId, first.MemberId, first.GenerationId,
             [new MemberAssignment(first.MemberId, [1])]);
         Assert.Equal(0, _coordinator.Heartbeat(groupId, first.MemberId, first.GenerationId).ErrorCode);
 
-        // A second member joining puts the group back into PreparingRebalance without
-        // bumping the generation — the first member must still be told to rejoin,
-        // otherwise it keeps consuming its stale assignment forever (#116).
-        _coordinator.JoinGroup(groupId, null, null, "client-2", "consumer", 10000, 30000, protocols);
+        // A second member joining puts the group back into PreparingRebalance: the first member
+        // must be told to rejoin, otherwise it keeps consuming its stale assignment forever (#116).
+        _ = _coordinator.JoinGroupAsync(groupId, null, null, "client-2", "consumer", 10000, 30000, protocols);
 
         var result = _coordinator.Heartbeat(groupId, first.MemberId, first.GenerationId);
 
@@ -208,12 +245,12 @@ public class NativeGroupCoordinatorTests
     }
 
     [Fact]
-    public void Heartbeat_UnknownMember_ReturnsError()
+    public async Task Heartbeat_UnknownMember_ReturnsError()
     {
         var groupId = "heartbeat-group-2";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        _coordinator.JoinGroup(
+        await _coordinator.JoinGroupAsync(
             groupId, null, null, "client-1", "consumer", 10000, 30000, protocols);
 
         var result = _coordinator.Heartbeat(groupId, "unknown-member", 1);
@@ -222,12 +259,12 @@ public class NativeGroupCoordinatorTests
     }
 
     [Fact]
-    public void Heartbeat_WrongGeneration_ReturnsError()
+    public async Task Heartbeat_WrongGeneration_ReturnsError()
     {
         var groupId = "heartbeat-group-3";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        var joinResult = _coordinator.JoinGroup(
+        var joinResult = await _coordinator.JoinGroupAsync(
             groupId, null, null, "client-1", "consumer", 10000, 30000, protocols);
 
         var result = _coordinator.Heartbeat(groupId, joinResult.MemberId, joinResult.GenerationId + 1);
@@ -240,12 +277,12 @@ public class NativeGroupCoordinatorTests
     #region LeaveGroup Tests
 
     [Fact]
-    public void LeaveGroup_ValidMember_RemovesMember()
+    public async Task LeaveGroup_ValidMember_RemovesMember()
     {
         var groupId = "leave-group-1";
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        var joinResult = _coordinator.JoinGroup(
+        var joinResult = await _coordinator.JoinGroupAsync(
             groupId, null, null, "client-1", "consumer", 10000, 30000, protocols);
 
         var result = _coordinator.LeaveGroup(groupId, joinResult.MemberId);
@@ -270,13 +307,13 @@ public class NativeGroupCoordinatorTests
     #region ListGroups / DescribeGroup Tests
 
     [Fact]
-    public void ListGroups_ReturnsAllGroups()
+    public async Task ListGroups_ReturnsAllGroups()
     {
         var coordinator = new NativeGroupCoordinator(NullLogger<NativeGroupCoordinator>.Instance);
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        coordinator.JoinGroup("group-a", null, null, "client-1", "consumer", 10000, 30000, protocols);
-        coordinator.JoinGroup("group-b", null, null, "client-2", "consumer", 10000, 30000, protocols);
+        await coordinator.JoinGroupAsync("group-a", null, null, "client-1", "consumer", 10000, 30000, protocols);
+        await coordinator.JoinGroupAsync("group-b", null, null, "client-2", "consumer", 10000, 30000, protocols);
 
         var groups = coordinator.ListGroups();
 
@@ -286,12 +323,12 @@ public class NativeGroupCoordinatorTests
     }
 
     [Fact]
-    public void DescribeGroup_ReturnsGroupDetails()
+    public async Task DescribeGroup_ReturnsGroupDetails()
     {
         var coordinator = new NativeGroupCoordinator(NullLogger<NativeGroupCoordinator>.Instance);
         var protocols = new List<GroupProtocol> { new("range", new byte[] { 1, 2, 3 }) };
 
-        coordinator.JoinGroup("describe-group", null, null, "client-1", "consumer", 10000, 30000, protocols);
+        await coordinator.JoinGroupAsync("describe-group", null, null, "client-1", "consumer", 10000, 30000, protocols);
 
         var result = coordinator.DescribeGroup("describe-group");
 
@@ -315,12 +352,12 @@ public class NativeGroupCoordinatorTests
     #region DeleteGroup Tests
 
     [Fact]
-    public void DeleteGroup_EmptyGroup_DeletesSuccessfully()
+    public async Task DeleteGroup_EmptyGroup_DeletesSuccessfully()
     {
         var coordinator = new NativeGroupCoordinator(NullLogger<NativeGroupCoordinator>.Instance);
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        var joinResult = coordinator.JoinGroup("delete-group", null, null, "client-1", "consumer", 10000, 30000, protocols);
+        var joinResult = await coordinator.JoinGroupAsync("delete-group", null, null, "client-1", "consumer", 10000, 30000, protocols);
         coordinator.LeaveGroup("delete-group", joinResult.MemberId);
 
         var result = coordinator.DeleteGroup("delete-group");
@@ -333,12 +370,12 @@ public class NativeGroupCoordinatorTests
     }
 
     [Fact]
-    public void DeleteGroup_NonEmptyGroup_ReturnsError()
+    public async Task DeleteGroup_NonEmptyGroup_ReturnsError()
     {
         var coordinator = new NativeGroupCoordinator(NullLogger<NativeGroupCoordinator>.Instance);
         var protocols = new List<GroupProtocol> { new("range", Array.Empty<byte>()) };
 
-        coordinator.JoinGroup("delete-group-2", null, null, "client-1", "consumer", 10000, 30000, protocols);
+        await coordinator.JoinGroupAsync("delete-group-2", null, null, "client-1", "consumer", 10000, 30000, protocols);
 
         var result = coordinator.DeleteGroup("delete-group-2");
 
