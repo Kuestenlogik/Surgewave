@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Kuestenlogik.Surgewave.Testing;
 using Kuestenlogik.Surgewave.Testing.Network;
 using Xunit;
 
@@ -16,14 +17,6 @@ public class LossyUdpProxyTests
     [InlineData(1.0)]
     public async Task DropRate_IsStatisticallyAccurate(double dropRate)
     {
-        // Linux GitHub-Actions runners lose loopback UDP packets independent
-        // of the proxy when 2000 datagrams hit the socket buffer in a tight
-        // loop — observed actual rates of 0.55 with dropRate=0 and 0.15 with
-        // dropRate=0.5, far outside any reasonable tolerance. The proxy logic
-        // is fine; the OS makes the measurement unreliable. Skip on CI; the
-        // test still runs locally where loopback is quiet enough.
-        CiSkip.IfRunningOnCi("Loopback UDP packet loss on CI runners makes statistical drop-rate measurement unreliable.");
-
         const int totalDatagrams = 2000;
         const double tolerance = 0.06; // ±6% acceptable variance
 
@@ -33,10 +26,7 @@ public class LossyUdpProxyTests
         var upstreamPort = ((IPEndPoint)upstream.LocalEndPoint!).Port;
 
         // Proxy
-        using var probeSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        probeSocket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        var proxyPort = ((IPEndPoint)probeSocket.LocalEndPoint!).Port;
-        probeSocket.Dispose();
+        var proxyPort = TestPorts.ReserveUdp();
 
         await using var proxy = new LossyUdpProxy(proxyPort, upstreamPort, dropRate, latencyMs: 0);
         _ = proxy.Start();
@@ -62,31 +52,40 @@ public class LossyUdpProxyTests
         using var client = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         // Bound before the first send: an unbound socket is bound to every interface by it.
         client.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        client.ReceiveTimeout = 500;
         var proxyEndpoint = new IPEndPoint(IPAddress.Loopback, proxyPort);
         var payload = new byte[] { 0x42 };
         int received = 0;
 
+        // The echoes are taken while the datagrams are sent, and the sends are paced: what no socket on the way has
+        // room for is dropped by the system, and counted as if the proxy had dropped it.
+        var ct = TestContext.Current.CancellationToken;
+        using var nothingLeft = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var echoes = Task.Run(async () =>
+        {
+            var recvBuf = new byte[64];
+            while (true)
+            {
+                await client.ReceiveAsync(recvBuf, SocketFlags.None, nothingLeft.Token);
+                Interlocked.Increment(ref received);
+            }
+        }, ct);
+
         for (int i = 0; i < totalDatagrams; i++)
         {
-            await client.SendToAsync(payload, SocketFlags.None, proxyEndpoint);
+            await client.SendToAsync(payload, SocketFlags.None, proxyEndpoint, ct);
+            if (i % 20 == 19)
+                await Task.Delay(1, ct);
         }
 
-        // Wait a bit for all echoes to arrive, then drain
-        await Task.Delay(500);
-        var recvBuf = new byte[64];
-        while (true)
+        // Until every echo is back, or none has come for half a second.
+        for (var before = -1; received < totalDatagrams && before != received;)
         {
-            try
-            {
-                var r = client.Receive(recvBuf);
-                if (r > 0) received++;
-            }
-            catch (SocketException)
-            {
-                break;
-            }
+            before = received;
+            await Task.Delay(500, ct);
         }
+
+        await nothingLeft.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => echoes);
 
         // Expected: each direction has independent dropRate.
         // P(datagram survives both hops) = (1-dropRate)^2
@@ -105,10 +104,7 @@ public class LossyUdpProxyTests
         upstream.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         var upstreamPort = ((IPEndPoint)upstream.LocalEndPoint!).Port;
 
-        using var probeSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        probeSocket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        var proxyPort = ((IPEndPoint)probeSocket.LocalEndPoint!).Port;
-        probeSocket.Dispose();
+        var proxyPort = TestPorts.ReserveUdp();
 
         await using var proxy = new LossyUdpProxy(proxyPort, upstreamPort, dropRate: 0, latencyMs: 0);
         _ = proxy.Start();

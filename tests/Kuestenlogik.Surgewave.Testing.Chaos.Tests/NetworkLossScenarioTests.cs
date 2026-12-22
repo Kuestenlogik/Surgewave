@@ -1,4 +1,5 @@
 using Kuestenlogik.Surgewave.Testing.Chaos;
+using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 
 namespace Kuestenlogik.Surgewave.Testing.Chaos.Tests;
@@ -43,22 +44,7 @@ public class NetworkLossScenarioTests
         await scenario.DisposeAsync(); // should be safe
     }
 
-    private static int GetFreeUdpPort()
-    {
-        using var sock = new System.Net.Sockets.Socket(
-            System.Net.Sockets.AddressFamily.InterNetwork,
-            System.Net.Sockets.SocketType.Dgram,
-            System.Net.Sockets.ProtocolType.Udp);
-        sock.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
-        return ((System.Net.IPEndPoint)sock.LocalEndPoint!).Port;
-    }
+    private static int GetFreeUdpPort() => TestPorts.ReserveUdp();
 
-    private static int GetFreeTcpPort()
-    {
-        using var sock = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        sock.Start();
-        var port = ((System.Net.IPEndPoint)sock.LocalEndpoint).Port;
-        sock.Stop();
-        return port;
-    }
+    private static int GetFreeTcpPort() => TestPorts.Reserve();
 }

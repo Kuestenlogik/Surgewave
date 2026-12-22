@@ -1,6 +1,7 @@
 using Kuestenlogik.Surgewave.Streams;
 using Kuestenlogik.Surgewave.Streams.InteractiveQueries;
 using Kuestenlogik.Surgewave.Streams.Runtime;
+using Kuestenlogik.Surgewave.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -418,12 +419,5 @@ public sealed class RemoteInteractiveQueryTests : IDisposable
             app.CreateCompositeStore<string, int>("store", Serdes.Json<string>(), Serdes.Json<int>()));
     }
 
-    private static int GetFreePort()
-    {
-        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
-    }
+    private static int GetFreePort() => TestPorts.Reserve();
 }

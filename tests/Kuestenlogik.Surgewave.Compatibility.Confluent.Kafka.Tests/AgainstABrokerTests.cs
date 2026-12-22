@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using Confluent.Kafka.Admin;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Runtime;
+using Kuestenlogik.Surgewave.Testing;
 
 namespace Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka.Tests;
 
@@ -213,10 +214,5 @@ public sealed class AgainstABrokerTests : IAsyncLifetime
         EnableAutoCommit = false
     };
 
-    private static int UnusedPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
+    private static int UnusedPort() => TestPorts.Reserve();
 }

@@ -70,10 +70,7 @@ public sealed class HealthProbeTests
     [Fact]
     public async Task ABrokerThatDoesNotAnswer_IsUnhealthy()
     {
-        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
+        var port = TestPorts.Reserve();
         using var output = new StringWriter();
 
         var exitCode = await HealthProbe.RunAsync(
