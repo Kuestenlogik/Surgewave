@@ -198,6 +198,9 @@ Kafka's own `kafka-reassign-partitions.sh` executes, verifies and cancels agains
 Replication is not throttled: `ReassignmentThrottleBytesPerSec` was documented as if it were, and the documentation now
 says that it has no effect. See `docs/clustering/replication.md`.
 
+A topic's deletion in the metadata log is final for its partitions: a leadership change of the topic that was still
+being carried out when the deletion was applied could bring a partition of it back.
+
 ### A new consumer group waits for its members before the first assignment
 
 The first consumer of an empty group got every partition, and gave most of them back seconds later when the second one

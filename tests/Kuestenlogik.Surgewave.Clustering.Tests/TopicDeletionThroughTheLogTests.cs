@@ -123,6 +123,42 @@ public sealed class TopicDeletionThroughTheLogTests : IDisposable
         Assert.False(Directory.Exists(TopicDirectory));
     }
 
+    [Fact]
+    public async Task ATransitionUnderWayAtTheDeletionDoesNotBringThePartitionBack()
+    {
+        await using var broker = new Broker(_dir);
+        var underWay = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var written = new ManualResetEventSlim();
+        using var deleted = new ManualResetEventSlim();
+        using var decided = new ManualResetEventSlim();
+        broker.Replicas.LeadershipChanged += (_, _) =>
+        {
+            // The first transition only: it writes the partition's state after the deletion was applied.
+            if (!underWay.TrySetResult())
+                return;
+            deleted.Wait(_ct);
+            broker.State.UpdatePartitionState(Tp, state => state.LeaderBrokerId = Self);
+            written.Set();
+            decided.Wait(_ct);
+        };
+
+        broker.Apply(Created(_first));
+        await underWay.Task.WaitAsync(_ct);
+        broker.Apply(Deleted(_first));
+        deleted.Set();
+        written.Wait(_ct);
+        await broker.CarriedOutAsync(_ct, () =>
+        {
+            broker.Apply(Entry(MetadataCommandType.LeaderChanged, JsonSerializer.SerializeToUtf8Bytes(
+                new LeaderChangedCommand(Topic, 0, Self, 5), ClusteringJsonContext.Default.LeaderChangedCommand)));
+            decided.Set();
+        });
+
+        Assert.Null(broker.State.GetPartitionState(Tp));
+        Assert.Null(broker.Replicas.GetReplica(Tp));
+        Assert.False(Directory.Exists(TopicDirectory));
+    }
+
     private string TopicDirectory => Path.Combine(_dir, Topic);
 
     private static RaftLogEntry Created(Guid id, string topic = Topic, int partitions = 1) => Entry(
@@ -161,10 +197,18 @@ public sealed class TopicDeletionThroughTheLogTests : IDisposable
 
         public ReplicaManager Replicas { get; }
 
+        public void Apply(RaftLogEntry entry) => _machine.Apply(entry);
+
         public async Task ApplyAsync(CancellationToken ct, params RaftLogEntry[] entries)
         {
             foreach (var entry in entries)
                 _machine.Apply(entry);
+            await _transitions.WhenCarriedOutAsync(ct);
+        }
+
+        public async Task CarriedOutAsync(CancellationToken ct, Action first)
+        {
+            first();
             await _transitions.WhenCarriedOutAsync(ct);
         }
 
