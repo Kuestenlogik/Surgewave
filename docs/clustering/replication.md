@@ -111,6 +111,31 @@ Place replicas across racks:
 
 Surgewave ensures replicas spread across racks when possible.
 
+### Consumers in the leader's rack
+
+A consumer reads from a partition's leader. In a cluster across availability zones, a consumer in another zone than
+the leader costs latency and, with most cloud providers, a fee for every byte. The server-side assignor `rack-aware`
+gives a partition to a member in the rack of its leader. It takes a consumer that names its rack and speaks the
+KIP-848 protocol:
+
+```properties
+group.protocol=consumer
+group.remote.assignor=rack-aware
+client.rack=rack-a
+```
+
+- The partitions stay balanced: no two members with the same subscriptions differ by more than one. Of the assignments
+  as balanced as that, it takes one with the most partitions read in their own rack. Where a rack has fewer members
+  than its share of the leaders, some of its partitions are read from elsewhere.
+- The leader is the preferred one, the first of the partition's replicas. A broker that restarts does not rebalance
+  the group; a reassignment that moves a partition's first replica to another rack does.
+- A member without `client.rack` takes part and gets what is left over.
+- Without any racks it assigns as `uniform` does.
+
+It is not the default: a group uses `range` unless it asks for another. Surgewave does not serve fetches from
+followers (KIP-392), so a replica in the member's rack counts only for a partition that has to move and whose
+leader's rack has no room.
+
 ## Reassignment
 
 Move partitions between brokers:

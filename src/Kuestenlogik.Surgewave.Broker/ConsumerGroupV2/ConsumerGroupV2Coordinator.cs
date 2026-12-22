@@ -51,6 +51,10 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
         _groupLock = _state.SyncRoot;
     }
 
+    /// <summary>Where the partitions' replicas are, which the rack-aware assignor asks for (#132).</summary>
+    public void SetClusterView(Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView? cluster)
+        => _assignmentComputer.SetClusterView(cluster);
+
     private ConsumerGroupV2State? Current(string groupId) => _state.Current(groupId);
 
     private Task<T> ChangeAsync<T>(string groupId, Func<T> change, Func<ConsumerGroupFenceStatus, T> refused, CancellationToken cancellationToken) =>
@@ -168,7 +172,15 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
 
             member.LastHeartbeat = DateTime.UtcNow;
             if (command.InstanceId != null) member.InstanceId = command.InstanceId;
-            if (command.RackId != null) member.RackId = command.RackId;
+            if (command.RackId != null && !string.Equals(command.RackId, member.RackId, StringComparison.Ordinal))
+            {
+                member.RackId = command.RackId;
+                if (_assignmentComputer.LooksAtRacks(group))
+                {
+                    group.GroupEpoch++;
+                    targetNeedsRecompute = true;
+                }
+            }
 
             if (command.SubscribedTopicNames != null
                 && !AreSubscriptionsEqual(member.SubscribedTopicNames, command.SubscribedTopicNames))
@@ -185,6 +197,17 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
             {
                 member.OwnedTopicPartitions = ToInternalAssignment(command.OwnedTopicPartitions);
             }
+
+            // A topic that was created, deleted or given more partitions since, or whose replicas moved to other racks
+            // where that counts. The first look at a group this broker took over only notes what there is.
+            var fingerprint = _assignmentComputer.FingerprintOf(group);
+            if (group.TopicsFingerprint is { } known && known != fingerprint && !targetNeedsRecompute)
+            {
+                group.GroupEpoch++;
+                targetNeedsRecompute = true;
+                _logger.LogInformation("ConsumerGroupV2 {GroupId}: its topics changed (epoch={Epoch})", command.GroupId, group.GroupEpoch);
+            }
+            group.TopicsFingerprint = fingerprint;
 
             if (targetNeedsRecompute)
             {

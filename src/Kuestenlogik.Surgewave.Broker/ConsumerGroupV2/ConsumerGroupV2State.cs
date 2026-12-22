@@ -35,6 +35,13 @@ public sealed class ConsumerGroupV2State
     /// </summary>
     public bool Initialized { get; set; }
 
+    /// <summary>
+    /// What the group's topics looked like at the last heartbeat; null until this broker has looked. Not written with
+    /// the group: another broker takes its own look.
+    /// </summary>
+    [JsonIgnore]
+    internal int? TopicsFingerprint { get; set; }
+
     /// <summary>Members keyed by MemberId.</summary>
     public Dictionary<string, ConsumerGroupV2Member> Members { get; set; } = [];
 }

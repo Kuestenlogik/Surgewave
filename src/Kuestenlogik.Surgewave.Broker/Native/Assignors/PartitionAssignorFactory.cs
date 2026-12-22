@@ -14,7 +14,9 @@ public static class PartitionAssignorFactory
         ["range"] = new RangeAssignor(),
         ["roundrobin"] = new RoundRobinAssignor(),
         ["sticky"] = new StickyAssignor(),
-        ["cooperative-sticky"] = new CooperativeStickyAssignor()
+        ["cooperative-sticky"] = new CooperativeStickyAssignor(),
+        ["uniform"] = new StickyAssignor("uniform"),
+        ["rack-aware"] = new RackAwareAssignor(),
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The assignor used when a client expresses no preference.</summary>

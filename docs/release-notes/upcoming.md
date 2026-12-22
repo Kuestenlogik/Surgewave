@@ -164,6 +164,16 @@ and stops when the broker refuses, unless `ProductionExceptionHandler` says othe
 exactly-once output with each commit, so `CommitIntervalMs` (30 seconds by default) is the delay. See
 `docs/features/streams.md`.
 
+### Consumers read from the leader in their own availability zone (#132)
+
+The new server-side assignor `rack-aware` gives a partition to a member of the group in the rack of its leader, as
+far as the partitions stay balanced. It takes `group.protocol=consumer`, `group.remote.assignor=rack-aware` and
+`client.rack` at the consumer, and `Rack` at the brokers. In a cluster of three zones with a consumer in each, twelve
+partitions are read without crossing a zone. It is not the default; see `docs/clustering/replication.md`.
+
+An embedded broker takes its rack from `SurgewaveRuntimeBuilder.WithRack`; `Rack` in a configuration given to
+`ConfigureFrom` was dropped.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -602,6 +612,17 @@ after half of the time, and a working broker answers it while the fetch or the j
 
 A handler registered with `ISurgewaveTransport.RegisterPushHandler` is now called by the connection's reader, in order,
 and must not block.
+
+### A `sticky` group shares its partitions with a member that joins (#132)
+
+`sticky` and `cooperative-sticky` kept every partition where it was, whatever the balance: a member that joined a
+group whose partitions were all assigned got none. They now balance the partitions and move only as many as that
+takes. `uniform`, the name of Kafka's own server-side assignor, is known; it was taken for `range`.
+
+### A KIP-848 group notices that its topics changed (#132)
+
+A group with `group.protocol=consumer` was only assigned anew when a member joined, left or changed its subscription.
+Partitions added to a topic, or a topic created after the group had subscribed to it, were read by nobody until then.
 
 ### <Grouped fix headline> (#issue, #issue)
 

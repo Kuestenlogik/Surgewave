@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using System.Buffers.Binary;
 using System.Text;
 using Kuestenlogik.Surgewave.Broker.Native.Assignors;
+using Kuestenlogik.Surgewave.Clustering.Cluster;
+using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 
 namespace Kuestenlogik.Surgewave.Broker.ConsumerGroupV2;
@@ -12,6 +15,57 @@ namespace Kuestenlogik.Surgewave.Broker.ConsumerGroupV2;
 /// </summary>
 internal sealed class TargetAssignmentComputer(LogManager logManager)
 {
+    private ClusterView? _cluster;
+
+    // The rack each broker was last seen in. A broker that fails leaves the cluster state and comes back into it; its
+    // partitions have not moved for that, and the group is not to be assigned twice.
+    private readonly ConcurrentDictionary<int, string?> _rackOfBroker = new();
+
+    /// <summary>Where the partitions' replicas are, for an assignor that asks for their racks (#132).</summary>
+    public void SetClusterView(ClusterView? cluster) => Volatile.Write(ref _cluster, cluster);
+
+    /// <summary>
+    /// What the topics the group subscribes to look like, as far as its assignment depends on it: which there are, how
+    /// many partitions each has and, for the rack-aware assignor, in which racks. Two values differ when the group
+    /// has to be assigned anew although no member changed.
+    /// </summary>
+    public int FingerprintOf(ConsumerGroupV2State group)
+    {
+        var hash = new HashCode();
+        var racksOf = RacksFor(group);
+        foreach (var topic in CollectSubscribedTopics(group).Order(StringComparer.Ordinal))
+        {
+            if (logManager.GetTopicMetadata(topic) is not { } metadata)
+                continue;
+
+            hash.Add(metadata.TopicId);
+            hash.Add(metadata.PartitionCount);
+            for (var p = 0; racksOf is not null && p < metadata.PartitionCount; p++)
+            {
+                foreach (var rack in racksOf(new AssignedPartition(topic, p)))
+                    hash.Add(rack, StringComparer.Ordinal);
+            }
+        }
+
+        return hash.ToHashCode();
+    }
+
+    /// <summary>Whether the group's assignor looks at racks, and this broker knows them.</summary>
+    public bool LooksAtRacks(ConsumerGroupV2State group) => RacksFor(group) is not null;
+
+    private Func<AssignedPartition, IReadOnlyList<string?>>? RacksFor(ConsumerGroupV2State group)
+    {
+        if (Volatile.Read(ref _cluster) is not { } cluster
+            || PartitionAssignorFactory.GetAssignor(group.AssignorName) is not RackAwareAssignor)
+            return null;
+
+        foreach (var broker in cluster.Brokers)
+            _rackOfBroker[broker.Broker.BrokerId] = broker.Broker.Rack;
+        return partition => cluster.Partition(new TopicPartition { Topic = partition.Topic, Partition = partition.Partition }) is { } known
+            ? [.. known.Replicas.Select(id => _rackOfBroker.GetValueOrDefault(id))]
+            : [];
+    }
+
     /// <summary>
     /// Recomputes the target assignment for every member of <paramref name="group"/>
     /// using the assignor selected by <c>group.AssignorName</c>. Members keep their
@@ -36,10 +90,10 @@ internal sealed class TargetAssignmentComputer(LogManager logManager)
         var subscriptions = BuildMemberSubscriptions(group, topicIdToName);
 
         var assignor = PartitionAssignorFactory.GetAssignor(group.AssignorName);
-        var assignedByMember = assignor.Assign(
-            [.. topicPartitionCounts.Keys],
-            topicPartitionCounts,
-            subscriptions);
+        List<string> topics = [.. topicPartitionCounts.Keys];
+        var assignedByMember = assignor is RackAwareAssignor rackAware && RacksFor(group) is { } racksOf
+            ? rackAware.Assign(topics, topicPartitionCounts, subscriptions, racksOf)
+            : assignor.Assign(topics, topicPartitionCounts, subscriptions);
 
         ApplyAssignment(group, assignedByMember, topicNameToId);
         group.AssignmentEpoch = group.GroupEpoch;
@@ -89,7 +143,8 @@ internal sealed class TargetAssignmentComputer(LogManager logManager)
             subscriptions.Add(new MemberSubscription(
                 member.MemberId,
                 [.. member.SubscribedTopicNames],
-                userData));
+                userData,
+                member.RackId));
         }
         return subscriptions;
     }
