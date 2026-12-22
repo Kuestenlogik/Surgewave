@@ -11,5 +11,5 @@ Description: Surgewave - High-performance event streaming platform
  Features: Kafka 4.0 protocol, native high-performance protocol,
  visual pipeline editor, AI integration, schema registry,
  113 connectors, 10 storage engines.
-Depends: libc6 (>= 2.31), libstdc++6
+Depends: libc6 (>= 2.31), libstdc++6, libssl3t64 | libssl3 | libssl1.1, libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu71 | libicu70 | libicu67 | libicu66
 Homepage: https://github.com/Kuestenlogik/Surgewave

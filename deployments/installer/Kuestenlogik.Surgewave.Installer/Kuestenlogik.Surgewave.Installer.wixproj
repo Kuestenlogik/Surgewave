@@ -5,6 +5,8 @@
     <InstallerPlatform>x64</InstallerPlatform>
     <!-- Suppress WiX from appearing in solution builds; build via build-installer.ps1 -->
     <IsPackable>false</IsPackable>
+    <!-- The repository's "embedded" is for assemblies; WiX does not know it (WIX1098). -->
+    <DebugType>full</DebugType>
     <!-- ICE60: harmless for self-contained .NET binaries (bulk harvest
          sets no Language per file). ICE61: same-version upgrades are
          explicitly allowed via AllowSameVersionUpgrades=yes, but ICE checks

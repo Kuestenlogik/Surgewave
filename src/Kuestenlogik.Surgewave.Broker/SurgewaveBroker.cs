@@ -142,8 +142,8 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
 
         // On BindAddress where one is set, Host then being only what clients are told; otherwise on Host.
         var address = ListenerAddress.Resolve(_config.BindAddress, _config.Host, _config.EnableDualMode);
-        _listener = new TcpListener(address, _config.Port);
-        if (address.Equals(IPAddress.IPv6Any))
+        _listener = ListenerAddress.Listener(address.ToString(), _config.Port);
+        if (_listener.Server.AddressFamily == AddressFamily.InterNetworkV6 && address.Equals(IPAddress.IPv6Any))
             _listener.Server.DualMode = _config.EnableDualMode;
         // IPv4 only: the address is told, so that clients (librdkafka) do not resolve "localhost" to ::1.
         if (string.IsNullOrEmpty(_config.BindAddress) && address.Equals(IPAddress.Loopback))

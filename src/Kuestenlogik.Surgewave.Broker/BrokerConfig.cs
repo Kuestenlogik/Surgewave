@@ -121,7 +121,7 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     /// Enable dual-stack socket binding (IPv4 + IPv6).
     /// When true and Host is "localhost", binds to IPv6Any with DualMode enabled.
     /// When false, binds to IPv4 only (127.0.0.1 for localhost).
-    /// Defaults to true. Set to false for environments without IPv6 support.
+    /// Defaults to true; on a host without IPv6 that is every interface over IPv4.
     /// </summary>
     public bool EnableDualMode { get; set; } = true;
 

@@ -233,6 +233,8 @@ using (var lf = LoggerFactory.Create(b => b.AddConsole()))
 }
 builder.Services.AddSingleton(controlPluginRegistry);
 
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline
@@ -259,6 +261,11 @@ if (authConfig is { Enabled: true } && (authConfig.HasSamlProvider || authConfig
 }
 
 app.MapStaticAssets();
+
+// What a probe asks (#274): that this process answers. Not the broker's state, for want of which nobody is helped by
+// a restart of the UI; the pages show it. A probe on "/" rendered a page, which asks the broker.
+app.MapHealthChecks("/health/live").AllowAnonymous();
+app.MapHealthChecks("/health/ready").AllowAnonymous();
 
 // Map SignalR hub for collaborative pipeline editing
 app.MapHub<PipelineCollaborationHub>("/hubs/collaboration");

@@ -59,6 +59,8 @@ if [[ "$PURGE" == true ]]; then
     rm -rf "$DATA_DIR"
     warn "Purging log directory ($LOG_DIR)..."
     rm -rf "$LOG_DIR"
+    warn "Purging configuration (/etc/surgewave)..."
+    rm -rf /etc/surgewave
     info "Removing 'surgewave' user..."
     userdel surgewave 2>/dev/null || true
     groupdel surgewave 2>/dev/null || true

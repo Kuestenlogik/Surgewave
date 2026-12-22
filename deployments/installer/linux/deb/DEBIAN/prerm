@@ -1,8 +1,8 @@
 #!/bin/bash
 set -e
 
-# Stop services before removal
-systemctl stop surgewave-broker 2>/dev/null || true
-systemctl stop surgewave-control 2>/dev/null || true
-systemctl disable surgewave-broker 2>/dev/null || true
-systemctl disable surgewave-control 2>/dev/null || true
+# Stopped for an upgrade too, whose postinst starts what ran before.
+systemctl stop surgewave-broker surgewave-control 2>/dev/null || true
+if [ "$1" = "remove" ]; then
+    systemctl disable surgewave-broker surgewave-control 2>/dev/null || true
+fi

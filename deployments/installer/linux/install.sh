@@ -8,6 +8,7 @@ set -euo pipefail
 INSTALL_DIR="/opt/surgewave"
 DATA_DIR="/var/lib/surgewave"
 LOG_DIR="/var/log/surgewave"
+CONFIG_DIR="/etc/surgewave"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Colors
@@ -74,6 +75,18 @@ else
     warn "No control/ directory found in $SCRIPT_DIR. Skipping Control UI copy."
 fi
 
+# The configuration of an earlier installation is kept
+mkdir -p "$CONFIG_DIR"
+if [[ -f "$CONFIG_DIR/appsettings.json" ]]; then
+    info "Keeping $CONFIG_DIR/appsettings.json"
+elif [[ -f "$SCRIPT_DIR/../config/appsettings.linux.json" ]]; then
+    cp "$SCRIPT_DIR/../config/appsettings.linux.json" "$CONFIG_DIR/appsettings.json"
+    info "Configuration installed to $CONFIG_DIR/appsettings.json"
+else
+    error "No configuration found next to $SCRIPT_DIR (config/appsettings.linux.json)."
+    exit 1
+fi
+
 # Set permissions
 info "Setting permissions..."
 chown -R surgewave:surgewave "$INSTALL_DIR" "$DATA_DIR" "$LOG_DIR"
@@ -107,6 +120,7 @@ echo "  Dashboard:  http://localhost:5050"
 echo
 echo "  Directories:"
 echo "    Install:  $INSTALL_DIR"
+echo "    Config:   $CONFIG_DIR/appsettings.json"
 echo "    Data:     $DATA_DIR"
 echo "    Logs:     $LOG_DIR"
 echo "    Plugins:  $INSTALL_DIR/plugins"

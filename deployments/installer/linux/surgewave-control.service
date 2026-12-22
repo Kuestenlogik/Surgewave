@@ -7,17 +7,14 @@ Wants=surgewave-broker.service
 [Service]
 Type=exec
 ExecStart=/opt/surgewave/control/surgewave-control --urls http://0.0.0.0:5050
-WorkingDirectory=/opt/surgewave
+WorkingDirectory=/opt/surgewave/control
 
 # Environment
-Environment=DOTNET_RUNNING_IN_CONTAINER=false
-Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_ENVIRONMENT=Production
 
 # Restart policy
 Restart=always
 RestartSec=10
-StartLimitIntervalSec=60
-StartLimitBurst=5
 
 # Security
 User=surgewave
@@ -25,6 +22,8 @@ Group=surgewave
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/surgewave
 
 # Logging
 StandardOutput=journal

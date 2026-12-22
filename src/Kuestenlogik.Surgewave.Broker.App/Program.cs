@@ -42,6 +42,7 @@ using Kuestenlogik.Surgewave.Connect.Pipelines;
 using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Plugins.Packaging.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Core.Telemetry;
@@ -63,7 +64,16 @@ using OpenTelemetry.Trace;
 if (args is [Kuestenlogik.Surgewave.Broker.Health.HealthProbe.Verb, ..])
     return await Kuestenlogik.Surgewave.Broker.Health.HealthProbe.RunAsync(args[1..], Console.Out);
 
-var builder = WebApplication.CreateBuilder(args);
+// As a Windows service the broker is started in the system directory and reads its appsettings.json where it is
+// installed; and it answers the service control manager, which takes a service that does not for one that failed to
+// start (#279). Started any other way both are as they were: the content root is the working directory, or what
+// DOTNET_CONTENTROOT names, as the systemd unit does.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : null,
+});
+builder.Services.AddWindowsService(options => options.ServiceName = "SurgewaveBroker");
 
 // --- Plugin defaults layering ---
 // Each installed plugin may ship a default-settings file next to its DLLs (the

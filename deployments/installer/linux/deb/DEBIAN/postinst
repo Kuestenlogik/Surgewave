@@ -26,6 +26,15 @@ chmod +x /opt/surgewave/control/surgewave-control 2>/dev/null || true
 systemctl daemon-reload
 systemctl enable surgewave-broker
 
+# An upgrade: what was enabled ran, and prerm stopped it. A first installation is started by the operator.
+if [ "$1" = "configure" ] && [ -n "$2" ]; then
+    for service in surgewave-broker surgewave-control; do
+        if systemctl is-enabled --quiet "$service"; then
+            systemctl start "$service" || true
+        fi
+    done
+fi
+
 echo ""
 echo "Surgewave installed successfully!"
 echo ""
