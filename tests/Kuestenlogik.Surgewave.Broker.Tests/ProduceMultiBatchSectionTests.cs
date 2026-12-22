@@ -55,6 +55,7 @@ public sealed class ProduceMultiBatchSectionTests : IDisposable
         _dataDir = Path.Combine(Path.GetTempPath(), "surgewave-multibatch-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dataDir);
         _logManager = new LogManager(_dataDir, new MemoryLogSegmentFactory(), persistTopicsToFile: false);
+        _logManager.EnsureTopicMetadata(Topic, Guid.NewGuid(), partitionCount: 1, replicationFactor: 1);
 
         var config = new BrokerConfig();
         _offsetStore = OffsetStore.InMemory();
@@ -151,7 +152,23 @@ public sealed class ProduceMultiBatchSectionTests : IDisposable
         Assert.True(RecordBatchValidator.ValidateCrc(stored[0]));
     }
 
-    private async Task<ProduceResponse> ProduceAsync(ReadOnlyMemory<byte> records)
+    /// <summary>
+    /// Writing creates neither a topic nor a partition, as with Kafka: the append brought a log into being, and its
+    /// records were acknowledged in a topic every consumer was told does not exist.
+    /// </summary>
+    [Theory]
+    [InlineData("no-such-topic", 0)]
+    [InlineData(Topic, 1)]
+    [InlineData(Topic, -1)]
+    public async Task WhatIsNotThereIsNotCreatedByWritingToIt(string topic, int partition)
+    {
+        var response = await ProduceAsync(CreateValidBatch(baseOffset: 0, recordCount: 1), topic, partition);
+
+        Assert.Equal(ErrorCode.UnknownTopicOrPartition, response.Responses[0].PartitionResponses[0].ErrorCode);
+        Assert.Null(_logManager.GetLog(new TopicPartition { Topic = topic, Partition = partition }));
+    }
+
+    private async Task<ProduceResponse> ProduceAsync(ReadOnlyMemory<byte> records, string topic = Topic, int partition = 0)
     {
         var request = new ProduceRequest
         {
@@ -165,8 +182,8 @@ public sealed class ProduceMultiBatchSectionTests : IDisposable
             [
                 new ProduceRequest.TopicProduceData
                 {
-                    Name = Topic,
-                    PartitionData = [new ProduceRequest.PartitionProduceData { Index = 0, Records = records }]
+                    Name = topic,
+                    PartitionData = [new ProduceRequest.PartitionProduceData { Index = partition, Records = records }]
                 }
             ]
         };

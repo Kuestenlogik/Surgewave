@@ -303,14 +303,12 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
             }
             catch (Exception ex)
             {
-                // A request that failed in its handler, or whose answer could not be written, ends the
-                // connection (#281). It was logged and the next request served, with nothing written for this
-                // one: the client waited for it until its request timeout, and a Kafka client matches answers to
-                // requests by their order, so it read the next answer as this request's. Kafka answers with an
-                // error response of the API where it can build one and closes the connection where it cannot;
-                // no error response is built here, and a closed connection is what every client retries on.
-                _logger.LogError(ex, "Unhandled exception processing {ApiKey} (correlationId={CorrelationId}); closing the connection",
-                    pending.Request.ApiKey, pending.Request.CorrelationId);
+                // A request that failed in its handler, or whose answer could not be written, is answered with an
+                // error response of its API, as Kafka answers it (#288). A Kafka client matches answers to requests
+                // by their order, so where there is no such response nothing can be left out: the connection ends,
+                // which is what every client retries on (#281).
+                if (await TryAnswerFailureAsync(pipeWriter, pending, ex, endpoint, cancellationToken))
+                    continue;
                 return;
             }
             finally
@@ -318,6 +316,44 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
                 // Return rented buffer to pool
                 ArrayPool<byte>.Shared.Return(pending.RentedBuffer);
             }
+        }
+    }
+
+    private async Task<bool> TryAnswerFailureAsync(
+        System.IO.Pipelines.PipeWriter pipeWriter, PendingKafkaRequest pending, Exception failure, EndPoint? endpoint, CancellationToken cancellationToken)
+    {
+        ErrorResponse? response = null;
+        try
+        {
+            // A client that is gone is no failed request.
+            if (failure is not IOException { InnerException: System.Net.Sockets.SocketException })
+                response = ErrorResponse.For(pending.Request, pending.RentedBuffer, pending.Size, failure);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "No error response could be built for {ApiKey} v{ApiVersion}", pending.Request.ApiKey, pending.Request.ApiVersion);
+        }
+
+        if (response is null)
+        {
+            _logger.LogError(failure, "Unhandled exception processing {ApiKey} (correlationId={CorrelationId}); closing the connection",
+                pending.Request.ApiKey, pending.Request.CorrelationId);
+            return false;
+        }
+
+        _logger.LogError(failure, "Unhandled exception processing {ApiKey} (correlationId={CorrelationId}); answered with an error",
+            pending.Request.ApiKey, pending.Request.CorrelationId);
+        _metrics?.RecordError("request_failed");
+        try
+        {
+            WriteResponseToPipeWriter(pipeWriter, response);
+            await pipeWriter.FlushAsync(cancellationToken);
+            return true;
+        }
+        catch (IOException ex)
+        {
+            Log.IoError(_logger, ex, endpoint);
+            return false;
         }
     }
 

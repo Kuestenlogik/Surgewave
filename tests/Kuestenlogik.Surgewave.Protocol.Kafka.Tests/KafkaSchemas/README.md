@@ -6,5 +6,6 @@ own codecs from; `Conformance/RequestSchemaConformanceTests` checks the broker's
 
 Licensed under the Apache License 2.0 (header in each file); see the repository's NOTICE.
 
-To move to a newer Kafka: copy the files again from a Kafka checkout, update the commit above, run the
+To move to a newer Kafka: copy the files again from a Kafka checkout, update the commit above, run
+`node scripts/generate-kafka-message-layouts.mjs` (the broker builds its error responses from the layouts) and the
 conformance tests, and fix or deliberately except what they report.

@@ -48,6 +48,7 @@ public sealed class IdempotentProducerSequenceTests : IDisposable
         _dataDir = Path.Combine(Path.GetTempPath(), "surgewave-idem-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dataDir);
         _logManager = new LogManager(_dataDir, new MemoryLogSegmentFactory(), persistTopicsToFile: false);
+        _logManager.EnsureTopicMetadata(Topic, Guid.NewGuid(), partitionCount: 1, replicationFactor: 1);
 
         var config = new BrokerConfig();
         _offsetStore = OffsetStore.InMemory();

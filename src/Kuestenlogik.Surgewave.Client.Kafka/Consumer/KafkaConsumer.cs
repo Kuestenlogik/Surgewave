@@ -200,7 +200,9 @@ public sealed class KafkaConsumer : IAsyncDisposable
             ClientId = _clientId,
             Topics = topics
                 .Select(t => new MetadataRequest.MetadataRequestTopic { Name = t })
-                .ToList()
+                .ToList(),
+            // As a Java consumer asks by default: a topic that is not there is created where the broker does that.
+            AllowAutoTopicCreation = true
         };
 
         // Send request - combine size prefix + payload into single write

@@ -13,9 +13,9 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Kafka answers a request whose handling failed with an error response of that API, and closes the connection
-/// where it cannot build one; it closes the connection for a request it cannot read. This broker builds no such
-/// error response, so it closes in both cases, which a client takes as a disconnect and retries at once.
+/// A request whose handling failed is answered with an error response of that API (#288), and the connection closed
+/// where there is none; it is closed for a request the broker cannot read, too. A client takes that as a disconnect
+/// and retries at once.
 /// </para>
 /// <para>
 /// Each test runs the Kafka connection handler over a loopback socket, as the broker does for an accepted
@@ -26,27 +26,45 @@ public sealed class KafkaRequestAnswerTests
 {
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
 
+    /// <summary>The failed request gets an error under its own correlation id, and the one after it its own answer.</summary>
     [Fact]
-    public async Task ARequestWhoseHandlerThrowsClosesTheConnection()
-    {
-        await using var connection = await KafkaConnection.OpenAsync(
-            new Handler(ApiKey.ApiVersions, (_, _) => throw new IOException("the disk is gone")));
-
-        await connection.SendAsync(Request(ApiKey.ApiVersions, correlationId: 1));
-
-        Assert.Null(await connection.ReadFrameAsync());
-    }
-
-    /// <summary>
-    /// The request after the failed one is not answered in its place: the client would read the answer with
-    /// correlation id 2 as the answer to its request 1.
-    /// </summary>
-    [Fact]
-    public async Task TheRequestAfterAFailedOneIsNotAnsweredInItsPlace()
+    public async Task ARequestWhoseHandlerThrowsIsAnsweredWithAnErrorAndTheNextOneServed()
     {
         await using var connection = await KafkaConnection.OpenAsync(
             new Handler(ApiKey.ApiVersions, (request, _) => request.CorrelationId == 1
-                ? throw new InvalidOperationException("an entry is missing")
+                ? throw new IOException("the disk is gone")
+                : Task.FromResult<KafkaResponse>(new CorrelationOnly { CorrelationId = request.CorrelationId, ApiVersion = request.ApiVersion })));
+
+        await connection.SendAsync([.. Request(ApiKey.ApiVersions, correlationId: 1), .. Request(ApiKey.ApiVersions, correlationId: 2)]);
+
+        // The correlation id, UNKNOWN_SERVER_ERROR and no APIs.
+        Assert.Equal([0, 0, 0, 1, 255, 255, 0, 0, 0, 0], await connection.ReadFrameAsync());
+        Assert.Equal([0, 0, 0, 2], await connection.ReadFrameAsync());
+    }
+
+    /// <summary>An answer that fails while it is written is not on the wire in part: the error takes its place.</summary>
+    [Fact]
+    public async Task AResponseThatCannotBeWrittenIsReplacedByAnError()
+    {
+        await using var connection = await KafkaConnection.OpenAsync(
+            new Handler(ApiKey.ApiVersions, (request, _) => Task.FromResult<KafkaResponse>(
+                new Unwritable { CorrelationId = request.CorrelationId, ApiVersion = request.ApiVersion })));
+
+        await connection.SendAsync(Request(ApiKey.ApiVersions, correlationId: 1));
+
+        Assert.Equal([0, 0, 0, 1, 255, 255, 0, 0, 0, 0], await connection.ReadFrameAsync());
+    }
+
+    /// <summary>
+    /// Where the API has no error response the connection is closed. The request after the failed one is not answered
+    /// in its place: the client would read the answer with correlation id 2 as the answer to its request 1.
+    /// </summary>
+    [Fact]
+    public async Task AFailedRequestWithoutAnErrorResponseClosesTheConnection()
+    {
+        await using var connection = await KafkaConnection.OpenAsync(
+            new Handler(ApiKey.ApiVersions, (request, _) => request.CorrelationId == 1
+                ? throw new ObjectDisposedException("the log")
                 : Task.FromResult<KafkaResponse>(new CorrelationOnly { CorrelationId = request.CorrelationId, ApiVersion = request.ApiVersion })));
 
         await connection.SendAsync([.. Request(ApiKey.ApiVersions, correlationId: 1), .. Request(ApiKey.ApiVersions, correlationId: 2)]);
@@ -161,6 +179,15 @@ public sealed class KafkaRequestAnswerTests
     private sealed class CorrelationOnly : KafkaResponse
     {
         public override void WriteTo(KafkaProtocolWriter writer) => writer.WriteInt32(CorrelationId);
+    }
+
+    private sealed class Unwritable : KafkaResponse
+    {
+        public override void WriteTo(KafkaProtocolWriter writer)
+        {
+            writer.WriteInt32(CorrelationId);
+            throw new InvalidOperationException("a required field is null");
+        }
     }
 
     /// <summary>

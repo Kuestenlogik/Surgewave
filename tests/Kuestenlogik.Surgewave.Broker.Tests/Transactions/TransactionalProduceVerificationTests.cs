@@ -39,6 +39,7 @@ public sealed class TransactionalProduceVerificationTests : IAsyncDisposable
         _dataDir = Path.Combine(Path.GetTempPath(), "surgewave-txnverify-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dataDir);
         _logManager = new LogManager(_dataDir, new MemoryLogSegmentFactory(), persistTopicsToFile: false);
+        _logManager.EnsureTopicMetadata(Topic, Guid.NewGuid(), partitionCount: 1, replicationFactor: 1);
         _offsetStore = OffsetStore.InMemory();
         _stateStore = Kuestenlogik.Surgewave.Broker.Transactions.TransactionStateLog.InMemory();
         _coordinator = new TransactionCoordinator(
