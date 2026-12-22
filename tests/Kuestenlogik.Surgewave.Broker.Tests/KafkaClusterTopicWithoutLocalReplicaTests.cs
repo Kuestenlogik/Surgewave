@@ -171,10 +171,18 @@ public sealed class KafkaClusterTopicWithoutLocalReplicaTests : IDisposable
             IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
         {
             Asked.Add(topicName);
-            return Task.FromException<TopicMetadata>(new InvalidOperationException($"Topic '{topicName}' already exists"));
+            return Task.FromException<TopicMetadata>(new TopicExistsException(topicName));
         }
 
         public Task AddPartitionsAsync(
+            string topicName, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task ValidateNewTopicAsync(
+            string topicName, short replicationFactor, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task ValidateNewPartitionsAsync(
             string topicName, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
             => throw new NotSupportedException();
 

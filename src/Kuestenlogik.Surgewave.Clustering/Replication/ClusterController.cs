@@ -284,6 +284,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         // it, and is sent now instead of an interval later (#326).
         membership.RegistrationApplied += (brokerId, incarnationId) =>
         {
+            _leaving.TryRemove(brokerId, out _);
             if (brokerId == _config.BrokerId && incarnationId == _lifecycleIncarnation)
                 _heartbeatNow?.Invoke();
 
@@ -299,6 +300,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         // waiting for.
         membership.FenceApplied += (brokerId, fenced) =>
         {
+            _leaving.TryRemove(brokerId, out _);
             if (!_isController)
                 return;
             if (fenced)
@@ -336,7 +338,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// controller elects none.
     /// </remarks>
     private bool IsEligibleLeader(int brokerId)
-        => (_heartbeatManager?.IsBrokerAlive(brokerId) ?? true) && !HasOfflineLogDir(brokerId) && !IsFenced(brokerId);
+        => (_heartbeatManager?.IsBrokerAlive(brokerId) ?? true) && !HasOfflineLogDir(brokerId) && IsActive(brokerId);
 
     /// <summary>
     /// Whether the membership holds <paramref name="brokerId"/> to be fenced. A broker it has no registration of
@@ -345,11 +347,20 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// </summary>
     private bool IsFenced(int brokerId) => _membership?.IsBrokerFenced(brokerId) ?? false;
 
+    // The brokers that asked this controller to be shut down (#246), until they are fenced or have registered anew.
+    // The controller's own knowledge: it is not in the metadata log, and one that takes the office over learns it
+    // when the broker asks again.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> _leaving = new();
+
+    /// <summary>Neither fenced nor, as this controller was told, in controlled shutdown; what Kafka calls active.</summary>
+    private bool IsActive(int brokerId) => !IsFenced(brokerId) && !_leaving.ContainsKey(brokerId);
+
     /// <summary>
-    /// Whether <paramref name="brokerId"/> is fenced, for the broker that checks a client's replica assignment
-    /// before it asks the controller (#334).
+    /// Whether <paramref name="brokerId"/> is fenced or in controlled shutdown, for the broker that checks a client's
+    /// replica assignment before it asks the controller (#334, #246). A broker that is not the controller knows the
+    /// fenced ones; a Kafka admin client asks the controller.
     /// </summary>
-    public bool IsFencedBroker(int brokerId) => IsFenced(brokerId);
+    public bool IsFencedBroker(int brokerId) => !IsActive(brokerId);
 
     /// <summary>
     /// Who leads a new partition with <paramref name="replicas"/>: the first of them that may lead (#334). A
@@ -364,11 +375,11 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     }
 
     /// <summary>
-    /// The registered brokers that are not fenced, in the order of their ids: where the replicas of a new topic or
+    /// The registered brokers that are active, in the order of their ids: where the replicas of a new topic or
     /// a new partition are placed first (#326).
     /// </summary>
     private List<int> UnfencedBrokers()
-        => [.. _clusterState.Brokers.Keys.Where(id => !IsFenced(id)).OrderBy(id => id)];
+        => [.. _clusterState.Brokers.Keys.Where(IsActive).OrderBy(id => id)];
 
     /// <summary>
     /// The replicas of a new partition (#326): on unfenced brokers, and on fenced ones only where the unfenced do
@@ -387,7 +398,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         if (replicas.Count >= replicationFactor)
             return replicas;
 
-        var fenced = _clusterState.Brokers.Keys.Where(IsFenced).OrderBy(id => id).ToList();
+        var fenced = _clusterState.Brokers.Keys.Where(id => !IsActive(id)).OrderBy(id => id).ToList();
         for (var i = 0; i < fenced.Count && replicas.Count < replicationFactor; i++)
             replicas.Add(fenced[(partition + i) % fenced.Count]);
         return replicas;
@@ -1696,6 +1707,10 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         }
 
         LogControlledShutdownRequested(brokerId);
+
+        // From here on it is given nothing new to lead or to replicate first (#246): Kafka marks the broker as in
+        // controlled shutdown for it.
+        _leaving[brokerId] = true;
 
         var stillLed = new List<TopicPartition>();
 

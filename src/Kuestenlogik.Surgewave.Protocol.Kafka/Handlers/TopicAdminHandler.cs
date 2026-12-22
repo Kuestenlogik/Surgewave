@@ -134,23 +134,25 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                     ? (short)replicaAssignment[0].Count
                     : topic.ReplicationFactor > 0 ? topic.ReplicationFactor : _config.DefaultReplicationFactor;
 
-                if (request.ValidateOnly)
-                {
-                    results.Add(new CreateTopicsResponse.TopicResult
-                    {
-                        Name = topic.Name,
-                        ErrorCode = ErrorCode.None,
-                        NumPartitions = replicaAssignment is not null ? numPartitions : topic.NumPartitions,
-                        ReplicationFactor = replicaAssignment is not null ? replicationFactor : topic.ReplicationFactor
-                    });
-                    continue;
-                }
-
                 // In a cluster the controller creates every topic, asked by this broker when it is another one (#207),
                 // and the creation completes once the topic has reached this broker (#214); a topic is never created on
                 // one broker alone. Only a broker on its own creates it locally.
                 try
                 {
+                    // The same refusals, and no topic (#246).
+                    if (request.ValidateOnly)
+                    {
+                        await _logManager.ValidateNewTopicAsync(topic.Name, replicationFactor, replicaAssignment, cancellationToken);
+                        results.Add(new CreateTopicsResponse.TopicResult
+                        {
+                            Name = topic.Name,
+                            ErrorCode = ErrorCode.None,
+                            NumPartitions = numPartitions,
+                            ReplicationFactor = replicationFactor
+                        });
+                        continue;
+                    }
+
                     if (replicaAssignment is not null)
                         await _logManager.CreateTopicWithReplicaAssignmentAsync(topic.Name, replicaAssignment, topic.Configs, cancellationToken);
                     else
@@ -189,7 +191,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                     });
                     continue;
                 }
-                catch (InvalidOperationException ex) when (ex.Message.Contains("already exists", StringComparison.Ordinal))
+                catch (TopicExistsException ex)
                 {
                     results.Add(new CreateTopicsResponse.TopicResult
                     {
@@ -397,12 +399,6 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                 continue;
             }
 
-            if (request.ValidateOnly)
-            {
-                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.None });
-                continue;
-            }
-
             // In a cluster the controller adds the partitions, asked by this broker when it is another one, and the
             // change completes once the partitions have reached this broker (#321). They used to be added to this
             // broker's log manager alone.
@@ -411,7 +407,10 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                 : null;
             try
             {
-                await _logManager.AddPartitionsAsync(topic.Name, topic.Count, assignment, cancellationToken);
+                if (request.ValidateOnly)
+                    await _logManager.ValidateNewPartitionsAsync(topic.Name, topic.Count, assignment, cancellationToken);
+                else
+                    await _logManager.AddPartitionsAsync(topic.Name, topic.Count, assignment, cancellationToken);
                 results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.None });
             }
             catch (InvalidPartitionsException ex)

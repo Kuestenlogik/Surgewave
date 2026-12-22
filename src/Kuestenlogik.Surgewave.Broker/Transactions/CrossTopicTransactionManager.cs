@@ -65,15 +65,15 @@ public sealed class CrossTopicTransactionManager : IAsyncDisposable
     public void AddWrite(string transactionId, string topic, int partition, byte[]? key, byte[] value, Dictionary<string, string>? headers = null)
     {
         if (!_transactions.TryGetValue(transactionId, out var txn))
-            throw new InvalidOperationException($"Transaction {transactionId} not found");
+            throw new CrossTopicWriteRefusedException(CrossTopicWriteRefusal.TransactionNotFound, $"Transaction {transactionId} not found");
 
         if (txn.PendingWrites.Count >= _config.MaxPendingWrites)
-            throw new InvalidOperationException($"Transaction {transactionId} exceeds max pending writes ({_config.MaxPendingWrites})");
+            throw new CrossTopicWriteRefusedException(CrossTopicWriteRefusal.TooManyWrites, $"Transaction {transactionId} exceeds max pending writes ({_config.MaxPendingWrites})");
 
         // A compacted topic takes no record without a key (#329): refused when it is added, not when the
         // transaction commits and its other writes are already in their logs.
         if (CompactedTopicKeys.Refuses(_logManager.GetTopicMetadata(topic), key))
-            throw new InvalidOperationException($"{CompactedTopicKeys.Refusal}: {topic}");
+            throw new CrossTopicWriteRefusedException(CrossTopicWriteRefusal.RecordWithoutKey, $"{CompactedTopicKeys.Refusal}: {topic}");
 
         txn.AddWrite(topic, partition, key, value, headers);
     }

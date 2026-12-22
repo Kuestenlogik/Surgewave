@@ -37,7 +37,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
                 Status = new ResponseStatus { ErrorCode = ErrorCode.None }
             };
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("already exists"))
+        catch (TopicExistsException ex)
         {
             return new CreateTopicResponse
             {
@@ -96,7 +96,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
                 Status = new ResponseStatus { ErrorCode = ErrorCode.None }
             };
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("does not exist"))
+        catch (UnknownTopicException ex)
         {
             return new DeleteTopicResponse
             {

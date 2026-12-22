@@ -98,4 +98,29 @@ public sealed class IsrRemovalThroughTheLogTests : IAsyncLifetime
             "the committed ISR change was not applied");
         Assert.Equal([SelfBrokerId], _state.GetIsrSnapshot(tp));
     }
+
+    /// <summary>
+    /// A broker in controlled shutdown is given nothing new (#246): the controller refuses an assignment that names it
+    /// alone, as Kafka's does, and starts a new topic's partitions on the brokers that stay.
+    /// </summary>
+    [Fact]
+    public async Task ALeavingBrokerIsGivenNothingNewToLead()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var id in new[] { SelfBrokerId, LeavingBrokerId })
+            _state.AddBroker(new BrokerNode { BrokerId = id, Host = "localhost", Port = 9092 + id });
+        Assert.False(_controller.IsFencedBroker(LeavingBrokerId));
+
+        await _controller.MoveLeadershipAwayAsync(LeavingBrokerId, ct);
+
+        Assert.True(_controller.IsFencedBroker(LeavingBrokerId));
+        Assert.False(_controller.IsFencedBroker(SelfBrokerId));
+        Assert.True(await _controller.CreateTopicAsync("invoices", 4, 2, config: null, replicaAssignment: null, ct));
+        for (var p = 0; p < 4; p++)
+        {
+            var tp = new TopicPartition { Topic = "invoices", Partition = p };
+            Assert.True(await _state.WaitForAsync(() => _state.ReplicasOf(tp).Count == 2, TimeSpan.FromSeconds(10)));
+            Assert.Equal([SelfBrokerId, LeavingBrokerId], _state.ReplicasOf(tp));
+        }
+    }
 }

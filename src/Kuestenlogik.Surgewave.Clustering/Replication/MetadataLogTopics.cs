@@ -28,29 +28,7 @@ public sealed class MetadataLogTopics(
         IReadOnlyList<IReadOnlyList<int>>? replicaAssignment,
         CancellationToken cancellationToken)
     {
-        if (clusterState.GetTopic(topicName) is not null || logManager.GetTopicMetadata(topicName) is not null)
-            throw new InvalidOperationException($"Topic '{topicName}' already exists");
-
-        await WaitForTheClusterAsync(cancellationToken).ConfigureAwait(false);
-        if (clusterState.GetTopic(topicName) is not null)
-            throw new InvalidOperationException($"Topic '{topicName}' already exists");
-
-        // A client's own placement names registered brokers only (#202), as Kafka's controller checks; looked at once
-        // this broker knows the cluster, so a broker that has just started does not refuse a valid one.
-        if (replicaAssignment is not null
-            && InvalidReplicaAssignmentException.ForUnknownBroker(replicaAssignment, id => clusterState.GetBroker(id) is not null) is { } unknown)
-            throw unknown;
-
-        // Nor a partition none of whose replicas can lead it (#334): they are all fenced.
-        if (replicaAssignment is not null && isFenced is not null
-            && InvalidReplicaAssignmentException.ForFencedBrokers(replicaAssignment, 0, isFenced) is { } fenced)
-            throw fenced;
-
-        // Without a placement of the client's the controller places the replicas, one broker each: more replicas
-        // than brokers cannot be placed, and are refused as Kafka's controller refuses them (#315) instead of
-        // placing fewer. Looked at here as the assignment above is: once this broker knows the cluster.
-        if (replicaAssignment is null && replicationFactor > clusterState.Brokers.Count)
-            throw new InvalidReplicationFactorException(replicationFactor, clusterState.Brokers.Count);
+        await ValidateNewTopicAsync(topicName, replicationFactor, replicaAssignment, cancellationToken).ConfigureAwait(false);
 
         if (!await creator.CreateTopicAsync(topicName, partitionCount, replicationFactor, config, replicaAssignment, cancellationToken).ConfigureAwait(false))
             throw new TopicNotCreatedException(topicName);
@@ -68,10 +46,59 @@ public sealed class MetadataLogTopics(
     }
 
     /// <inheritdoc />
+    public async Task ValidateNewTopicAsync(
+        string topicName, short replicationFactor, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
+    {
+        if (clusterState.GetTopic(topicName) is not null || logManager.GetTopicMetadata(topicName) is not null)
+            throw new TopicExistsException(topicName);
+
+        await WaitForTheClusterAsync(cancellationToken).ConfigureAwait(false);
+        if (clusterState.GetTopic(topicName) is not null)
+            throw new TopicExistsException(topicName);
+
+        // A client's own placement names registered brokers only (#202), as Kafka's controller checks; looked at once
+        // this broker knows the cluster, so a broker that has just started does not refuse a valid one.
+        if (replicaAssignment is not null
+            && InvalidReplicaAssignmentException.ForUnknownBroker(replicaAssignment, id => clusterState.GetBroker(id) is not null) is { } unknown)
+            throw unknown;
+
+        // Nor a partition none of whose replicas can lead it (#334): they are all fenced.
+        if (replicaAssignment is not null && isFenced is not null
+            && InvalidReplicaAssignmentException.ForFencedBrokers(replicaAssignment, 0, isFenced) is { } fenced)
+            throw fenced;
+
+        // Without a placement of the client's the controller places the replicas, one broker each: more replicas
+        // than brokers cannot be placed, and are refused as Kafka's controller refuses them (#315) instead of
+        // placing fewer. Looked at here as the assignment above is: once this broker knows the cluster.
+        if (replicaAssignment is null && replicationFactor > clusterState.Brokers.Count)
+            throw new InvalidReplicationFactorException(replicationFactor, clusterState.Brokers.Count);
+    }
+
+    /// <inheritdoc />
     public TopicMetadata? KnownTopic(string topicName) => clusterState.GetTopic(topicName) ?? logManager.GetTopicMetadata(topicName);
 
     /// <inheritdoc />
     public async Task AddPartitionsAsync(
+        string topicName, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
+    {
+        await ValidateNewPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken).ConfigureAwait(false);
+
+        if (!await creator.AddPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken).ConfigureAwait(false))
+            throw new TopicNotCreatedException(topicName);
+
+        // The controller committed it; this broker applies the metadata log on its own time.
+        while (true)
+        {
+            var clusterChanged = clusterState.TopicsChanged;
+            var localChanged = logManager.TopicsChanged;
+            if (clusterState.GetTopic(topicName) is { } grown && grown.PartitionCount >= totalPartitions && Arrived(topicName) is not null)
+                return;
+            await Task.WhenAny(clusterChanged, localChanged).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task ValidateNewPartitionsAsync(
         string topicName, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
     {
         await WaitForTheClusterAsync(cancellationToken).ConfigureAwait(false);
@@ -112,19 +139,6 @@ public sealed class MetadataLogTopics(
         else if (replicationFactor > clusterState.Brokers.Count)
         {
             throw new InvalidReplicationFactorException(replicationFactor, clusterState.Brokers.Count);
-        }
-
-        if (!await creator.AddPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken).ConfigureAwait(false))
-            throw new TopicNotCreatedException(topicName);
-
-        // The controller committed it; this broker applies the metadata log on its own time.
-        while (true)
-        {
-            var clusterChanged = clusterState.TopicsChanged;
-            var localChanged = logManager.TopicsChanged;
-            if (clusterState.GetTopic(topicName) is { } grown && grown.PartitionCount >= totalPartitions && Arrived(topicName) is not null)
-                return;
-            await Task.WhenAny(clusterChanged, localChanged).WaitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

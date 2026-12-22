@@ -173,6 +173,66 @@ public sealed class CreateTopicsReplicaAssignmentTests : IDisposable
         Assert.Empty(_controller.Asked);
     }
 
+    /// <summary>Asking for the checks alone answers what creating the topic would (#246), and what it would have.</summary>
+    [Fact]
+    public async Task ValidateOnlyAnswersWhatCreatingTheTopicWould()
+    {
+        var unknownBroker = await CreateAsync(_clusterHandler, validateOnly: true, Assigned("orders", [1, 2], [7, 1]));
+        var tooManyReplicas = await CreateAsync(_clusterHandler, validateOnly: true, Counted("orders", 1, 4));
+        var defaults = await CreateAsync(_clusterHandler, validateOnly: true, Counted("orders", -1, -1));
+
+        AssertRefused(unknownBroker, ErrorCode.InvalidReplicaAssignment,
+            "The manual partition assignment includes broker 7, but no such broker is registered.");
+        Assert.Equal(ErrorCode.InvalidReplicationFactor, tooManyReplicas.ErrorCode);
+        Assert.Equal((ErrorCode.None, 3, (short)1), (defaults.ErrorCode, defaults.NumPartitions, defaults.ReplicationFactor));
+
+        // Broker 2 is asked and hosts no replica of it: the cluster has the topic all the same.
+        await CreateAsync(_clusterHandler, Assigned("elsewhere", [1, 3]));
+        Assert.Null(_clusterLogs.GetTopicMetadata("elsewhere"));
+        var exists = await CreateAsync(_clusterHandler, validateOnly: true, Counted("elsewhere", 1, 1));
+        Assert.Equal(ErrorCode.TopicAlreadyExists, exists.ErrorCode);
+        Assert.Equal(["elsewhere"], _controller.Asked);
+    }
+
+    /// <summary>The same for more partitions of a topic (#246).</summary>
+    [Fact]
+    public async Task ValidateOnlyAnswersWhatAddingPartitionsWould()
+    {
+        await CreateAsync(_clusterHandler, Assigned("orders", [1, 2]));
+
+        var unknownBroker = await AddPartitionsAsync(count: 2, [1, 7]);
+        var otherReplicationFactor = await AddPartitionsAsync(count: 2, [1]);
+        var fine = await AddPartitionsAsync(count: 2, [3, 1]);
+
+        Assert.Equal(ErrorCode.InvalidReplicaAssignment, unknownBroker.ErrorCode);
+        Assert.Equal(ErrorCode.InvalidReplicaAssignment, otherReplicationFactor.ErrorCode);
+        Assert.Equal(ErrorCode.None, fine.ErrorCode);
+        Assert.Equal(1, _clusterState.GetTopic("orders")!.PartitionCount);
+
+        async Task<CreatePartitionsResponse.TopicResult> AddPartitionsAsync(int count, List<int> replicas)
+        {
+            var response = Assert.IsType<CreatePartitionsResponse>(await _clusterHandler.HandleAsync(new CreatePartitionsRequest
+            {
+                ApiKey = ApiKey.CreatePartitions,
+                ApiVersion = 3,
+                CorrelationId = 1,
+                ClientId = "admin",
+                TimeoutMs = 30_000,
+                ValidateOnly = true,
+                Topics = [new CreatePartitionsRequest.TopicPartitionCount { Name = "orders", Count = count, Assignments = [replicas] }],
+            }, new RequestContext { ConnectionState = new ConnectionState("test-host"), ClientId = "admin" }, TestContext.Current.CancellationToken));
+            return Assert.Single(response.Results);
+        }
+    }
+
+    private static CreateTopicsRequest.TopicToCreate Counted(string name, int partitions, short replicationFactor) => new()
+    {
+        Name = name,
+        NumPartitions = partitions,
+        ReplicationFactor = replicationFactor,
+        Assignments = [],
+    };
+
     private void AssertRefused(CreateTopicsResponse.TopicResult result, ErrorCode errorCode, string message)
     {
         Assert.Equal(errorCode, result.ErrorCode);

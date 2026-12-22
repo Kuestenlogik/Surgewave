@@ -65,7 +65,7 @@ public sealed class CreateTopicOperation : IVoidOperationHandler<CreateTopicRequ
         }
     }
 
-    public Task ExecuteAsync(CreateTopicRequestPayload request, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(CreateTopicRequestPayload request, CancellationToken cancellationToken)
     {
         Dictionary<string, string>? config = null;
         if (request.Configs is { Length: > 0 })
@@ -78,7 +78,14 @@ public sealed class CreateTopicOperation : IVoidOperationHandler<CreateTopicRequ
             }
         }
 
-        return _logManager.CreateTopicAsync(request.Name, request.Partitions, request.ReplicationFactor, config, cancellationToken);
+        try
+        {
+            await _logManager.CreateTopicAsync(request.Name, request.Partitions, request.ReplicationFactor, config, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TopicExistsException ex)
+        {
+            throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, ex.Message, ex);
+        }
     }
 }
 
@@ -102,8 +109,17 @@ public sealed class DeleteTopicOperation : IVoidOperationHandler<DeleteTopicRequ
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "Topic name required");
     }
 
-    public Task ExecuteAsync(DeleteTopicRequestPayload request, CancellationToken cancellationToken)
-        => _logManager.DeleteTopicAsync(request.Name, cancellationToken);
+    public async Task ExecuteAsync(DeleteTopicRequestPayload request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _logManager.DeleteTopicAsync(request.Name, cancellationToken).ConfigureAwait(false);
+        }
+        catch (UnknownTopicException ex)
+        {
+            throw new SurgewaveOperationException(SurgewaveErrorCode.TopicNotFound, ex.Message, ex);
+        }
+    }
 }
 
 /// <summary>

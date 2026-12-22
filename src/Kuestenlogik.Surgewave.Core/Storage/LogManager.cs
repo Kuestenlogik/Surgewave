@@ -182,6 +182,25 @@ public sealed class LogManager : IDisposable
     }
 
     /// <summary>
+    /// Refuses a topic as <see cref="CreateTopicAsync"/> or <see cref="CreateTopicWithReplicaAssignmentAsync"/> would,
+    /// with the same exceptions, and creates none (#246).
+    /// </summary>
+    public Task ValidateNewTopicAsync(
+        string topicName,
+        short replicationFactor,
+        IReadOnlyList<IReadOnlyList<int>>? replicaAssignment = null,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_topicCreator is { } creator)
+            return creator.ValidateNewTopicAsync(topicName, replicationFactor, replicaAssignment, cancellationToken);
+
+        return _topics.ContainsKey(topicName)
+            ? Task.FromException(new TopicExistsException(topicName))
+            : Task.CompletedTask;
+    }
+
+    /// <summary>
     /// Whether topics are created through the cluster (<see cref="RouteTopicCreation"/>) rather than here, by a broker
     /// on its own.
     /// </summary>
@@ -197,7 +216,7 @@ public sealed class LogManager : IDisposable
 
         if (_topics.ContainsKey(topicName))
         {
-            throw new InvalidOperationException($"Topic '{topicName}' already exists");
+            throw new TopicExistsException(topicName);
         }
 
         var topicId = Guid.NewGuid();
@@ -726,7 +745,7 @@ public sealed class LogManager : IDisposable
     {
         if (!_topics.TryRemove(topicName, out var metadata))
         {
-            throw new InvalidOperationException($"Topic '{topicName}' does not exist");
+            throw new UnknownTopicException(topicName);
         }
 
         // Remove from TopicId mapping
@@ -803,14 +822,33 @@ public sealed class LogManager : IDisposable
             return creator.AddPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken);
 
         if (!AddPartitions(topicName, totalPartitions))
-        {
-            throw new InvalidPartitionsException(GetTopicMetadata(topicName) is { } known
-                ? $"The topic {topicName} currently has {known.PartitionCount} partition(s); {totalPartitions} would not be an increase."
-                : $"The topic {topicName} does not exist.");
-        }
+            throw NotAnIncrease(topicName, totalPartitions);
 
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// Refuses more partitions as <see cref="AddPartitionsAsync"/> would, with the same exceptions, and adds none (#246).
+    /// </summary>
+    public Task ValidateNewPartitionsAsync(
+        string topicName,
+        int totalPartitions,
+        IReadOnlyList<IReadOnlyList<int>>? replicaAssignment = null,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_topicCreator is { } creator)
+            return creator.ValidateNewPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken);
+
+        return GetTopicMetadata(topicName) is { } known && totalPartitions > known.PartitionCount
+            ? Task.CompletedTask
+            : Task.FromException(NotAnIncrease(topicName, totalPartitions));
+    }
+
+    private InvalidPartitionsException NotAnIncrease(string topicName, int totalPartitions)
+        => new(GetTopicMetadata(topicName) is { } known
+            ? $"The topic {topicName} currently has {known.PartitionCount} partition(s); {totalPartitions} would not be an increase."
+            : $"The topic {topicName} does not exist.");
 
     /// <summary>
     /// Add partitions to an existing topic, in this broker's log manager alone: for a broker without a cluster, which

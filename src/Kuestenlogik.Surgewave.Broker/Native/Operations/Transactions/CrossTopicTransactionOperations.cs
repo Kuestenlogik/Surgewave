@@ -99,23 +99,17 @@ public sealed class CrossTopicTxnAddWriteOperation : IOperationHandler<CrossTopi
 
             return Task.FromResult(new CrossTopicTxnAddWriteResult { Response = response, ErrorCode = SurgewaveErrorCode.None });
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+        catch (CrossTopicWriteRefusedException ex)
         {
-            var response = new CrossTopicTxnAddWriteResponsePayload
+            var errorCode = ex.Refusal switch
             {
-                ErrorCode = (ushort)SurgewaveErrorCode.CrossTopicTxnNotFound,
-                PendingWriteCount = 0
+                CrossTopicWriteRefusal.TransactionNotFound => SurgewaveErrorCode.CrossTopicTxnNotFound,
+                CrossTopicWriteRefusal.TooManyWrites => SurgewaveErrorCode.CrossTopicTxnMaxWritesExceeded,
+                CrossTopicWriteRefusal.RecordWithoutKey => SurgewaveErrorCode.InvalidRecord,
+                _ => SurgewaveErrorCode.CrossTopicTxnInvalidState,
             };
-            return Task.FromResult(new CrossTopicTxnAddWriteResult { Response = response, ErrorCode = SurgewaveErrorCode.CrossTopicTxnNotFound });
-        }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("max pending", StringComparison.OrdinalIgnoreCase))
-        {
-            var response = new CrossTopicTxnAddWriteResponsePayload
-            {
-                ErrorCode = (ushort)SurgewaveErrorCode.CrossTopicTxnMaxWritesExceeded,
-                PendingWriteCount = 0
-            };
-            return Task.FromResult(new CrossTopicTxnAddWriteResult { Response = response, ErrorCode = SurgewaveErrorCode.CrossTopicTxnMaxWritesExceeded });
+            var response = new CrossTopicTxnAddWriteResponsePayload { ErrorCode = (ushort)errorCode, PendingWriteCount = 0 };
+            return Task.FromResult(new CrossTopicTxnAddWriteResult { Response = response, ErrorCode = errorCode });
         }
     }
 
