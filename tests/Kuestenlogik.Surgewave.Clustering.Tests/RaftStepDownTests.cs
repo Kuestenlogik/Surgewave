@@ -27,8 +27,11 @@ public sealed class RaftStepDownTests : IAsyncDisposable
 
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "surgewave-raft-stepdown-" + Guid.NewGuid().ToString("N"));
 
-    [Fact]
-    public async Task ALeaderThatStepsDown_CampaignsAnElectionTimeoutLater()
+    // Asked to, or deposed by a peer that answers with a higher term (#278).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ALeaderThatStepsDown_CampaignsAnElectionTimeoutLater(bool deposed)
     {
         var ct = TestContext.Current.CancellationToken;
         var peers = new GrantingPeers();
@@ -63,7 +66,10 @@ public sealed class RaftStepDownTests : IAsyncDisposable
 
         var nextCampaign = peers.NextPreVoteAsync();
         var steppedDown = Stopwatch.StartNew();
-        await node.StepDownAsync();
+        if (deposed)
+            peers.AnswerOnceWithAHigherTerm();
+        else
+            await node.StepDownAsync();
         await nextCampaign.WaitAsync(TimeSpan.FromSeconds(30), ct);
         var waited = steppedDown.Elapsed;
 
@@ -129,6 +135,7 @@ public sealed class RaftStepDownTests : IAsyncDisposable
         private readonly TaskCompletionSource _roundsSeen = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _roundsAwaited = int.MaxValue;
         private int _rounds;
+        private int _higherTerm;
 
         /// <summary>Completed once the leader has sent <paramref name="rounds"/> heartbeat rounds, counted on voter 2.</summary>
         public Task HeartbeatRoundsAsync(int rounds)
@@ -144,6 +151,9 @@ public sealed class RaftStepDownTests : IAsyncDisposable
             Volatile.Write(ref _preVote, next);
             return next.Task;
         }
+
+        /// <summary>The next answer to a heartbeat names a term above the leader's.</summary>
+        public void AnswerOnceWithAHigherTerm() => Volatile.Write(ref _higherTerm, 1);
 
         public IReadOnlyList<int> GetPeerIds() => [2, 3];
 
@@ -162,6 +172,8 @@ public sealed class RaftStepDownTests : IAsyncDisposable
         {
             if (peerId == 2 && Interlocked.Increment(ref _rounds) >= Volatile.Read(ref _roundsAwaited))
                 _roundsSeen.TrySetResult();
+            if (Interlocked.Exchange(ref _higherTerm, 0) == 1)
+                return Task.FromResult(new AppendEntriesResponse(request.Term + 1, false, 0));
             return Task.FromResult(new AppendEntriesResponse(request.Term, true, request.PrevLogIndex + request.Entries.Length));
         }
     }

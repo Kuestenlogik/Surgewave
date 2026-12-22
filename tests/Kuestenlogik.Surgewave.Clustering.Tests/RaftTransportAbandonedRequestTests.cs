@@ -37,10 +37,8 @@ public sealed class RaftTransportAbandonedRequestTests : IAsyncDisposable
         var state = new ClusterState();
         state.AddBroker(new BrokerNode { BrokerId = Peer, Host = "127.0.0.1", Port = 9092, ReplicationPort = _peer.Port });
         _transport = new RaftTransport(
-            NullLogger<RaftTransport>.Instance, state, new ClusteringConfig { BrokerId = 1 }, new TcpPeerTransport())
-        {
-            RequestTimeout = TimeSpan.FromMilliseconds(250),
-        };
+            NullLogger<RaftTransport>.Instance, state, new ClusteringConfig { BrokerId = 1, RaftRequestTimeoutMs = 250 },
+            new TcpPeerTransport());
     }
 
     [Fact]

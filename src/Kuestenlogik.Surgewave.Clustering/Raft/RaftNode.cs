@@ -2094,6 +2094,9 @@ public sealed partial class RaftNode : IAsyncDisposable
                 if (response.Term > _currentTerm)
                 {
                     BecomeFollower(response.Term);
+                    // With a follower's election timeout ahead of it: the timer was last restarted by the campaign this
+                    // node won, and left as it was the node campaigned again on its next tick (#278).
+                    RestartElectionTimer();
                     deposed = true;
                 }
                 else if (_state != RaftState.Leader || _currentTerm != term)

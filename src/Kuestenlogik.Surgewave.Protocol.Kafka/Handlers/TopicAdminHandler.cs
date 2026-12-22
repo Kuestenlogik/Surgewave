@@ -59,6 +59,18 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
         };
     }
 
+    /// <summary>
+    /// Ends after the time a request allows for its change, or with the connection. A change that waits for the next
+    /// controller is told REQUEST_TIMED_OUT then, as Kafka's is, and may still come about (#283).
+    /// </summary>
+    private static CancellationTokenSource Within(int timeoutMs, CancellationToken cancellationToken)
+    {
+        var within = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (timeoutMs > 0)
+            within.CancelAfter(timeoutMs);
+        return within;
+    }
+
     private async Task<CreateTopicsResponse> HandleCreateTopicsAsync(CreateTopicsRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         var results = new List<CreateTopicsResponse.TopicResult>();
@@ -84,6 +96,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
             };
         }
 
+        using var within = Within(request.TimeoutMs, cancellationToken);
         foreach (var topic in request.Topics)
         {
             try
@@ -153,7 +166,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                     // The same refusals, and no topic (#246).
                     if (request.ValidateOnly)
                     {
-                        await _logManager.ValidateNewTopicAsync(topic.Name, replicationFactor, replicaAssignment, cancellationToken);
+                        await _logManager.ValidateNewTopicAsync(topic.Name, replicationFactor, replicaAssignment, within.Token);
                         results.Add(new CreateTopicsResponse.TopicResult
                         {
                             Name = topic.Name,
@@ -165,9 +178,9 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                     }
 
                     if (replicaAssignment is not null)
-                        await _logManager.CreateTopicWithReplicaAssignmentAsync(topic.Name, replicaAssignment, topic.Configs, cancellationToken);
+                        await _logManager.CreateTopicWithReplicaAssignmentAsync(topic.Name, replicaAssignment, topic.Configs, within.Token);
                     else
-                        await _logManager.CreateTopicAsync(topic.Name, numPartitions, replicationFactor, topic.Configs, cancellationToken);
+                        await _logManager.CreateTopicAsync(topic.Name, numPartitions, replicationFactor, topic.Configs, within.Token);
                 }
                 catch (InvalidReplicaAssignmentException ex)
                 {
@@ -237,6 +250,15 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                     NumPartitions = numPartitions,
                     ReplicationFactor = replicationFactor,
                     Configs = topic.Configs
+                });
+            }
+            catch (OperationCanceledException) when (within.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                results.Add(new CreateTopicsResponse.TopicResult
+                {
+                    Name = topic.Name,
+                    ErrorCode = ErrorCode.RequestTimedOut,
+                    ErrorMessage = "The topic was not created in the time the request allows; it may be yet"
                 });
             }
             catch (Exception ex)
@@ -329,6 +351,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
     private async Task<DeleteTopicsResponse> HandleDeleteTopicsAsync(DeleteTopicsRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         var results = new List<DeleteTopicsResponse.TopicResult>();
+        using var within = Within(request.TimeoutMs, cancellationToken);
 
         foreach (var topic in request.Topics)
         {
@@ -348,7 +371,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
             try
             {
                 // In a cluster through the controller, so every broker lets the topic go.
-                await _logManager.DeleteTopicAsync(known.Name, cancellationToken);
+                await _logManager.DeleteTopicAsync(known.Name, within.Token);
                 Log.TopicDeleted(_logger, known.Name);
 
                 // Audit log the topic deletion
@@ -371,6 +394,10 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
             {
                 // Retriable: the controller was changing hands or not reachable; the admin client asks again.
                 results.Add(Answer(ErrorCode.NotController, "The controller did not delete the topic; retry"));
+            }
+            catch (OperationCanceledException) when (within.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                results.Add(Answer(ErrorCode.RequestTimedOut, "The topic was not deleted in the time the request allows; it may be yet"));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -404,6 +431,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
     {
         var throttleTimeMs = _quotaManager.CheckProduceQuota(request.ClientId, 0);
         var results = new List<CreatePartitionsResponse.TopicResult>();
+        using var within = Within(request.TimeoutMs, cancellationToken);
 
         foreach (var topic in request.Topics)
         {
@@ -436,9 +464,9 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
             try
             {
                 if (request.ValidateOnly)
-                    await _logManager.ValidateNewPartitionsAsync(topic.Name, topic.Count, assignment, cancellationToken);
+                    await _logManager.ValidateNewPartitionsAsync(topic.Name, topic.Count, assignment, within.Token);
                 else
-                    await _logManager.AddPartitionsAsync(topic.Name, topic.Count, assignment, cancellationToken);
+                    await _logManager.AddPartitionsAsync(topic.Name, topic.Count, assignment, within.Token);
                 results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.None });
             }
             catch (InvalidPartitionsException ex)
@@ -457,6 +485,10 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
             {
                 // Retriable: the controller was changing hands or not reachable; the admin client asks again.
                 results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.NotController, ErrorMessage = "The controller did not add the partitions; retry" });
+            }
+            catch (OperationCanceledException) when (within.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                results.Add(new CreatePartitionsResponse.TopicResult { Name = topic.Name, ErrorCode = ErrorCode.RequestTimedOut, ErrorMessage = "The partitions were not added in the time the request allows; they may be yet" });
             }
         }
 

@@ -83,8 +83,8 @@ of its leader, not when the request arrived: while the follower applies and writ
 for it and sends it nothing new, so that time is not silence. For as long, the follower gives no pre-vote either.
 A follower that campaigns logs how long ago the leader's last request arrived, how long its last answer took and
 how many requests are under way; a follower and a leader warn where an answer took longer than
-`RaftElectionTimeoutMinMs`. The follower's warning says where the time went: waiting for the node's lock, under it
-(and applying the entries), saving the term, and waiting for the log to be on disk.
+`RaftElectionTimeoutMinMs`. The follower's warning says where the time went: waiting for the node's lock, under it,
+applying the entries, saving the term, and waiting for the log to be on disk.
 
 A follower answers only once the entries are flushed to its disk, since the leader counts the answer towards the
 commit. On a disk that many processes flush at once that flush alone was measured at 100 to 900 ms for a single
@@ -110,6 +110,10 @@ Brokers register with controller:
 | `RaftElectionTimeoutMinMs` | 150 | Min election timeout |
 | `RaftElectionTimeoutMaxMs` | 300 | Max election timeout |
 | `RaftHeartbeatIntervalMs` | 50 | Heartbeat interval |
+| `RaftIsolationTimeoutMs` | 10000 | How long a controller that reaches no majority stays in office |
+| `RaftVoterChangeTimeoutMs` | 30000 | How long a change of the voters may take where the request names no time |
+| `RaftConnectTimeoutMs` | 3000 | How long a node tries to connect to another one of the quorum |
+| `RaftRequestTimeoutMs` | 5000 | How long one attempt of a request between nodes may take |
 | `RaftDataDirectory` | `<DataDirectory>/raft` | Raft log storage |
 | `ProcessRoles` | broker,controller | What this node does |
 | `ControllerQuorumVoters` | *(empty)* | Nodes that vote, as `id@host:port` |

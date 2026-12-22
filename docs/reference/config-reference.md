@@ -82,7 +82,11 @@ Section: `Surgewave`
 | `RaftDataDirectory` | string | `<DataDirectory>/raft` | Raft log directory; unset, it follows `DataDirectory` |
 | `RaftElectionTimeoutMinMs` | int | `150` | Raft election timeout minimum |
 | `RaftElectionTimeoutMaxMs` | int | `300` | Raft election timeout maximum |
-| `RaftHeartbeatIntervalMs` | int | `75` | Raft leader heartbeat interval |
+| `RaftHeartbeatIntervalMs` | int | `50` | Raft leader heartbeat interval |
+| `RaftIsolationTimeoutMs` | int | `10000` | How long a controller that reaches no majority stays in office |
+| `RaftVoterChangeTimeoutMs` | int | `30000` | How long a change of the voters may take where the request names no time |
+| `RaftConnectTimeoutMs` | int | `3000` | How long a node tries to connect to another one of the quorum |
+| `RaftRequestTimeoutMs` | int | `5000` | How long one attempt of a request between nodes may take |
 | `AutoRebalanceEnabled` | bool | `true` | Automatic partition rebalancing |
 | `RebalanceCheckIntervalSeconds` | int | `300` | Rebalance check interval |
 | `RebalanceImbalanceThreshold` | double | `0.1` | Imbalance ratio to trigger rebalance |
