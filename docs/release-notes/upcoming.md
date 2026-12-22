@@ -1002,6 +1002,18 @@ longer all land in partition 0, so a consumer that read only that partition miss
 of its own, and uses Kafka's now: a key may go to another partition than before. During a rolling upgrade, a broker
 of the earlier release does not take records handed on to it, and the publish is refused.
 
+### The broker's own records reach their partition's leader in a cluster (#233)
+
+Audit events, client telemetry, captured changes (CDC), dead letters of nacked messages and the writes of cross-topic
+transactions were appended to the log of the broker they arose on. In a cluster of more than one broker, another
+often leads the partition: the records were on no replica then, and no consumer read them. They are handed to the
+leader now, as those of a producer are. Where no leader takes them, an audit or telemetry record is logged as not
+written, and a captured change or a transaction fails.
+
+The topic of a key-value bucket is led by the broker the bucket was created on, which serves it. A bucket created by
+an earlier release stays as it is, with its entries in that broker's own log where another leads the topic; create it
+again to have them replicated and readable by a consumer.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

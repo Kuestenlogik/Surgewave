@@ -756,6 +756,10 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             _clusterController, _clusterController, _clusterState, _logManager!, clusteringConfig.BrokerId, _clusterController.IsFencedBroker);
         _logManager!.RouteTopicCreation(topics);
         _logManager.RouteTopicConfigChanges(topics);
+        // The broker's own records go to the leaders of their partitions (#233).
+        var partitionLeadership = new ClusterStatePartitionLeadership(_clusterState, clusteringConfig.BrokerId);
+        _logManager.RouteAppends(new ClusterPartitionLeaders(clusteringConfig.BrokerId, partitionLeadership, new NativeRecordForwarder(
+            _connectionPool, _clusterState, clusteringConfig.BrokerId, _loggerFactory.CreateLogger<NativeRecordForwarder>())));
 
         // #72 Inc4 — controller-epoch high-water: prime from the node-local persisted floor and
         // persist every strict advance, so a restarted broker elects strictly above every reign it
@@ -777,7 +781,6 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // #164 — the produce path refuses a partition another broker leads. Supplied here
         // rather than in the constructor because clustering does not exist yet up there;
         // a runtime without clustering never calls this, and its produce path is unchanged.
-        var partitionLeadership = new ClusterStatePartitionLeadership(_clusterState, clusteringConfig.BrokerId);
         _dataApiHandler?.SetPartitionLeadership(partitionLeadership);
         _shareGroupApiHandler?.SetPartitionLeadership(partitionLeadership);
 
