@@ -139,7 +139,7 @@ public sealed class AuditTopicSink
                     "Audit topic created: {Topic} (partitions={Partitions}, retentionMs={RetentionMs})",
                     _config.TopicName, _config.Partitions, _config.RetentionMs);
             }
-            catch (InvalidOperationException ex) when (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+            catch (TopicExistsException)
             {
                 // Topic survived a previous broker run — that is the normal
                 // restart path; nothing to do.

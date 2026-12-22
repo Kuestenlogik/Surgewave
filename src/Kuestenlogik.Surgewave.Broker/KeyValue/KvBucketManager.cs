@@ -30,7 +30,7 @@ public sealed class KvBucketManager : IDisposable
         config ??= new KvBucketConfig();
 
         if (_buckets.ContainsKey(name))
-            throw new InvalidOperationException($"KV bucket '{name}' already exists");
+            throw new KvBucketExistsException(name);
 
         var bucket = new KvBucket(name, config, _logManager,
             _logger as ILogger);
@@ -38,7 +38,7 @@ public sealed class KvBucketManager : IDisposable
         if (!_buckets.TryAdd(name, bucket))
         {
             bucket.Dispose();
-            throw new InvalidOperationException($"KV bucket '{name}' already exists");
+            throw new KvBucketExistsException(name);
         }
 
         await bucket.EnsureBackingTopicAsync(cancellationToken);

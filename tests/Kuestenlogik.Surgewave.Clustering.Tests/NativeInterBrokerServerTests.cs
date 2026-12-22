@@ -56,13 +56,14 @@ public class NativeInterBrokerServerTests
     {
         public bool IsController { get; set; }
         public PartitionState? Result { get; set; }
+        public Exception? Fails { get; set; }
         public (TopicPartition Tp, int LeaderId, int LeaderEpoch, IReadOnlyList<int> NewIsr)? LastApply { get; private set; }
 
         public Task<PartitionState?> ApplyIsrUpdateAsync(
             TopicPartition tp, int leaderId, int leaderEpoch, IReadOnlyList<int> newIsr, CancellationToken ct = default)
         {
             LastApply = (tp, leaderId, leaderEpoch, newIsr);
-            return Task.FromResult(Result);
+            return Fails is null ? Task.FromResult(Result) : Task.FromException<PartitionState?>(Fails);
         }
     }
 
@@ -100,6 +101,29 @@ public class NativeInterBrokerServerTests
         Assert.Equal(ClusterRpcStatus.None, status);
         Assert.Equal((tp, 2, 6), (fx.IsrApplier.LastApply!.Value.Tp, fx.IsrApplier.LastApply.Value.LeaderId, fx.IsrApplier.LastApply.Value.LeaderEpoch));
         Assert.Equal([2, 1], fx.IsrApplier.LastApply.Value.NewIsr);
+    }
+
+    /// <summary>
+    /// What the service throws is answered and the connection goes on (#300): it ended the peer's connection, on which
+    /// the next request was sent for nothing.
+    /// </summary>
+    [Fact]
+    public async Task WhatTheServiceThrowsIsAnsweredUnknown_AndTheNextRequestIsAnswered()
+    {
+        var fx = NewServer();
+        var tp = new TopicPartition { Topic = "orders", Partition = 0 };
+        var request = new AlterPartitionPayload(LeaderId: 2, LeaderEpoch: 6, tp, NewIsr: [2, 1]);
+        fx.IsrApplier.IsController = true;
+        fx.IsrApplier.Fails = new InvalidOperationException("Sequence contains no elements");
+
+        var failed = await ProcessAsync(fx.Server, SurgewaveOpCode.InterBrokerAlterPartition, request);
+
+        Assert.Equal((SurgewaveOpCode.Error, ClusterRpcStatus.Unknown), failed);
+
+        fx.IsrApplier.Fails = null;
+        fx.IsrApplier.Result = new PartitionState { TopicPartition = tp, LeaderBrokerId = 2, LeaderEpoch = 6, Isr = [2, 1] };
+        var next = await ProcessAsync(fx.Server, SurgewaveOpCode.InterBrokerAlterPartition, request);
+        Assert.Equal((SurgewaveOpCode.InterBrokerAlterPartition, ClusterRpcStatus.None), next);
     }
 
     [Fact]
