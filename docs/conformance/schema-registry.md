@@ -61,6 +61,10 @@ Surgewave accepts and emits all seven Confluent levels: `NONE`, `BACKWARD`,
 case-insensitive on input. Surgewave additionally accepts `FLATBUFFERS` —
 this is a Surgewave extension; standard Confluent clients ignore unknown types.
 
+A `PROTOBUF` schema is the text of a `.proto` file or its `FileDescriptorProto` in Base64, the form a client registers
+that has only the compiled type. Both follow the same compatibility rules, also against each other. The registry gives a
+schema back in the form it was registered in; it does not translate, and `?format=serialized` is not supported.
+
 ## JSON shape contract
 
 Pinned by `tests/Kuestenlogik.Surgewave.Schema.Registry.Tests/ConfluentSchemaRegistryContractTests.cs`
