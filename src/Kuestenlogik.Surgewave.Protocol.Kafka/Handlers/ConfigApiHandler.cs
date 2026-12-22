@@ -230,7 +230,7 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             ["segment.jitter.ms"] = "0",
 
             // Message limits
-            ["max.message.bytes"] = "1048576",
+            ["max.message.bytes"] = _config.MessageMaxBytes.ToString(),
             ["message.timestamp.type"] = "CreateTime",
             [TimestampRules.BeforeMaxConfig] = _config.LogMessageTimestampBeforeMaxMs.ToString(),
             [TimestampRules.AfterMaxConfig] = _config.LogMessageTimestampAfterMaxMs.ToString(),
@@ -313,7 +313,7 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             ["min.insync.replicas"] = (_config.MinInSyncReplicas.ToString(), ConfigSource.StaticBrokerConfig, false),
 
             // Message settings
-            ["message.max.bytes"] = (_config.MaxRequestSize.ToString(), ConfigSource.StaticBrokerConfig, false),
+            ["message.max.bytes"] = (_config.MessageMaxBytes.ToString(), ConfigSource.StaticBrokerConfig, false),
             ["replica.fetch.max.bytes"] = (_config.ReplicaFetchMaxBytes.ToString(), ConfigSource.StaticBrokerConfig, false),
 
             // Replication settings

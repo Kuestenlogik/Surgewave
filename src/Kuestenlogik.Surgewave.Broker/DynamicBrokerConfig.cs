@@ -220,7 +220,8 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
             "default.replication.factor" => _staticConfig.DefaultReplicationFactor.ToString(),
             "auto.create.topics.enable" => _staticConfig.AutoCreateTopics.ToString().ToLowerInvariant(),
             "min.insync.replicas" => _staticConfig.MinInSyncReplicas.ToString(),
-            "message.max.bytes" or "socket.request.max.bytes" => _staticConfig.MaxRequestSize.ToString(),
+            "message.max.bytes" => _staticConfig.MessageMaxBytes.ToString(),
+            "socket.request.max.bytes" => _staticConfig.MaxRequestSize.ToString(),
             "replica.fetch.max.bytes" => _staticConfig.ReplicaFetchMaxBytes.ToString(),
             "replica.lag.time.max.ms" => _staticConfig.ReplicaLagTimeMaxMs.ToString(),
             "replica.lag.max.messages" => _staticConfig.ReplicaLagMaxMessages.ToString(),
@@ -368,7 +369,7 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
                 break;
             case "message.max.bytes":
                 if (int.TryParse(value, out var maxMsg))
-                    _staticConfig.MaxRequestSize = maxMsg;
+                    _staticConfig.MessageMaxBytes = maxMsg;
                 break;
             case "replica.fetch.max.bytes":
                 if (int.TryParse(value, out var fetchMax))

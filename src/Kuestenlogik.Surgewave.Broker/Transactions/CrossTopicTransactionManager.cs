@@ -75,6 +75,9 @@ public sealed class CrossTopicTransactionManager : IAsyncDisposable
         if (CompactedTopicKeys.Refuses(_logManager.GetTopicMetadata(topic), key))
             throw new CrossTopicWriteRefusedException(CrossTopicWriteRefusal.RecordWithoutKey, $"{CompactedTopicKeys.Refusal}: {topic}");
 
+        if (_logManager.RefusalForSize(topic, (key?.LongLength ?? 0) + value.LongLength) is { } tooLarge)
+            throw new CrossTopicWriteRefusedException(CrossTopicWriteRefusal.RecordTooLarge, tooLarge);
+
         txn.AddWrite(topic, partition, key, value, headers);
     }
 

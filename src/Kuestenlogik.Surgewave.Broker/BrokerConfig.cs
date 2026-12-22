@@ -111,6 +111,13 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public int MaxRequestSize { get; set; } = KafkaConstants.BufferSizes.MaxRequest;
 
     /// <summary>
+    /// How large a produced message may be, where the topic has no <c>max.message.bytes</c> of its own (#303): a Kafka
+    /// client's record batch as it is sent, or one record of the protocols whose batches the broker writes.
+    /// </summary>
+    [Range(0, int.MaxValue)]
+    public int MessageMaxBytes { get; set; } = MessageSizeLimit.Default;
+
+    /// <summary>
     /// Enable dual-stack socket binding (IPv4 + IPv6).
     /// When true and Host is "localhost", binds to IPv6Any with DualMode enabled.
     /// When false, binds to IPv4 only (127.0.0.1 for localhost).
