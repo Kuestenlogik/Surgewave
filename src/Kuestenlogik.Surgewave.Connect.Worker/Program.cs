@@ -11,13 +11,17 @@ using Microsoft.Extensions.Logging;
 var builder = WebApplication.CreateBuilder(args);
 
 // Parse command line arguments
-var bootstrapServers = args.Length > 0 ? args[0] : "localhost:9092";
+// The broker is the first argument, or Surgewave:Connect:BootstrapServers, which a container sets by an environment
+// variable (#274).
+var bootstrapServers = args is [{ } first, ..] && !first.StartsWith('-')
+    ? first
+    : builder.Configuration["Surgewave:Connect:BootstrapServers"] ?? "localhost:9092";
 var restPort = 8083;
 string? pluginPathArg = null;     // null = not set on the command line
 var protocol = "auto"; // auto, surgewave, kafka
 var distributed = false;
 
-for (int i = 1; i < args.Length; i++)
+for (int i = 0; i < args.Length; i++)
 {
     if (args[i] == "--port" && i + 1 < args.Length)
         restPort = int.Parse(args[++i]);
@@ -47,8 +51,9 @@ var pluginPath = pluginSearchOrder[^1];
 // plugin authors can ship recommended defaults that user values still override.
 builder.Configuration.AddPluginDefaults(Path.GetFullPath(pluginPath));
 
-// Configure Kestrel
-builder.WebHost.UseUrls($"http://localhost:{restPort}");
+// Configure Kestrel: the addresses of ASPNETCORE_URLS or --urls, otherwise this machine alone, on --port.
+var restUrls = builder.Configuration["urls"] is { Length: > 0 } urls ? urls : $"http://localhost:{restPort}";
+builder.WebHost.UseUrls(restUrls);
 
 // Add logging
 builder.Logging.ClearProviders();
@@ -260,8 +265,8 @@ if (coordinator != null)
 }
 logger.LogInformation("  Bootstrap servers: {Servers}", bootstrapServers);
 logger.LogInformation("  Protocol: {Protocol}", surgewaveClient.Protocol);
-logger.LogInformation("  REST API: http://localhost:{Port}/v3/connectors", restPort);
-logger.LogInformation("  gRPC API: http://localhost:{Port} (ConnectService)", restPort);
+logger.LogInformation("  REST API: {Urls} (/v3/connectors)", restUrls);
+logger.LogInformation("  gRPC API: {Urls} (ConnectService)", restUrls);
 logger.LogInformation("Press Ctrl+C to shutdown");
 
 try

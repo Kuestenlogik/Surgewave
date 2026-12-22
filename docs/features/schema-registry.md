@@ -207,7 +207,7 @@ await using var producer = new SurgewaveProducer<string, User>(options =>
     options.AsyncValueSerializer = new SchemaRegistryAvroSerializer<User>(
         new AvroSerializerConfig
         {
-            SchemaRegistryUrl = "https://localhost:9093"
+            SchemaRegistryUrl = "http://localhost:9093"
         });
 });
 
@@ -224,7 +224,7 @@ await using var consumer = new SurgewaveConsumer<string, User>(options =>
     options.AsyncValueDeserializer = new SchemaRegistryAvroDeserializer<User>(
         new AvroSerializerConfig
         {
-            SchemaRegistryUrl = "https://localhost:9093"
+            SchemaRegistryUrl = "http://localhost:9093"
         });
 });
 

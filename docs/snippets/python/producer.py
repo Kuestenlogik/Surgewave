@@ -13,7 +13,7 @@ def main():
     print("=== gRPC Producer Example (Python) ===\n")
 
     # Connect to Surgewave broker
-    channel = grpc.insecure_channel('localhost:9093')
+    channel = grpc.insecure_channel('localhost:9094')
     stub = streaming_pb2_grpc.StreamingServiceStub(channel)
 
     print("Sending messages via gRPC...\n")

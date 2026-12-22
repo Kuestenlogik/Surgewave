@@ -5,7 +5,7 @@ Complete metrics reference.
 ## Endpoint
 
 ```
-https://localhost:9093/metrics
+http://localhost:9093/metrics
 ```
 
 ## Connection Metrics

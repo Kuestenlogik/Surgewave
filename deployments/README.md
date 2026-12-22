@@ -27,7 +27,7 @@ Deployment configurations for Surgewave in production environments.
 
 | Path | Description |
 |------|-------------|
-| `docker/docker-compose.yml` | Single broker with gateway, Connect worker, Control UI and marketplace |
+| `docker/docker-compose.yml` | Single broker with Control UI; gateway, Connect worker and marketplace under the `local` profile |
 | `docker/docker-compose.cluster.yml` | Three brokers; Prometheus and Grafana under the `monitoring` profile |
 | `docker/docker-compose.kafka.yml` | Apache Kafka, for benchmark comparison |
 

@@ -7,7 +7,7 @@ namespace Kuestenlogik.Surgewave.Pipelines.Publishing;
 
 /// <summary>
 /// Publishes DSL-built pipelines to a running broker over the admin REST API
-/// (default <c>https://localhost:9093</c>, the broker's gRPC/admin port).
+/// (default <c>http://localhost:9093</c>, the broker's REST port, <c>https</c> with <c>Surgewave:GrpcUseTls</c>).
 /// Building pipelines needs no broker — only publishing does.
 /// </summary>
 public sealed class PipelinePublisher : IDisposable
@@ -302,14 +302,14 @@ public sealed class PipelinePublisher : IDisposable
         {
             throw new PipelinePublishException(
                 $"The broker is unreachable: {ex.Message} " +
-                "Is it running with Surgewave:Connect:Enabled=true, and is the URL the admin endpoint (default https://localhost:9093)?",
+                "Is it running with Surgewave:Connect:Enabled=true, and is the URL the admin endpoint (http://localhost:9093 by default, https with Surgewave:GrpcUseTls)?",
                 ex);
         }
         catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException || !ex.CancellationToken.IsCancellationRequested)
         {
             throw new PipelinePublishException(
                 "The broker did not respond within the request timeout. " +
-                "Is the URL the admin endpoint (default https://localhost:9093)?",
+                "Is the URL the admin endpoint (http://localhost:9093 by default, https with Surgewave:GrpcUseTls)?",
                 ex);
         }
     }

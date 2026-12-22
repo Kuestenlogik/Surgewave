@@ -324,7 +324,7 @@ The Connect REST API is available when Connect is enabled:
 ### Example: Create Connector
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "my-source",

@@ -26,7 +26,7 @@ Schema Registry REST API is served on the same port as the broker HTTP API (defa
 ## Register an Avro Schema
 
 ```bash
-curl -X POST https://localhost:9093/subjects/orders-value/versions \
+curl -X POST http://localhost:9093/subjects/orders-value/versions \
   -H "Content-Type: application/vnd.schemaregistry.v1+json" \
   -d '{
     "schema": "{\"type\":\"record\",\"name\":\"Order\",\"fields\":[{\"name\":\"id\",\"type\":\"string\"},{\"name\":\"amount\",\"type\":\"double\"},{\"name\":\"status\",\"type\":\"string\"}]}"
@@ -37,7 +37,7 @@ curl -X POST https://localhost:9093/subjects/orders-value/versions \
 ## Register a JSON Schema
 
 ```bash
-curl -X POST https://localhost:9093/subjects/events-value/versions \
+curl -X POST http://localhost:9093/subjects/events-value/versions \
   -H "Content-Type: application/vnd.schemaregistry.v1+json" \
   -d '{
     "schemaType": "JSON",
@@ -48,7 +48,7 @@ curl -X POST https://localhost:9093/subjects/events-value/versions \
 ## Register a Protobuf Schema
 
 ```bash
-curl -X POST https://localhost:9093/subjects/users-value/versions \
+curl -X POST http://localhost:9093/subjects/users-value/versions \
   -H "Content-Type: application/vnd.schemaregistry.v1+json" \
   -d '{
     "schemaType": "PROTOBUF",
@@ -65,7 +65,7 @@ curl -X POST https://localhost:9093/subjects/users-value/versions \
 await using var producer = new SurgewaveProducer<string, Order>(options =>
 {
     options.BootstrapServers = "localhost:9092";
-    options.SchemaRegistryUrl = "https://localhost:9093";
+    options.SchemaRegistryUrl = "http://localhost:9093";
     options.ValueSerializer = new AvroSerializer<Order>();
 });
 
@@ -86,7 +86,7 @@ await using var consumer = new SurgewaveConsumer<string, Order>(options =>
 {
     options.BootstrapServers = "localhost:9092";
     options.GroupId = "order-processor";
-    options.SchemaRegistryUrl = "https://localhost:9093";
+    options.SchemaRegistryUrl = "http://localhost:9093";
     options.ValueDeserializer = new AvroDeserializer<Order>();
 });
 
@@ -110,7 +110,7 @@ while (true)
 ```bash
 # Check if an evolved schema is backward compatible
 curl -X POST \
-  https://localhost:9093/compatibility/subjects/orders-value/versions/latest \
+  http://localhost:9093/compatibility/subjects/orders-value/versions/latest \
   -H "Content-Type: application/vnd.schemaregistry.v1+json" \
   -d '{
     "schema": "{\"type\":\"record\",\"name\":\"Order\",\"fields\":[{\"name\":\"id\",\"type\":\"string\"},{\"name\":\"amount\",\"type\":\"double\"},{\"name\":\"status\",\"type\":\"string\"},{\"name\":\"region\",\"type\":[\"null\",\"string\"],\"default\":null}]}"
@@ -153,7 +153,7 @@ Backward compatibility: new field must have a default value so old consumers sti
 
 ```bash
 # Register v2 — will succeed under Backward compatibility
-curl -X POST https://localhost:9093/subjects/orders-value/versions \
+curl -X POST http://localhost:9093/subjects/orders-value/versions \
   -H "Content-Type: application/vnd.schemaregistry.v1+json" \
   -d '{"schema": "<v2-schema-json>"}'
 # Response: {"id": 2}

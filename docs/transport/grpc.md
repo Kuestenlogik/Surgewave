@@ -36,13 +36,16 @@ Surgewave exposes a gRPC API:
 }
 ```
 
+Without TLS, as a broker is shipped, gRPC is on port 9094 and `GrpcPort` serves REST. With `Surgewave:GrpcUseTls` both
+serve both, and the clients below use `https://localhost:9093`; see [TLS](../deployment/tls.md).
+
 ## .NET Client
 
 ```csharp
 using Grpc.Net.Client;
 using Kuestenlogik.Surgewave.Grpc;
 
-var channel = GrpcChannel.ForAddress("https://localhost:9093");
+var channel = GrpcChannel.ForAddress("http://localhost:9094");
 var client = new ProducerService.ProducerServiceClient(channel);
 
 // Produce
@@ -76,7 +79,7 @@ import grpc
 import surgewave_pb2
 import surgewave_pb2_grpc
 
-channel = grpc.insecure_channel('localhost:9093')
+channel = grpc.insecure_channel('localhost:9094')
 stub = surgewave_pb2_grpc.ProducerServiceStub(channel)
 
 response = stub.Produce(surgewave_pb2.ProduceRequest(
@@ -108,7 +111,7 @@ import (
     pb "surgewave/proto"
 )
 
-conn, _ := grpc.Dial("localhost:9093", grpc.WithInsecure())
+conn, _ := grpc.Dial("localhost:9094", grpc.WithInsecure())
 client := pb.NewProducerServiceClient(conn)
 
 resp, _ := client.Produce(context.Background(), &pb.ProduceRequest{
@@ -122,7 +125,7 @@ resp, _ := client.Produce(context.Background(), &pb.ProduceRequest{
 
 ```java
 ManagedChannel channel = ManagedChannelBuilder
-    .forAddress("localhost", 9093)
+    .forAddress("localhost", 9094)
     .usePlaintext()
     .build();
 
@@ -179,7 +182,7 @@ var options = new GrpcChannelOptions
     MaxReceiveMessageSize = 16 * 1024 * 1024,  // 16 MB
     MaxSendMessageSize = 16 * 1024 * 1024
 };
-var channel = GrpcChannel.ForAddress("https://localhost:9093", options);
+var channel = GrpcChannel.ForAddress("http://localhost:9094", options);
 ```
 
 ## Proto Definitions

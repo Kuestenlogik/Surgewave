@@ -59,7 +59,6 @@
     <ContainerPort Include="9092" Type="tcp" />
     <ContainerPort Include="9093" Type="tcp" />
     <ContainerPort Include="9094" Type="tcp" />
-    <ContainerPort Include="9094" Type="udp" />
     <ContainerPort Include="1883" Type="tcp" />
   </ItemGroup>
 

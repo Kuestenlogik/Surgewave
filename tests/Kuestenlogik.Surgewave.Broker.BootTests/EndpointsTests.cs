@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net;
+using System.Net.Quic;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Xunit;
@@ -86,6 +88,64 @@ public sealed class EndpointsTests
         {
             BrokerProcess.TryDelete(dataDir);
         }
+    }
+
+    // What certbot and cert-manager write: a PEM certificate and its key, here of a certificate authority that no
+    // client of this machine knows. The broker's own health check takes the certificate it is configured with, so a
+    // container under a private certificate is healthy (#280), and another one it does not.
+    [Fact(Timeout = 180_000)]
+    public async Task WithAPemCertificateOfAPrivateAuthority_TheHealthCheckPassesForIt()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var dataDir = Directory.CreateTempSubdirectory("surgewave-boottest-").FullName;
+        try
+        {
+            using var certificate = SelfSigned();
+            using var other = SelfSigned();
+            var certificateFile = Path.Combine(dataDir, "tls.crt");
+            var keyFile = Path.Combine(dataDir, "tls.key");
+            var otherFile = Path.Combine(dataDir, "other.crt");
+            await File.WriteAllTextAsync(certificateFile, certificate.ExportCertificatePem(), cancellationToken);
+            await File.WriteAllTextAsync(otherFile, other.ExportCertificatePem(), cancellationToken);
+            using (var key = certificate.GetRSAPrivateKey()!)
+                await File.WriteAllTextAsync(keyFile, key.ExportPkcs8PrivateKeyPem(), cancellationToken);
+
+            await using var broker = await BrokerProcess.StartAsync(dataDir, cancellationToken,
+                "--Surgewave:GrpcUseTls=true",
+                $"--Surgewave:GrpcCertificatePath={certificateFile}",
+                $"--Surgewave:GrpcCertificateKeyPath={keyFile}");
+
+            // What the second endpoint leaves out on a host without QUIC is said.
+            Assert.Equal(!QuicListener.IsSupported, broker.Log.Contains("HTTP/3 is not served", StringComparison.Ordinal));
+
+            var (exitCode, output) = await HealthCheckAsync(broker.RestPort, certificateFile, keyFile, cancellationToken);
+            Assert.True(exitCode == 0, $"the health check exits {exitCode}: {output}\n{broker.Dump()}");
+
+            (exitCode, output) = await HealthCheckAsync(broker.RestPort, otherFile, keyFile, cancellationToken);
+            Assert.True(exitCode == 1, $"the health check of another certificate exits {exitCode}: {output}");
+        }
+        finally
+        {
+            BrokerProcess.TryDelete(dataDir);
+        }
+    }
+
+    // surgewave-broker health ready, as the container's health check runs it.
+    private static async Task<(int ExitCode, string Output)> HealthCheckAsync(
+        int port, string certificateFile, string keyFile, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true };
+        foreach (var argument in (string[])[BrokerProcess.ResolveBrokerDll(), "health", "ready",
+            $"--Surgewave:GrpcPort={port}", "--Surgewave:GrpcUseTls=true",
+            $"--Surgewave:GrpcCertificatePath={certificateFile}", $"--Surgewave:GrpcCertificateKeyPath={keyFile}"])
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(start)!;
+        var output = await process.StandardOutput.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        return (process.ExitCode, output);
     }
 
     private static HttpRequestMessage Get(string url, Version version) =>

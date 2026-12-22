@@ -47,7 +47,7 @@ dotnet run --project src/Kuestenlogik.Surgewave.Broker.App -- \
 Create an OpenAI embeddings connector:
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "openai-embeddings",
@@ -82,7 +82,7 @@ ollama pull llama3
 Create an Ollama embeddings connector:
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "ollama-embeddings",
@@ -110,7 +110,7 @@ docker run -d --name qdrant -p 6333:6333 -p 6334:6334 qdrant/qdrant
 ### Create a Qdrant Sink Connector
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "qdrant-vectors",
@@ -216,7 +216,7 @@ Create an LLM completions connector for answering questions:
 ### Using OpenAI
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "qa-chatbot",
@@ -237,7 +237,7 @@ curl -X POST https://localhost:9093/connectors \
 ### Using Ollama
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "qa-chatbot",
@@ -275,7 +275,7 @@ Surgewave Control provides a built-in chat UI for interacting with AI pipelines.
 
 ```bash
 # Send a message and get a synchronous response
-curl -X POST https://localhost:9093/api/pipelines/qa-chatbot/chat \
+curl -X POST http://localhost:9093/api/pipelines/qa-chatbot/chat \
   -H "Content-Type: application/json" \
   -d '{"message": "How does replication work in Surgewave?"}'
 ```
@@ -284,7 +284,7 @@ curl -X POST https://localhost:9093/api/pipelines/qa-chatbot/chat \
 
 ```bash
 # Stream the response token by token
-curl -N -X POST https://localhost:9093/api/pipelines/qa-chatbot/chat/stream \
+curl -N -X POST http://localhost:9093/api/pipelines/qa-chatbot/chat/stream \
   -H "Content-Type: application/json" \
   -d '{"message": "Explain Surgewave consumer groups"}'
 ```

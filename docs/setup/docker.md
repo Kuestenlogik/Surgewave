@@ -33,7 +33,8 @@ services:
     image: ghcr.io/kuestenlogik/surgewave-broker:0.6.0
     ports:
       - "9092:9092"
-      - "9093:9093"
+      - "9093:9093"   # REST, health, metrics
+      - "9094:9094"   # gRPC
     environment:
       # The name clients in this network are told; the listener binds every interface.
       - Surgewave__Host=surgewave-broker

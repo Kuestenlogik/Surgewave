@@ -74,15 +74,23 @@ HTTPS endpoint"; give it a certificate as described next.
 }
 ```
 
-The path can point at a PFX, a PEM with the private key alongside (Kestrel reads standard
-combined PFX / PEM formats), or a cert path resolvable by your host's `X509Store`. The
-password is only required for PFX files with non-empty passwords.
+The path names a PFX, with its password where it has one, or a PEM certificate whose key is in a
+file of its own, as certbot and cert-manager write them:
+
+```json
+{
+  "Surgewave": {
+    "GrpcUseTls": true,
+    "GrpcCertificatePath": "/etc/letsencrypt/live/broker/fullchain.pem",
+    "GrpcCertificateKeyPath": "/etc/letsencrypt/live/broker/privkey.pem"
+  }
+}
+```
 
 Password-free production alternatives:
 
-- **Kubernetes secret** — mount the PFX into the broker pod at
-  `/etc/surgewave/certs/broker.pfx` via a `Secret` and read the password from an env var that
-  the config system picks up (`Surgewave__GrpcCertificatePassword`).
+- **Kubernetes secret** — a TLS secret (`tls.crt`, `tls.key`), as cert-manager writes it; see
+  [On Kubernetes](#on-kubernetes).
 - **Let's Encrypt / ACME** — run a sidecar that renews the cert on disk; Kestrel re-reads
   it on next connection so restarts are unnecessary.
 - **Public CA** — a DigiCert / Sectigo / GlobalSign cert in PFX form works identically to
@@ -139,12 +147,12 @@ but what differs:
 
 The certificate file has to be readable for uid 1654, the user the image runs as. The image holds
 no QUIC library (`libmsquic`), so in it the second endpoint serves HTTP/1.1 and HTTP/2 over HTTPS
-and no HTTP/3, without a word in the log.
+and no HTTP/3; the broker says so at its start. An image of your own with the package `libmsquic`
+of packages.microsoft.com serves HTTP/3; publish port `9094/udp` as well then.
 
 The health check of the Compose files, `surgewave-broker health ready`, asks the broker over HTTPS
-then and accepts a certificate whose name differs, not one whose chain it cannot verify: with a
-self-signed certificate or a private CA the container reports unhealthy while the broker serves
-its clients, unless the CA is in the image's trust store.
+then. It accepts the certificate the broker is configured with, self-signed or from a private CA,
+and any other only if its chain can be verified.
 
 With the three settings on every broker of `docker-compose.cluster.yml`, each broker serves gRPC and
 REST over HTTPS on both of its published ports — `9095` and `9098` for `surgewave-1` — and no
@@ -154,8 +162,25 @@ mapping changes.
 
 The manifests under `deployments/kubernetes/` and the Helm chart serve both endpoints in cleartext
 and carry both ports, `9093` and `9094`, on their services. With TLS the ports stay as they are and
-each serves gRPC and REST over HTTPS. For the manifests that takes three changes to the
-StatefulSet:
+each serves gRPC and REST over HTTPS.
+
+The Helm chart takes a TLS secret:
+
+```bash
+helm upgrade surgewave deployments/helm/surgewave --reuse-values \
+  --set security.tls.certSecret=surgewave-tls \
+  --set security.tls.caKey=ca.crt \
+  --set security.tls.http.enabled=true
+```
+
+The certificate has to name `<release>.<namespace>.svc`, the client Service. `caKey` is the key of the
+secret that holds the authority of a private one, `ca.crt` with cert-manager: the Control UI and the
+ServiceMonitor trust the broker by it. The chart switches the probes, the ServiceMonitor and the
+Control UI's address of the broker to HTTPS as well. `security.tls.enabled` is another setting, TLS
+on the listener of the Kafka and the native protocol, with the same certificate; its clients have to
+be switched with it.
+
+For the plain manifests it takes three changes to the StatefulSet:
 
 ```yaml
 containers:
@@ -164,10 +189,9 @@ containers:
       - name: Surgewave__GrpcUseTls
         value: "true"
       - name: Surgewave__GrpcCertificatePath
-        value: /certs/broker.pfx
-      - name: Surgewave__GrpcCertificatePassword
-        valueFrom:
-          secretKeyRef: { name: surgewave-tls-password, key: password }
+        value: /certs/tls.crt
+      - name: Surgewave__GrpcCertificateKeyPath
+        value: /certs/tls.key
     volumeMounts:
       - name: tls
         mountPath: /certs
@@ -183,12 +207,9 @@ volumes:
 ```
 
 The environment variables lie over the ConfigMap's `"GrpcUseTls": false`. The kubelet does not
-verify the certificate of an HTTPS probe. A ServiceMonitor needs `scheme: https` as well.
-
-The Helm chart takes the environment variables and the volume through `broker.extraEnv`,
-`extraVolumes` and `extraVolumeMounts`, but it has no value for the scheme of the probes, of the
-ServiceMonitor and of the Control UI's `Broker__ApiUrl`: a release switched to TLS that way does
-not become ready. `security.tls.enabled` is another setting, `Surgewave:Security:TlsEnabled`.
+verify the certificate of an HTTPS probe. A ServiceMonitor needs `scheme: https` as well, and a
+Control UI that is to trust a private authority the environment variable `SSL_CERT_FILE` with the
+path of its certificate.
 
 ## Behaviour differences vs. cleartext mode
 
@@ -214,10 +235,11 @@ not become ready. `security.tls.enabled` is another setting, `Surgewave:Security
 
 ## What the toggle does not change
 
-- The **Kafka protocol** on port `9092` stays cleartext unless you also configure SASL/TLS
-  at the Kafka level — that's `Surgewave:Kafka:Tls` territory, not `Surgewave:GrpcUseTls`.
+- The **Kafka and the native protocol** on port `9092` stay cleartext. Their TLS is
+  `Surgewave:Security:TlsEnabled` with `CertificatePath`, a PFX, or a PEM with `CertificateKeyPath`.
 - The **inter-broker replication** port is unaffected. See the mTLS / QUIC docs for
   replication TLS.
+
 ## Troubleshooting
 
 - **`Connection refused: The request was aborted: Could not create SSL/TLS secure channel.`**

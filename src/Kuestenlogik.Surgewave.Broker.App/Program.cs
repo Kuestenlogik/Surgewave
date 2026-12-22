@@ -2274,6 +2274,11 @@ if (grpcEndpointUrl is null || !grpcEndpointUrl.StartsWith("https://", StringCom
             ? $"over HTTP/2 without TLS on port {port}"
             : "is not served: no endpoint is set to HTTP/2 alone");
 }
+else if (!System.Net.Quic.QuicListener.IsSupported)
+{
+    // Kestrel leaves HTTP/3 out without a word where the host has no QUIC, as the container image (#280).
+    logger.LogInformation("HTTP/3 is not served: this host has no QUIC (libmsquic on Linux). HTTP/1.1 and HTTP/2 are.");
+}
 
 // The embedded Connect worker of a broker in a cluster is said at every start as well (#282): the workers of the
 // brokers do not form a group, and an operator who sees three healthy brokers is to know that one of them has the

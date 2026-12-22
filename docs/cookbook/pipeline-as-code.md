@@ -104,14 +104,14 @@ surgewave pipelines start|stop high-value-orders
 `deploy --replace` updates an existing pipeline of the same name (stopping and
 restarting it when running); `--watch` implies `--replace`. The broker endpoint
 comes from `--broker-url` / `SURGEWAVE_BROKER_URL` (default
-`https://localhost:9093`) and needs `Surgewave:Connect:Enabled=true`.
+`http://localhost:9093`) and needs `Surgewave:Connect:Enabled=true`.
 
 **Programmatic — from your own tool or CI:**
 
 ```csharp
 using Kuestenlogik.Surgewave.Pipelines.Publishing;
 
-using var publisher = new PipelinePublisher(new Uri("https://localhost:9093"));
+using var publisher = new PipelinePublisher(new Uri("http://localhost:9093"));
 var result = await publisher.PublishAsync(pipeline, new PipelinePublishOptions
 {
     Mode = PublishMode.ReplaceByName,   // redeploy semantics

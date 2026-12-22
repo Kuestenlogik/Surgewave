@@ -10,6 +10,16 @@ using Kuestenlogik.Bowire;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// HTTPS on 8443 with a certificate only (#274): an endpoint without one looks for the development certificate, and
+// where there is none, in a container or on a server, the gateway did not start. In the Development environment
+// appsettings.Development.json names the endpoint.
+const string httpsEndpoint = "Kestrel:Endpoints:Https";
+if (builder.Configuration.GetSection($"{httpsEndpoint}:Certificate").Exists() && builder.Configuration[$"{httpsEndpoint}:Url"] is null)
+{
+    builder.Configuration[$"{httpsEndpoint}:Url"] = "https://*:8443";
+    builder.Configuration[$"{httpsEndpoint}:Protocols"] ??= "Http1AndHttp2AndHttp3";
+}
+
 // Load configuration
 var config = builder.Configuration.GetSection("Gateway").Get<GatewayConfig>() ?? new GatewayConfig();
 builder.Services.AddSingleton(config);

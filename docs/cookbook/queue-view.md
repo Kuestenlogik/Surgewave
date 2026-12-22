@@ -29,7 +29,7 @@ Queue semantics (ack/nack/DLQ) on top of Surgewave's immutable log. Works alongs
 A topic must be explicitly enrolled in QueueView:
 
 ```bash
-curl -X POST https://localhost:9093/api/queue/topics \
+curl -X POST http://localhost:9093/api/queue/topics \
   -H "Content-Type: application/json" \
   -d '{"topic": "orders", "visibilityTimeout": "00:01:00", "maxDeliveryCount": 3}'
 ```
@@ -37,8 +37,8 @@ curl -X POST https://localhost:9093/api/queue/topics \
 Check enrollment status:
 
 ```bash
-curl https://localhost:9093/api/queue/topics
-curl https://localhost:9093/api/queue/orders/status
+curl http://localhost:9093/api/queue/topics
+curl http://localhost:9093/api/queue/orders/status
 ```
 
 ---
@@ -124,10 +124,10 @@ The DLQ topic is automatically named `{sourceTopic}{DlqTopicSuffix}` (e.g., `ord
 
 ```bash
 # List dead-lettered messages (offset 0, limit 50)
-curl "https://localhost:9093/api/queue/orders.dlq/dlq?offset=0&limit=50"
+curl "http://localhost:9093/api/queue/orders.dlq/dlq?offset=0&limit=50"
 
 # Check DLQ metrics
-curl https://localhost:9093/api/queue/orders/metrics
+curl http://localhost:9093/api/queue/orders/metrics
 ```
 
 ### Replay from DLQ
@@ -167,7 +167,7 @@ while (true)
 
 ```bash
 # Purge all in-flight messages (resets queue overlay, log is untouched)
-curl -X POST https://localhost:9093/api/queue/orders/purge
+curl -X POST http://localhost:9093/api/queue/orders/purge
 ```
 
 ---

@@ -71,16 +71,22 @@ public static class BrokerEndpoints
             var certificatePath = configuration["Surgewave:GrpcCertificatePath"];
             if (!string.IsNullOrEmpty(certificatePath))
             {
-                var certificatePassword = configuration["Surgewave:GrpcCertificatePassword"];
-                settings[$"{GrpcSection}:Certificate:Path"] = certificatePath;
-                if (!string.IsNullOrEmpty(certificatePassword))
-                    settings[$"{GrpcSection}:Certificate:Password"] = certificatePassword;
-
-                if (secondUrl is not null && !configuration.GetSection($"{SecondSection}:Certificate").Exists())
+                (string Name, string? Value)[] certificate =
+                [
+                    ("Path", certificatePath),
+                    ("KeyPath", configuration["Surgewave:GrpcCertificateKeyPath"]),
+                    ("Password", configuration["Surgewave:GrpcCertificatePassword"]),
+                ];
+                string[] sections = secondUrl is not null && !configuration.GetSection($"{SecondSection}:Certificate").Exists()
+                    ? [GrpcSection, SecondSection]
+                    : [GrpcSection];
+                foreach (var section in sections)
                 {
-                    settings[$"{SecondSection}:Certificate:Path"] = certificatePath;
-                    if (!string.IsNullOrEmpty(certificatePassword))
-                        settings[$"{SecondSection}:Certificate:Password"] = certificatePassword;
+                    foreach (var (name, value) in certificate)
+                    {
+                        if (!string.IsNullOrEmpty(value))
+                            settings[$"{section}:Certificate:{name}"] = value;
+                    }
                 }
             }
 

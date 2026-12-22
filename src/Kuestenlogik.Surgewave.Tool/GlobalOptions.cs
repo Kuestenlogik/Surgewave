@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Cli.Commands;
 using System.CommandLine;
 
 namespace Kuestenlogik.Surgewave.Cli;
@@ -61,15 +62,15 @@ public static class GlobalOptions
     /// trust store, plugin upload). Distinct from <see cref="BootstrapServers"/>
     /// because the Kafka-protocol port (9092) and the REST/gRPC port (9093)
     /// are different listeners. Falls back to <c>SURGEWAVE_BROKER_URL</c> if
-    /// the flag isn't set and the env var is, otherwise defaults to
-    /// <c>https://localhost:9093</c> (the broker's dev cert).
+    /// the flag isn't set and the env var is, otherwise is port 9093 of this
+    /// machine, over TLS where it serves TLS.
     /// </summary>
     public static readonly Option<string> BrokerUrl = new("--broker-url")
     {
         Description = "Broker REST endpoint (overrides $SURGEWAVE_BROKER_URL)",
         DefaultValueFactory = _ =>
             Environment.GetEnvironmentVariable("SURGEWAVE_BROKER_URL")
-            ?? "https://localhost:9093",
+            ?? BrokerAdminHttp.Endpoint("localhost").ToString().TrimEnd('/'),
     };
 }
 

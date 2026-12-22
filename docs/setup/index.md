@@ -10,8 +10,9 @@ Surgewave can be deployed in multiple ways depending on your needs.
 docker run -d --name surgewave \
   -p 9092:9092 \
   -p 9093:9093 \
-  -v surgewave-data:/data \
-  kuestenlogik/surgewave
+  -p 9094:9094 \
+  -v surgewave-data:/app/data \
+  ghcr.io/kuestenlogik/surgewave-broker
 ```
 
 ### Download Binary
@@ -74,7 +75,8 @@ surgewave broker start
 | Port | Protocol | Description |
 |------|----------|-------------|
 | 9092 | TCP | Kafka protocol (clients) |
-| 9093 | TCP | gRPC API |
+| 9093 | TCP | REST, health and metrics; with [TLS](../deployment/tls.md) gRPC as well |
+| 9094 | TCP | gRPC; with TLS REST as well |
 | 10092 | TCP | Cluster replication |
 
 ---

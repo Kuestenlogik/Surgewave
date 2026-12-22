@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # Upgrade Surgewave via Helm chart
-# Usage: ./upgrade.sh [--replicas N] [--namespace NS] [--values FILE]
+# Usage: ./upgrade.sh [--namespace NS] [--release NAME] [--values FILE] [--set KEY=VALUE]...
+# Keeps the values the release was installed with (Helm 3.14 or later): without that an upgrade
+# with one --set puts every other value, the number of brokers among them, back to its default.
 
 NAMESPACE="${NAMESPACE:-surgewave}"
 RELEASE_NAME="${RELEASE_NAME:-surgewave}"
@@ -45,6 +47,7 @@ echo "  Chart:     ${CHART_DIR}"
 HELM_ARGS=(
     upgrade "${RELEASE_NAME}" "${CHART_DIR}"
     --namespace "${NAMESPACE}"
+    --reset-then-reuse-values
 )
 
 if [[ -n "${VALUES_FILE}" ]]; then

@@ -215,12 +215,19 @@ else if (!_executing && _executionTime.HasValue)
     private string? _selectedHistory;
     private List<SqlContinuousQueryInfo> _continuousQueries = [];
 
-    protected override async Task OnInitializedAsync()
-    {
-        var history = await LocalStorage.GetItemAsync<List<string>>("surgewave-sql-history");
-        if (history != null) _queryHistory = history;
+    protected override Task OnInitializedAsync() => LoadContinuousQueriesAsync();
 
-        await LoadContinuousQueriesAsync();
+    // The browser's storage: not there while the page is prerendered.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var history = await LocalStorage.GetItemAsync<List<string>>("surgewave-sql-history");
+        if (history != null)
+        {
+            _queryHistory = history;
+            StateHasChanged();
+        }
     }
 
     private void LoadHistoryQuery(string? query)

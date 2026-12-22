@@ -2,7 +2,7 @@
 
 All Surgewave REST endpoints. The HTTP API listens on port **9093** by default.
 
-Base URL: `https://localhost:9093`
+Base URL: `http://localhost:9093`
 
 ---
 

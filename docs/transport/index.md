@@ -8,7 +8,7 @@ Surgewave supports multiple transport protocols for different use cases.
 |-----------|--------------|----------------|
 | [Kafka Protocol](kafka-protocol.md) | 9092 (shared) | Any Kafka client (Java, librdkafka, Confluent.Kafka, …) |
 | [Native Protocol](native-protocol.md) | 9092 (shared) | Reference client is .NET; the wire spec is documented for third-party implementations in any language |
-| [gRPC](grpc.md) | 9093 | Any gRPC-supported language |
+| [gRPC](grpc.md) | 9094, 9093 with TLS | Any gRPC-supported language |
 | [Shared Memory](shared-memory.md) | IPC region | Co-located processes |
 
 Kafka and Native share port 9092 — the broker decides which handler to
@@ -43,7 +43,7 @@ flowchart TB
   end
   subgraph Wire["Transport"]
     W1["TCP :9092<br/>(handler decided by first 4 bytes — SRWV or Kafka)"]
-    W2["HTTP/2 :9093"]
+    W2["HTTP/2 :9094"]
     W3[Ring buffer]
   end
   subgraph Broker["Surgewave Broker"]
@@ -108,8 +108,8 @@ chosen per connection from the very first bytes a client writes:
    the connection is dispatched to the Native handler. Any other 4-byte
    value is reinterpreted as the Kafka request-size prefix and dispatched
    to the Kafka handler. There is no API-key sniffing.
-2. **Port 9093 — gRPC.** Bound to its own dedicated port; standard HTTP/2
-   framing applies.
+2. **Port 9094 — gRPC.** Bound to its own dedicated port; standard HTTP/2
+   framing applies. With [TLS](../deployment/tls.md) port 9093 serves gRPC beside REST as well.
 3. **Shared memory.** Selected by the client opening the mapped IPC region
    instead of a socket — there is no TCP step at all.
 

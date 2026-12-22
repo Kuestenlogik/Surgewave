@@ -20,7 +20,7 @@ Key capabilities:
 Execute a SQL query via the REST API:
 
 ```bash
-curl -X POST https://localhost:9093/api/sql/execute \
+curl -X POST http://localhost:9093/api/sql/execute \
   -H "Content-Type: application/json" \
   -d '{"sql": "SELECT _key, status, amount FROM orders WHERE amount > 100 LIMIT 10"}'
 ```

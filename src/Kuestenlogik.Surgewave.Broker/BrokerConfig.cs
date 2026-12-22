@@ -89,6 +89,12 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     /// <summary>Password for <see cref="GrpcCertificatePath"/>, if any.</summary>
     public string? GrpcCertificatePassword { get; set; }
 
+    /// <summary>
+    /// The private key of <see cref="GrpcCertificatePath"/> where both are PEM files, as certbot and cert-manager write
+    /// them (<c>tls.crt</c> and <c>tls.key</c> of a Kubernetes TLS secret). Leave unset for a PFX.
+    /// </summary>
+    public string? GrpcCertificateKeyPath { get; set; }
+
     [Required]
     [MinLength(1)]
     public string DataDirectory { get; set; } = "./data";
@@ -584,6 +590,8 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
         // but a path that points at nothing is almost certainly a config mistake.
         if (!string.IsNullOrEmpty(GrpcCertificatePath) && !System.IO.File.Exists(GrpcCertificatePath))
             errors.Add($"{nameof(GrpcCertificatePath)} '{GrpcCertificatePath}' does not exist.");
+        if (!string.IsNullOrEmpty(GrpcCertificateKeyPath) && !System.IO.File.Exists(GrpcCertificateKeyPath))
+            errors.Add($"{nameof(GrpcCertificateKeyPath)} '{GrpcCertificateKeyPath}' does not exist.");
         if (!GrpcUseTls && !string.IsNullOrEmpty(GrpcCertificatePath))
             errors.Add($"{nameof(GrpcCertificatePath)} is set but {nameof(GrpcUseTls)} is false; either enable TLS or unset the cert path.");
 
@@ -1172,9 +1180,14 @@ public sealed class SecurityConfig
     public bool TlsEnabled { get; set; } = false;
 
     /// <summary>
-    /// Path to the server certificate file (PFX/PKCS12 format)
+    /// Path to the server certificate file: PFX/PKCS12, or PEM together with <see cref="CertificateKeyPath"/>
     /// </summary>
     public string? CertificatePath { get; set; }
+
+    /// <summary>
+    /// Path to the private key of a PEM <see cref="CertificatePath"/>; unset for a PFX
+    /// </summary>
+    public string? CertificateKeyPath { get; set; }
 
     /// <summary>
     /// Password for the certificate file

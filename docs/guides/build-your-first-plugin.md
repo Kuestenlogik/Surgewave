@@ -140,7 +140,7 @@ surgewave config validate path/to/appsettings.json --assemblies ./plugins/..
 surgewave config view path/to/appsettings.json --explain
 
 # Live validation against the running broker
-curl https://localhost:9093/api/config/validate | jq
+curl http://localhost:9093/api/config/validate | jq
 ```
 
 ## 9. Enable and restart the broker

@@ -9,7 +9,7 @@ End-to-end setup: scrape Surgewave metrics, visualize in Grafana, alert on consu
 Surgewave exposes Prometheus metrics at:
 
 ```
-https://localhost:9093/metrics
+http://localhost:9093/metrics
 ```
 
 No configuration required — the endpoint is always enabled.
@@ -35,7 +35,7 @@ scrape_configs:
   # Service Discovery (optional) — Surgewave publishes targets at /sd-targets
   - job_name: surgewave-sd
     http_sd_configs:
-      - url: https://localhost:9093/sd-targets
+      - url: http://localhost:9093/sd-targets
         refresh_interval: 30s
 ```
 
@@ -47,15 +47,14 @@ scrape_configs:
 version: "3.9"
 services:
   surgewave:
-    image: klsurgewave/surgewave:latest
+    image: ghcr.io/kuestenlogik/surgewave-broker:latest
     ports:
       - "9092:9092"   # Kafka protocol
       - "9093:9093"   # HTTP / metrics
     environment:
       Surgewave__BrokerId: "0"
-      Surgewave__DataDirectory: "/data"
     volumes:
-      - surgewave-data:/data
+      - surgewave-data:/app/data
 
   prometheus:
     image: prom/prometheus:latest

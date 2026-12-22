@@ -118,7 +118,7 @@ builder.Services.AddRazorComponents()
 // Broker:ApiUrl is the broker's REST endpoint. appsettings.json names the one of a broker with its shipped
 // settings, http on :9093; appsettings.Development.json the one of a broker in the Development environment,
 // https on :9093 with the development certificate (the broker's Surgewave:GrpcUseTls).
-var brokerApiUrl = builder.Configuration["Broker:ApiUrl"] ?? "https://localhost:9093";
+var brokerApiUrl = builder.Configuration["Broker:ApiUrl"] ?? "http://localhost:9093";
 
 void ConfigureHttpClient(HttpClient client, int timeoutSeconds = 30)
 {
@@ -276,8 +276,13 @@ app.MapHub<PipelineCollaborationHub>("/hubs/collaboration");
 // / .Governance / .Ai) expose their @page routes — otherwise /agents,
 // /functions etc. return 404 although the plugins are correctly discovered and
 // referenced in Router.AdditionalAssemblies.
-app.MapRazorComponents<App>()
+var pages = app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .AddAdditionalAssemblies([.. controlPluginRegistry.PageAssemblies]);
+
+// With authentication off there is no scheme that could challenge: a page that names a policy would answer 500. The
+// router checks the policy and says what is missing.
+if (!authConfig.Enabled)
+    pages.AllowAnonymous();
 
 app.Run();

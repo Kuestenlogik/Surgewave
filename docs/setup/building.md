@@ -79,7 +79,7 @@ broker installs it in, so a `dotnet run` speaks Kafka. The startup log says so:
 | Service | URL / Address |
 |---------|--------------|
 | Kafka protocol | `localhost:9092` |
-| gRPC | `localhost:9093` |
+| gRPC and REST | `https://localhost:9093` (the Development environment has TLS; without it REST is on `http://localhost:9093`, gRPC on `http://localhost:9094`) |
 | Control UI | `http://localhost:5050` |
 | Gateway HTTP | `http://localhost:8082` |
 
@@ -186,11 +186,11 @@ the local Docker daemon right after it is produced, so you can `docker run`
 immediately without an extra step:
 
 ```bash
-docker images surgewave/
+docker images | grep surgewave
 # REPOSITORY          TAG     IMAGE ID   ...
-# surgewave/surgewave-broker  0.1.0   ...
-# surgewave/surgewave-gateway 0.1.0   ...
-# surgewave/surgewave-control 0.1.0   ...
+# kuestenlogik/surgewave-broker  <version>   ...
+# surgewave/surgewave-gateway <version>   ...
+# kuestenlogik/surgewave-control <version>   ...
 # ...
 ```
 
@@ -202,7 +202,7 @@ The tag is embedded in the archive, so no extra metadata is required.
 ```bash
 # Single tar
 docker load -i artifacts/pub/containers/broker.tar
-# Loaded image: surgewave/surgewave-broker:0.1.0
+# Loaded image: kuestenlogik/surgewave-broker:<version>
 
 # All tars at once (bash)
 for tar in artifacts/pub/containers/*.tar; do
@@ -213,7 +213,7 @@ done
 Get-ChildItem artifacts/pub/containers/*.tar | ForEach-Object { docker load -i $_ }
 
 # Verify what got registered
-docker images surgewave/
+docker images | grep surgewave
 ```
 
 Podman uses the same syntax with `podman load -i <file>`. The archives are
@@ -228,25 +228,26 @@ docker run -d \
   --name surgewave-broker \
   -p 9092:9092 \
   -p 9093:9093 \
+  -p 9094:9094 \
   -v surgewave-data:/app/data \
-  surgewave/surgewave-broker:0.1.0
+  kuestenlogik/surgewave-broker:<version>
 
 # Control UI
 docker run -d \
   --name surgewave-control \
   -p 5050:5050 \
-  surgewave/surgewave-control:0.1.0
+  kuestenlogik/surgewave-control:<version>
 
 # Gateway
 docker run -d \
   --name surgewave-gateway \
   -p 8082:8082 \
-  surgewave/surgewave-gateway:0.1.0
+  surgewave/surgewave-gateway:<version>
 ```
 
 **Run the CLI in Docker (one-shot):**
 
-The CLI ships as `surgewave/surgewave-cli:0.1.0` — the same image referenced by
+The CLI ships as `surgewave/surgewave-cli:<version>` — the same image referenced by
 `deployments/docker/docker-compose.yml` under the `cli` profile. Because
 the CLI is not a long-running service it is excluded from `docker compose up`
 and invoked on demand via `docker compose run` or plain `docker run`:
@@ -261,8 +262,8 @@ docker compose run --rm surgewave-cli plugin list --broker http://surgewave-brok
 
 ```bash
 # Or with plain docker run — attach to the compose network manually
-docker run --rm -it --network docker_surgewave-network surgewave/surgewave-cli:0.1.0 --help
-docker run --rm -it --network docker_surgewave-network surgewave/surgewave-cli:0.1.0 \
+docker run --rm -it --network docker_surgewave-network surgewave/surgewave-cli:<version> --help
+docker run --rm -it --network docker_surgewave-network surgewave/surgewave-cli:<version> \
   topics list --broker surgewave-broker:9092
 ```
 
@@ -282,27 +283,34 @@ function surgewave { docker compose -f deployments/docker/docker-compose.yml run
 # docker-compose.yml
 services:
   broker:
-    image: surgewave/surgewave-broker:0.1.0
+    image: kuestenlogik/surgewave-broker:<version>
     ports:
       - "9092:9092"   # Kafka protocol
-      - "9093:9093"   # gRPC
+      - "9093:9093"   # REST, health, metrics
+      - "9094:9094"   # gRPC
     environment:
-      - DOTNET_RUNNING_IN_CONTAINER=true
+      # The name clients are told, and the listener on every interface.
+      - Surgewave__Host=broker
+      - Surgewave__BindAddress=0.0.0.0
     volumes:
       - surgewave-data:/app/data
       - surgewave-logs:/app/logs
     restart: unless-stopped
 
   control:
-    image: surgewave/surgewave-control:0.1.0
+    image: kuestenlogik/surgewave-control:<version>
     ports:
       - "5050:5050"
+    environment:
+      - Broker__ApiUrl=http://broker:9093
     restart: unless-stopped
 
   gateway:
-    image: surgewave/surgewave-gateway:0.1.0
+    image: surgewave/surgewave-gateway:<version>
     ports:
       - "8082:8082"
+    environment:
+      - Gateway__Clusters__surgewave-cluster__BrokerHost=broker
     restart: unless-stopped
 
 volumes:
@@ -311,7 +319,7 @@ volumes:
 ```
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 docker compose logs -f broker
 ```
 
@@ -332,7 +340,7 @@ kafka-topics.sh --bootstrap-server localhost:9092 --list
 open http://localhost:5050
 
 # Health endpoint
-curl https://localhost:9093/health
+curl http://localhost:9093/health     # https after `dotnet run`, with the development certificate
 ```
 
 ---
@@ -342,7 +350,8 @@ curl https://localhost:9093/health
 | Port | Protocol | Description |
 |------|----------|-------------|
 | `9092` | TCP | Kafka wire protocol |
-| `9093` | TCP | gRPC API |
+| `9093` | TCP | REST, health and metrics; with [TLS](../deployment/tls.md) gRPC as well |
+| `9094` | TCP | gRPC; with TLS REST as well |
 | `9091` | TCP | Native Surgewave protocol |
 | `1883` | TCP | MQTT |
 | `5432` | TCP | PostgreSQL wire protocol (opt-in) |

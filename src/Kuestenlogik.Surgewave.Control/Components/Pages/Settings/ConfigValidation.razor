@@ -1,7 +1,6 @@
 @page "/settings/config-validation"
 @using System.Net.Http.Json
 @inject HttpClient Http
-@inject IConfiguration Configuration
 
 <PageTitle>Config Validation — Surgewave Control</PageTitle>
 
@@ -100,16 +99,8 @@ else if (_error is not null)
 
         try
         {
-            // The broker's /api/config/validate endpoint returns the validation result.
-            // The Control UI connects to the broker via the configured bootstrap server.
-            var brokerUrl = Configuration["Surgewave:Broker:BootstrapServers"] ?? "https://localhost:9093";
-            if (!brokerUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                brokerUrl = $"https://{brokerUrl}";
-
-            // Replace the Kafka port (9092) with the gRPC/HTTP port (9093) if needed
-            brokerUrl = brokerUrl.Replace(":9092", ":9093");
-
-            var response = await Http.GetAsync($"{brokerUrl}/api/config/validate");
+            // At Broker:ApiUrl, as every page asks the broker.
+            var response = await Http.GetAsync("/api/config/validate");
             _result = await response.Content.ReadFromJsonAsync<ConfigValidationResponse>();
         }
         catch (Exception ex)

@@ -22,7 +22,7 @@ Surgewave uses `appsettings.json` for configuration:
 | `Host` | string | "localhost" | Name or address clients and the other brokers are told; also the address bound, unless `BindAddress` is set |
 | `BindAddress` | string | unset | Address the client listener binds where `Host` is a DNS name (`0.0.0.0` for every interface) |
 | `Port` | int | 9092 | Kafka protocol port |
-| `GrpcPort` | int | 9093 | gRPC API port |
+| `GrpcPort` | int | 9093 | REST, health and metrics; gRPC as well with [TLS](../deployment/tls.md), on port 9094 without |
 | `DataDirectory` | string | "./data" | Data storage path |
 | `LogDirectory` | string | "./logs" | Log files path |
 
@@ -265,6 +265,21 @@ For Kafka Streams applications with `group.protocol=streams` (KIP-1071). They ap
 | `Connect.ConfigTopic` | string | "surgewave-connect-configs" | Config storage topic |
 | `Connect.OffsetsTopic` | string | "surgewave-connect-offsets" | Offsets topic |
 | `Connect.StatusTopic` | string | "surgewave-connect-status" | Status topic |
+
+## Control UI
+
+The Control UI reads an `appsettings.json` of its own, next to its executable, or the environment variables of the same names.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `Broker:ApiUrl` | `http://localhost:9093` | The broker's REST endpoint |
+| `Surgewave:Host`, `Surgewave:Port` | the host of `Broker:ApiUrl`, `9092` | Where the broker speaks the native protocol; the plugin pages use it |
+| `Kestrel:Endpoints:Http:Url` | `http://*:5050` | Where the UI listens |
+| `Auth:Enabled`, `Auth:Providers` | `false`, none | Sign-in through OIDC, SAML or LDAP |
+| `Auth:AdminRole` | `surgewave-admin` | The role that may do everything |
+
+With authentication off nobody has a role: the pages show the broker's state, and what needs a role (creating topics,
+managing connectors, plugins and roles) is hidden or says so.
 
 ## Example Configuration
 
