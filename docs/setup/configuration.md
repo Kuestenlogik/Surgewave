@@ -208,6 +208,7 @@ For Kafka Streams applications with `group.protocol=streams` (KIP-1071). They ap
 | `MaxHeartbeatFailures` | int | 3 | Max failures before disconnect |
 | `BrokerSessionTimeoutMs` | int | 20000 | Time without a broker's heartbeat before the controller fences it |
 | `BrokerMinFencedDwellMs` | int | 6000 | Shortest time a fenced broker stays fenced |
+| `InitialBrokerRegistrationTimeoutMs` | int | 0 | Time a starting broker waits for the quorum and its registration before it exits; 0 waits for as long as it takes |
 
 ## Partition Reassignment
 

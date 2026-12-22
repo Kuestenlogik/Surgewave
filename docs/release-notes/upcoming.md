@@ -1029,6 +1029,18 @@ others.
   other brokers may be on another network than the clients.
 - On Windows, a QUIC listener is on every interface whatever address it is given. That is MsQuic's.
 
+### A broker says when it is out of touch with the cluster (#263)
+
+A broker reported ready once, when it had caught up with its metadata log after the start, and for good.
+
+- `/health/ready` and `/health` answer 503 again while the broker is fenced, and once it has not heard from the leader
+  of the metadata log for `BrokerSessionTimeoutMs` (20 seconds). A cluster that has lost its quorum has no ready
+  broker, so a load balancer that goes by the probe has nowhere to send clients until the quorum is back.
+- A broker whose client port is taken exits with code 1. It logged the failure and ran on, live and never ready.
+- A broker that waits for a quorum says so every 30 seconds instead of once. `InitialBrokerRegistrationTimeoutMs` lets
+  it give up: it then exits with code 1, as Kafka's does after `initial.broker.registration.timeout.ms`. The default,
+  0, waits for as long as it takes, as before.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
