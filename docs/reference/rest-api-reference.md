@@ -324,7 +324,8 @@ The calls of the gRPC API that take a stream from the client, over a WebSocket. 
 
 ## Multi-Tenancy
 
-Requires `Surgewave:MultiTenancy:Enabled=true`.
+Requires the plugin for multi-tenancy and `Surgewave:Tenancy:Enabled=true`. A new tenant needs `id` and `name`, a new
+namespace `tenantId` and `name`.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -356,7 +357,8 @@ Requires `Surgewave:MultiTenancy:Enabled=true`.
 
 ## Data Mesh
 
-Requires `Surgewave:DataMesh:Enabled=true`.
+Requires the plugin for [Data Mesh](../features/data-mesh.md) and `Surgewave:DataMesh:Enabled=true`. A new product needs
+`id`, `name`, `topicName` and `owner`.
 
 | Method | Path | Description |
 |--------|------|-------------|

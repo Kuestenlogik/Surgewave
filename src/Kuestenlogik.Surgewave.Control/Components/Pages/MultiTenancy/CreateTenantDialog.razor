@@ -1,14 +1,20 @@
-@inject HttpClient Http
+@inject ITenantApiClient Tenants
 
 <MudDialog>
     <DialogContent>
-        <MudTextField @bind-Value="_name" Label="Tenant Name" Variant="Variant.Outlined" Required="true" Class="mb-3" />
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@_error</MudAlert>
+        }
+        <MudTextField @bind-Value="_id" Label="Tenant ID" Variant="Variant.Outlined" Required="true" Immediate="true" Class="mb-3"
+                      HelperText="Begins the names of its topics: id/namespace/topic. It cannot be changed later." />
+        <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Class="mb-3" HelperText="The ID, if empty" />
         <MudTextField @bind-Value="_adminPrincipals" Label="Admin Principals" Variant="Variant.Outlined"
                       HelperText="Comma-separated, e.g. User:alice, User:bob" Class="mb-3" />
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancel</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@(string.IsNullOrWhiteSpace(_name))">
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@(string.IsNullOrWhiteSpace(_id))">
             Create
         </MudButton>
     </DialogActions>
@@ -16,16 +22,21 @@
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    private string _id = "";
     private string _name = "";
     private string _adminPrincipals = "";
+    private string? _error;
 
     private async Task Submit()
     {
-        var principals = _adminPrincipals.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-        var payload = new { name = _name, adminPrincipals = principals, enabled = true };
-        var response = await Http.PostAsJsonAsync("/api/tenants", payload);
-        if (response.IsSuccessStatusCode)
+        var id = _id.Trim();
+        var principals = _adminPrincipals.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        try
+        {
+            await Tenants.CreateAsync(new NewTenant(id, string.IsNullOrWhiteSpace(_name) ? id : _name.Trim(), principals));
             MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception ex) { _error = ex.Message; }
     }
 
     private void Cancel() => MudDialog.Cancel();
