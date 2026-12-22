@@ -1,4 +1,5 @@
 using Grpc.Core;
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Api.Grpc;
 
 namespace Kuestenlogik.Surgewave.Api.Grpc.Server;
@@ -233,12 +234,17 @@ public class AdminServiceImpl : AdminService.AdminServiceBase
 
             foreach (var entry in _describeBrokerConfig())
             {
-                if (requestedKeys is not null && !requestedKeys.Contains(entry.Key))
+                // A setting is also asked for by its own name, and answered under it (#70)
+                var key = entry.Key;
+                if (requestedKeys is not null && !requestedKeys.Contains(key)
+                    && (KafkaProperties.SettingOf(key) is not { } setting || !requestedKeys.TryGetValue(setting, out key)))
+                {
                     continue;
+                }
 
                 response.Configs.Add(new ConfigEntryDetail
                 {
-                    Key = entry.Key,
+                    Key = key,
                     Value = entry.Value,
                     IsDefault = entry.IsDefault,
                     IsReadOnly = entry.IsReadOnly,

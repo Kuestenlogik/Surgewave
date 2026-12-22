@@ -20,6 +20,7 @@ public class ConfigCommand : Command
         Subcommands.Add(new ConfigProfileCommand());
         Subcommands.Add(new ConfigValidateCommand());
         Subcommands.Add(new ConfigViewCommand());
+        Subcommands.Add(new ConfigFromKafkaCommand());
     }
 }
 

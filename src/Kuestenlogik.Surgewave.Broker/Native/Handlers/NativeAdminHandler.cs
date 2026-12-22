@@ -1,4 +1,5 @@
 using Kuestenlogik.Surgewave.Clustering.Replication;
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Protocol.Native;
@@ -13,6 +14,7 @@ public sealed class NativeAdminHandler : INativeRequestHandler
     private readonly LogManager _logManager;
     private readonly BrokerConfig _config;
     private readonly Func<IClusterLeaderElector?> _elector;
+    private readonly Func<IDynamicBrokerConfig?> _dynamicConfig;
 
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
@@ -22,8 +24,10 @@ public sealed class NativeAdminHandler : INativeRequestHandler
     ];
 
     /// <param name="elector">The cluster's elector, null while the broker has no cluster.</param>
-    public NativeAdminHandler(LogManager logManager, BrokerConfig config, Func<IClusterLeaderElector?>? elector = null)
+    /// <param name="dynamicConfig">The settings that change at runtime, null where the host has none.</param>
+    public NativeAdminHandler(LogManager logManager, BrokerConfig config, Func<IClusterLeaderElector?>? elector = null, Func<IDynamicBrokerConfig?>? dynamicConfig = null)
     {
+        _dynamicConfig = dynamicConfig ?? (static () => null);
         _elector = elector ?? (static () => null);
         _logManager = logManager;
         _config = config;
@@ -128,10 +132,16 @@ public sealed class NativeAdminHandler : INativeRequestHandler
                 if (key != null) requestedKeys.Add(key);
             }
 
+            // A setting goes by Kafka's name and by its own (#70). Asked for by name, it is answered under that name;
+            // the whole list has Kafka's, and on a broker without the Kafka protocol the settings' own.
             var allConfigs = GetBrokerConfigs();
+            var ownNames = allConfigs
+                .DistinctBy(c => KafkaProperties.SettingOf(c.Key) ?? c.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(c => KafkaProperties.SettingOf(c.Key) ?? c.Key, c => c.Value, StringComparer.OrdinalIgnoreCase);
             var configsToReturn = requestedKeys.Count == 0
-                ? allConfigs
-                : allConfigs.Where(c => requestedKeys.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value);
+                ? _config.Kafka.Enabled ? allConfigs : ownNames
+                : requestedKeys.Where(key => allConfigs.ContainsKey(key) || ownNames.ContainsKey(key))
+                    .ToDictionary(key => key, key => allConfigs.TryGetValue(key, out var config) ? config : ownNames[key]);
 
             using var writer = new BigEndianWriter();
             writer.Write((ushort)SurgewaveErrorCode.None);
@@ -158,12 +168,42 @@ public sealed class NativeAdminHandler : INativeRequestHandler
 
     private async Task HandleAlterBrokerConfigAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
-        // Broker config modification is not supported at runtime
-        using var writer = new BigEndianWriter();
-        writer.Write((ushort)SurgewaveErrorCode.InvalidConfig);
+        var (error, message) = AlterBrokerConfig(payload);
+        if (error != SurgewaveErrorCode.None)
+        {
+            await context.SendErrorAsync(context.Header.RequestId, SurgewaveOpCode.AlterBrokerConfig, error, message, cancellationToken);
+            return;
+        }
 
+        using var writer = new BigEndianWriter();
+        writer.Write((ushort)SurgewaveErrorCode.None);
         await context.SendResponseAsync(context.Header.RequestId, SurgewaveOpCode.AlterBrokerConfig,
-            SurgewaveErrorCode.InvalidConfig, writer.AsMemory(), cancellationToken);
+            SurgewaveErrorCode.None, writer.AsMemory(), cancellationToken);
+    }
+
+    private (SurgewaveErrorCode Error, string Message) AlterBrokerConfig(ReadOnlyMemory<byte> payload)
+    {
+        // Over this protocol a call has no rights that could be asked for: with ACLs the change is made where it has.
+        if (_config.Security.AclEnabled || _config.Security.SaslEnabled)
+            return (SurgewaveErrorCode.InvalidConfig, "A broker with SASL or ACLs takes config changes over gRPC, REST and the Kafka protocol only");
+        if (_dynamicConfig() is not { } settings)
+            return (SurgewaveErrorCode.InvalidConfig, "This broker has no settings that change at runtime");
+
+        var reader = new SurgewavePayloadReader(payload.Span);
+        var brokerId = reader.ReadInt32();
+        if (brokerId != _config.BrokerId && brokerId != -1)
+            return (SurgewaveErrorCode.InvalidRequest, $"This is broker {_config.BrokerId}, not {brokerId}");
+
+        var errors = new List<string>();
+        var count = reader.ReadInt32();
+        for (var i = 0; i < count; i++)
+        {
+            var name = reader.ReadString() ?? "";
+            if (settings.SetConfig(name, reader.ReadString()) is { } error)
+                errors.Add(error);
+        }
+
+        return errors.Count == 0 ? (SurgewaveErrorCode.None, "") : (SurgewaveErrorCode.InvalidConfig, string.Join("; ", errors));
     }
 
     private Dictionary<string, (string Value, bool IsReadOnly, bool IsDefault, bool IsSensitive)> GetBrokerConfigs()

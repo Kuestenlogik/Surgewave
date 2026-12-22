@@ -190,7 +190,6 @@ public class AlterBrokerConfigCommand : CommandBase
             if (result != SurgewaveErrorCode.None)
             {
                 WriteError($"Failed to alter broker config: {result}");
-                WriteWarning("Note: Runtime broker config modification is not currently supported. Config changes must be made in the broker's configuration file.");
                 return 1;
             }
 

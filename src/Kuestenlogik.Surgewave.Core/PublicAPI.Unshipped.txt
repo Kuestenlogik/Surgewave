@@ -89,6 +89,15 @@ Kuestenlogik.Surgewave.Core.Configuration.ClientListener.Name.set -> void
 Kuestenlogik.Surgewave.Core.Configuration.ClientListener.Port.get -> int
 Kuestenlogik.Surgewave.Core.Configuration.ClientListener.Port.set -> void
 Kuestenlogik.Surgewave.Core.Configuration.ClientListener.PortOf(int brokerId) -> int
+Kuestenlogik.Surgewave.Core.Configuration.KafkaProperties
+Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation
+Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.Errors.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.Errors.init -> void
+Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.KafkaPropertiesTranslation() -> void
+Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.Settings.init -> void
+Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.Unknown.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.Unknown.init -> void
 Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress
 Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Headers.get -> System.ReadOnlyMemory<byte>
 Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Key.get -> System.ReadOnlyMemory<byte>
@@ -294,6 +303,12 @@ override Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.GetHashCode() -
 override Kuestenlogik.Surgewave.Core.Storage.TimestampRules.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Core.Storage.TopicRecords.GetHashCode() -> int
 static Kuestenlogik.Surgewave.Core.Configuration.ConfigValidator.ValidateAddress(string? address, string! setting) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Kuestenlogik.Surgewave.Core.Configuration.KafkaProperties.FromSetting(string! name, string! value) -> string!
+static Kuestenlogik.Surgewave.Core.Configuration.KafkaProperties.Names.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+static Kuestenlogik.Surgewave.Core.Configuration.KafkaProperties.Parse(System.IO.TextReader! reader) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+static Kuestenlogik.Surgewave.Core.Configuration.KafkaProperties.SettingOf(string! name) -> string?
+static Kuestenlogik.Surgewave.Core.Configuration.KafkaProperties.ToSetting(string! name, string! value) -> string!
+static Kuestenlogik.Surgewave.Core.Configuration.KafkaProperties.Translate(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! properties) -> Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation!
 static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.EndPoint(string? bindAddress, int port) -> System.Net.IPEndPoint!
 static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.Listener(string? bindAddress, int port) -> System.Net.Sockets.TcpListener!
 static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.OfClientListener(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> string!

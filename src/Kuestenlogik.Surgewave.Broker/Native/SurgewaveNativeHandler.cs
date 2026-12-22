@@ -69,6 +69,12 @@ public sealed class SurgewaveNativeHandler
     public void SetLeaderElector(Kuestenlogik.Surgewave.Clustering.Replication.IClusterLeaderElector? elector)
         => Volatile.Write(ref _leaderElector, elector);
 
+    private IDynamicBrokerConfig? _dynamicConfig;
+
+    /// <summary>Passes the settings that change at runtime to the handler of AlterBrokerConfig (#70).</summary>
+    public void SetDynamicConfig(IDynamicBrokerConfig? dynamicConfig)
+        => Volatile.Write(ref _dynamicConfig, dynamicConfig);
+
     public SurgewaveNativeHandler(
         LogManager logManager,
         RecordBatchSerializer recordBatchSerializer,
@@ -111,7 +117,7 @@ public sealed class SurgewaveNativeHandler
             new NativeTransactionHandler(transactionCoordinator, groupCoordinator),
             new NativeQuotaHandler(quotaManager),
             new NativeSecurityHandler(aclAuthorizer, config),
-            new NativeAdminHandler(logManager, config, () => Volatile.Read(ref _leaderElector))
+            new NativeAdminHandler(logManager, config, () => Volatile.Read(ref _leaderElector), () => Volatile.Read(ref _dynamicConfig))
         };
 
         // Add Schema Registry handler if schema store is available

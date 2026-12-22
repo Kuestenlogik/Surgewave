@@ -413,6 +413,7 @@ public sealed class SurgewaveAdminOperations
     /// <summary>
     /// Alter broker configuration (for dynamic configs only).
     /// </summary>
+    /// <exception cref="ProtocolException">The broker refuses a change; the message says why.</exception>
     public async Task<SurgewaveErrorCode> AlterBrokerConfigAsync(
         int brokerId,
         Dictionary<string, string?> configUpdates,
@@ -435,6 +436,8 @@ public sealed class SurgewaveAdminOperations
             cancellationToken);
 
         var reader = new SurgewavePayloadReader(payload.Span);
+        if (header.ErrorCode != SurgewaveErrorCode.None)
+            throw new ProtocolException(reader.ReadString() ?? header.ErrorCode.ToString(), SurgewaveOpCode.AlterBrokerConfig, header.ErrorCode);
         return (SurgewaveErrorCode)reader.ReadUInt16();
     }
 

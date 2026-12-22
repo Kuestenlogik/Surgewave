@@ -74,8 +74,10 @@ surgewave broker config describe
 Some settings can be changed dynamically:
 
 ```bash
-surgewave broker config alter --set log.retention.hours=72
+surgewave broker config alter --set LogRetentionHours=72
 ```
+
+Which settings, and by which names, is in the [configuration reference](../setup/configuration.md#change-a-setting-at-runtime).
 
 ## Topic Maintenance
 

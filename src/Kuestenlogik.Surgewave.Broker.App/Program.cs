@@ -9,6 +9,7 @@ using Kuestenlogik.Surgewave.Broker.Native.Coordination;
 using Kuestenlogik.Surgewave.Broker.KeyValue;
 using Kuestenlogik.Surgewave.Broker.Queue;
 using Kuestenlogik.Surgewave.Broker.Startup;
+using Kuestenlogik.Surgewave.Broker.Configuration;
 using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Queue;
@@ -85,6 +86,11 @@ builder.Services.AddWindowsService(options => options.ServiceName = "SurgewaveBr
 //   tier 1 (lowest)  — plugin defaults from plugins/<id>/<settings-file>   (this call)
 //   tier 2           — broker appsettings.json + appsettings.{Env}.json    (already added)
 //   tier 3 (highest) — environment variables + command-line args           (already added)
+//
+// Kafka properties, where Surgewave:Kafka:PropertiesFile or Surgewave:Kafka:Properties names any, are translated into
+// the same Surgewave:... settings and go between tier 2 and 3 (#70). Before everything that reads the configuration.
+var kafkaProperties = builder.Configuration.AddKafkaProperties();
+
 // Data location, resolved once for the whole process (#158). Configuration wins
 // over the environment because it already layers appsettings, environment and
 // command line; SurgewaveDataRoot falls back to SURGEWAVE_DATA_DIR /
@@ -1074,6 +1080,12 @@ var clusteringConfig = app.Services.GetRequiredService<ClusteringConfig>();
 // problem rather than a config problem stayed silent until somebody thought to call the endpoint.
 // Both configs together, so an operator fixing a deployment file sees every mistake in it at once.
 ConfigValidator.ThrowIfAnyInvalid(config, clusteringConfig);
+if (kafkaProperties is not null)
+{
+    logger.LogInformation("Kafka properties: {Count} settings taken over", kafkaProperties.Settings.Count);
+    if (kafkaProperties.Unknown.Count > 0)
+        logger.LogWarning("Kafka properties without a counterpart, ignored: {Properties}", string.Join(", ", kafkaProperties.Unknown));
+}
 
 // #203 — the cluster id every client is told, checked before anything starts: a configured id that is not the one
 // this broker persisted stops it. The first controller writes the cluster's id to the metadata log and every broker
@@ -1268,12 +1280,14 @@ AdminServiceImplHolder.Instance = new AdminServiceImpl(
     describeBrokerConfig: () =>
     {
         // Effective broker config from DynamicBrokerConfig (static values +
-        // persisted dynamic overrides) instead of the former in-memory fake.
+        // persisted dynamic overrides) instead of the former in-memory fake. By Kafka's names, and on a broker without
+        // the Kafka protocol by the settings' own (#70).
         var dyn = app.Services.GetRequiredService<DynamicBrokerConfig>();
-        var overrides = dyn.GetDynamicConfigs();
+        IReadOnlySet<string> dynamicKeys = kafkaProtocolActive ? DynamicBrokerConfig.DynamicConfigKeys : DynamicBrokerConfig.DynamicSettings;
+        IReadOnlySet<string> readOnly = kafkaProtocolActive ? DynamicBrokerConfig.ReadOnlyConfigKeys : DynamicBrokerConfig.ReadOnlySettings;
         var entries = new List<BrokerConfigEntryDto>();
-        foreach (var key in DynamicBrokerConfig.DynamicConfigKeys
-                     .Concat(DynamicBrokerConfig.ReadOnlyConfigKeys)
+        foreach (var key in dynamicKeys
+                     .Concat(readOnly)
                      .Distinct(StringComparer.OrdinalIgnoreCase)
                      .OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
         {
@@ -1284,8 +1298,8 @@ AdminServiceImplHolder.Instance = new AdminServiceImpl(
             entries.Add(new BrokerConfigEntryDto(
                 key,
                 isSensitive && value.Length > 0 ? "********" : value,
-                IsDefault: !overrides.ContainsKey(key),
-                IsReadOnly: DynamicBrokerConfig.ReadOnlyConfigKeys.Contains(key),
+                IsDefault: !dyn.IsDynamicallySet(key),
+                IsReadOnly: readOnly.Contains(key),
                 IsSensitive: isSensitive));
         }
         return entries;
@@ -1879,6 +1893,7 @@ surgewaveBroker.SetClusterView(clusterView);
 consumerGroupV2Coordinator.SetClusterView(clusterView);
 // #297 — an election asked for over the native protocol is held by the controller.
 surgewaveBroker.SetLeaderElector(clusterController);
+surgewaveBroker.SetDynamicConfig(dynamicBrokerConfig);
 
 // Publish the broker as the Surgewave stream handler so alternative transports
 // (QUIC, shared memory, ...) can pump connections into the shared pipeline.

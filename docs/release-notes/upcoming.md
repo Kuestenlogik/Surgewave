@@ -395,6 +395,17 @@ unannounced. The shipped files hold the surface of 0.7.3, so the unshipped ones 
 authors. A project that takes in the Kafka protocol without declaring it no longer builds, and CI proves that a trimmed
 application still finds the Kafka client (#130).
 
+### A Kafka broker's configuration is taken over, and the settings go by their own names
+
+Surgewave's settings are the `Surgewave` section of the .NET configuration, and Kafka's names are a translation on top.
+`surgewave config from-kafka server.properties` turns a Kafka broker's file into JSON, or the broker reads the file itself
+with `Surgewave:Kafka:PropertiesFile`. Without that setting nothing is translated. A property Surgewave cannot express stops the start,
+and the message says what it needs instead.
+
+At runtime a setting is changed by its own name (`DefaultNumPartitions`) or by Kafka's (`num.partitions`). A broker
+without the Kafka protocol lists the settings by their own names. `surgewave broker config alter` works now; the native
+protocol refused every change (#70).
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1335,6 +1346,11 @@ take the schemaless ones now, and any registry those whose handler it is given. 
 name, over REST and over the native protocol, where it was taken for Avro as well. A subject with a slash in its name was
 kept with the slash escaped.
 
+### A setting changed at runtime takes effect and can be taken back (#70)
+
+`log.retention.ms` was accepted and did nothing: it sets the retention now, in whole hours. Removing an override left the
+overridden value in place until the restart; the configured one is back at once.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
@@ -1401,6 +1417,13 @@ The full list is in the `PublicAPI.Unshipped.txt` of each assembly (#130).
 - **`ConnectionContext`** also names the listener. Taking it apart by position needs a fourth variable.
 - **`PartitionLog`** and **`EphemeralPartitionLog`** have one more optional constructor parameter: a compiled call no
   longer finds the constructor, a rebuilt one does.
+
+### Changes made at runtime are stored under the settings' own names (#70)
+
+`dynamic-config.json` in the data directory has `DefaultNumPartitions` where it had `num.partitions`. A file of an earlier
+version is read. A broker of an earlier version ignores the new names: after a downgrade, make the changes again.
+`log.retention.ms` is refused unless it is a whole number of hours. With `Surgewave:Kafka:Enabled=false` the list of the
+broker's settings has their own names.
 
 ### <Title of the breaking change> (#issue)
 

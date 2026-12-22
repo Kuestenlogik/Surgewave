@@ -92,6 +92,10 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
     /// </summary>
     public void SetLeaderElector(Kuestenlogik.Surgewave.Clustering.Replication.IClusterLeaderElector? elector)
         => _nativeHandler.SetLeaderElector(elector);
+
+    /// <summary>Passes the settings that change at runtime to the native protocol's AlterBrokerConfig (#70).</summary>
+    public void SetDynamicConfig(IDynamicBrokerConfig? dynamicConfig)
+        => _nativeHandler.SetDynamicConfig(dynamicConfig);
     private readonly ILoggerFactory _nativeLoggerFactory;
     private readonly ConnectorRepositoryManager _connectorRepositoryManager;
 

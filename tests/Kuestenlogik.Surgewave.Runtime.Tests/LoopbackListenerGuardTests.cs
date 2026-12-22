@@ -45,6 +45,8 @@ public sealed partial class LoopbackListenerGuardTests
             (Reason.NeverBound, "computes BrokerConfig.LocalListenerAddress for wildcard values; no listener is created"),
         ["tests/Kuestenlogik.Surgewave.Clustering.Tests/ReplicationBindAddressTests.cs"] =
             (Reason.NeverBound, "asserts the endpoint an unset ReplicationBindAddress yields; the listener it starts is on loopback"),
+        ["tests/Kuestenlogik.Surgewave.Core.Tests/KafkaPropertiesTests.cs"] =
+            (Reason.NeverBound, "translates the listeners of a server.properties; no listener is created"),
         ["tests/Kuestenlogik.Surgewave.Edge.Tests/EdgeConfigTests.cs"] =
             (Reason.NeverBound, "chains builder calls; the broker is not started"),
         ["tests/Kuestenlogik.Surgewave.Runtime.Tests/LoopbackListenerGuardTests.cs"] =
