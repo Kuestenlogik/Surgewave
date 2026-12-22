@@ -192,7 +192,8 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
             ? new SurgewaveNativeClient(factory())
             : new SurgewaveNativeClient(options.BootstrapServers!, options.Transport, logger: logger)
             {
-                ConnectTimeout = TimeSpan.FromMilliseconds(options.ConnectTimeoutMs)
+                ConnectTimeout = TimeSpan.FromMilliseconds(options.ConnectTimeoutMs),
+                ResponseTimeout = TimeSpan.FromMilliseconds(options.ResponseTimeoutMs)
             };
 
     private SurgewaveConsumer(SurgewaveConsumerOptions<TKey, TValue> options, SurgewaveNativeClient client)

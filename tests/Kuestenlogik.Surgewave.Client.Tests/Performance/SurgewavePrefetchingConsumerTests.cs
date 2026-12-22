@@ -1,7 +1,9 @@
 using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Performance;
 using Kuestenlogik.Surgewave.Client.Tests.Fakes;
+using Kuestenlogik.Surgewave.Protocol.Native;
 using Xunit;
+using Answer = Kuestenlogik.Surgewave.Client.Tests.Fakes.ScriptedNativeServer.Answer;
 
 // NOT ...Tests.Performance to avoid shadowing relative references the way a
 // ...Tests.Consumer namespace shadowed Client.Consumer.
@@ -87,5 +89,80 @@ public class SurgewavePrefetchingConsumerTests
         Assert.Throws<IOException>(() => consumer.Consume());
         Assert.Throws<IOException>(() => consumer.ConsumeBatch());
         await Assert.ThrowsAsync<IOException>(() => consumer.ConsumeBatchAsync(ct).AsTask().WaitAsync(TestTimeout, ct));
+    }
+
+    /// <summary>
+    /// A fetch the broker refuses was asked again every 100 ms, with no end and no word to the caller (#301).
+    /// </summary>
+    [Fact]
+    public async Task ATopicThatDoesNotExistIsSaidToTheCallerAtOnce()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fetches = 0;
+        await using var server = new ScriptedNativeServer(_ =>
+        {
+            Interlocked.Increment(ref fetches);
+            return Answer.Error(SurgewaveErrorCode.TopicNotFound, "no such topic");
+        });
+        await using var client = new SurgewaveNativeClient("127.0.0.1", server.Port);
+        await client.ConnectAsync(ct).WaitAsync(TestTimeout, ct);
+        await using var consumer = new SurgewavePrefetchingConsumer(client, "missing", 0);
+
+        var refused = await Assert.ThrowsAsync<ProtocolException>(() => consumer.ConsumeAsync(ct).AsTask().WaitAsync(TestTimeout, ct));
+
+        Assert.Equal(SurgewaveErrorCode.TopicNotFound, refused.ErrorCode);
+        Assert.Equal(1, fetches);
+        await Assert.ThrowsAsync<ProtocolException>(() => consumer.WaitForBufferAsync(10, ct).WaitAsync(TestTimeout, ct));
+    }
+
+    /// <summary>A partition between two leaders is asked again, and given up on once it has had none for long enough.</summary>
+    [Fact]
+    public async Task APartitionWithoutALeaderIsAskedAgainUntilTheTimeIsOver()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fetches = 0;
+        await using var server = new ScriptedNativeServer(_ =>
+        {
+            Interlocked.Increment(ref fetches);
+            return Answer.Error(SurgewaveErrorCode.NotLeader, "not the leader");
+        });
+        await using var client = new SurgewaveNativeClient("127.0.0.1", server.Port);
+        await client.ConnectAsync(ct).WaitAsync(TestTimeout, ct);
+        await using var consumer = new SurgewavePrefetchingConsumer(
+            client, "moving", 0, startOffset: 0, prefetchCount: 50000, maxBytesPerFetch: 1024, retryFor: TimeSpan.FromSeconds(1));
+
+        var refused = await Assert.ThrowsAsync<ProtocolException>(() => consumer.ConsumeBatchAsync(ct).AsTask().WaitAsync(TestTimeout, ct));
+
+        // At once, then after 100, 200 and 400 ms: the next would be after the second is over.
+        Assert.Equal(SurgewaveErrorCode.NotLeader, refused.ErrorCode);
+        Assert.InRange(fetches, 2, 4);
+    }
+
+    [Fact]
+    public async Task WaitForBufferEndsWithTheEndOfThePartitionAndWithTheConsumer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fake = new FakeSurgewaveTransport();
+        for (int i = 0; i < 3; i++)
+            fake.Append("t", 0, key: null, new byte[100]);
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fake.OnFetchAsync = _ => hold.Task;
+        await using var client = new SurgewaveNativeClient(fake);
+        await client.ConnectAsync(ct);
+
+        await using (var consumer = new SurgewavePrefetchingConsumer(client, "t", 0))
+        {
+            var waiting = consumer.WaitForBufferAsync(minMessageCount: 100_000, ct);
+            Assert.False(waiting.IsCompleted);
+            hold.SetResult();
+            await waiting.WaitAsync(TestTimeout, ct);
+            Assert.True(consumer.EndOfPartition);
+        }
+
+        fake.OnFetchAsync = _ => new TaskCompletionSource().Task;
+        var disposed = new SurgewavePrefetchingConsumer(client, "t", 0);
+        var pending = disposed.WaitForBufferAsync(minMessageCount: 1, ct);
+        await disposed.DisposeAsync();
+        await pending.WaitAsync(TestTimeout, ct);
     }
 }

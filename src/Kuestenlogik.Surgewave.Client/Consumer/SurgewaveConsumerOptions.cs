@@ -105,6 +105,13 @@ public sealed class SurgewaveConsumerOptions<TKey, TValue>
     public int ConnectTimeoutMs { get; set; } = 60000;
 
     /// <summary>
+    /// How long the broker may stay silent, in milliseconds, while a request waits for its answer, before the
+    /// connection counts as lost. A wait for records or for the group counts only if the broker does not answer a
+    /// ping meanwhile either. Default: 120000ms (2 minutes).
+    /// </summary>
+    public int ResponseTimeoutMs { get; set; } = 120000;
+
+    /// <summary>
     /// Enable automatic reconnection on connection loss, to the next broker of the list.
     /// Default: true.
     /// </summary>
@@ -169,6 +176,7 @@ public sealed class SurgewaveConsumerOptions<TKey, TValue>
         Validation.Guard.ValidTimeoutMs(SessionTimeoutMs, maxTimeoutMs: 3600000);
         Validation.Guard.ValidTimeoutMs(HeartbeatIntervalMs, maxTimeoutMs: SessionTimeoutMs);
         Validation.Guard.ValidTimeoutMs(ConnectTimeoutMs, maxTimeoutMs: 3600000);
+        Validation.Guard.ValidTimeoutMs(ResponseTimeoutMs, maxTimeoutMs: 3600000);
         Validation.Guard.GreaterThan(FetchMaxBytes, 0);
         Validation.Guard.GreaterThanOrEqual(MaxReconnectAttempts, 0);
         Validation.Guard.GreaterThan(ReconnectBackoffMs, 0);

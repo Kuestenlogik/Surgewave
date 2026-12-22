@@ -39,7 +39,9 @@ internal sealed class DroppingNativeServer : IAsyncDisposable
     private readonly TcpListener? _tcp;
     private readonly QuicListener? _quic;
     private readonly X509Certificate2? _certificate;
+    private readonly SemaphoreSlim _writing = new(1, 1);
     private Task _serving = Task.CompletedTask;
+    private volatile Stream? _stream;
     private int _requestsRead;
 
     private DroppingNativeServer(TcpListener? tcp, QuicListener? quic, X509Certificate2? certificate, int port)
@@ -51,6 +53,39 @@ internal sealed class DroppingNativeServer : IAsyncDisposable
     }
 
     public int Port { get; }
+
+    /// <summary>Called with every request read, for a test in which some are answered.</summary>
+    public Func<SurgewaveRequestHeader, Task>? OnRequest { get; set; }
+
+    /// <summary>Writes a frame to the client: an answer, or with request id 0 a push.</summary>
+    public async Task WriteAsync(uint requestId, SurgewaveOpCode opCode, byte[] payload, TimeSpan betweenBytes = default)
+    {
+        var frame = new byte[SurgewaveResponseHeader.Size + payload.Length];
+        new SurgewaveResponseHeader { RequestId = requestId, OpCode = opCode, PayloadLength = payload.Length }.WriteTo(frame);
+        payload.CopyTo(frame, SurgewaveResponseHeader.Size);
+
+        await _writing.WaitAsync(_stopping.Token);
+        try
+        {
+            if (betweenBytes == default)
+            {
+                await _stream!.WriteAsync(frame, _stopping.Token);
+                await _stream.FlushAsync(_stopping.Token);
+                return;
+            }
+
+            for (var i = 0; i < frame.Length; i++)
+            {
+                await _stream!.WriteAsync(frame.AsMemory(i, 1), _stopping.Token);
+                await _stream.FlushAsync(_stopping.Token);
+                await Task.Delay(betweenBytes, _stopping.Token);
+            }
+        }
+        finally
+        {
+            _writing.Release();
+        }
+    }
 
     /// <summary>Whether this machine can run the transport at all: QUIC needs msquic.</summary>
     public static bool Supports(SurgewaveTransportType type) =>
@@ -155,12 +190,16 @@ internal sealed class DroppingNativeServer : IAsyncDisposable
         await stream.WriteAsync(answer, token);
         await stream.FlushAsync(token);
 
+        _stream = stream;
         var header = new byte[SurgewaveNativeProtocol.HeaderSize];
         while (true)
         {
             await stream.ReadExactlyAsync(header, token);
-            var payload = new byte[SurgewaveRequestHeader.ReadFrom(header).PayloadLength];
+            var request = SurgewaveRequestHeader.ReadFrom(header);
+            var payload = new byte[request.PayloadLength];
             await stream.ReadExactlyAsync(payload, token);
+            if (OnRequest is { } onRequest)
+                await onRequest(request);
 
             lock (_gate)
             {
@@ -188,6 +227,7 @@ internal sealed class DroppingNativeServer : IAsyncDisposable
             await _quic.DisposeAsync();
         _tcp?.Dispose();
         _certificate?.Dispose();
+        _writing.Dispose();
         _stopping.Dispose();
     }
 

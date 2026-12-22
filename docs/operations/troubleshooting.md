@@ -39,6 +39,26 @@ Common issues and their solutions when running Surgewave.
    options.BootstrapServers = "localhost:9092";  // Not "http://localhost:9092"
    ```
 
+### A Broker That Does Not Answer
+
+**Symptom:** `IOException`: "The connection to the broker at … was given up: the broker did not answer."
+
+The broker's host is up and its connection stands, and nothing came back for as long as `ResponseTimeout`, two minutes
+unless set. The client asks for a sign of life with a ping once half of that has passed, so a fetch that waits for
+records, or a consumer that waits for its group, is not what this is about: a working broker answers the ping meanwhile.
+
+- Is the broker's process halted, swapping, or in a long garbage collection?
+- Is a single request keeping it for that long, such as a write that waits for a replica? A broker carries out the
+  requests of one connection one after the other, except for fetches, joins and syncs.
+
+A request that alone is never answered on a connection whose other requests are goes unnoticed: give it a
+cancellation token of its own.
+
+```csharp
+var client = new SurgewaveNativeClient("localhost:9092") { ResponseTimeout = TimeSpan.FromSeconds(30) };
+options.ResponseTimeoutMs = 30000; // producer and consumer
+```
+
 ### Connection Drops / Disconnects
 
 **Symptoms:**

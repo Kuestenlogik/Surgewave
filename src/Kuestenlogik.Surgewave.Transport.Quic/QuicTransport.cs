@@ -49,9 +49,15 @@ public sealed class QuicTransport : ISurgewaveTransport
     private int _pendingRequestPoolSize;
     private const int MaxPendingRequestPoolSize = 100;
     private Task? _readerTask;
+    private Task? _watchTask;
     private CancellationTokenSource? _readerCts;
 
-    // 0 = usable, 1 = torn down because a request frame was left half-written (#117).
+    // Says when the broker is there and does not answer (#301). With one request at a time the pings sent meanwhile
+    // are remembered: their answers come before or after the one that is waited for.
+    private readonly ResponseWatch _watch;
+    private readonly ConcurrentDictionary<uint, byte> _pings = new();
+
+    // 0 = usable, 1 = torn down with more to come on the wire that nobody could make sense of (#117).
     private int _connectionFaulted;
 
     // Why the connection ended; null while it stands. Set once, and before the requests waiting on the connection
@@ -63,7 +69,6 @@ public sealed class QuicTransport : ISurgewaveTransport
     public Task<Exception> ConnectionEnded => _connectionEnded.Task;
 
     private readonly ConcurrentDictionary<SurgewaveOpCode, Func<SurgewaveResponseHeader, ReadOnlyMemory<byte>, Task>> _pushHandlers = new();
-    private readonly SemaphoreSlim _pushConcurrencyLimit = new(16, 16);
 
     public SurgewaveTransportType TransportType => SurgewaveTransportType.Quic;
     /// <summary>
@@ -78,13 +83,24 @@ public sealed class QuicTransport : ISurgewaveTransport
     public QuicTransport(TransportOptions options)
     {
         _options = options;
+        _watch = new ResponseWatch(options.ResponseTimeout);
     }
 
     public void RegisterPushHandler(SurgewaveOpCode opCode, Func<SurgewaveResponseHeader, ReadOnlyMemory<byte>, Task> handler)
-        => _pushHandlers[opCode] = handler;
+    {
+        ThrowIfNothingReadsPushes();
+        _pushHandlers[opCode] = handler;
+    }
 
     public void UnregisterPushHandler(SurgewaveOpCode opCode)
         => _pushHandlers.TryRemove(opCode, out _);
+
+    // With one request at a time the connection is read only while a request waits for its answer.
+    private void ThrowIfNothingReadsPushes()
+    {
+        if (!_options.EnablePipelining)
+            throw new NotSupportedException("What the broker pushes is read only on a pipelined connection: enable pipelining to subscribe.");
+    }
 
     /// <summary>
     /// Next correlation id, never zero. Zero is the wire's marker for an unsolicited server push
@@ -195,6 +211,11 @@ public sealed class QuicTransport : ISurgewaveTransport
         {
             _readerCts = new CancellationTokenSource();
             _readerTask = Task.Run(() => ReaderLoopAsync(_readerCts.Token));
+            _watchTask = _watch.WatchAsync(
+                () => !_pendingRequests.IsEmpty || !_pushHandlers.IsEmpty,
+                () => { _ = PingAsync(_readerCts.Token); return Task.CompletedTask; },
+                () => TearDown(_watch.Describe(_options.Host, _options.Port)),
+                _readerCts.Token);
         }
     }
 
@@ -404,18 +425,21 @@ public sealed class QuicTransport : ISurgewaveTransport
                 }
             }
 
+            var answer = ReadAnswerAsync(requestId, cancellationToken).AsTask();
             try
             {
-                await _stream.ReadExactlyAsync(_responseHeaderBuffer, cancellationToken);
-                var responseHeader = SurgewaveResponseHeader.ReadFrom(_responseHeaderBuffer);
+                if (await _watch.WaitForAsync(answer, PingBetweenAsync).ConfigureAwait(false))
+                    return await answer.ConfigureAwait(false);
 
-                if (responseHeader.RequestId != requestId)
-                {
-                    throw new InvalidOperationException(
-                        $"Request ID mismatch: expected {requestId}, got {responseHeader.RequestId}");
-                }
-
-                return await ReadPayloadAsync(_stream, responseHeader, cancellationToken).ConfigureAwait(false);
+                // Read no further once the connection is torn down; what it ends with is nobody's.
+                _ = answer.ContinueWith(
+                    static late => { if (late.IsCompletedSuccessfully) late.Result.Dispose(); else _ = late.Exception; },
+                    CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                throw TearDown(_watch.Describe(_options.Host, _options.Port));
+            }
+            catch (IOException) when (Volatile.Read(ref _ended) is { } lost)
+            {
+                throw ConnectionLoss.Again(lost);
             }
             catch (IOException ex)
             {
@@ -436,13 +460,70 @@ public sealed class QuicTransport : ISurgewaveTransport
     }
 
     /// <summary>
+    /// Reads the answer to <paramref name="requestId"/>, with one request at a time. Answers to pings sent while an
+    /// earlier request waited are passed over. Any other answer means that the two ends are out of step, which no
+    /// later request would get over: the connection ends with it (#301).
+    /// </summary>
+    private async ValueTask<SurgewaveResponseLease> ReadAnswerAsync(uint requestId, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            await _watch.ReadExactlyAsync(_stream!, _responseHeaderBuffer, cancellationToken).ConfigureAwait(false);
+            var header = SurgewaveResponseHeader.ReadFrom(_responseHeaderBuffer);
+            if (header.RequestId != requestId && !_pings.TryRemove(header.RequestId, out _))
+            {
+                throw TearDown(new IOException(
+                    $"The connection to the broker at {_options.Host}:{_options.Port} was closed: it answered request " +
+                    $"{header.RequestId} where the answer to request {requestId} was awaited."));
+            }
+
+            var lease = await ReadPayloadAsync(_stream!, header, cancellationToken).ConfigureAwait(false);
+            if (header.RequestId == requestId)
+                return lease;
+
+            lease.Dispose();
+        }
+    }
+
+    // Asks the broker for a sign of life; what comes back counts, and nothing here waits for it.
+    private async Task PingAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            (await SendRequestLeasedAsync(SurgewaveOpCode.Ping, ReadOnlyMemory<byte>.Empty, compress: false, cancellationToken)
+                .ConfigureAwait(false)).Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or TimeoutException)
+        {
+            // The connection ended, which its requests are told.
+        }
+    }
+
+    // The same with one request at a time, whose turn to write it still is.
+    private async Task PingBetweenAsync()
+    {
+        var ping = new SurgewaveRequestHeader { RequestId = NextRequestId(), OpCode = SurgewaveOpCode.Ping };
+        _pings[ping.RequestId] = 0;
+        try
+        {
+            await NativeRequestFrameWriter.WriteWithDeadlineAsync(
+                _stream!, ping, ReadOnlyMemory<byte>.Empty, _requestHeaderBuffer, _options.WriteTimeout, CancellationToken.None).ConfigureAwait(false);
+            await _stream!.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            FaultConnection(ex);
+        }
+    }
+
+    /// <summary>
     /// Reads one response payload off the wire into a lease (#80). An uncompressed frame is read
     /// into a pooled buffer that travels with the lease; a compressed frame is staged in a pool
     /// buffer and decompressed into an array the codec allocates anyway, so that lease owns nothing.
     /// On a failure mid-read the rent goes back before the exception leaves — nobody downstream
     /// will ever see this lease.
     /// </summary>
-    private static async ValueTask<SurgewaveResponseLease> ReadPayloadAsync(
+    private async ValueTask<SurgewaveResponseLease> ReadPayloadAsync(
         Stream stream, SurgewaveResponseHeader header, CancellationToken cancellationToken)
     {
         var length = header.PayloadLength;
@@ -456,7 +537,7 @@ public sealed class QuicTransport : ISurgewaveTransport
             var staging = ArrayPool<byte>.Shared.Rent(length);
             try
             {
-                await stream.ReadExactlyAsync(staging.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+                await _watch.ReadExactlyAsync(stream, staging.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
                 return new SurgewaveResponseLease(header, NativeCompressionCodec.DecompressWithHeader(staging.AsSpan(0, length)));
             }
             finally
@@ -468,7 +549,7 @@ public sealed class QuicTransport : ISurgewaveTransport
         var buffer = ArrayPool<byte>.Shared.Rent(length);
         try
         {
-            await stream.ReadExactlyAsync(buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+            await _watch.ReadExactlyAsync(stream, buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -485,7 +566,7 @@ public sealed class QuicTransport : ISurgewaveTransport
     /// being valid, so this path keeps allocating rather than lending a pooled buffer to code that
     /// may hold on to it (#80).
     /// </summary>
-    private static async ValueTask<ReadOnlyMemory<byte>> ReadPushPayloadAsync(
+    private async ValueTask<ReadOnlyMemory<byte>> ReadPushPayloadAsync(
         Stream stream, SurgewaveResponseHeader header, CancellationToken cancellationToken)
     {
         var length = header.PayloadLength;
@@ -499,7 +580,7 @@ public sealed class QuicTransport : ISurgewaveTransport
             var staging = ArrayPool<byte>.Shared.Rent(length);
             try
             {
-                await stream.ReadExactlyAsync(staging.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+                await _watch.ReadExactlyAsync(stream, staging.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
                 return NativeCompressionCodec.DecompressWithHeader(staging.AsSpan(0, length));
             }
             finally
@@ -509,7 +590,7 @@ public sealed class QuicTransport : ISurgewaveTransport
         }
 
         var payload = new byte[length];
-        await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+        await _watch.ReadExactlyAsync(stream, payload, cancellationToken).ConfigureAwait(false);
         return payload;
     }
 
@@ -521,40 +602,23 @@ public sealed class QuicTransport : ISurgewaveTransport
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                await _stream!.ReadExactlyAsync(headerBuffer, cancellationToken);
+                await _watch.ReadExactlyAsync(_stream!, headerBuffer, cancellationToken).ConfigureAwait(false);
                 var responseHeader = SurgewaveResponseHeader.ReadFrom(headerBuffer);
 
                 // Push frames (RequestId 0) go to handlers that own their bytes, so they are read
                 // on the allocating path; everything else is a response and can be lent out.
                 if (responseHeader.RequestId == 0)
                 {
-                    var pushPayload = await ReadPushPayloadAsync(_stream, responseHeader, cancellationToken).ConfigureAwait(false);
-                    if (_pushHandlers.TryGetValue(responseHeader.OpCode, out var pushHandler))
-                    {
-                        _ = Task.Run(async () =>
-                        {
-                            await _pushConcurrencyLimit.WaitAsync(cancellationToken).ConfigureAwait(false);
-                            try { await pushHandler(responseHeader, pushPayload).ConfigureAwait(false); }
-                            finally { _pushConcurrencyLimit.Release(); }
-                        }, cancellationToken);
-                    }
+                    var pushPayload = await ReadPushPayloadAsync(_stream!, responseHeader, cancellationToken).ConfigureAwait(false);
+                    PushDelivery.Deliver(_pushHandlers, responseHeader, pushPayload);
                     continue;
                 }
 
-                var lease = await ReadPayloadAsync(_stream, responseHeader, cancellationToken).ConfigureAwait(false);
+                var lease = await ReadPayloadAsync(_stream!, responseHeader, cancellationToken).ConfigureAwait(false);
 
-                // The lease holds a pooled buffer, so it needs an owner on every branch: the
-                // waiter, or — when the waiter cancelled and took the entry — this loop (#80).
-                if (_pendingRequests.TryRemove(responseHeader.RequestId, out var pending))
-                {
-                    // Recycling happens on the awaiting side once the result is consumed.
-                    if (!pending.TrySetResult(lease))
-                        lease.Dispose();
-                }
-                else
-                {
-                    lease.Dispose();
-                }
+                // The lease holds a pooled buffer, so it needs an owner on every branch: one rule for both
+                // transports.
+                ResponseDelivery.DeliverOrRelease(_pendingRequests, responseHeader.RequestId, lease);
             }
 
             // Cancelled between two answers: the same end as a cancelled read, and not a silent one.
@@ -599,18 +663,29 @@ public sealed class QuicTransport : ISurgewaveTransport
     /// consumer recognises as a connection error and reconnects on.</para>
     /// </summary>
     private void FaultConnection(Exception cause)
-    {
-        if (Interlocked.Exchange(ref _connectionFaulted, 1) != 0)
-            return;
-
-        EndConnection(new IOException(
+        => TearDown(new IOException(
             "The connection was torn down: a request frame could not be written completely, so the stream is no longer in a state the peer can parse.",
             cause));
 
+    /// <summary>Ends the connection with <paramref name="reason"/> and closes it from this side. Once.</summary>
+    /// <returns>The reason the connection ended with.</returns>
+    private Exception TearDown(Exception reason)
+    {
+        if (Interlocked.Exchange(ref _connectionFaulted, 1) != 0)
+            return Volatile.Read(ref _ended) ?? reason;
+
+        var ended = EndConnection(reason);
+
+        // Stop the reader before the stream goes away; it fails its own pendings if it loses the race.
         try { _readerCts?.Cancel(); }
         catch (ObjectDisposedException) { /* disposal already under way */ }
 
+        // Aborted first: a stream that is only disposed waits for a broker that does not answer.
+        try { _stream?.Abort(QuicAbortDirection.Both, 0x101); }
+        catch (ObjectDisposedException) { /* disposal already under way */ }
+
         _stream?.Dispose();
+        return ended;
     }
 
     /// <summary>
@@ -624,16 +699,9 @@ public sealed class QuicTransport : ISurgewaveTransport
     /// caller connects again. A pipelined connection has a reader of its own and is not affected.
     /// </remarks>
     private void AbandonConnection()
-    {
-        if (Interlocked.Exchange(ref _connectionFaulted, 1) != 0)
-            return;
-
-        EndConnection(new IOException(
+        => TearDown(new IOException(
             $"The connection to {_options.Host}:{_options.Port} was closed: a request was cancelled while its answer was awaited, " +
             "and with one request at a time the next request would have read that answer as its own."));
-
-        _stream?.Dispose();
-    }
 
     private void FailAllPending(Exception exception)
     {
@@ -656,6 +724,10 @@ public sealed class QuicTransport : ISurgewaveTransport
                 try { await _readerTask; }
                 catch (OperationCanceledException) { }
             }
+            if (_watchTask != null)
+            {
+                await _watchTask;
+            }
             _readerCts.Dispose();
         }
 
@@ -671,7 +743,6 @@ public sealed class QuicTransport : ISurgewaveTransport
         }
 
         _sendLock.Dispose();
-        _pushConcurrencyLimit.Dispose();
     }
 
     private bool ValidateServerCertificate(

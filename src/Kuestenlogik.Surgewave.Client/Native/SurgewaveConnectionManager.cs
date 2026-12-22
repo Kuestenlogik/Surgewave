@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Protocol.Native;
+using Kuestenlogik.Surgewave.Protocol.Native.Payloads.Streaming;
 using Kuestenlogik.Surgewave.Transport;
 using Kuestenlogik.Surgewave.Transport.Tcp;
 using Microsoft.Extensions.Logging;
@@ -33,6 +34,7 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
 #pragma warning restore CA2213
     private volatile ISurgewaveTransport? _transport;
     private volatile bool _established;
+    private readonly Streaming.StreamSubscriptions _subscriptions = new();
     private readonly CancellationTokenSource _disposing = new();
     private bool _disposed;
     private int _nextBroker;
@@ -108,6 +110,14 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
     public TimeSpan ConnectTimeout { get; set; } = DefaultConnectTimeout;
 
     internal static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// How long the broker may stay silent while something waits for it, before the connection counts as lost: a
+    /// request for its answer, or a subscription for its next record. Two minutes unless set;
+    /// <see cref="Timeout.InfiniteTimeSpan"/> waits without an end. Applies to connections made after it is set.
+    /// </summary>
+    /// <inheritdoc cref="TransportOptions.ResponseTimeout" path="/summary/para"/>
+    public TimeSpan ResponseTimeout { get; set; } = TransportOptions.DefaultResponseTimeout;
 
     /// <summary>
     /// How long to go on where something answers, but not in the native protocol: set while a client finds out which
@@ -245,7 +255,13 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
             await previous.DisposeAsync().ConfigureAwait(false);
 
         _transport = await SurgewaveTransportFactory.CreateAsync(
-            new TransportOptions { Host = broker.Host, Port = broker.Port, EnablePipelining = _enablePipelining },
+            new TransportOptions
+            {
+                Host = broker.Host,
+                Port = broker.Port,
+                EnablePipelining = _enablePipelining,
+                ResponseTimeout = ResponseTimeout,
+            },
             _transportType).ConfigureAwait(false);
 
         if ((DetectionTimeout ?? (_brokers.Length > 1 ? BrokerConnectTimeout : null)) is not { } patience)
@@ -308,22 +324,17 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
         return await transport.SendRequestLeasedAsync(opCode, payload, _enableCompression, cancellationToken);
     }
 
-    /// <summary>
-    /// Register a handler for unsolicited server-push messages (streaming subscriptions).
-    /// </summary>
-    internal void RegisterPushHandler(SurgewaveOpCode opCode, Func<SurgewaveResponseHeader, ReadOnlyMemory<byte>, Task> handler)
+    /// <inheritdoc cref="Streaming.StreamSubscriptions.Add"/>
+    internal void AddSubscription(string subscriptionId, Action<StreamRecordPayload, int> onBatch)
     {
-        EnsureConnected();
-        _transport!.RegisterPushHandler(opCode, handler);
+        var transport = _transport;
+        EnsureConnected(transport);
+        _subscriptions.Add(transport!, subscriptionId, onBatch);
     }
 
-    /// <summary>
-    /// Remove a previously registered push handler.
-    /// </summary>
-    internal void UnregisterPushHandler(SurgewaveOpCode opCode)
-    {
-        _transport?.UnregisterPushHandler(opCode);
-    }
+    /// <inheritdoc cref="Streaming.StreamSubscriptions.Remove"/>
+    internal void RemoveSubscription(string subscriptionId)
+        => _subscriptions.Remove(_transport, subscriptionId);
 
     /// <summary>
     /// Completes when the connection has ended, with why; never before the client is connected (#281).

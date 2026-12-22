@@ -173,6 +173,11 @@ jobs:
           echo "total:         $(wc -l < lane-all.txt) assemblies"
           echo "--- serial lane ---"; cat lane-serial.txt
 
+      # QUIC runs on msquic, which neither .NET nor the runner image brings. Without it every QUIC test of the
+      # native transport was skipped here (#301). The runner image has Microsoft's package feed configured.
+      - name: Install msquic
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libmsquic
+
       # Parallel lane runs first: it finishes in ~2 min, so a trivial breakage
       # is reported early instead of after the full serial run.
       #

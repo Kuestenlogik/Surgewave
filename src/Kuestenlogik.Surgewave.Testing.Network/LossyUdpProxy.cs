@@ -24,7 +24,7 @@ public sealed class LossyUdpProxy : IAsyncDisposable
 {
     private readonly int _listenPort;
     private readonly IPEndPoint _upstream;
-    private readonly double _dropRate;
+    private double _dropRate;
     private readonly int _latencyMs;
     private readonly Random _random = new();
     private readonly CancellationTokenSource _cts = new();
@@ -48,6 +48,14 @@ public sealed class LossyUdpProxy : IAsyncDisposable
     }
 
     public int ListenPort => _listenPort;
+
+    /// <summary>The share of datagrams that is dropped, from 0 to 1. Set to 1, both ends are gone for each other without a word.</summary>
+    public double DropRate
+    {
+        get => Volatile.Read(ref _dropRate);
+        set => Volatile.Write(ref _dropRate, value);
+    }
+
     public long ClientToBrokerForwarded => Volatile.Read(ref _clientToBrokerForwarded);
     public long ClientToBrokerDropped => Volatile.Read(ref _clientToBrokerDropped);
     public long BrokerToClientForwarded => Volatile.Read(ref _brokerToClientForwarded);
@@ -159,10 +167,11 @@ public sealed class LossyUdpProxy : IAsyncDisposable
 
     private bool ShouldDrop()
     {
-        if (_dropRate <= 0) return false;
+        var dropRate = DropRate;
+        if (dropRate <= 0) return false;
         double r;
         lock (_random) { r = _random.NextDouble(); }
-        return r < _dropRate;
+        return r < dropRate;
     }
 
     public async ValueTask DisposeAsync()

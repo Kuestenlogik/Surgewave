@@ -50,6 +50,9 @@ internal sealed class BrokerProcess : IAsyncDisposable
         ReplicationPort = ports.Replication;
     }
 
+    /// <summary>The broker's process id.</summary>
+    public int ProcessId => _process.Id;
+
     /// <summary>The port the broker's Kafka listener binds.</summary>
     public int KafkaPort { get; }
 

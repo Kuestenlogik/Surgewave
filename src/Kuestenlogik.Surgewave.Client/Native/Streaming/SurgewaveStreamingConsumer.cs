@@ -34,6 +34,12 @@ public sealed class SurgewaveStreamingConsumer : IAsyncDisposable
     private readonly CancellationTokenSource _cts;
     private readonly Task _ackTask;
     private readonly Task _connectionWatch;
+    private readonly Task _handOn;
+
+    // What the broker pushed and nobody has taken yet. Unbounded, since the connection's reader does not wait for a
+    // consumer; the broker's flow control is what bounds it.
+    private readonly Channel<(StreamRecordPayload Batch, int Bytes)> _batches =
+        Channel.CreateUnbounded<(StreamRecordPayload, int)>(new UnboundedChannelOptions { SingleReader = true });
 
     // Total bytes received; used for flow-control acknowledgments
     private long _receivedBytes;
@@ -62,9 +68,9 @@ public sealed class SurgewaveStreamingConsumer : IAsyncDisposable
             AllowSynchronousContinuations = false
         });
 
-        // Register push handler so the transport routes broker-pushed FetchResponse
-        // frames (RequestId == 0) to our handler
-        _client.RegisterPushHandler(SurgewaveOpCode.FetchResponse, HandlePushAsync);
+        _client.AddSubscription(subscriptionId, (batch, bytes) => _batches.Writer.TryWrite((batch, bytes)));
+
+        _handOn = Task.Run(() => HandOnAsync(_cts.Token));
 
         // Start periodic ack background task
         _ackTask = Task.Run(() => AckLoopAsync(_cts.Token));
@@ -82,7 +88,7 @@ public sealed class SurgewaveStreamingConsumer : IAsyncDisposable
         try
         {
             var why = await _client.ConnectionEnded.WaitAsync(cancellationToken).ConfigureAwait(false);
-            _channel.Writer.TryComplete(why);
+            _batches.Writer.TryComplete(why);
         }
         catch (OperationCanceledException)
         {
@@ -172,41 +178,33 @@ public sealed class SurgewaveStreamingConsumer : IAsyncDisposable
     }
 
     /// <summary>
-    /// Handle a server-pushed FetchResponse frame (RequestId == 0).
-    /// Parses the StreamRecordPayload and writes each message to the internal channel.
+    /// Hands the pushed batches on as records, one after the other and as fast as they are read. Ends with the
+    /// batches, and then as they did: with why the connection ended, or without a failure.
     /// </summary>
-    private async Task HandlePushAsync(SurgewaveResponseHeader header, ReadOnlyMemory<byte> rawPayload)
+    private async Task HandOnAsync(CancellationToken cancellationToken)
     {
         try
         {
-            var reader = new SurgewavePayloadReader(rawPayload.Span);
-            var batch = StreamRecordPayload.Read(ref reader);
-
-            // Ignore pushes for other subscriptions
-            if (batch.SubscriptionId != _subscriptionId)
-                return;
-
-            foreach (var msg in batch.Messages)
+            await foreach (var (batch, bytes) in _batches.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                var received = new ReceivedMessage(
-                    msg.Offset,
-                    msg.Timestamp,
-                    msg.Key,
-                    msg.Value,
-                    msg.Headers);
-
-                await _channel.Writer.WriteAsync(received, _cts.Token);
-                Interlocked.Add(ref _receivedBytes, rawPayload.Length);
+                foreach (var msg in batch.Messages)
+                {
+                    await _channel.Writer.WriteAsync(
+                        new ReceivedMessage(msg.Offset, msg.Timestamp, msg.Key, msg.Value, msg.Headers),
+                        cancellationToken).ConfigureAwait(false);
+                    Interlocked.Add(ref _receivedBytes, bytes);
+                }
             }
+
+            _channel.Writer.TryComplete();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Shutdown in progress
+            _channel.Writer.TryComplete();
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        catch (Exception why)
         {
-            // Log but don't crash the reader loop on a malformed push frame
-            System.Diagnostics.Debug.WriteLine($"StreamingConsumer: malformed push frame: {ex.Message}");
+            _channel.Writer.TryComplete(why);
         }
     }
 
@@ -299,13 +297,13 @@ public sealed class SurgewaveStreamingConsumer : IAsyncDisposable
 
         // Stop the ack loop and channel producer
         await _cts.CancelAsync().ConfigureAwait(false);
-        _channel.Writer.TryComplete();
+        _batches.Writer.TryComplete();
+        await _handOn.ConfigureAwait(false);
 
         try { await _ackTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
         await _connectionWatch.ConfigureAwait(false);
 
-        // Deregister the push handler
-        _client.UnregisterPushHandler(SurgewaveOpCode.FetchResponse);
+        _client.RemoveSubscription(_subscriptionId);
 
         _cts.Dispose();
     }

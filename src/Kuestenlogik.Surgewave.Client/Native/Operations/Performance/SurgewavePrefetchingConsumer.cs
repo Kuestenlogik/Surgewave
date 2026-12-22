@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
+using Kuestenlogik.Surgewave.Protocol.Native;
 
 namespace Kuestenlogik.Surgewave.Client.Native.Operations.Performance;
 
@@ -13,9 +16,20 @@ namespace Kuestenlogik.Surgewave.Client.Native.Operations.Performance;
 /// and the call after that fails with the <see cref="IOException"/> the connection ended with. The fetcher used to
 /// swallow every failure and ask again every 100 ms, on a connection nothing would be answered on any more, and a
 /// caller of <see cref="ConsumeAsync"/> waited for a message with no end.
+/// <para>
+/// A fetch the broker refuses ends it the same way (#301): at once if asking again would be refused again, such as a
+/// topic that does not exist, and after <see cref="RetryFor"/> of failures in a row if it might not be.
+/// </para>
 /// </remarks>
 public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
 {
+    /// <summary>For how long failures that may pass, such as a partition without a leader, are asked again on.</summary>
+    public static readonly TimeSpan RetryFor = TimeSpan.FromSeconds(30);
+
+    private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan LongestRetryDelay = TimeSpan.FromSeconds(2);
+
+    private readonly TimeSpan _retryFor;
     private readonly SurgewaveNativeClient _client;
     private readonly string _topic;
     private readonly int _partition;
@@ -26,6 +40,9 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
     private long _nextFetchOffset;
     private long _highWatermark;
     private volatile bool _endOfPartition;
+    private volatile bool _ended;
+    private volatile Exception? _failure;
+    private TaskCompletionSource _progress = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile int _bufferedBatches;
 
     // Current batch state - only touched by consumer thread
@@ -39,7 +56,20 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
         long startOffset = 0,
         int prefetchCount = 50000,
         int maxBytesPerFetch = 1024 * 1024)
+        : this(client, topic, partition, startOffset, prefetchCount, maxBytesPerFetch, RetryFor)
     {
+    }
+
+    internal SurgewavePrefetchingConsumer(
+        SurgewaveNativeClient client,
+        string topic,
+        int partition,
+        long startOffset,
+        int prefetchCount,
+        int maxBytesPerFetch,
+        TimeSpan retryFor)
+    {
+        _retryFor = retryFor;
         _client = client;
         _topic = topic;
         _partition = partition;
@@ -221,6 +251,8 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
     {
         var consecutiveEmptyFetches = 0;
         const int maxConsecutiveEmpty = 10;
+        long? failingSince = null;
+        var retryDelay = FirstRetryDelay;
 
         try
         {
@@ -231,6 +263,8 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
                     var result = await _client.Messaging.ReceiveAsync(
                         _topic, _partition, _nextFetchOffset, _maxBytesPerFetch, maxWaitMs: 5000, _cts.Token);
 
+                    failingSince = null;
+                    retryDelay = FirstRetryDelay;
                     Volatile.Write(ref _highWatermark, result.HighWatermark);
 
                     if (result.Messages.Count == 0)
@@ -241,6 +275,7 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
                         if (_nextFetchOffset >= result.HighWatermark)
                         {
                             _endOfPartition = true;
+                            SayProgress();
                         }
 
                         var delayMs = Math.Min(consecutiveEmptyFetches, maxConsecutiveEmpty);
@@ -257,6 +292,7 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
                     // Write entire batch to channel - single channel operation per batch!
                     await _batchChannel.Writer.WriteAsync(result, _cts.Token);
                     Interlocked.Increment(ref _bufferedBatches);
+                    SayProgress();
 
                     _nextFetchOffset = Math.Max(result.Messages[^1].Offset + 1, result.NextOffset);
                 }
@@ -272,14 +308,22 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
                 {
                     // The connection is gone, and with it every later fetch: the consumer's callers are told why
                     // once they have read what was fetched before.
-                    _batchChannel.Writer.TryComplete(why);
+                    _failure = why;
                     break;
                 }
-                catch (Exception)
+                catch (Exception why)
                 {
+                    failingSince ??= Stopwatch.GetTimestamp();
+                    if (!MayPass(why) || Stopwatch.GetElapsedTime(failingSince.Value) + retryDelay > _retryFor)
+                    {
+                        _failure = why;
+                        break;
+                    }
+
                     try
                     {
-                        await Task.Delay(100, _cts.Token);
+                        await Task.Delay(retryDelay, _cts.Token);
+                        retryDelay = retryDelay * 2 < LongestRetryDelay ? retryDelay * 2 : LongestRetryDelay;
                     }
                     catch (OperationCanceledException)
                     {
@@ -290,17 +334,46 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
         }
         finally
         {
-            _batchChannel.Writer.TryComplete();
+            _batchChannel.Writer.TryComplete(_failure);
+            _ended = true;
+            SayProgress();
         }
     }
 
+    // Whether the same fetch may succeed a moment later: a leader is being elected, or the broker is starting,
+    // stopping or behind. Anything else the broker says of a fetch it says again.
+    private static bool MayPass(Exception failure)
+        => failure is not ProtocolException refused
+            || refused.ErrorCode is SurgewaveErrorCode.NotLeader or SurgewaveErrorCode.Timeout or SurgewaveErrorCode.InternalError
+                or SurgewaveErrorCode.UnknownError or SurgewaveErrorCode.CoordinatorNotAvailable or SurgewaveErrorCode.NotController;
+
+    private void SayProgress()
+        => Interlocked.Exchange(ref _progress, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+
+    /// <summary>
+    /// Waits until about <paramref name="minMessageCount"/> messages are buffered, the end of the partition is
+    /// reached or the consumer is disposed.
+    /// </summary>
+    /// <exception cref="Exception">The consumer ended with this failure, and nothing more will be buffered.</exception>
     public async Task WaitForBufferAsync(int minMessageCount, CancellationToken cancellationToken = default)
     {
         // Estimate batches needed (assuming ~10K messages per batch with 1MB fetch)
         var minBatches = Math.Max(1, minMessageCount / 10000);
-        while (_bufferedBatches < minBatches && !_endOfPartition && !cancellationToken.IsCancellationRequested)
+        while (true)
         {
-            await Task.Delay(1, cancellationToken);
+            // Taken first, so that what happens between the check and the wait ends the wait.
+            var progress = Volatile.Read(ref _progress).Task;
+            if (_bufferedBatches >= minBatches || _endOfPartition)
+                return;
+
+            if (_ended)
+            {
+                if (_failure is { } why && _bufferedBatches <= 0)
+                    ExceptionDispatchInfo.Throw(why);
+                return;
+            }
+
+            await progress.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

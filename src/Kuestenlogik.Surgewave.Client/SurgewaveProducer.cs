@@ -77,6 +77,7 @@ public sealed class SurgewaveProducer<TKey, TValue> : IProducer<TKey, TValue>
         => new(options.BootstrapServers!, options.Transport, logger: logger)
         {
             ConnectTimeout = TimeSpan.FromMilliseconds(options.ConnectTimeoutMs),
+            ResponseTimeout = TimeSpan.FromMilliseconds(options.ResponseTimeoutMs),
             AutoReconnect = options.EnableAutoReconnect
         };
 
@@ -392,6 +393,12 @@ public sealed class SurgewaveProducerOptions<TKey, TValue>
     public int ConnectTimeoutMs { get; set; } = 60000;
 
     /// <summary>
+    /// How long the broker may stay silent, in milliseconds, while a send waits for its answer, before the connection
+    /// counts as lost and the send fails. Default: 120000ms (2 minutes).
+    /// </summary>
+    public int ResponseTimeoutMs { get; set; } = 120000;
+
+    /// <summary>
     /// Connect again on the first send after the connection was lost, to the next broker of the list. The sends that
     /// were waiting when it went fail: whether the broker has written them is not known.
     /// Default: true.
@@ -417,6 +424,7 @@ public sealed class SurgewaveProducerOptions<TKey, TValue>
         Validation.Guard.GreaterThanOrEqual(LingerMs, 0);
         Validation.Guard.ValidTimeoutMs(RequestTimeoutMs);
         Validation.Guard.ValidTimeoutMs(ConnectTimeoutMs, maxTimeoutMs: 3600000);
+        Validation.Guard.ValidTimeoutMs(ResponseTimeoutMs, maxTimeoutMs: 3600000);
     }
 
     private static ISerializer<T> GetDefaultSerializer<T>()
