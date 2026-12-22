@@ -295,12 +295,16 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
     // Keeps a report of each move under way, and ends those of the moves that are not any more.
     private void FollowReports()
     {
+        // The reports before the moves: a report is filed once its move is in the state, so one that is here and whose
+        // move is not found is of a move that is over. Taken after it, the report of a move that began in between was
+        // ended as taken back.
+        var reports = _reassignments.ToArray();
         var moving = _clusterState.PartitionsInReassignment();
         foreach (var move in moving)
             Report(move);
 
         var partitions = moving.Select(m => m.Partition).ToHashSet();
-        foreach (var (tp, report) in _reassignments)
+        foreach (var (tp, report) in reports)
         {
             if (partitions.Contains(tp) || IsOver(report))
                 continue;
