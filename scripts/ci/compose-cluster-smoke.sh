@@ -131,10 +131,28 @@ check_record() {
     done
 }
 
+# A client on the Docker host works through the listener for it: it is told localhost and the
+# published ports for every broker, and none of the service names, which do not resolve there.
+check_host() {
+    local topic="smoke-$1-$run_id" told port read
+    on_host() { docker run --rm --network host "$SURGEWAVE_CLI_IMAGE" "$@"; }
+    for port in 19092 19093 19094; do
+        told="$(on_host cluster nodes --format json --bootstrap-server "localhost:$port")" \
+            || fail "localhost:$port did not answer a client on the host"
+        [[ "$told" == *localhost* && "$told" == *19092* && "$told" == *19093* && "$told" == *19094* && "$told" != *surgewave-* ]] \
+            || fail "a client on localhost:$port is told $told"
+        read="$(on_host consume "$topic" --partition 0 --offset earliest --max-messages 1 --format Plain \
+            --bootstrap-server "localhost:$port")" || fail "localhost:$port did not answer for $topic"
+        [[ "$read" == *"value-$1"* ]] || fail "localhost:$port did not return the record of $topic: $read"
+    done
+    echo "ok: a client on the Docker host is told localhost:19092 to 19094 and reads $topic there"
+}
+
 run_together() {
     fresh
     up "${brokers[@]}"
     check_topic together
+    check_host together
 }
 
 run_alone() {

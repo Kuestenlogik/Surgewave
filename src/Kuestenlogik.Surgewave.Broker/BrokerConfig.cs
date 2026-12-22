@@ -3,6 +3,7 @@ using Kuestenlogik.Surgewave.Api.GraphQL;
 using Kuestenlogik.Surgewave.Broker.Audit;
 using Kuestenlogik.Surgewave.Broker.Security.OAuthBearer;
 using Kuestenlogik.Surgewave.Broker.Telemetry;
+using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.GeoReplication;
 using Kuestenlogik.Surgewave.Core;
 using Kuestenlogik.Surgewave.Core.Configuration;
@@ -47,6 +48,50 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     /// this to a wildcard.
     /// </remarks>
     public string? BindAddress { get; set; }
+
+    /// <summary>
+    /// Further client listeners, each with the address its clients are told for the brokers (#273). Clients inside a
+    /// container network and clients outside of it reach the same broker under different names; the broker's own
+    /// listener on <see cref="Port"/> advertises <see cref="Host"/>. The list is the same on every broker of the
+    /// cluster.
+    /// </summary>
+    public List<ClientListener> Listeners { get; set; } = [];
+
+    /// <summary>The further listeners as this broker registers them in its cluster.</summary>
+    public IReadOnlyList<ListenerSpec> AdvertisedListeners()
+        => [.. Listeners.Select(l => new ListenerSpec(l.Name, l.HostOf(BrokerId), l.PortOf(BrokerId), SecurityProtocol: 0))];
+
+    /// <summary>
+    /// The address a client that came in on <paramref name="listener"/> is told for this broker; <c>null</c> is the
+    /// broker's own listener.
+    /// </summary>
+    public (string Host, int Port) EndpointFor(string? listener)
+        => listener is not null && Listeners.Find(l => string.Equals(l.Name, listener, StringComparison.OrdinalIgnoreCase)) is { } further
+            ? (further.HostOf(BrokerId), further.PortOf(BrokerId))
+            : (Host, Port);
+
+    /// <summary>Kafka's <c>listeners</c>: what the client listeners bind.</summary>
+    public string DescribeListeners()
+        => string.Join(',', [
+            Describe(OwnListenerName, BoundAddress(null), Port),
+            .. Listeners.Select(l => Describe(l.Name, BoundAddress(l), l.Port))]);
+
+    /// <summary>Kafka's <c>advertised.listeners</c>: what the clients of each listener are told.</summary>
+    public string DescribeAdvertisedListeners()
+        => string.Join(',', [
+            Describe(OwnListenerName, Host, Port),
+            .. Listeners.Select(l => Describe(l.Name, l.HostOf(BrokerId), l.PortOf(BrokerId)))]);
+
+    private const string OwnListenerName = "PLAINTEXT";
+    private const string ReplicationListenerName = "REPLICATION";
+
+    // Where a listener without an address of its own binds: where the broker's own listener does.
+    private string BoundAddress(ClientListener? listener)
+        => listener?.BindAddress is { Length: > 0 } address ? address
+            : BindAddress is { Length: > 0 } own ? own
+            : Host;
+
+    private static string Describe(string name, string host, int port) => $"{name}://{host}:{port}";
 
     /// <summary>
     /// The address a component inside the broker process connects to the broker's own listener on: the address the
@@ -582,6 +627,8 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
             errors.Add($"{nameof(BindAddress)} '{BindAddress}' is not an IP address.");
         }
 
+        ValidateListeners(errors);
+
         if (!string.IsNullOrEmpty(ReplicationBindAddress) && !System.Net.IPAddress.TryParse(ReplicationBindAddress, out _))
             errors.Add($"{nameof(ReplicationBindAddress)} '{ReplicationBindAddress}' is not an IP address.");
 
@@ -643,6 +690,40 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     /// supplied comparer) and emits a single "warning-shaped" error per
     /// list with the dropped count so admins notice on startup.
     /// </summary>
+    private void ValidateListeners(List<string> errors)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { OwnListenerName, ReplicationListenerName };
+        var ports = new Dictionary<int, string>
+        {
+            [Port] = nameof(Port),
+            [GrpcPort] = nameof(GrpcPort),
+            [ReplicationPort] = nameof(ReplicationPort),
+        };
+        for (var i = 0; i < Listeners.Count; i++)
+        {
+            var listener = Listeners[i];
+            var at = $"{nameof(Listeners)}[{i}]";
+            if (string.IsNullOrWhiteSpace(listener.Name))
+                errors.Add($"{at} has no {nameof(ClientListener.Name)}.");
+            else if (!names.Add(listener.Name))
+                errors.Add($"{at}: the name '{listener.Name}' is taken. {OwnListenerName} is the broker's own client listener and {ReplicationListenerName} the one for the other brokers.");
+
+            if (listener.Port is < 1 or > 65535)
+                errors.Add($"{at}: {nameof(ClientListener.Port)} {listener.Port} is not a port.");
+            else if (!ports.TryAdd(listener.Port, at))
+                errors.Add($"{at}: port {listener.Port} is the one of {ports[listener.Port]}.");
+
+            if (!string.IsNullOrEmpty(listener.BindAddress) && !System.Net.IPAddress.TryParse(listener.BindAddress, out _))
+                errors.Add($"{at}: {nameof(ClientListener.BindAddress)} '{listener.BindAddress}' is not an IP address.");
+
+            // Clients would be sent to an empty name, which is what the listener is there to prevent.
+            if (string.IsNullOrWhiteSpace(listener.HostOf(BrokerId)))
+                errors.Add($"{at} names no {nameof(ClientListener.AdvertisedHost)} for broker {BrokerId}.");
+            if (listener.PortOf(BrokerId) is < 1 or > 65535)
+                errors.Add($"{at}: the advertised port {listener.PortOf(BrokerId)} of broker {BrokerId} is not a port.");
+        }
+    }
+
     private static void ValidateListConfig(
         string propertyName,
         string[] current,

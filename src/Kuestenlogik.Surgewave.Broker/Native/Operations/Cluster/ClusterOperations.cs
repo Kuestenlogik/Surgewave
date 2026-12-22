@@ -43,11 +43,12 @@ public sealed class GetClusterInfoOperation : INoRequestOperationHandler<Cluster
         // A broker that runs alone is its own controller.
         var isController = _cluster?.IsController ?? true;
 
+        var (host, port) = _context.Config.EndpointFor(_context.Listener);
         var payload = new ClusterInfoPayload
         {
             BrokerId = _context.Config.BrokerId,
-            Host = _context.Config.Host,
-            Port = _context.Config.Port,
+            Host = host,
+            Port = port,
             IsController = isController,
             ControllerId = _cluster?.ControllerId ?? _context.Config.BrokerId,
             ControllerEpoch = _cluster?.ControllerEpoch ?? 1,
@@ -92,7 +93,9 @@ public sealed class ListBrokersOperation : INoRequestOperationHandler<ListBroker
     {
         // In a cluster, its brokers (#272), with the controller and the health this broker's failure detector holds
         // them in. A broker that runs alone, or knows no other yet, lists itself.
+        // Each at the address of the listener the client came in on (#273).
         var brokers = _cluster?.Brokers ?? [];
+        var (ownHost, ownPort) = _context.Config.EndpointFor(_context.Listener);
 
         var payload = new ListBrokersPayload
         {
@@ -100,8 +103,8 @@ public sealed class ListBrokersOperation : INoRequestOperationHandler<ListBroker
                 ? [.. brokers.Select(b => new BrokerInfoPayload
                 {
                     BrokerId = b.Broker.BrokerId,
-                    Host = b.Broker.Host,
-                    Port = b.Broker.Port,
+                    Host = b.Broker.EndpointFor(_context.Listener).Host,
+                    Port = b.Broker.EndpointFor(_context.Listener).Port,
                     ReplicationPort = b.Broker.ReplicationPort,
                     IsController = b.IsController,
                     IsAlive = b.IsAlive,
@@ -113,8 +116,8 @@ public sealed class ListBrokersOperation : INoRequestOperationHandler<ListBroker
                     new BrokerInfoPayload
                     {
                         BrokerId = _context.Config.BrokerId,
-                        Host = _context.Config.Host,
-                        Port = _context.Config.Port,
+                        Host = ownHost,
+                        Port = ownPort,
                         ReplicationPort = _context.Config.ReplicationPort,
                         IsController = true,
                         IsAlive = true,

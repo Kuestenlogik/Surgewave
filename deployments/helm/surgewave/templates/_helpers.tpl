@@ -144,6 +144,24 @@ Format: <broker-id>@<pod-fqdn>:<replication-port>
 {{- end }}
 
 {{/*
+Whether the brokers have the listener for clients outside the cluster: "true" or empty. With load
+balancers it needs the addresses to tell, which a first installation may not know yet.
+*/}}
+{{- define "surgewave.externalListener" -}}
+{{- with .Values.service.external -}}
+{{- if .enabled -}}
+{{- if not (has .type (list "LoadBalancer" "NodePort")) -}}
+{{- fail (printf "service.external.type is %q: LoadBalancer or NodePort" .type) -}}
+{{- end -}}
+{{- if and .advertisedHosts (lt (len .advertisedHosts) (int $.Values.broker.replicaCount)) (not .advertisedHost) -}}
+{{- fail (printf "service.external.advertisedHosts names %d brokers of %d, and there is no advertisedHost for the others" (len .advertisedHosts) (int $.Values.broker.replicaCount)) -}}
+{{- end -}}
+{{- if or (eq .type "NodePort") .advertisedHost .advertisedHosts -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 The scheme of the brokers' HTTP endpoints. Without a certificate the broker looks for the ASP.NET
 Core development certificate, which no pod has, and does not start.
 */}}

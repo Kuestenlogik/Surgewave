@@ -39,6 +39,9 @@ spec:
             - name: kafka
               containerPort: 9092
               protocol: TCP
+            - name: kafka-external
+              containerPort: 19092
+              protocol: TCP
             # REST, /health and /metrics; with TLS gRPC as well.
             - name: grpc
               containerPort: 9093
@@ -67,6 +70,20 @@ spec:
             # The pod's stable DNS name: what clients and the other brokers are told.
             - name: Surgewave__Host
               value: "$(POD_NAME).surgewave-headless.$(POD_NAMESPACE).svc"
+            # The listener for clients outside the cluster, which surgewave-external.yaml opens on
+            # the nodes: they are told the pod's node and port 31092 plus the broker id.
+            - name: Surgewave__Listeners__0__Name
+              value: EXTERNAL
+            - name: Surgewave__Listeners__0__Port
+              value: "19092"
+            - name: Surgewave__Listeners__0__AdvertisedHost
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: Surgewave__Listeners__0__AdvertisedPort
+              value: "31092"
+            - name: Surgewave__Listeners__0__AdvertisedPortPlusBrokerId
+              value: "true"
             # Who exists (id:host:port:replicationPort) and who votes on metadata
             # (id@host:replicationPort), identical on every broker.
             - name: Surgewave__ClusterNodes

@@ -104,6 +104,7 @@ refuse it their vote. A broker that has no id yet takes the one it finds.
 | `ClusterNodes` | "" | The brokers of the cluster, comma-separated, each `id:host:port:replicationPort` |
 | `ControllerQuorumVoters` | "" | The brokers that vote on metadata, each `id@host:replicationPort`. Required as soon as `ClusterNodes` names other brokers |
 | `BindAddress` | unset | Address the client listener binds where `Host` is a name |
+| `Listeners` | none | Further client listeners with the addresses their clients are told, for [clients of another network](../setup/configuration.md#listeners-for-clients-of-different-networks). The same names on every broker |
 | `ClusterId` | generated | Cluster identifier. Unset, the first controller generates one and every broker persists it (#203) |
 | `ReplicationPort` | 10092 | Replication traffic port |
 | `MinInSyncReplicas` | 1 | Minimum ISR for writes |

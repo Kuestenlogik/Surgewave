@@ -17,6 +17,7 @@ Section: `Surgewave`
 | `Host` | string | `localhost` | Name or address clients and the other brokers are told. Also the address the client listener binds, unless `BindAddress` is set |
 | `BindAddress` | string | *(unset)* | Address the client listener binds where that is not `Host`: an IP address, `0.0.0.0` or `::`. Needed when `Host` is a DNS name, as in a container or a pod. The MQTT, AMQP, PostgreSQL and QUIC listeners bind the same address unless they have a `BindAddress` of their own |
 | `Port` | int | `9092` | Kafka protocol port |
+| `Listeners` | list | *(empty)* | Further client listeners, each with `Name`, `Port`, `BindAddress`, `AdvertisedHost`, `AdvertisedHosts`, `AdvertisedPort` and `AdvertisedPortPlusBrokerId`: the address the clients of that listener are told. See [Listeners for clients of different networks](../setup/configuration.md#listeners-for-clients-of-different-networks) |
 | `GrpcPort` | int | `9099` | gRPC API port |
 | `DataDirectory` | string | `./data` | Log segment storage path |
 | `LogDirectory` | string | `./logs` | Application log path |

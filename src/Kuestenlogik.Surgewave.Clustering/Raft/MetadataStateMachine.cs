@@ -188,7 +188,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         // an AddBroker-clobber that would drop a discovered replication port). Idempotent on re-apply.
         _membership.ApplyReplicatedRegistration(
             cmd.BrokerId, cmd.IncarnationId, epoch: entry.Index, cmd.Host, cmd.Port, cmd.Rack,
-            cmd.InterBrokerProtocol, cmd.ReplicationPort == 0 ? null : cmd.ReplicationPort, cmd.DirectoryId);
+            cmd.InterBrokerProtocol, cmd.ReplicationPort == 0 ? null : cmd.ReplicationPort, cmd.DirectoryId, cmd.Listeners);
 
         LogBrokerRegistered(cmd.BrokerId, cmd.Host, cmd.Port);
     }
@@ -478,11 +478,13 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
 /// and <c>ReplicationPort</c> (all with defaults) so the raft-log.bin FRAME is unchanged and pre-Inc5
 /// entries still deserialize — an older entry replays with IncarnationId=empty, level=0 (Kafka wire)
 /// and ReplicationPort=0 (derive from the client port). The broker epoch is NOT carried here; it is
-/// the committed log index at apply time.
+/// the committed log index at apply time. <c>Listeners</c> are the further client listeners (#273), absent for a broker
+/// that has only its own.
 /// </summary>
 public sealed record BrokerRegisteredCommand(
     int BrokerId, string Host, int Port, string? Rack,
-    Guid IncarnationId = default, short InterBrokerProtocol = 0, int ReplicationPort = 0, Guid DirectoryId = default);
+    Guid IncarnationId = default, short InterBrokerProtocol = 0, int ReplicationPort = 0, Guid DirectoryId = default,
+    IReadOnlyList<ListenerSpec>? Listeners = null);
 
 /// <summary>
 /// Command to remove a broker.

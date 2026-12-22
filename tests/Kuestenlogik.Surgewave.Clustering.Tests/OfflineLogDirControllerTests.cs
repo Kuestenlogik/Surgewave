@@ -166,7 +166,7 @@ public sealed class OfflineLogDirControllerTests : IAsyncLifetime
 
         // The broker is restarted with a working directory: registered anew, and unfenced.
         await _controller.RegisterBrokerViaRaftAsync(
-            FailedBrokerId, "10.0.0.7", 9092, rack: null, Guid.NewGuid(), InterBrokerProtocolFeature.Native, 9092, Guid.NewGuid(), ct);
+            FailedBrokerId, "10.0.0.7", 9092, rack: null, Guid.NewGuid(), InterBrokerProtocolFeature.Native, 9092, Guid.NewGuid(), [], ct);
         Assert.True(_membership.TryGetBrokerEpoch(FailedBrokerId, out _failedBrokerEpoch));
         Assert.Equal(
             ClusterRpcStatus.None,
@@ -221,7 +221,7 @@ public sealed class OfflineLogDirControllerTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         var registered = Guid.NewGuid();
         await _controller.RegisterBrokerViaRaftAsync(
-            FailedBrokerId, "10.0.0.7", 9092, rack: null, Guid.NewGuid(), InterBrokerProtocolFeature.Native, 9092, registered, ct);
+            FailedBrokerId, "10.0.0.7", 9092, rack: null, Guid.NewGuid(), InterBrokerProtocolFeature.Native, 9092, registered, [], ct);
         Assert.True(_membership.TryGetBrokerEpoch(FailedBrokerId, out _failedBrokerEpoch));
         var tp = Partition("another-directory", leader: FailedBrokerId, FailedBrokerId, SurvivorBrokerId);
 

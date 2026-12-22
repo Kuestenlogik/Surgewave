@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Clustering.Cluster;
+
 namespace Kuestenlogik.Surgewave.Clustering.Replication;
 
 /// <summary>
@@ -44,5 +46,6 @@ public interface IBrokerRegistrar
         short interBrokerProtocol,
         int replicationPort,
         Guid directoryId,
+        IReadOnlyList<ListenerSpec> listeners,
         CancellationToken ct);
 }

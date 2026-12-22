@@ -113,12 +113,15 @@ public sealed partial class ClusterMembershipService
     {
         ListenerSpec? clientListener = null;
         ListenerSpec? replicationListener = null;
+        var further = new List<ListenerSpec>();
         foreach (var l in input.Listeners)
         {
             if (IsReplication(l))
                 replicationListener ??= l;
+            else if (clientListener is null)
+                clientListener = l;
             else
-                clientListener ??= l;
+                further.Add(l);
         }
 
         clientListener ??= input.Listeners.Count > 0 ? input.Listeners[0] : null;
@@ -127,7 +130,8 @@ public sealed partial class ClusterMembershipService
             clientListener?.Host ?? "localhost",
             clientListener?.Port ?? 9092,
             InterBrokerProtocolFeature.LevelFrom(input.Features),
-            replicationListener?.Port);
+            replicationListener?.Port,
+            further);
     }
 
     /// <summary>
@@ -161,7 +165,8 @@ public sealed partial class ClusterMembershipService
     /// </summary>
     public void ApplyReplicatedRegistration(
         int brokerId, Guid incarnationId, long epoch, string host, int port, string? rack,
-        short interBrokerProtocol, int? replicationPort, Guid directoryId = default)
+        short interBrokerProtocol, int? replicationPort, Guid directoryId = default,
+        IReadOnlyList<ListenerSpec>? listeners = null)
     {
         long recordedEpoch;
         lock (_epochLock)
@@ -189,12 +194,12 @@ public sealed partial class ClusterMembershipService
         _clusterState.UpdateBroker(
             brokerId,
             NewBrokerNode(brokerId, host, port, rack, interBrokerProtocol, replicationPort, existingReplicationPort: null)
-                with { DirectoryId = directoryId },
+                with { DirectoryId = directoryId, Listeners = listeners ?? [] },
             known => NewBrokerNode(
                 brokerId, host, port, rack, interBrokerProtocol, replicationPort,
                 existingReplicationPort: known.HasExplicitReplicationPort ? known.ReplicationPort : null)
                 // A registration that names no directory leaves the one that is known.
-                with { DirectoryId = directoryId != Guid.Empty ? directoryId : known.DirectoryId });
+                with { DirectoryId = directoryId != Guid.Empty ? directoryId : known.DirectoryId, Listeners = listeners ?? [] });
 
         LogReplicatedRegistration(brokerId, recordedEpoch, host, port, interBrokerProtocol);
         RegistrationApplied?.Invoke(brokerId, incarnationId);

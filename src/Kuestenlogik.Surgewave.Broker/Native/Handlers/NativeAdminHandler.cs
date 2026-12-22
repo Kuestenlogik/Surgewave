@@ -169,7 +169,6 @@ public sealed class NativeAdminHandler : INativeRequestHandler
     private Dictionary<string, (string Value, bool IsReadOnly, bool IsDefault, bool IsSensitive)> GetBrokerConfigs()
     {
         var retentionMs = _config.LogRetentionHours == -1 ? -1 : _config.LogRetentionHours * 3600000L;
-        var listeners = $"PLAINTEXT://{_config.Host}:{_config.Port}";
 
         return new Dictionary<string, (string, bool, bool, bool)>
         {
@@ -178,8 +177,8 @@ public sealed class NativeAdminHandler : INativeRequestHandler
             ["node.id"] = (_config.BrokerId.ToString(), true, false, false),
 
             // Network settings
-            ["listeners"] = (listeners, true, false, false),
-            ["advertised.listeners"] = (listeners, true, false, false),
+            ["listeners"] = (_config.DescribeListeners(), true, false, false),
+            ["advertised.listeners"] = (_config.DescribeAdvertisedListeners(), true, false, false),
             ["socket.send.buffer.bytes"] = (_config.SocketSendBufferBytes.ToString(), false, false, false),
             ["socket.receive.buffer.bytes"] = (_config.SocketReceiveBufferBytes.ToString(), false, false, false),
             ["socket.request.max.bytes"] = (_config.MaxRequestSize.ToString(), false, false, false),
