@@ -79,6 +79,9 @@ public sealed class PayloadProducer : IPayloadProducer
         if (index < 0 || index >= partitions)
             return Refused(PayloadProduceStatus.UnknownPartition, index);
 
+        if (metadata.IsReadOnly)
+            return Refused(PayloadProduceStatus.ReadOnlyTopic, index);
+
         if (CompactedTopicKeys.Refuses(metadata, record.Key))
             return Refused(PayloadProduceStatus.InvalidRecord, index);
 

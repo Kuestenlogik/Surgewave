@@ -63,6 +63,7 @@ public class ProducerServiceImpl : ProducerService.ProducerServiceBase
         PayloadProduceStatus.NotLeader => ErrorCode.NotLeaderForPartition,
         PayloadProduceStatus.InvalidRecord => ErrorCode.InvalidRecord,
         PayloadProduceStatus.TooLarge => ErrorCode.MessageTooLarge,
+        PayloadProduceStatus.ReadOnlyTopic => ErrorCode.InvalidRequest,
         _ => ErrorCode.Unknown,
     };
 

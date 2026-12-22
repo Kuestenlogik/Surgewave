@@ -96,6 +96,11 @@ internal sealed class TransactionMarkerChannel
     private async Task<bool> WriteLocalAsync(
         TransactionMetadata txn, TopicPartition partition, bool commit, int coordinatorEpoch, CancellationToken cancellationToken)
     {
+        // An older client may add a mirror topic to its transaction, but none of its records were taken there, and the
+        // marker would take an offset of the mirrored topic (#7).
+        if (_logManager.KnownTopic(partition.Topic) is { IsReadOnly: true })
+            return true;
+
         var controlRecordType = commit ? KafkaConstants.ControlRecordType.Commit : KafkaConstants.ControlRecordType.Abort;
         long offset;
         try

@@ -41,26 +41,4 @@ public sealed class ClusterLinkStateTests
         Assert.NotNull(status.LastFetchTimestamp);
         Assert.Null(status.ErrorMessage);
     }
-
-    [Fact]
-    public void MirrorTopicState_Properties()
-    {
-        // Act
-        var state = new MirrorTopicState
-        {
-            SourceTopic = "orders",
-            LinkId = "link-1",
-            PartitionCount = 6
-        };
-
-        // Assert
-        Assert.Equal("orders", state.SourceTopic);
-        Assert.Equal("link-1", state.LinkId);
-        Assert.Equal(6, state.PartitionCount);
-        Assert.True(state.IsReadOnly); // default
-        Assert.NotNull(state.ReplicationLag);
-        Assert.Empty(state.ReplicationLag);
-        Assert.NotNull(state.LastSyncedOffset);
-        Assert.Empty(state.LastSyncedOffset);
-    }
 }

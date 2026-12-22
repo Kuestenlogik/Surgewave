@@ -53,6 +53,13 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
                 }
             };
         }
+        catch (ReservedTopicConfigException ex)
+        {
+            return new CreateTopicResponse
+            {
+                Status = new ResponseStatus { ErrorCode = ErrorCode.InvalidConfig, ErrorMessage = ex.Message },
+            };
+        }
         catch (InvalidReplicationFactorException ex)
         {
             // In a cluster: more replicas than brokers (#315).
@@ -239,6 +246,11 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
                     configUpdates,
                     deleteKeys.Count > 0 ? deleteKeys : null,
                     context.CancellationToken);
+            }
+            catch (ReservedTopicConfigException ex)
+            {
+                response.Status = new ResponseStatus { ErrorCode = ErrorCode.InvalidConfig, ErrorMessage = ex.Message };
+                return response;
             }
             catch (TopicConfigNotChangedException ex)
             {

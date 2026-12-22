@@ -268,6 +268,10 @@ public sealed class NativeDataHandler : INativeRequestHandler
                 SurgewaveErrorCode.NotLeader, ReadOnlyMemory<byte>.Empty, cancellationToken);
             return;
         }
+        // A mirror is written by its cluster link alone (#7); before the transaction below takes note of the batch.
+        if (topicMetadata is { IsReadOnly: true })
+            throw new TopicReadOnlyException(topic);
+
         var log = _logManager.GetOrCreateLog(topicPartition);
 
         // As for a Kafka producer's batch (KIP-890): its transaction must be running, and have the partition.
@@ -520,6 +524,14 @@ public sealed class NativeDataHandler : INativeRequestHandler
                         continue;
                     }
 
+                    // A mirror is written by its cluster link alone (#7).
+                    if (topicMetadata is { IsReadOnly: true })
+                    {
+                        writer.Write((short)SurgewaveErrorCode.InvalidRequest);
+                        writer.Write(-1L);
+                        continue;
+                    }
+
                     // No record without a key on a compacted topic (#329); the partition's records are refused
                     // together, the other partitions of the request are not.
                     if (CompactedTopicKeys.AreRequiredBy(topicMetadata) && partitionBatch.Messages.Exists(m => m.Key.IsEmpty))
@@ -758,6 +770,9 @@ public sealed class NativeDataHandler : INativeRequestHandler
         {
             var remainingMs = Math.Max(0, (int)(deadline - DateTime.UtcNow).TotalMilliseconds);
 
+            // The retention has overtaken the consumer: it goes on with the oldest record there is.
+            position = Math.Max(position, log.LogStartOffset);
+
             // The read borrows the storage lease instead of copying the payload into a fresh array
             // (#78). The lease is released as soon as the re-framing below has copied everything into
             // the pooled writer — deliberately NOT held across the socket write: with the File engine
@@ -941,6 +956,7 @@ public sealed class NativeDataHandler : INativeRequestHandler
             // Re-read regardless of whether WaitForDataAsync returned true
             // (handles race conditions where data arrived but notification was missed)
             read.Dispose();
+            offset = Math.Max(offset, log.LogStartOffset);
             read = await _logManager.ReadContiguousAsync(topicPartition, offset, maxBytes, cancellationToken);
         }
 

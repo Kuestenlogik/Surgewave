@@ -199,10 +199,41 @@ public sealed class LogManager : IDisposable
         Dictionary<string, string>? config = null,
         CancellationToken cancellationToken = default)
     {
+        RefuseReserved(config?.Keys);
+        return CreateAnyTopicAsync(topicName, partitionCount, replicationFactor, config, cancellationToken);
+    }
+
+    /// <summary>
+    /// Creates a topic that mirrors <paramref name="sourceTopic"/> of the cluster <paramref name="linkId"/> leads to
+    /// (#7), as <see cref="CreateTopicAsync"/> creates any other: read-only until <see cref="StopMirroringAsync"/>.
+    /// </summary>
+    public Task<TopicMetadata> CreateMirrorTopicAsync(
+        string topicName, string linkId, string sourceTopic, int partitionCount, short replicationFactor,
+        IReadOnlyDictionary<string, string>? config = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(linkId);
+        RefuseReserved(config?.Keys);
+        var mirrored = new Dictionary<string, string>(config ?? new Dictionary<string, string>())
+        {
+            [MirrorTopicConfig.Link] = linkId,
+            [MirrorTopicConfig.Source] = sourceTopic,
+        };
+        return CreateAnyTopicAsync(topicName, partitionCount, replicationFactor, mirrored, cancellationToken);
+    }
+
+    private Task<TopicMetadata> CreateAnyTopicAsync(
+        string topicName, int partitionCount, short replicationFactor, Dictionary<string, string>? config, CancellationToken cancellationToken)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return _topicCreator is { } creator
             ? creator.CreateTopicAsync(topicName, partitionCount, replicationFactor, config, replicaAssignment: null, cancellationToken)
             : CreateLocalTopicAsync(topicName, partitionCount, replicationFactor, config, cancellationToken);
+    }
+
+    private static void RefuseReserved(IEnumerable<string>? names)
+    {
+        if (names?.FirstOrDefault(MirrorTopicConfig.IsReserved) is { } reserved)
+            throw new ReservedTopicConfigException(reserved);
     }
 
     /// <summary>
@@ -222,6 +253,7 @@ public sealed class LogManager : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentOutOfRangeException.ThrowIfZero(replicaAssignment.Count);
+        RefuseReserved(config?.Keys);
         var partitionCount = replicaAssignment.Count;
         var replicationFactor = checked((short)replicaAssignment[0].Count);
         return _topicCreator is { } creator
@@ -398,6 +430,7 @@ public sealed class LogManager : IDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        RefuseMirror(topicPartition.Topic);
 
         var request = WriteRequest.Create(topicPartition, recordBatch, 0, recordBatch.Length, crcMode, cancellationToken);
 
@@ -461,6 +494,7 @@ public sealed class LogManager : IDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        RefuseMirror(topicPartition.Topic);
 
         // Zero-copy: pass slice directly without copying
         var request = WriteRequest.Create(topicPartition, buffer, offset, length, crcMode, cancellationToken);
@@ -486,9 +520,18 @@ public sealed class LogManager : IDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        RefuseMirror(topicPartition.Topic);
 
         var log = GetOrCreateLog(topicPartition);
         return await log.AppendBatchAsync(recordBatch, cancellationToken);
+    }
+
+    // Whatever the entry point: a mirror has the offsets of the topic it mirrors, and a record of a client's own would
+    // take one of them. The link itself, and a follower, append at a given offset (IPartitionLog.AppendBatchAtOffsetAsync).
+    private void RefuseMirror(string topic)
+    {
+        if (_topics.TryGetValue(topic, out var metadata) && metadata.IsReadOnly)
+            throw new TopicReadOnlyException(topic);
     }
 
     /// <summary>
@@ -718,6 +761,7 @@ public sealed class LogManager : IDisposable
     /// <param name="cancellationToken">Cancels the wait for the change.</param>
     /// <returns>True if topic was found and updated, false if topic doesn't exist</returns>
     /// <exception cref="TopicConfigNotChangedException">In a cluster: no controller took the change now; asking again may.</exception>
+    /// <exception cref="ReservedTopicConfigException">An entry only the broker writes was to be changed (#7).</exception>
     public async Task<bool> UpdateTopicConfigAsync(
         string topicName, Dictionary<string, string> configUpdates, IEnumerable<string>? deleteKeys = null,
         CancellationToken cancellationToken = default)
@@ -727,10 +771,31 @@ public sealed class LogManager : IDisposable
         var removed = (deleteKeys ?? []).Concat(normalized.Where(kv => kv.Value.Length == 0).Select(kv => kv.Key)).Distinct().ToList();
         var set = normalized.Where(kv => kv.Value.Length > 0).ToDictionary(kv => kv.Key, kv => kv.Value);
 
-        return _topicConfigWriter is { } writer
+        // An admin tool that writes back all it was told of a topic changes nothing by it.
+        var current = KnownTopic(topicName)?.Config;
+        foreach (var unchanged in set.Where(kv => MirrorTopicConfig.IsReserved(kv.Key) && current?.GetValueOrDefault(kv.Key) == kv.Value).ToList())
+            set.Remove(unchanged.Key);
+        RefuseReserved(set.Keys);
+        RefuseReserved(removed);
+
+        return await ChangeTopicConfigAsync(topicName, set, removed, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Makes a mirror topic an ordinary one that clients write to (#7). False when the topic is no mirror. Its cluster
+    /// link stops writing to it as each broker learns of the change.
+    /// </summary>
+    /// <exception cref="TopicConfigNotChangedException">In a cluster: no controller took the change now; asking again may.</exception>
+    public async Task<bool> StopMirroringAsync(string topicName, CancellationToken cancellationToken = default)
+        => KnownTopic(topicName) is { IsMirror: true }
+            && await ChangeTopicConfigAsync(
+                topicName, new Dictionary<string, string>(), [MirrorTopicConfig.Link, MirrorTopicConfig.Source], cancellationToken).ConfigureAwait(false);
+
+    private async Task<bool> ChangeTopicConfigAsync(
+        string topicName, Dictionary<string, string> set, List<string> removed, CancellationToken cancellationToken)
+        => _topicConfigWriter is { } writer
             ? await writer.ChangeTopicConfigAsync(topicName, set, removed, cancellationToken).ConfigureAwait(false)
             : ChangeLocalTopicConfig(topicName, set, removed);
-    }
 
     /// <summary>
     /// Gives the topic exactly the configuration the metadata log has for it (#119); called as this broker applies the
@@ -933,6 +998,21 @@ public sealed class LogManager : IDisposable
         IReadOnlyList<IReadOnlyList<int>>? replicaAssignment = null,
         CancellationToken cancellationToken = default)
     {
+        if (KnownTopic(topicName) is { IsMirror: true })
+            throw OfAMirror(topicName);
+        return AddAnyPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken);
+    }
+
+    /// <summary>Gives a mirror topic the partitions the topic it mirrors has been given (#7).</summary>
+    public Task AddMirrorPartitionsAsync(string topicName, int totalPartitions, CancellationToken cancellationToken = default)
+        => AddAnyPartitionsAsync(topicName, totalPartitions, replicaAssignment: null, cancellationToken);
+
+    private static InvalidPartitionsException OfAMirror(string topicName)
+        => new($"The topic {topicName} is a mirror topic and has the partitions of the topic it mirrors.");
+
+    private Task AddAnyPartitionsAsync(
+        string topicName, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken cancellationToken)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_topicCreator is { } creator)
             return creator.AddPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken);
@@ -953,6 +1033,8 @@ public sealed class LogManager : IDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (KnownTopic(topicName) is { IsMirror: true })
+            return Task.FromException(OfAMirror(topicName));
         if (_topicCreator is { } creator)
             return creator.ValidateNewPartitionsAsync(topicName, totalPartitions, replicaAssignment, cancellationToken);
 

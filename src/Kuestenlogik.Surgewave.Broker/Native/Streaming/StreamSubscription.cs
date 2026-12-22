@@ -163,8 +163,9 @@ public sealed class StreamSubscription : IAsyncDisposable
                     if (cancellationToken.IsCancellationRequested) break;
                 }
 
-                var currentOffset = Volatile.Read(ref _currentOffsets[partitionIndex]);
+                // Past what the retention has taken meanwhile: a subscription that stayed there got nothing any more.
                 var log = _logManager.GetOrCreateLog(topicPartition);
+                var currentOffset = Math.Max(Volatile.Read(ref _currentOffsets[partitionIndex]), log.LogStartOffset);
 
                 var (data, batchOffsets) = await _logManager.ReadBatchesContiguousAsync(
                     topicPartition, currentOffset, _maxBytesPerPush, cancellationToken);

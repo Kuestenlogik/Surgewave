@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Core.Util;
@@ -6,202 +5,147 @@ using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Clustering.GeoReplication;
 
+/// <summary>A mirror topic: its name here, the link that fills it, and the topic of the remote cluster it is a mirror of.</summary>
+public sealed record MirrorTopicState(string Topic, string LinkId, string SourceTopic, int PartitionCount);
+
 /// <summary>
-/// Manages the lifecycle of mirror topics: creation, promotion, and failover.
+/// The mirror topics of this broker's cluster: making one, and making it an ordinary topic. What is one is in the
+/// topic's configuration (<see cref="MirrorTopicConfig"/>), so this holds nothing.
 /// </summary>
-public sealed partial class MirrorTopicManager
+public sealed partial class MirrorTopicManager(LogManager logManager, ILogger logger)
 {
-    private readonly LogManager _logManager;
-    private readonly ILogger _logger;
-    private readonly ConcurrentDictionary<string, MirrorTopicState> _mirrorTopics = new();
+    private readonly ILogger _logger = logger;
 
-    public MirrorTopicManager(LogManager logManager, ILogger logger)
-    {
-        _logManager = logManager;
-        _logger = logger;
-    }
-
-    /// <summary>
-    /// Create a local mirror topic with read-only flag set.
-    /// </summary>
+    /// <summary>Creates a mirror of a topic of the remote cluster. False where a topic of that name exists already.</summary>
+    /// <param name="linkId">The link that fills the mirror.</param>
+    /// <param name="sourceTopic">The topic of the remote cluster.</param>
+    /// <param name="partitionCount">The partitions it has.</param>
+    /// <param name="topic">The name of the mirror; that of the topic it mirrors where none is given.</param>
+    /// <param name="replicationFactor">The replicas of the mirror.</param>
+    /// <param name="config">What the mirror is configured with.</param>
+    /// <param name="cancellationToken">Cancels the wait for the topic.</param>
     public async Task<bool> CreateMirrorTopicAsync(
-        string linkId,
-        string sourceTopic,
-        int partitionCount,
-        CancellationToken ct = default)
+        string linkId, string sourceTopic, int partitionCount, string? topic = null, short replicationFactor = 1,
+        IReadOnlyDictionary<string, string>? config = null, CancellationToken cancellationToken = default)
     {
-        if (_mirrorTopics.ContainsKey(sourceTopic))
+        topic ??= sourceTopic;
+        try
         {
-            _logger.LogWarning("Mirror topic {Topic} already exists", sourceTopic);
+            await logManager.CreateMirrorTopicAsync(
+                topic, linkId, sourceTopic, partitionCount, replicationFactor, config, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TopicExistsException)
+        {
+            LogTopicExists(LogSanitizer.Sanitize(topic), LogSanitizer.Sanitize(linkId));
             return false;
         }
 
-        // Create the topic via LogManager
-        var metadata = await _logManager.CreateTopicAsync(sourceTopic, partitionCount, cancellationToken: ct);
-
-        // Set mirror metadata
-        metadata.IsMirror = true;
-        metadata.IsReadOnly = true;
-        metadata.SourceLinkId = linkId;
-
-        var state = new MirrorTopicState
-        {
-            SourceTopic = sourceTopic,
-            LinkId = linkId,
-            IsReadOnly = true,
-            PartitionCount = partitionCount
-        };
-        _mirrorTopics[sourceTopic] = state;
-
-        LogMirrorTopicCreated(sourceTopic, linkId, partitionCount);
-        await Task.CompletedTask;
+        LogMirrorTopicCreated(LogSanitizer.Sanitize(topic), LogSanitizer.Sanitize(linkId), partitionCount);
         return true;
     }
 
     /// <summary>
-    /// Promote a mirror topic to a normal writable topic (planned migration).
-    /// Waits for replication lag to reach zero before promoting.
+    /// Makes a mirror an ordinary topic once it is not behind the remote cluster any more: a planned move.
     /// </summary>
-    public async Task<bool> PromoteMirrorTopicAsync(
-        string topic,
-        GeoReplicaFetcher? fetcher,
-        TimeSpan timeout,
-        CancellationToken ct = default)
+    /// <param name="topic">The mirror.</param>
+    /// <param name="lag">How many records it is behind now.</param>
+    /// <param name="timeout">How long to wait for the lag to go.</param>
+    /// <param name="lagChanged">Completes when the lag may have changed; without it the lag is asked for at intervals.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>
+    /// The lag that was left: 0 where the topic was promoted, more where it was not and is a mirror still.
+    /// <c>null</c> where it is no mirror.
+    /// </returns>
+    /// <remarks>It used to be promoted when the time was up, with whatever was missing then missing for good (#7).</remarks>
+    public async Task<long?> PromoteMirrorTopicAsync(
+        string topic, Func<CancellationToken, Task<long>> lag, TimeSpan timeout, Func<Task>? lagChanged = null,
+        CancellationToken cancellationToken = default)
     {
-        if (!_mirrorTopics.TryGetValue(topic, out var state))
+        ArgumentNullException.ThrowIfNull(lag);
+        if (!IsMirrorTopic(topic))
         {
-            _logger.LogWarning("Topic {Topic} is not a mirror topic", LogSanitizer.Sanitize(topic));
-            return false;
+            LogNoMirror(LogSanitizer.Sanitize(topic));
+            return null;
         }
 
-        // Wait for lag to reach 0
-        var deadline = DateTimeOffset.UtcNow + timeout;
-        while (DateTimeOffset.UtcNow < deadline)
+        var start = TimeProvider.System.GetTimestamp();
+        while (true)
         {
-            if (ct.IsCancellationRequested) return false;
-
             // Taken before the look, so a fetch during it is not missed.
-            var lagChanged = fetcher?.LagChanged;
-            var totalLag = 0L;
-            if (fetcher != null)
-            {
-                for (int p = 0; p < state.PartitionCount; p++)
-                {
-                    totalLag += fetcher.GetLag(new TopicPartition { Topic = topic, Partition = p });
-                }
-            }
-
-            if (totalLag == 0 || lagChanged is null)
+            var changed = lagChanged?.Invoke() ?? Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
+            var behind = await lag(cancellationToken).ConfigureAwait(false);
+            if (behind == 0)
                 break;
 
-            LogWaitingForZeroLag(topic, totalLag);
-            var left = deadline - DateTimeOffset.UtcNow;
+            var left = timeout - TimeProvider.System.GetElapsedTime(start);
             if (left <= TimeSpan.Zero)
-                break;
-
+                return behind;
+            LogWaitingForZeroLag(LogSanitizer.Sanitize(topic), behind);
             try
             {
-                await lagChanged.WaitAsync(left, ct);
+                await changed.WaitAsync(left, cancellationToken).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
-                break;
+                // The last look follows.
             }
         }
 
-        // Stop fetcher for this topic
-        fetcher?.RemoveTopic(topic);
+        if (!await logManager.StopMirroringAsync(topic, cancellationToken).ConfigureAwait(false))
+            return null;
+        LogMirrorTopicPromoted(LogSanitizer.Sanitize(topic));
+        return 0;
+    }
 
-        // Promote: set writable
-        SetTopicWritable(topic);
+    /// <summary>
+    /// Makes a mirror an ordinary topic at once, whatever it is behind: the remote cluster is lost. False where it is
+    /// no mirror.
+    /// </summary>
+    public async Task<bool> FailoverMirrorTopicAsync(string topic, CancellationToken cancellationToken = default)
+    {
+        if (!await logManager.StopMirroringAsync(topic, cancellationToken).ConfigureAwait(false))
+        {
+            LogNoMirror(LogSanitizer.Sanitize(topic));
+            return false;
+        }
 
-        LogMirrorTopicPromoted(topic);
+        LogMirrorTopicFailover(LogSanitizer.Sanitize(topic));
         return true;
     }
 
-    /// <summary>
-    /// Emergency failover: immediately make mirror topic writable.
-    /// Warning: possible data loss if replication was behind.
-    /// </summary>
-    public Task<bool> FailoverMirrorTopicAsync(
-        string topic,
-        GeoReplicaFetcher? fetcher,
-        CancellationToken ct = default)
-    {
-        if (!_mirrorTopics.TryGetValue(topic, out _))
-        {
-            _logger.LogWarning("Topic {Topic} is not a mirror topic", LogSanitizer.Sanitize(topic));
-            return Task.FromResult(false);
-        }
+    /// <summary>Whether the topic is a mirror, which only its link writes to.</summary>
+    public bool IsMirrorTopic(string topic) => logManager.KnownTopic(topic) is { IsMirror: true };
 
-        // Stop fetcher immediately
-        fetcher?.RemoveTopic(topic);
+    /// <summary>The mirror of that name, <c>null</c> where it is none.</summary>
+    public MirrorTopicState? GetMirrorTopicState(string topic)
+        => logManager.KnownTopic(topic) is { IsMirror: true } metadata ? StateOf(metadata) : null;
 
-        // Failover: set writable
-        SetTopicWritable(topic);
+    /// <summary>Every mirror topic.</summary>
+    public IReadOnlyList<MirrorTopicState> GetMirrorTopics()
+        => [.. logManager.KnownTopics().Where(t => t.IsMirror).Select(StateOf)];
 
-        LogMirrorTopicFailover(topic);
-        return Task.FromResult(true);
-    }
+    /// <summary>The mirrors a link fills.</summary>
+    public IReadOnlyList<MirrorTopicState> GetMirrorTopicsForLink(string linkId)
+        => [.. logManager.KnownTopics().Where(t => t.SourceLinkId == linkId).Select(StateOf)];
 
-    /// <summary>
-    /// Check if a topic is a mirror topic.
-    /// </summary>
-    public bool IsMirrorTopic(string topic) => _mirrorTopics.ContainsKey(topic);
+    private static MirrorTopicState StateOf(TopicMetadata topic)
+        => new(topic.Name, topic.SourceLinkId!, topic.SourceTopic!, topic.PartitionCount);
 
-    /// <summary>
-    /// Check if a topic is read-only (mirror topics are read-only until promoted).
-    /// </summary>
-    public bool IsReadOnly(string topic)
-    {
-        if (!_mirrorTopics.TryGetValue(topic, out var state))
-            return false;
-        return state.IsReadOnly;
-    }
-
-    /// <summary>
-    /// Get all mirror topics.
-    /// </summary>
-    public IReadOnlyCollection<MirrorTopicState> GetMirrorTopics() =>
-        _mirrorTopics.Values.ToList().AsReadOnly();
-
-    /// <summary>
-    /// Get mirror topic state.
-    /// </summary>
-    public MirrorTopicState? GetMirrorTopicState(string topic) =>
-        _mirrorTopics.TryGetValue(topic, out var state) ? state : null;
-
-    /// <summary>
-    /// Get mirror topics for a specific link.
-    /// </summary>
-    public List<MirrorTopicState> GetMirrorTopicsForLink(string linkId) =>
-        _mirrorTopics.Values.Where(s => s.LinkId == linkId).ToList();
-
-    private void SetTopicWritable(string topic)
-    {
-        var metadata = _logManager.GetTopicMetadata(topic);
-        if (metadata != null)
-        {
-            metadata.IsMirror = false;
-            metadata.IsReadOnly = false;
-            metadata.SourceLinkId = null;
-        }
-
-        if (_mirrorTopics.TryGetValue(topic, out _))
-        {
-            _mirrorTopics.TryRemove(topic, out _);
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Created mirror topic {Topic} from link {LinkId} with {Partitions} partitions")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Created mirror topic {Topic} of link {LinkId} with {Partitions} partitions")]
     private partial void LogMirrorTopicCreated(string topic, string linkId, int partitions);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Topic {Topic} exists and is no mirror of link {LinkId}, which leaves it alone")]
+    private partial void LogTopicExists(string topic, string linkId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Topic {Topic} is not a mirror topic")]
+    private partial void LogNoMirror(string topic);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Mirror topic {Topic} promoted to writable")]
     private partial void LogMirrorTopicPromoted(string topic);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Mirror topic {Topic} failover completed (possible data loss)")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Mirror topic {Topic} failed over to writable; records it was behind are missing")]
     private partial void LogMirrorTopicFailover(string topic);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Waiting for zero lag on mirror topic {Topic}, current lag: {Lag}")]
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Mirror topic {Topic} is {Lag} records behind; not promoted yet")]
     private partial void LogWaitingForZeroLag(string topic, long lag);
 }

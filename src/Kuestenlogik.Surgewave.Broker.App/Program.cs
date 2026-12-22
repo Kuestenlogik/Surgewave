@@ -139,6 +139,8 @@ GCSettings.LatencyMode = gcLatencyMode switch
 // Bind configuration from appsettings.json
 builder.Services.Configure<BrokerConfig>(
     builder.Configuration.GetSection(BrokerConfig.SectionName));
+builder.Services.PostConfigure<BrokerConfig>(
+    c => BrokerConfigLists.Apply(builder.Configuration.GetSection(BrokerConfig.SectionName), c));
 
 // HttpClient factory — used by OAUTHBEARER JWKS refresh and any future
 // outbound HTTP path. The factory manages handler lifetime so we don't
@@ -237,6 +239,7 @@ otelBuilder.WithMetrics(metrics =>
 {
     metrics
         .AddMeter(BrokerMetrics.MeterName)
+        .AddMeter(Kuestenlogik.Surgewave.Clustering.GeoReplication.GeoReplicationMetrics.MeterName)
         .AddAspNetCoreInstrumentation();
 
     if (telemetryConfig.Prometheus.Enabled)
@@ -441,7 +444,7 @@ builder.Services.AddSingleton<Kuestenlogik.Surgewave.Transport.IPeerTransport>(s
 // that embeds a broker run the same one. This file adds what is this host's own: the storage engines it finds, the
 // transport to the other brokers, the plugins, the HTTP and gRPC endpoints.
 builder.Services.AddSurgewaveBroker(
-    builder.Configuration.GetSection(BrokerConfig.SectionName).Get<BrokerConfig>() ?? new BrokerConfig(),
+    BrokerConfigLists.Read(builder.Configuration.GetSection(BrokerConfig.SectionName)),
     new BrokerComposition
     {
         // A broker passes requests for the Connect worker on to the one that runs it (#282).

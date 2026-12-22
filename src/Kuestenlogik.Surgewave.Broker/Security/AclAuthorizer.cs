@@ -189,12 +189,12 @@ public sealed class AclAuthorizer : IAuthorizer
     }
 
     /// <summary>
-    /// Save ACLs to file
+    /// Save ACLs to file: the one named, or else the one configured. A broker without one keeps them in memory.
     /// </summary>
     public void SaveToFile(string? path = null)
     {
-        var filePath = path ?? _aclFilePath
-            ?? throw new InvalidOperationException("No ACL file path specified");
+        if ((path ?? _aclFilePath) is not { } filePath)
+            return;
 
         var lines = _acls.Select(acl =>
             $"{acl.Principal}|{acl.Host}|{acl.ResourceType}|{acl.PatternType}|{acl.ResourceName}|{acl.Operation}|{acl.Permission}");

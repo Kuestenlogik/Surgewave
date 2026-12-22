@@ -429,22 +429,16 @@ surgewave mirror pause dc1-to-dc2
 surgewave mirror resume dc1-to-dc2
 ```
 
-### Consumer Group Failover
+### Promote and Fail Over
+
+For mirror topics of a [cluster link](../features/cluster-linking.md), not for the replication flows above.
 
 ```bash
-# Preview failover (dry run)
-surgewave mirror failover \
-    --group my-consumer-group \
-    --source dc1 \
-    --target dc2 \
-    --dry-run
+# Writable once the mirror has every record; after 60 seconds it says what is missing
+surgewave mirror promote orders --link west --wait 60
 
-# Execute failover
-surgewave mirror failover \
-    --group my-consumer-group \
-    --source dc1 \
-    --target dc2 \
-    --force
+# Writable at once: the remote cluster is lost
+surgewave mirror failover orders --link west
 ```
 
 ### Delete
@@ -452,6 +446,31 @@ surgewave mirror failover \
 ```bash
 surgewave mirror delete dc1-to-dc2
 ```
+
+---
+
+## Cluster Links
+
+[Cluster links](../features/cluster-linking.md) mirror topics of another cluster at the same offsets (requires
+`Surgewave:GeoReplicationEnabled=true`; endpoint from `--broker-url` / `SURGEWAVE_BROKER_URL`, otherwise port 9093 of the
+bootstrap server).
+
+```bash
+surgewave link create --link-id west --remote west-1:9092 --topic-filter '^orders$'
+surgewave link list
+surgewave link describe --link-id west     # with its mirror topics, their lag and what holds them up
+surgewave link pause --link-id west
+surgewave link resume --link-id west
+surgewave link delete --link-id west
+```
+
+| Option of `create` | Description |
+|--------|-------------|
+| `--topic-filter`, `--exclude` | Regular expression of the topics, and names to leave out |
+| `--topic-prefix` | Prefix of the mirrors' names |
+| `--sync-configs`, `--sync-offsets`, `--sync-acls` | What to take over with the records |
+| `--group-filter` | Regular expression of the groups whose offsets are taken over |
+| `--security-protocol`, `--ssl-ca-location` | `SSL`, and the PEM file at the brokers with the authority to trust |
 
 ---
 

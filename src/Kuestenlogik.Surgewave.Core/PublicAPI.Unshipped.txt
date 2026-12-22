@@ -62,6 +62,9 @@
 *REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.RecordProducer(string! clientId, string! topic) -> void
 *REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.RecordStreamFlow(string! applicationId, System.Collections.Generic.IEnumerable<string!>! sourceTopics, System.Collections.Generic.IEnumerable<string!>! sinkTopics) -> void
 *REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.TopicLineageTracker() -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Models.TopicMetadata.IsMirror.set -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Models.TopicMetadata.IsReadOnly.set -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Models.TopicMetadata.SourceLinkId.set -> void
 *REMOVED*Kuestenlogik.Surgewave.Core.Monitoring.LogManagerWatermarkProvider
 *REMOVED*Kuestenlogik.Surgewave.Core.Monitoring.LogManagerWatermarkProvider.GetHighWatermark(string! topic, int partition) -> long
 *REMOVED*Kuestenlogik.Surgewave.Core.Monitoring.LogManagerWatermarkProvider.GetLogStartOffset(string! topic, int partition) -> long
@@ -99,6 +102,14 @@ Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.Settings.in
 Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.Unknown.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Kuestenlogik.Surgewave.Core.Configuration.KafkaPropertiesTranslation.Unknown.init -> void
 Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress
+Kuestenlogik.Surgewave.Core.Models.MirrorTopicConfig
+Kuestenlogik.Surgewave.Core.Models.ReservedTopicConfigException
+Kuestenlogik.Surgewave.Core.Models.ReservedTopicConfigException.ConfigName.get -> string!
+Kuestenlogik.Surgewave.Core.Models.ReservedTopicConfigException.ReservedTopicConfigException(string! name) -> void
+Kuestenlogik.Surgewave.Core.Models.TopicMetadata.SourceTopic.get -> string?
+Kuestenlogik.Surgewave.Core.Models.TopicReadOnlyException
+Kuestenlogik.Surgewave.Core.Models.TopicReadOnlyException.Topic.get -> string!
+Kuestenlogik.Surgewave.Core.Models.TopicReadOnlyException.TopicReadOnlyException(string! topic) -> void
 Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Headers.get -> System.ReadOnlyMemory<byte>
 Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Key.get -> System.ReadOnlyMemory<byte>
 Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Timestamp.get -> long
@@ -139,8 +150,10 @@ Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes.GetLastStableOffset(Kue
 Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes.IsBatchAborted(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long producerId, long batchBaseOffset) -> bool
 Kuestenlogik.Surgewave.Core.Storage.InvalidPartitionsException
 Kuestenlogik.Surgewave.Core.Storage.InvalidPartitionsException.InvalidPartitionsException(string! message) -> void
+Kuestenlogik.Surgewave.Core.Storage.LogManager.AddMirrorPartitionsAsync(string! topicName, int totalPartitions, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.AddPartitionsAsync(string! topicName, int totalPartitions, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.AppendAtLeaderAsync(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, byte[]! recordBatch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<long>
+Kuestenlogik.Surgewave.Core.Storage.LogManager.CreateMirrorTopicAsync(string! topicName, string! linkId, string! sourceTopic, int partitionCount, short replicationFactor, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? config = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Core.Models.TopicMetadata!>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.CreateTopicLedHereAsync(string! topicName, int partitionCount, System.Collections.Generic.Dictionary<string!, string!>? config = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Core.Models.TopicMetadata!>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.DeleteLocalTopicAsync(string! topicName, System.Guid topicId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.HoldsAnotherTopic(string! topicName, System.Guid topicId) -> bool
@@ -154,6 +167,7 @@ Kuestenlogik.Surgewave.Core.Storage.LogManager.MaxMessageBytes.init -> void
 Kuestenlogik.Surgewave.Core.Storage.LogManager.MaxMessageBytesOf(Kuestenlogik.Surgewave.Core.Models.TopicMetadata? topic) -> long
 Kuestenlogik.Surgewave.Core.Storage.LogManager.RefusalForSize(string! topic, long payloadBytes) -> string?
 Kuestenlogik.Surgewave.Core.Storage.LogManager.RouteAppends(Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders! leaders) -> void
+Kuestenlogik.Surgewave.Core.Storage.LogManager.StopMirroringAsync(string! topicName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.ValidateNewPartitionsAsync(string! topicName, int totalPartitions, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.ValidateNewTopicAsync(string! topicName, short replicationFactor, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Core.Storage.LogRecords
@@ -202,6 +216,7 @@ Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
 Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.Appended = 0 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
 Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.InvalidRecord = 3 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
 Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.NotLeader = 2 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.ReadOnlyTopic = 6 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
 Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.TooLarge = 4 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
 Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.UnknownPartition = 5 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
 Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.UnknownTopic = 1 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
@@ -289,6 +304,9 @@ Kuestenlogik.Surgewave.Core.Storage.UnknownTopicException.TopicName.get -> strin
 Kuestenlogik.Surgewave.Core.Storage.UnknownTopicException.UnknownTopicException(string! topicName) -> void
 Kuestenlogik.Surgewave.Core.Util.KeyPartition
 const Kuestenlogik.Surgewave.Core.Configuration.ClientListener.BrokerIdPlaceholder = "{id}" -> string!
+const Kuestenlogik.Surgewave.Core.Models.MirrorTopicConfig.Link = "surgewave.mirror.link" -> string!
+const Kuestenlogik.Surgewave.Core.Models.MirrorTopicConfig.Prefix = "surgewave.mirror." -> string!
+const Kuestenlogik.Surgewave.Core.Models.MirrorTopicConfig.Source = "surgewave.mirror.source" -> string!
 const Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys.Refusal = "Compacted topic cannot accept message without key" -> string!
 const Kuestenlogik.Surgewave.Core.Storage.MessageSizeLimit.Default = 1048588 -> int
 const Kuestenlogik.Surgewave.Core.Storage.ProducedBatchValidator.MaxRecordErrors = 3 -> int
@@ -314,6 +332,8 @@ static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.EndPoint(string
 static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.Listener(string? bindAddress, int port) -> System.Net.Sockets.TcpListener!
 static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.OfClientListener(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> string!
 static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.Resolve(string? bindAddress, string! host, bool dualMode) -> System.Net.IPAddress!
+static Kuestenlogik.Surgewave.Core.Models.MirrorTopicConfig.IsReserved(string! name) -> bool
+static Kuestenlogik.Surgewave.Core.Models.TopicReadOnlyException.RefusalFor(string! topic) -> string!
 static Kuestenlogik.Surgewave.Core.Storage.CommittedRead.operator !=(Kuestenlogik.Surgewave.Core.Storage.CommittedRead left, Kuestenlogik.Surgewave.Core.Storage.CommittedRead right) -> bool
 static Kuestenlogik.Surgewave.Core.Storage.CommittedRead.operator ==(Kuestenlogik.Surgewave.Core.Storage.CommittedRead left, Kuestenlogik.Surgewave.Core.Storage.CommittedRead right) -> bool
 static Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys.AreRequiredBy(Kuestenlogik.Surgewave.Core.Models.TopicMetadata? topic) -> bool

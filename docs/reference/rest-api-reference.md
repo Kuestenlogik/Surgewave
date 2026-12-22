@@ -426,31 +426,21 @@ Requires `Surgewave:Wasm:Enabled=true`.
 
 ---
 
-## Cluster Linking & Geo-Replication
+## Cluster Linking
+
+See [Cluster Linking](../features/cluster-linking.md#rest-api).
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/cluster-links` | Create cluster link |
 | `GET` | `/api/cluster-links` | List cluster links |
-| `GET` | `/api/cluster-links/{id}` | Get cluster link |
-| `PUT` | `/api/cluster-links/{id}/pause` | Pause cluster link |
-| `PUT` | `/api/cluster-links/{id}/resume` | Resume cluster link |
-| `DELETE` | `/api/cluster-links/{id}` | Delete cluster link |
-| `POST` | `/api/cluster-links/{id}/mirrors` | Add mirror topic |
-| `GET` | `/api/cluster-links/{id}/mirrors` | List mirror topics |
-| `GET` | `/api/mirrors` | List all mirrors |
-| `GET` | `/api/mirrors/{topic}` | Get mirror details |
-| `POST` | `/api/mirrors/{topic}/stop` | Stop mirroring |
-| `POST` | `/api/mirrors/{topic}/promote` | Promote mirror to primary |
-| `GET` | `/api/mirrors/{topic}/lag` | Get mirror lag |
-| `GET` | `/api/replication/status` | Geo-replication status |
-| `GET` | `/api/replication/clusters` | List remote clusters |
-| `POST` | `/api/replication/clusters` | Add remote cluster |
-| `DELETE` | `/api/replication/clusters/{id}` | Remove remote cluster |
-| `GET` | `/api/replication/rules` | List replication rules |
-| `POST` | `/api/replication/rules` | Add replication rule |
-| `GET` | `/api/replication/metrics` | Replication metrics |
-| `GET` | `/api/replication/conflicts` | List replication conflicts |
+| `POST` | `/api/cluster-links` | Create cluster link |
+| `GET` | `/api/cluster-links/{linkId}` | Get cluster link |
+| `DELETE` | `/api/cluster-links/{linkId}` | Delete cluster link |
+| `POST` | `/api/cluster-links/{linkId}/pause` | Pause cluster link |
+| `POST` | `/api/cluster-links/{linkId}/resume` | Resume cluster link |
+| `GET` | `/api/cluster-links/{linkId}/mirror-topics` | List mirror topics with the lag of each partition |
+| `POST` | `/api/cluster-links/{linkId}/mirror-topics/{topic}/promote` | Make a mirror writable once it has every record |
+| `POST` | `/api/cluster-links/{linkId}/mirror-topics/{topic}/failover` | Make a mirror writable at once |
 
 ---
 

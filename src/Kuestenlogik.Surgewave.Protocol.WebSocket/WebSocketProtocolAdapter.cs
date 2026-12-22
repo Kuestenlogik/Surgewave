@@ -159,6 +159,7 @@ public sealed class WebSocketProtocolAdapter
         PayloadProduceStatus.NotLeader => "not_leader",
         PayloadProduceStatus.InvalidRecord => "invalid_record",
         PayloadProduceStatus.TooLarge => "message_too_large",
+        PayloadProduceStatus.ReadOnlyTopic => "read_only_topic",
         _ => "internal_error",
     };
 

@@ -8,26 +8,23 @@ namespace Kuestenlogik.Surgewave.Clustering.GeoReplication;
 /// </summary>
 public sealed class GeoReplicationMetrics : IDisposable
 {
+    /// <summary>The name of the meter.</summary>
+    public const string MeterName = "Kuestenlogik.Surgewave.GeoReplication";
+
     private readonly Meter _meter;
     private readonly Histogram<long> _lagMessages;
-    private readonly Histogram<double> _lagMs;
     private readonly Counter<long> _bytesTotal;
     private readonly Counter<long> _fetchRate;
     private readonly Counter<long> _errorsTotal;
 
     public GeoReplicationMetrics()
     {
-        _meter = new Meter("Kuestenlogik.Surgewave.GeoReplication", "1.0.0");
+        _meter = new Meter(MeterName, "1.0.0");
 
         _lagMessages = _meter.CreateHistogram<long>(
             "surgewave_geo_replication_lag_messages",
             "messages",
             "Replication lag in messages per partition");
-
-        _lagMs = _meter.CreateHistogram<double>(
-            "surgewave_geo_replication_lag_ms",
-            "ms",
-            "Replication lag in milliseconds per partition");
 
         _bytesTotal = _meter.CreateCounter<long>(
             "surgewave_geo_replication_bytes_total",
@@ -48,14 +45,6 @@ public sealed class GeoReplicationMetrics : IDisposable
     public void RecordLagMessages(string linkId, string topic, int partition, long lag)
     {
         _lagMessages.Record(lag,
-            new KeyValuePair<string, object?>("link", linkId),
-            new KeyValuePair<string, object?>("topic", topic),
-            new KeyValuePair<string, object?>("partition", partition));
-    }
-
-    public void RecordLagMs(string linkId, string topic, int partition, double lagMs)
-    {
-        _lagMs.Record(lagMs,
             new KeyValuePair<string, object?>("link", linkId),
             new KeyValuePair<string, object?>("topic", topic),
             new KeyValuePair<string, object?>("partition", partition));
