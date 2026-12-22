@@ -303,6 +303,20 @@ of a broker are part of its registration in the metadata log. See
 - The native protocol's coordinator lookup named the coordinator's id with the address of the broker asked. It names
   the coordinator's own.
 
+### A native client reaches the whole cluster through one broker (#282)
+
+A native client sent everything to the broker it was connected to. For a partition that another
+broker led, a produce failed with `NotLeader`. A fetch was worse off: a broker that hosted another
+partition of the topic opened an empty log for the one it had no replica of, and answered from it,
+with no records and end offset 0. The operations of a consumer group failed on every broker but
+the group's coordinator.
+
+The client now asks who leads the partition or coordinates the group, connects there and sends the
+request again; later requests go there at once. A broker answers `NotLeader` to a fetch of a
+partition it has no replica of, and to a question for the offsets of any partition it does not
+lead. Transactions and streaming subscriptions are not sent on. See
+[the .NET client](../clients/dotnet.md#clients-of-a-cluster).
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
