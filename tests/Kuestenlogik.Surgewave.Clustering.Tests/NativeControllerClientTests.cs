@@ -139,6 +139,22 @@ public class NativeControllerClientTests : IAsyncLifetime
         Assert.Empty(_receiverTopicCreator.Grown);
     }
 
+    // A topic's deletion is the controller's to write: a broker asked for it hands it on, with the id of the topic it
+    // means, so a topic created since under the same name is not deleted.
+    [Theory]
+    [InlineData(true, TopicCreationAnswer.Created)]
+    [InlineData(false, TopicCreationAnswer.NotController)]
+    public async Task RequestDeleteTopic_TheControllerIsAskedForTheTopicWithItsId(bool isController, TopicCreationAnswer answer)
+    {
+        _senderState.ControllerId = 2;
+        _receiverTopicCreator.IsController = isController;
+        var id = Guid.NewGuid();
+
+        Assert.Equal(answer, await _client.RequestDeleteTopicAsync("orders", id, _cts.Token));
+
+        Assert.Equal(isController ? [("orders", id)] : [], _receiverTopicCreator.Deleted);
+    }
+
     // #297 — an election is the controller's to hold: a broker asked for one hands the request on and gets the
     // controller's own answer back, not only whether it did.
     [Theory]
@@ -225,6 +241,14 @@ public class NativeControllerClientTests : IAsyncLifetime
             IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)
         {
             Created.Add((topic, partitionCount, replicationFactor, config, replicaAssignment));
+            return Task.FromResult(true);
+        }
+
+        public List<(string Topic, Guid TopicId)> Deleted { get; } = [];
+
+        public Task<bool> DeleteTopicAsync(string topic, Guid topicId, CancellationToken ct)
+        {
+            Deleted.Add((topic, topicId));
             return Task.FromResult(true);
         }
 

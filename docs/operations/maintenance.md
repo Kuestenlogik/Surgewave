@@ -105,6 +105,13 @@ surgewave topics alter-config my-topic --delete retention.ms
 surgewave topics delete old-topic
 ```
 
+In a cluster any broker takes the request. The controller writes the deletion to the metadata log, and every broker
+deletes its replicas and their files when it applies it; one that is down does so when it starts again. The data
+cannot be brought back. The name is free at once: a topic created under it is a new, empty one.
+
+Each topic's directory holds a file `topic.id` with the id of the topic its data belongs to. Do not copy it to another
+topic's directory: a broker does not serve data that belongs to another topic of the same name.
+
 ## Consumer Group Maintenance
 
 ### Delete Inactive Groups

@@ -204,6 +204,10 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
             ct);
 
     /// <inheritdoc />
+    public Task<TopicCreationAnswer> RequestDeleteTopicAsync(string topic, Guid topicId, CancellationToken ct = default)
+        => AskControllerAsync(SurgewaveOpCode.InterBrokerDeleteTopic, new DeleteTopicPayload(topic, topicId), ct);
+
+    /// <inheritdoc />
     public Task<ClusterRpcStatus> RequestElectLeaderAsync(TopicPartition tp, bool unclean, CancellationToken ct = default)
         => AskControllerForStatusAsync(
             SurgewaveOpCode.InterBrokerElectLeader, new ElectLeaderPayload(tp.Topic, tp.Partition, unclean), ct);

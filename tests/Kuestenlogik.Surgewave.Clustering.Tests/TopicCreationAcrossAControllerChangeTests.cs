@@ -317,6 +317,9 @@ public sealed class TopicCreationAcrossAControllerChangeTests : IAsyncDisposable
         /// <summary>Completes when the answer to the <paramref name="nth"/> request, counted from 1, was given.</summary>
         public Task Answered(int nth) => _answered[nth - 1].Task;
 
+        public Task<TopicCreationAnswer> RequestDeleteTopicAsync(string topic, Guid topicId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<TopicCreationAnswer> RequestCreatePartitionsAsync(
             string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct = default)
             => throw new NotSupportedException();

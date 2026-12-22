@@ -45,6 +45,12 @@ public interface IClusterTopicCreator
         string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct);
 
     /// <summary>
+    /// Deletes the topic with this id from the cluster. True when it is in the metadata log no more, false when no
+    /// controller did it now; asking again may.
+    /// </summary>
+    Task<bool> DeleteTopicAsync(string topic, Guid topicId, CancellationToken ct);
+
+    /// <summary>
     /// Whether this broker is currently the controller and can create topics.
     /// </summary>
     bool IsController { get; }
@@ -1110,26 +1116,36 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         IReadOnlyList<IReadOnlyList<int>>? replicaAssignment,
         CancellationToken ct)
     {
+        // Only the controller writes the topic to the metadata log; any other broker asks it to (#207). It used to be
+        // refused here, and the handlers then created the topic on their own broker alone.
+        return await ThroughTheControllerAsync(
+            "CreateTopic", topic,
+            () => CreateTopicInTurnAsync(topic, partitionCount, replicationFactor, config, replicaAssignment, ct),
+            requester => requester.RequestCreateTopicAsync(topic, partitionCount, replicationFactor, config, replicaAssignment, ct),
+            ct);
+    }
+
+    // A change of a topic: one at a time on the controller, handed to it from any other broker, and asked again of the
+    // next controller where the office changes hands on the way.
+    private async Task<bool> ThroughTheControllerAsync(
+        string change, string topic, Func<Task<bool>> here, Func<ITopicCreationRequester, Task<TopicCreationAnswer>> there, CancellationToken ct)
+    {
         while (true)
         {
             var asked = FollowedLeadership();
             TopicCreationAnswer answer;
             if (_isController)
             {
-                answer = await CreateTopicViaRaftAsync(topic, partitionCount, replicationFactor, config, replicaAssignment, ct)
-                    ? TopicCreationAnswer.Created
-                    : TopicCreationAnswer.NotCreated;
+                answer = await _topicCreation.RunAsync(here) ? TopicCreationAnswer.Created : TopicCreationAnswer.NotCreated;
             }
             else if (_topicCreationRequester is null)
             {
-                // Only the controller writes the topic to the metadata log; any other broker asks it to (#207). It
-                // used to be refused here, and the handlers then created the topic on their own broker alone.
-                LogNotController("CreateTopic");
+                LogNotController(change);
                 return false;
             }
             else
             {
-                answer = await _topicCreationRequester.RequestCreateTopicAsync(topic, partitionCount, replicationFactor, config, replicaAssignment, ct);
+                answer = await there(_topicCreationRequester);
             }
 
             if (answer == TopicCreationAnswer.Created)
@@ -1141,25 +1157,6 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             if (!await NextLeaderAsync(asked, ct))
                 return false;
         }
-    }
-
-    /// <summary>
-    /// Create topic via Raft consensus - proposes to Raft log and waits for commit.
-    /// </summary>
-    /// <remarks>
-    /// One entry carries the topic and the replicas of every partition (#217): it commits whole, or a controller that
-    /// lost its leadership on the way leaves no trace of the topic, and the client's retry creates it.
-    /// </remarks>
-    private async Task<bool> CreateTopicViaRaftAsync(
-        string topic,
-        int partitionCount,
-        short replicationFactor,
-        Dictionary<string, string>? config,
-        IReadOnlyList<IReadOnlyList<int>>? replicaAssignment,
-        CancellationToken ct)
-    {
-        return await _topicCreation.RunAsync(
-            () => CreateTopicInTurnAsync(topic, partitionCount, replicationFactor, config, replicaAssignment, ct));
     }
 
     /// <summary>
@@ -1181,6 +1178,13 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         return [.. replicas.Where(replica => replica == leader || IsEligibleLeader(replica))];
     }
 
+    /// <summary>
+    /// Create topic via Raft consensus - proposes to Raft log and waits for commit.
+    /// </summary>
+    /// <remarks>
+    /// One entry carries the topic and the replicas of every partition (#217): it commits whole, or a controller that
+    /// lost its leadership on the way leaves no trace of the topic, and the client's retry creates it.
+    /// </remarks>
     private async Task<bool> CreateTopicInTurnAsync(
         string topic,
         int partitionCount,
@@ -1454,25 +1458,6 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         return await _raftNode.WaitForCommitOfAsync(index, data, TimeSpan.FromSeconds(5), ct) ? index : -1;
     }
 
-    /// <summary>
-    /// Delete a topic via Raft consensus.
-    /// </summary>
-    public async Task<bool> DeleteTopicViaRaftAsync(string topicName, CancellationToken ct)
-    {
-        if (_raftNode == null || !_raftNode.IsLeader)
-        {
-            return false;
-        }
-
-        var command = new TopicDeletedCommand(topicName);
-        var data = JsonSerializer.SerializeToUtf8Bytes(command, ClusteringJsonContext.Default.TopicDeletedCommand);
-
-        var index = await ProposeAsync(MetadataCommandType.TopicDeleted, data, ct);
-        if (index < 0) return false;
-
-        return await _raftNode.WaitForCommitOfAsync(index, data, TimeSpan.FromSeconds(5), ct);
-    }
-
     /// <inheritdoc />
     public async Task<bool> SetGroupConfigAsync(string groupId, string name, string? value, CancellationToken ct)
     {
@@ -1670,7 +1655,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         // A replica in a failed log directory does not rejoin an ISR while the directory is offline (#162): the leader
         // may still count it until its lag expires, and its report would otherwise put it back. Kafka refuses such an
         // AlterPartition as INELIGIBLE_REPLICA; here the ineligible replica is left out of what is committed.
-        var isr = newIsr.Where(b => !HasOfflineLogDir(b)).ToList();
+        // Nor does a broker a reassignment has taken out since (#249).
+        var replicas = _clusterState.ReplicasOf(tp);
+        var isr = newIsr.Where(b => !HasOfflineLogDir(b) && (replicas.Count == 0 || replicas.Contains(b))).ToList();
         if (isr.Count == 0)
             isr = [.. newIsr];
 

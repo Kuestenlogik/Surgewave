@@ -30,6 +30,21 @@ public sealed class PartitionState
     public List<int> Isr { get; init; } = [];
 
     /// <summary>
+    /// The replicas a reassignment under way brings in (#249): part of <see cref="Replicas"/> already, and the
+    /// reassignment is done once all of them are in sync. Empty without one.
+    /// </summary>
+    public List<int> AddingReplicas { get; init; } = [];
+
+    /// <summary>
+    /// The replicas a reassignment under way takes out (#249): part of <see cref="Replicas"/> until it is done.
+    /// </summary>
+    public List<int> RemovingReplicas { get; init; } = [];
+
+    /// <summary>Whether the partition's replicas are being moved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsReassigning => AddingReplicas.Count > 0 || RemovingReplicas.Count > 0;
+
+    /// <summary>
     /// Offline replicas.
     /// </summary>
     public List<int> OfflineReplicas { get; init; } = [];

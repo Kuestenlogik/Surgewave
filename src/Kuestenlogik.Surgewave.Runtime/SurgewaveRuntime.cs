@@ -547,10 +547,10 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         else
         {
             // A broker without a cluster advertises the cluster admin APIs too, so it answers them: nothing is being
-            // reassigned, and there is no controller to elect a leader or move a replica (#240).
+            // reassigned (#240), and it is the leader of every partition and the only broker for a replica (#249).
             _kafkaConnectionHandler?.AddHandler(new ClusterAdminHandler(
                 controller: null, reassignmentManager: null, new ClusterState(),
-                _loggerFactory.CreateLogger<ClusterAdminHandler>()));
+                _loggerFactory.CreateLogger<ClusterAdminHandler>(), _logManager, config.BrokerId));
             await _offsetStore!.StartLocalAsync(cancellationToken);
             await _transactionStateLog!.StartLocalAsync(cancellationToken);
             await _shareStateStore!.StartLocalAsync(cancellationToken);
@@ -957,6 +957,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             var replicaManagerTask = _replicaManager.StartAsync(_cts.Token);
 
             await Task.WhenAll(heartbeatTask, controllerTask, replicaManagerTask);
+            await _reassignmentManager!.StartAsync(_cts.Token);
         }, cancellationToken);
 
         // #60 Inc6b — start the native lifecycle loop once our replication server is up. It idles on

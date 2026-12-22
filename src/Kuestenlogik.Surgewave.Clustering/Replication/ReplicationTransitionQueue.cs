@@ -64,10 +64,38 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
     /// the partition is simply none of its business, which is the common case in a cluster
     /// of any size and must not cost a queue entry per broker per change.
     /// </remarks>
-    public void EnqueueLeadershipChange(TopicPartition partition, int leaderBrokerId, int leaderEpoch, IReadOnlyList<int> replicas)
+    /// <param name="topicId">
+    /// The topic's id: a transition of a topic that is deleted by the time its turn comes is not carried out.
+    /// </param>
+    public void EnqueueLeadershipChange(
+        TopicPartition partition, int leaderBrokerId, int leaderEpoch, IReadOnlyList<int> replicas, Guid topicId = default)
     {
         if (Route(partition, leaderBrokerId, leaderEpoch, replicas, _localBrokerId) is { } transition)
-            _channel.Writer.TryWrite(transition);
+            _channel.Writer.TryWrite(transition with { TopicId = topicId });
+    }
+
+    /// <summary>
+    /// Queues letting go of a deleted topic: its replicas here are stopped and their logs deleted. On every broker,
+    /// also one that is no replica now — it may have been one, and hold data that is to be deleted later.
+    /// </summary>
+    public void EnqueueTopicDeletion(string topic, Guid topicId) =>
+        _channel.Writer.TryWrite(
+            new PendingTransition(new TopicPartition { Topic = topic, Partition = -1 }, -1, 0, TopicId: topicId, TopicDeleted: true));
+
+    /// <summary>
+    /// Queues what a change of a partition's replicas means for this broker (#249): it starts to follow the leader where
+    /// it comes in, and lets the partition go where it is taken out. A broker that is a replica before and after has
+    /// nothing to do — the leader and its epoch are the same.
+    /// </summary>
+    public void EnqueueReplicaChange(
+        TopicPartition partition, int leaderBrokerId, int leaderEpoch, IReadOnlyList<int> before, IReadOnlyList<int> after)
+    {
+        var was = before.Contains(_localBrokerId);
+        var isNow = after.Contains(_localBrokerId);
+        if (isNow && !was)
+            EnqueueLeadershipChange(partition, leaderBrokerId, leaderEpoch, after);
+        else if (was && !isNow)
+            _channel.Writer.TryWrite(new PendingTransition(partition, -1, leaderEpoch, TakenOut: true));
     }
 
     /// <summary>
@@ -136,9 +164,21 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
                     {
                         reached.TrySetResult();
                     }
+                    else if (pending.TopicDeleted)
+                    {
+                        await _replicaManager.LetTopicGoAsync(pending.Partition.Topic, pending.TopicId, ct).ConfigureAwait(false);
+                    }
+                    else if (_replicaManager.IsGone(pending.Partition.Topic, pending.TopicId))
+                    {
+                        // Its deletion is behind it in the queue.
+                    }
                     else if (pending.ConfigOnly)
                     {
                         _replicaManager.ApplyTopicConfig(pending.Partition.Topic);
+                    }
+                    else if (pending.TakenOut)
+                    {
+                        _replicaManager.RetireReplica(pending.Partition);
                     }
                     else if (pending.NoLeader)
                     {
@@ -146,13 +186,13 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
                     }
                     else if (pending.LeaderBrokerId < 0)
                     {
-                        await _replicaManager.BecomeLeaderAsync(pending.Partition, pending.LeaderEpoch, ct)
+                        await _replicaManager.BecomeLeaderAsync(pending.Partition, pending.LeaderEpoch, ct, pending.TopicId)
                             .ConfigureAwait(false);
                     }
                     else
                     {
                         await _replicaManager.BecomeFollowerAsync(
-                            pending.Partition, pending.LeaderBrokerId, pending.LeaderEpoch, ct).ConfigureAwait(false);
+                            pending.Partition, pending.LeaderBrokerId, pending.LeaderEpoch, ct, pending.TopicId).ConfigureAwait(false);
                     }
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -200,7 +240,10 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
     /// <param name="LeaderBrokerId">-1 means "we are the leader"; otherwise the leader to follow.</param>
     /// <param name="Reached">Set on a marker, which is no transition: completed when the worker gets to it.</param>
     /// <param name="NoLeader">The partition has no leader: this broker, a replica, follows nobody.</param>
+    /// <param name="TakenOut">This broker is no replica of the partition any more.</param>
+    /// <param name="TopicId">The id of the partition's topic, empty where it is not known.</param>
+    /// <param name="TopicDeleted">The whole topic is deleted; the partition says only its name.</param>
     internal readonly record struct PendingTransition(
         TopicPartition Partition, int LeaderBrokerId, int LeaderEpoch, bool ConfigOnly = false, TaskCompletionSource? Reached = null,
-        bool NoLeader = false);
+        bool NoLeader = false, bool TakenOut = false, Guid TopicId = default, bool TopicDeleted = false);
 }

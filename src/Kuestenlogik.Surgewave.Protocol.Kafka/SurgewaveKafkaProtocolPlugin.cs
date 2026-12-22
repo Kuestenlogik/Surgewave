@@ -270,12 +270,17 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 sp.GetRequiredService<ILogger<TransactionMarkerReplicator>>()));
 
         // ── The connection handler that owns the Kafka wire loop ─────────────────
-        services.AddSingleton<IConnectionHandler>(sp => new KafkaConnectionHandler(
-            sp.GetServices<IKafkaRequestHandler>(),
-            pipelineDepth,
-            sp.GetService<IBrokerMetrics>(),
-            sp.GetRequiredService<ILogger<KafkaConnectionHandler>>(),
-            sp.GetService<ILogger<RequestDispatcher>>()));
+        services.AddSingleton<IConnectionHandler>(sp =>
+        {
+            var handler = new KafkaConnectionHandler(
+                sp.GetServices<IKafkaRequestHandler>(),
+                pipelineDepth,
+                sp.GetService<IBrokerMetrics>(),
+                sp.GetRequiredService<ILogger<KafkaConnectionHandler>>(),
+                sp.GetService<ILogger<RequestDispatcher>>());
+            handler.WarnAboutUnservedApis();
+            return handler;
+        });
     }
 
     /// <summary>

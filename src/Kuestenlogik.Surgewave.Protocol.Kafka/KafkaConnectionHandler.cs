@@ -58,6 +58,17 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
     /// <summary>Whether a handler is registered for the API.</summary>
     public bool HasHandler(ApiKey apiKey) => _dispatcher.HasHandler(apiKey);
 
+    /// <summary>The APIs ApiVersions offers that no handler serves: none, in a broker that is put together right (#249).</summary>
+    public IReadOnlyList<ApiKey> OfferedWithoutHandler()
+        => [.. ProtocolVersions.Advertised.Select(range => range.ApiKey).Where(api => !HasHandler(api))];
+
+    /// <summary>Says in the log which APIs are offered and not served. For a host, once every handler is there.</summary>
+    public void WarnAboutUnservedApis()
+    {
+        if (OfferedWithoutHandler() is { Count: > 0 } apis)
+            Log.OfferedWithoutHandler(_logger, string.Join(", ", apis));
+    }
+
     public Task HandleConnectionAsync(
         Stream stream,
         ReadOnlyMemory<byte> magic,
@@ -284,6 +295,11 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
+            }
+            catch (UnansweredApiException ex)
+            {
+                _logger.LogWarning("{Refusal}, from {Endpoint}; closing the connection", ex.Message, endpoint);
+                return;
             }
             catch (Exception ex)
             {
