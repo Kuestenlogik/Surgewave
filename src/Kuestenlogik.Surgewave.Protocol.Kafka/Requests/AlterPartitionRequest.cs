@@ -4,6 +4,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// Kafka AlterPartition request (API Key 56, v0-3).
 /// Used by brokers to notify the controller about partition changes.
 /// </summary>
+/// <remarks>
+/// Versions 2 and 3 are Kafka's. Versions 0 and 1, which Kafka 4.0 removed, are laid out as Surgewave's brokers before
+/// the native inter-broker protocol (v0.4.0) write and read them, with a leader recovery state of four bytes (#327).
+/// </remarks>
 public sealed class AlterPartitionRequest : KafkaRequest
 {
     /// <summary>The ID of the requesting broker.</summary>
@@ -39,7 +43,7 @@ public sealed class AlterPartitionRequest : KafkaRequest
         public List<int>? NewIsr { get; init; }
 
         /// <summary>The expected epoch of the ISR (v0-2).</summary>
-        public int LeaderRecoveryState { get; init; }
+        public sbyte LeaderRecoveryState { get; init; }
 
         /// <summary>The partition epoch (v0-2).</summary>
         public int PartitionEpoch { get; init; }
@@ -108,7 +112,15 @@ public sealed class AlterPartitionRequest : KafkaRequest
                     }
                 }
 
-                writer.WriteInt32(partition.LeaderRecoveryState);
+                if (ApiVersion >= 2)
+                {
+                    writer.WriteInt8(partition.LeaderRecoveryState);
+                }
+                else
+                {
+                    writer.WriteInt32(partition.LeaderRecoveryState);
+                }
+
                 writer.WriteInt32(partition.PartitionEpoch);
                 writer.WriteVarInt(0); // Partition tagged fields
             }
@@ -179,7 +191,7 @@ public sealed class AlterPartitionRequest : KafkaRequest
                     }
                 }
 
-                var leaderRecoveryState = reader.ReadInt32();
+                var leaderRecoveryState = apiVersion >= 2 ? reader.ReadInt8() : (sbyte)reader.ReadInt32();
                 var partitionEpoch = reader.ReadInt32();
                 reader.SkipTaggedFields();
 
@@ -259,26 +271,14 @@ public sealed class AlterPartitionResponse : KafkaResponse
         /// <summary>The leader epoch.</summary>
         public int LeaderEpoch { get; init; }
 
-        /// <summary>The ISR (v0-2).</summary>
+        /// <summary>The ISR.</summary>
         public List<int>? Isr { get; init; }
 
-        /// <summary>The ISR with epochs (v3+).</summary>
-        public List<BrokerState>? IsrWithEpochs { get; init; }
-
         /// <summary>The leader recovery state (1 = recovering, 0 = recovered).</summary>
-        public int LeaderRecoveryState { get; init; }
+        public sbyte LeaderRecoveryState { get; init; }
 
         /// <summary>The current epoch of the partition.</summary>
         public int PartitionEpoch { get; init; }
-    }
-
-    public sealed class BrokerState
-    {
-        /// <summary>The ID of the broker.</summary>
-        public int BrokerId { get; init; }
-
-        /// <summary>The epoch of the broker.</summary>
-        public long BrokerEpoch { get; init; } = -1;
     }
 
     public override void WriteTo(KafkaProtocolWriter writer)
@@ -309,32 +309,21 @@ public sealed class AlterPartitionResponse : KafkaResponse
                 writer.WriteInt32(partition.LeaderId);
                 writer.WriteInt32(partition.LeaderEpoch);
 
-                if (ApiVersion >= 3)
+                writer.WriteVarInt((partition.Isr?.Count ?? 0) + 1);
+                foreach (var replica in partition.Isr ?? [])
                 {
-                    writer.WriteVarInt((partition.IsrWithEpochs?.Count ?? 0) + 1);
-                    if (partition.IsrWithEpochs != null)
-                    {
-                        foreach (var broker in partition.IsrWithEpochs)
-                        {
-                            writer.WriteInt32(broker.BrokerId);
-                            writer.WriteInt64(broker.BrokerEpoch);
-                            writer.WriteVarInt(0); // Broker state tagged fields
-                        }
-                    }
+                    writer.WriteInt32(replica);
+                }
+
+                if (ApiVersion >= 2)
+                {
+                    writer.WriteInt8(partition.LeaderRecoveryState);
                 }
                 else
                 {
-                    writer.WriteVarInt((partition.Isr?.Count ?? 0) + 1);
-                    if (partition.Isr != null)
-                    {
-                        foreach (var replica in partition.Isr)
-                        {
-                            writer.WriteInt32(replica);
-                        }
-                    }
+                    writer.WriteInt32(partition.LeaderRecoveryState);
                 }
 
-                writer.WriteInt32(partition.LeaderRecoveryState);
                 writer.WriteInt32(partition.PartitionEpoch);
                 writer.WriteVarInt(0); // Partition tagged fields
             }
@@ -379,37 +368,14 @@ public sealed class AlterPartitionResponse : KafkaResponse
                 var leaderId = reader.ReadInt32();
                 var leaderEpoch = reader.ReadInt32();
 
-                List<int>? isr = null;
-                List<BrokerState>? isrWithEpochs = null;
-
-                if (apiVersion >= 3)
+                var isrCount = reader.ReadVarInt() - 1;
+                var isr = new List<int>(isrCount);
+                for (int k = 0; k < isrCount; k++)
                 {
-                    var brokerCount = reader.ReadVarInt() - 1;
-                    isrWithEpochs = new List<BrokerState>(brokerCount);
-                    for (int k = 0; k < brokerCount; k++)
-                    {
-                        var bId = reader.ReadInt32();
-                        var bEpoch = reader.ReadInt64();
-                        reader.SkipTaggedFields();
-
-                        isrWithEpochs.Add(new BrokerState
-                        {
-                            BrokerId = bId,
-                            BrokerEpoch = bEpoch
-                        });
-                    }
-                }
-                else
-                {
-                    var isrCount = reader.ReadVarInt() - 1;
-                    isr = new List<int>(isrCount);
-                    for (int k = 0; k < isrCount; k++)
-                    {
-                        isr.Add(reader.ReadInt32());
-                    }
+                    isr.Add(reader.ReadInt32());
                 }
 
-                var leaderRecoveryState = reader.ReadInt32();
+                var leaderRecoveryState = apiVersion >= 2 ? reader.ReadInt8() : (sbyte)reader.ReadInt32();
                 var partitionEpoch = reader.ReadInt32();
                 reader.SkipTaggedFields();
 
@@ -420,7 +386,6 @@ public sealed class AlterPartitionResponse : KafkaResponse
                     LeaderId = leaderId,
                     LeaderEpoch = leaderEpoch,
                     Isr = isr,
-                    IsrWithEpochs = isrWithEpochs,
                     LeaderRecoveryState = leaderRecoveryState,
                     PartitionEpoch = partitionEpoch
                 });

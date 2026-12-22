@@ -151,7 +151,7 @@ public sealed class DescribeQuorumTests
         await using var raftNode = new RaftNode(
             NullLogger<RaftNode>.Instance, clusteringConfig, persistence, new IdleTransport(), new NoOpStateMachine());
 
-        var handler = new RaftApiHandler(config, raftNode, persistence, clusterState, NullLogger<RaftApiHandler>.Instance);
+        var handler = new RaftApiHandler(config, raftNode, clusterState, NullLogger<RaftApiHandler>.Instance);
         handler.SetQuorumDescriber(describer);
 
         var request = new DescribeQuorumRequest

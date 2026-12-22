@@ -1,11 +1,16 @@
 namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 
 /// <summary>
-/// Kafka WriteTxnMarkers request (API Key 27, v0-1).
+/// Kafka WriteTxnMarkers request (API Key 27, v0-2).
 /// Used by the transaction coordinator to write transaction markers
 /// (COMMIT or ABORT) to multiple partitions atomically.
 /// This is an internal broker-to-broker API.
 /// </summary>
+/// <remarks>
+/// Version 2 is Kafka's. Version 1 is not: it carries the coordinator epoch before the transaction result, where Kafka
+/// has it after the topics. That is what Surgewave's brokers before the native inter-broker protocol (v0.4.0) write and
+/// read, and a cluster with one of them speaks it, so it stays as it is (#327).
+/// </remarks>
 public sealed class WriteTxnMarkersRequest : KafkaRequest
 {
     /// <summary>The transaction markers to be written.</summary>
@@ -30,9 +35,12 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
 
         /// <summary>
         /// Epoch associated with the transaction state partition hosted by
-        /// this transaction coordinator (v1+).
+        /// this transaction coordinator.
         /// </summary>
         public int CoordinatorEpoch { get; init; }
+
+        /// <summary>The transaction version of the marker (v2+, KIP-1228): 2 for KIP-890's, 0 or 1 before it.</summary>
+        public sbyte TransactionVersion { get; init; }
     }
 
     public sealed class TopicPartition
@@ -65,8 +73,7 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
             writer.WriteInt64(marker.ProducerId);
             writer.WriteInt16(marker.ProducerEpoch);
 
-            // v1+: CoordinatorEpoch
-            if (ApiVersion >= 1)
+            if (ApiVersion == 1)
             {
                 writer.WriteInt32(marker.CoordinatorEpoch);
             }
@@ -107,6 +114,12 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
                 }
             }
 
+            if (ApiVersion >= 2)
+            {
+                writer.WriteInt32(marker.CoordinatorEpoch);
+                writer.WriteInt8(marker.TransactionVersion);
+            }
+
             if (isFlexible)
             {
                 writer.WriteVarInt(0); // Marker tagged fields
@@ -130,7 +143,7 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
         {
             var producerId = reader.ReadInt64();
             var producerEpoch = reader.ReadInt16();
-            var coordinatorEpoch = apiVersion >= 1 ? reader.ReadInt32() : 0;
+            var coordinatorEpoch = apiVersion == 1 ? reader.ReadInt32() : 0;
             var transactionResult = reader.ReadBoolean();
 
             var topicCount = isFlexible ? reader.ReadVarInt() - 1 : reader.ReadInt32();
@@ -159,6 +172,13 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
                 });
             }
 
+            sbyte transactionVersion = 0;
+            if (apiVersion >= 2)
+            {
+                coordinatorEpoch = reader.ReadInt32();
+                transactionVersion = reader.ReadInt8();
+            }
+
             if (isFlexible)
             {
                 reader.SkipTaggedFields();
@@ -169,6 +189,7 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
                 ProducerId = producerId,
                 ProducerEpoch = producerEpoch,
                 CoordinatorEpoch = coordinatorEpoch,
+                TransactionVersion = transactionVersion,
                 TransactionResult = transactionResult,
                 Topics = topics
             });
@@ -191,7 +212,7 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
 }
 
 /// <summary>
-/// Kafka WriteTxnMarkers response (API Key 27, v0-1).
+/// Kafka WriteTxnMarkers response (API Key 27, v0-2).
 /// </summary>
 public sealed class WriteTxnMarkersResponse : KafkaResponse
 {

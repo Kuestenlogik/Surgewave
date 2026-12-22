@@ -337,7 +337,6 @@ public sealed class AlterPartitionWireRoundTripTests
         Assert.Equal(ErrorCode.None, parsed.ErrorCode);
         Assert.Equal("orders", parsed.Topics[0].TopicName);
         Assert.Equal(new[] { 1, 2, 3 }, parsed.Topics[0].Partitions[0].Isr);
-        Assert.Null(parsed.Topics[0].Partitions[0].IsrWithEpochs);
     }
 
     [Fact]
@@ -380,7 +379,7 @@ public sealed class AlterPartitionWireRoundTripTests
     }
 
     [Fact]
-    public void Response_V3_IsrWithEpochs_RoundTrips()
+    public void Response_V3_Isr_RoundTrips()
     {
         var original = new AlterPartitionResponse
         {
@@ -401,11 +400,7 @@ public sealed class AlterPartitionWireRoundTripTests
                             ErrorCode = ErrorCode.None,
                             LeaderId = 1,
                             LeaderEpoch = 6,
-                            IsrWithEpochs =
-                            [
-                                new AlterPartitionResponse.BrokerState { BrokerId = 1, BrokerEpoch = 17 },
-                                new AlterPartitionResponse.BrokerState { BrokerId = 2, BrokerEpoch = 23 },
-                            ],
+                            Isr = [1, 2],
                             LeaderRecoveryState = 0,
                             PartitionEpoch = 43, // bumped after controller accepted the change
                         },
@@ -419,10 +414,7 @@ public sealed class AlterPartitionWireRoundTripTests
         var parsed = AlterPartitionResponse.ReadFrom(reader, apiVersion: 3, correlationId: 1);
 
         var p = parsed.Topics[0].Partitions[0];
-        Assert.Null(p.Isr);
-        Assert.NotNull(p.IsrWithEpochs);
-        Assert.Equal(2, p.IsrWithEpochs!.Count);
-        Assert.Equal(23L, p.IsrWithEpochs[1].BrokerEpoch);
+        Assert.Equal([1, 2], p.Isr!);
         Assert.Equal(43, p.PartitionEpoch);
     }
 
@@ -451,7 +443,7 @@ public sealed class AlterPartitionWireRoundTripTests
                             PartitionIndex = 1,
                             ErrorCode = ErrorCode.None,
                             LeaderId = 1, LeaderEpoch = 5,
-                            IsrWithEpochs = [new AlterPartitionResponse.BrokerState { BrokerId = 1, BrokerEpoch = 17 }],
+                            Isr = [1],
                             LeaderRecoveryState = 0, PartitionEpoch = 43,
                         },
                         new AlterPartitionResponse.PartitionData
@@ -459,7 +451,7 @@ public sealed class AlterPartitionWireRoundTripTests
                             PartitionIndex = 99,
                             ErrorCode = ErrorCode.NotController, // closest available to FENCED_LEADER_EPOCH
                             LeaderId = -1, LeaderEpoch = -1,
-                            IsrWithEpochs = [], // empty on error
+                            Isr = [], // empty on error
                             LeaderRecoveryState = 0, PartitionEpoch = -1,
                         },
                     ],
@@ -474,6 +466,6 @@ public sealed class AlterPartitionWireRoundTripTests
         Assert.Equal(2, parsed.Topics[0].Partitions.Count);
         Assert.Equal(ErrorCode.None, parsed.Topics[0].Partitions[0].ErrorCode);
         Assert.Equal(ErrorCode.NotController, parsed.Topics[0].Partitions[1].ErrorCode);
-        Assert.Empty(parsed.Topics[0].Partitions[1].IsrWithEpochs!);
+        Assert.Empty(parsed.Topics[0].Partitions[1].Isr!);
     }
 }

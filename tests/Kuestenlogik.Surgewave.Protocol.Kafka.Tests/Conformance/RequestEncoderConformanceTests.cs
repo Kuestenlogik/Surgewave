@@ -21,14 +21,18 @@ public sealed class RequestEncoderConformanceTests
         .Where(type => type.IsSubclassOf(typeof(KafkaRequest)) && !type.IsAbstract)
         .ToDictionary(type => Enum.Parse<ApiKey>(type.Name[..^"Request".Length]));
 
-    /// <summary>Every advertised (API, version) that Kafka's schema defines.</summary>
+    /// <summary>Every (API, version) the broker takes, advertised or not (#327), that Kafka's schema defines.</summary>
     public static TheoryData<ApiKey, short> EveryAdvertisedVersion()
     {
         var data = new TheoryData<ApiKey, short>();
-        foreach (var api in ApiVersionsResponse.CreateDefault(0, 3).ApiVersions.Where(api => RequestSchemaConformanceTests.HasSchema((ApiKey)api.ApiKey)))
+        foreach (var api in ProtocolVersions.Advertised.Concat(ProtocolVersions.Unadvertised).Where(api => RequestSchemaConformanceTests.HasSchema(api.ApiKey)))
         {
-            for (var version = api.MinVersion; version <= api.MaxVersion; version++)
-                data.Add((ApiKey)api.ApiKey, version);
+            for (var version = api.Min; version <= api.Max; version++)
+            {
+                if (RequestSchemaConformanceTests.SchemaOf(api.ApiKey).ValidVersions.Contains(version)
+                    && !RequestSchemaConformanceTests.IsLaidOutAsOlderBrokersSendIt(api.ApiKey, version))
+                    data.Add(api.ApiKey, version);
+            }
         }
         return data;
     }
