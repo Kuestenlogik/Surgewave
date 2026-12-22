@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Kuestenlogik.Surgewave.Client.Kafka;
 using Kuestenlogik.Surgewave.Client.Security;
 using Kuestenlogik.Surgewave.Core.Models;
@@ -47,6 +48,50 @@ public sealed class KafkaProducer : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        try
+        {
+            return await ProduceAsync(record, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ProduceException ex) when (ex.ErrorCode == ErrorCode.UnknownTopicOrPartition)
+        {
+            // A topic is created by asking for its metadata, where the broker does that, and not by writing to it.
+            if (!await TopicCreatedAsync(record.Topic, record.Partition ?? 0, cancellationToken).ConfigureAwait(false))
+                throw;
+        }
+
+        return await ProduceAsync(record, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Asks for the topic's metadata until the broker has it; false when it does not create the topic.</summary>
+    private async Task<bool> TopicCreatedAsync(string topic, int partition, CancellationToken cancellationToken)
+    {
+        const short metadataVersion = 4; // the first with AllowAutoTopicCreation
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            var request = new MetadataRequest
+            {
+                ApiKey = ApiKey.Metadata,
+                ApiVersion = metadataVersion,
+                CorrelationId = Interlocked.Increment(ref _correlationId),
+                ClientId = _clientId,
+                Topics = [new MetadataRequest.MetadataRequestTopic { Name = topic }],
+                AllowAutoTopicCreation = true
+            };
+            var body = await KafkaWire.RoundTripAsync(_stream, request, nameof(ApiKey.Metadata), cancellationToken).ConfigureAwait(false);
+            var found = MetadataResponse.ReadFrom(body, metadataVersion, request.CorrelationId).Topics.FirstOrDefault();
+            if (found is null || found.ErrorCode is not (ErrorCode.None or ErrorCode.LeaderNotAvailable))
+                return false;
+            if (found.ErrorCode == ErrorCode.None)
+                return found.Partitions.Any(p => p.PartitionIndex == partition);
+            if (Stopwatch.GetElapsedTime(started).TotalMilliseconds > _config.RequestTimeoutMs)
+                return false;
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<RecordMetadata> ProduceAsync(ProducerRecord record, CancellationToken cancellationToken)
+    {
         var request = new ProduceRequest
         {
             ApiKey = ApiKey.Produce,

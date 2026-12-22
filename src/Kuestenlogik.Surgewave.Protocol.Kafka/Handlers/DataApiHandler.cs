@@ -360,6 +360,9 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                 continue;
             }
 
+            // What the cluster knows of the topic: a broker can lead a partition of one whose creation it has not applied.
+            var partitionCount = (topicMetadata ?? _logManager.KnownTopic(topic))?.PartitionCount ?? 0;
+
             foreach (var partitionData in topicData.PartitionData)
             {
                 try
@@ -449,6 +452,22 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                             CurrentLeader = request.ApiVersion >= 10 && LeaderToGoTo(topicPartition, ref leaderEndpoints) is { } leader
                                 ? new ProduceResponse.LeaderInfo { LeaderId = leader.BrokerId, LeaderEpoch = leader.LeaderEpoch }
                                 : null
+                        });
+                        continue;
+                    }
+
+                    // A partition that is not there is not created by writing to it: a client creates a topic with
+                    // CreateTopics or by asking for its metadata. The append brought a log into being that no topic
+                    // had, so its records were acknowledged and every consumer was told the topic does not exist.
+                    if ((uint)partitionData.Index >= (uint)partitionCount
+                        && !((topicMetadata = _logManager.KnownTopic(topic)) is { } grown && (uint)partitionData.Index < (uint)grown.PartitionCount))
+                    {
+                        partitionResponses.Add(new ProduceResponse.PartitionProduceResponse
+                        {
+                            Index = partitionData.Index,
+                            ErrorCode = ErrorCode.UnknownTopicOrPartition,
+                            BaseOffset = -1,
+                            LogAppendTimeMs = -1
                         });
                         continue;
                     }
