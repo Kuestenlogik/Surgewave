@@ -6,6 +6,13 @@ updates:
       interval: "weekly"
       day: "sunday"
     open-pull-requests-limit: 10
+    ignore:
+      # 3.0.5 is packed with the .NET 11 SDK and describes its static web assets in a manifest no 10.0 SDK reads:
+      # its stylesheets and its script drop out of the build without a word (#361,
+      # https://github.com/Blazor-Diagrams/Blazor.Diagrams/issues/592). Lift with the move to SDK 11, or once
+      # upstream ships a package a 10.0 SDK can read. AppStaticAssetTests turns red on such a package.
+      - dependency-name: "Z.Blazor.Diagrams"
+        versions: [">= 3.0.5"]
     groups:
       dotnet:
         patterns:
