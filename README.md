@@ -91,4 +91,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). All contributions require signing a [CLA
 
 ## License
 
-[Apache License 2.0](LICENSE). Free for any use, including commercial. Premium extensions (Surgewave.Ai, Surgewave.Replication, Surgewave.Governance, Surgewave.Functions, Surgewave.Fleet, Surgewave.Edge and Surgewave.Storage.Tiering.* among others) live in separate repositories under the Business Source License 1.1. For commercial licensing of those extensions: [licensing@kuestenlogik.com](mailto:licensing@kuestenlogik.com).
+[Apache License 2.0](LICENSE). Free for any use, including commercial. Premium extensions (Surgewave.Ai, Surgewave.Replication, Surgewave.Governance, Surgewave.Functions, Surgewave.Fleet, Surgewave.Edge and Surgewave.Storage.Tiering.* among others) live in separate repositories under the Business Source License 1.1. For commercial licensing of those extensions: [licensing@kuestenlogik.com](mailto:licensing@kuestenlogik.com). [MODULE_LICENSES.md](MODULE_LICENSES.md) names the licence of every project.
