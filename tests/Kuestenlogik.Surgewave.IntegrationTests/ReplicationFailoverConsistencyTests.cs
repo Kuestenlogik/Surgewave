@@ -3,9 +3,12 @@ using System.Diagnostics.Metrics;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
 using Kuestenlogik.Surgewave.Broker;
+using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
+using Kuestenlogik.Surgewave.Clustering.Raft;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.IntegrationTests.Fixtures;
+using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Runtime;
 using Kuestenlogik.Surgewave.Testing;
 using Microsoft.Extensions.Logging;
@@ -412,44 +415,100 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task ANativeElection_AskedOfTheBrokerThatIsNotTheController_IsHeldByTheController()
+    {
+        // The native ElectLeader answered success and asked nobody (#297).
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var topic = $"issue297-{Guid.NewGuid():N}";
+        var tp = new SwTopicPartition { Topic = topic, Partition = 0 };
+        using var admin = new AdminClientBuilder(
+            new AdminClientConfig { BootstrapServers = _follower!.BootstrapServers }).Build();
+        // The broker asked for the election is neither the controller nor, until it is held, the leader.
+        await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 1, ReplicasAssignments = new() { [0] = [2, 1] } }])
+            .WaitAsync(cancellationToken);
+        Assert.True(await _leader!.WaitForAsync(
+            () => _leader!.ClusterState!.GetIsrSnapshot(tp).Count == 2, SignalDeadline, cancellationToken), "broker 1 never came into sync");
+
+        // The leadership moves to the replica that is not the preferred one, as a failover leaves it.
+        var epoch = _leader!.ClusterState!.GetPartitionState(tp)!.LeaderEpoch;
+        var moved = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            new LeaderChangedCommand(topic, 0, 1, epoch + 1), System.Text.Json.JsonSerializerOptions.Web);
+        var index = await _leader.RaftNode!.ProposeAsync(MetadataCommandType.LeaderChanged, moved, cancellationToken);
+        Assert.True(await _leader.RaftNode.WaitForCommitOfAsync(index, moved, SignalDeadline, cancellationToken));
+
+        Assert.Equal(1, _leader.ClusterState.GetPartitionState(tp)!.LeaderBrokerId);
+
+        await using var client = new SurgewaveNativeClient(_follower.Host, _follower.Port);
+        await client.ConnectAsync(cancellationToken);
+
+        var elected = Assert.Single(await client.Admin.ElectLeaderAsync([(topic, 0)], cancellationToken: cancellationToken));
+        Assert.Equal((SurgewaveErrorCode.None, null), (elected.ErrorCode, elected.ErrorMessage));
+        Assert.Equal(2, _leader.ClusterState.GetPartitionState(tp)!.LeaderBrokerId);
+
+        var again = Assert.Single(await client.Admin.ElectLeaderAsync([(topic, 0)], cancellationToken: cancellationToken));
+        Assert.Equal(SurgewaveErrorCode.ElectionNotNeeded, again.ErrorCode);
+        var unknown = Assert.Single(await client.Admin.ElectLeaderAsync([(topic, 7)], cancellationToken: cancellationToken));
+        Assert.Equal(SurgewaveErrorCode.PartitionNotFound, unknown.ErrorCode);
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task ClusteredCreatePartitions_AreKnownToEveryBrokerAndCanBeProducedTo()
     {
         // CreatePartitions added the partitions to the log manager of the broker asked and to nothing else (#321):
         // the other broker never learned of them, and they had no replicas and no leader.
         var cancellationToken = TestContext.Current.CancellationToken;
         var topic = $"issue321-{Guid.NewGuid():N}";
-        // Asked of the broker that is not the controller: it hands the request on.
         using var admin = new AdminClientBuilder(
             new AdminClientConfig { BootstrapServers = _follower!.BootstrapServers }).Build();
         await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 2 }])
             .WaitAsync(cancellationToken);
+        Assert.True(await _follower.WaitForAsync(
+            () => _follower.ClusterState!.GetTopic(topic) is not null, SignalDeadline, cancellationToken), "broker 2 never learned of the topic");
 
-        await admin.CreatePartitionsAsync([new PartitionsSpecification { Topic = topic, IncreaseTo = 3 }])
+        // Asked of the broker that is not the controller: it hands the request on, and answers once it knows the
+        // partitions itself. On the line after the answer both brokers do.
+        await using var client = new SurgewaveNativeClient(_follower.Host, _follower.Port);
+        await client.ConnectAsync(cancellationToken);
+        await client.Topics.CreatePartitionsAsync(topic, 3, cancellationToken);
+        AssertPartitions(_leader!, topic, 3);
+        AssertPartitions(_follower, topic, 3);
+
+        // Asked of the controller, which is where a Kafka admin client sends it whatever its bootstrap server is. The
+        // controller answers with the entry committed; the other broker applies the metadata log on its own time, as
+        // in Kafka. The test took this for the case above, and failed when that broker was slower than the answer
+        // (#346, #353).
+        await admin.CreatePartitionsAsync([new PartitionsSpecification { Topic = topic, IncreaseTo = 4 }])
             .WaitAsync(cancellationToken);
-
-        // On the line after the answer: both brokers know three partitions, each with both replicas and a leader.
-        foreach (var broker in new[] { _leader!, _follower })
-        {
-            Assert.Equal(3, broker.ClusterState!.GetTopic(topic)!.PartitionCount);
-            for (var p = 0; p < 3; p++)
-            {
-                var state = broker.ClusterState.GetPartitionState(new SwTopicPartition { Topic = topic, Partition = p });
-                Assert.NotNull(state);
-                Assert.Equal(2, state.Replicas.Count);
-                Assert.True(state.LeaderBrokerId > 0, $"partition {p} has no leader on broker {broker.BrokerId}");
-            }
-        }
+        AssertPartitions(_leader!, topic, 4);
+        Assert.True(await _follower.WaitForAsync(
+            () => _follower.ClusterState!.GetTopic(topic)!.PartitionCount == 4, SignalDeadline, cancellationToken),
+            "broker 2 never learned of the fourth partition");
+        AssertPartitions(_follower, topic, 4);
 
         using var producer = new ProducerBuilder<Null, string>(
             new ProducerConfig { BootstrapServers = _leader!.BootstrapServers, Acks = Acks.All }).Build();
         var delivered = await producer.ProduceAsync(
-            new Confluent.Kafka.TopicPartition(topic, new Partition(2)), new Message<Null, string> { Value = "to the new partition" }, cancellationToken);
+            new Confluent.Kafka.TopicPartition(topic, new Partition(3)), new Message<Null, string> { Value = "to the new partition" }, cancellationToken);
         Assert.Equal(PersistenceStatus.Persisted, delivered.Status);
 
         // Not an increase, and asked again: refused as Kafka refuses it.
         var refused = await Assert.ThrowsAsync<CreatePartitionsException>(() => admin.CreatePartitionsAsync(
-            [new PartitionsSpecification { Topic = topic, IncreaseTo = 3 }]).WaitAsync(cancellationToken));
+            [new PartitionsSpecification { Topic = topic, IncreaseTo = 4 }]).WaitAsync(cancellationToken));
         Assert.Equal(Confluent.Kafka.ErrorCode.InvalidPartitions, refused.Results.Single().Error.Code);
+    }
+
+    // The broker knows the topic's partitions, each with both replicas and a leader.
+    private static void AssertPartitions(SurgewaveRuntime broker, string topic, int count)
+    {
+        var known = broker.ClusterState!.GetTopic(topic)!.PartitionCount;
+        Assert.True(known == count, $"broker {broker.BrokerId} knows {known} partitions, not {count}");
+        for (var p = 0; p < count; p++)
+        {
+            var state = broker.ClusterState.GetPartitionState(new SwTopicPartition { Topic = topic, Partition = p });
+            Assert.NotNull(state);
+            Assert.Equal(2, state.Replicas.Count);
+            Assert.True(state.LeaderBrokerId > 0, $"partition {p} has no leader on broker {broker.BrokerId}");
+        }
     }
 
     [Fact(Timeout = 180_000)]
