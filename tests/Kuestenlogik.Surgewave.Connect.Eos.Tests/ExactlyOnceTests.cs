@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Consumer;
@@ -8,6 +9,7 @@ using Kuestenlogik.Surgewave.Connect.Eos;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Runtime;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Kuestenlogik.Surgewave.Connect.Eos.Tests;
@@ -404,6 +406,88 @@ public sealed class ExactlyOnceTests : IAsyncLifetime, IDisposable
         // Cleanup
         await connectWorker.StopConnectorAsync("eos-txn-generator");
         await connectWorker.StopAsync();
+    }
+
+    [Fact]
+    public async Task TransactionalSource_ABatchThatFails_IsInvisibleAndWrittenAgainAsAWhole()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        Assert.NotNull(_surgewave);
+        Assert.NotNull(_nativeClient);
+        await _nativeClient.Topics.CreateAsync("orders", 1, cancellationToken: cancellation);
+        await _nativeClient.Topics.CreateAsync("audit", 1, cancellationToken: cancellation);
+        await using var client = await SurgewaveClient.Create(_surgewave.BootstrapServers).UseSurgewaveProtocol().BuildAsync(cancellation);
+
+        // The audit topic has no partition 1 yet, so the second record cannot be written.
+        var task = new OneBatchTask([Record("orders", 0, "order"), Record("audit", 1, "entry")]);
+        using var runner = new TransactionalSourceTaskRunner(
+            "source", 0, task, new Dictionary<string, string>(),
+            new ConnectWorkerConfig { BootstrapServers = _surgewave.BootstrapServers, DlqRetryBackoffMs = 50 },
+            NullLogger.Instance, client, new ConnectWorkerServices());
+        await runner.StartAsync(cancellation);
+
+        await WaitUntilAsync(async () => (await ReadAsync("orders", 0, IsolationLevel.ReadUncommitted)).Count >= 2);
+        Assert.Empty(await ReadAsync("orders", 0, IsolationLevel.ReadCommitted));
+        Assert.Empty(task.Committed);
+
+        await _nativeClient.Topics.DeleteAsync("audit", cancellation);
+        await _nativeClient.Topics.CreateAsync("audit", 2, cancellationToken: cancellation);
+        await WaitUntilAsync(() => Task.FromResult(task.Committed.Count == 2));
+        await runner.StopAsync();
+
+        Assert.Equal(["order"], await ReadAsync("orders", 0, IsolationLevel.ReadCommitted));
+        Assert.Equal(["entry"], await ReadAsync("audit", 1, IsolationLevel.ReadCommitted));
+
+        static SourceRecord Record(string topic, int partition, string value) => new()
+        {
+            Topic = topic,
+            Partition = partition,
+            SourcePartition = new Dictionary<string, object>(),
+            SourceOffset = new Dictionary<string, object>(),
+            Value = Encoding.UTF8.GetBytes(value),
+        };
+
+        async Task<List<string>> ReadAsync(string topic, int partition, IsolationLevel isolation)
+        {
+            var values = new List<string>();
+            for (var next = 0L; ;)
+            {
+                var result = await _nativeClient.Messaging.ReceiveAsync(topic, partition, next, 1 << 20, 0, isolation, cancellation);
+                values.AddRange(result.Messages.Select(m => m.ValueString));
+                if (result.NextOffset <= next)
+                    return values;
+                next = result.NextOffset;
+            }
+        }
+
+        async Task WaitUntilAsync(Func<Task<bool>> condition)
+        {
+            for (var i = 0; !await condition(); i++)
+            {
+                Assert.True(i < 600, "Not within 30 seconds");
+                await Task.Delay(50, cancellation);
+            }
+        }
+    }
+
+    private sealed class OneBatchTask(IReadOnlyList<SourceRecord> batch) : SourceTask
+    {
+        private bool _done;
+
+        public override string Version => "1.0.0";
+        public ConcurrentQueue<RecordMetadata> Committed { get; } = [];
+
+        public override void Start(IDictionary<string, string> config) { }
+        public override void Stop() { }
+
+        public override Task<IReadOnlyList<SourceRecord>> PollAsync(CancellationToken cancellationToken)
+        {
+            var records = _done ? [] : batch;
+            _done = true;
+            return Task.FromResult(records);
+        }
+
+        public override void CommitRecord(SourceRecord record, RecordMetadata metadata) => Committed.Enqueue(metadata);
     }
 
     [Fact]

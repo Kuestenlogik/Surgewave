@@ -159,18 +159,14 @@ internal sealed class StreamsProducer : IStreamsOutput, IDisposable
             var transaction = await EnsureTransactionAsync(client, cancellationToken).ConfigureAwait(false);
             if (offsets.Count > 0)
             {
-                await UnlessConcurrentAsync(async () =>
-                {
-                    var results = await transaction.SendOffsetsToTransactionAsync(
-                        _config.ApplicationId,
-                        offsets.GroupBy(o => o.Key.Topic).ToDictionary(
-                            t => t.Key,
-                            t => t.Select(o => (o.Key.Partition, o.Value, (string?)null)).ToList()),
-                        memberId, generation, cancellationToken).ConfigureAwait(false);
-                    ThrowIfRefused(SurgewaveOpCode.TxnOffsetCommit,
-                        results.Values.SelectMany(p => p).Select(p => p.ErrorCode).FirstOrDefault(e => e != SurgewaveErrorCode.None));
-                    return true;
-                }, cancellationToken).ConfigureAwait(false);
+                var results = await transaction.SendOffsetsToTransactionAsync(
+                    _config.ApplicationId,
+                    offsets.GroupBy(o => o.Key.Topic).ToDictionary(
+                        t => t.Key,
+                        t => t.Select(o => (o.Key.Partition, o.Value, (string?)null)).ToList()),
+                    memberId, generation, cancellationToken).ConfigureAwait(false);
+                ThrowIfRefused(SurgewaveOpCode.TxnOffsetCommit,
+                    results.Values.SelectMany(p => p).Select(p => p.ErrorCode).FirstOrDefault(e => e != SurgewaveErrorCode.None));
             }
 
             ThrowIfRefused(SurgewaveOpCode.EndTxn, await transaction.CommitAsync(cancellationToken).ConfigureAwait(false));
@@ -300,9 +296,7 @@ internal sealed class StreamsProducer : IStreamsOutput, IDisposable
         }
 
         var transaction = await EnsureTransactionAsync(client, cancellationToken).ConfigureAwait(false);
-        await UnlessConcurrentAsync(
-            () => transaction.SendBatchAsync(batch.Topic, batch.Partition, messages, cancellationToken),
-            cancellationToken).ConfigureAwait(false);
+        await transaction.SendBatchAsync(batch.Topic, batch.Partition, messages, cancellationToken).ConfigureAwait(false);
     }
 
     private static IReadOnlyDictionary<string, byte[]>? HeadersOf(OutputRecord record) =>
@@ -328,26 +322,8 @@ internal sealed class StreamsProducer : IStreamsOutput, IDisposable
 
         // Longer than the time between two commits, or every transaction would time out before its commit.
         var timeout = TimeSpan.FromMilliseconds(Math.Max(_config.TransactionTimeoutMs, Math.Min(int.MaxValue, 2 * _config.CommitIntervalMs)));
-        return _transaction = await UnlessConcurrentAsync(
-            () => client.Transactions.BeginTransaction(TransactionalId).WithTimeout(timeout).InitAsync(cancellationToken),
-            cancellationToken).ConfigureAwait(false);
-    }
-
-    // The broker answers a commit when the outcome is decided, and refuses the next transaction until it is written
-    // everywhere.
-    private static async Task<T> UnlessConcurrentAsync<T>(Func<Task<T>> request, CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                return await request().ConfigureAwait(false);
-            }
-            catch (Exception ex) when (attempt < 100 && ex.BrokerError == SurgewaveErrorCode.ConcurrentTransactions)
-            {
-                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
-            }
-        }
+        return _transaction = await client.Transactions.BeginTransaction(TransactionalId).WithTimeout(timeout).InitAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static void ThrowIfRefused(SurgewaveOpCode request, SurgewaveErrorCode answer)

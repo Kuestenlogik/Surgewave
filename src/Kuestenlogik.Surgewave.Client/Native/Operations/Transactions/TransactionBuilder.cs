@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Native.Commands;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Protocol.Native;
 
@@ -8,6 +9,9 @@ namespace Kuestenlogik.Surgewave.Client.Native.Operations.Transactions;
 /// </summary>
 public sealed class TransactionBuilder
 {
+    private const int MaxAttempts = 200;
+    private const int RetryDelayMs = 50;
+
     private readonly SurgewaveNativeClient _client;
     private readonly string _transactionalId;
     private int _timeoutMs = 60000;
@@ -40,10 +44,13 @@ public sealed class TransactionBuilder
     /// </summary>
     public async Task<TransactionBuilder> InitAsync(CancellationToken cancellationToken = default)
     {
-        var result = await _client.Transactions.InitProducerIdAsync(_transactionalId, _timeoutMs, cancellationToken);
+        var result = await OnceThePreviousIsOverAsync(
+            () => _client.Transactions.InitProducerIdAsync(_transactionalId, _timeoutMs, cancellationToken),
+            r => r.ErrorCode, cancellationToken);
         if (result.ErrorCode != SurgewaveErrorCode.None)
         {
-            throw new InvalidOperationException($"Failed to initialize transaction: {result.ErrorCode}");
+            throw new InvalidOperationException(
+                $"Failed to initialize transaction: {result.ErrorCode}", new ProtocolException(SurgewaveOpCode.InitProducerId, result.ErrorCode));
         }
         _producerId = result.ProducerId;
         _producerEpoch = result.ProducerEpoch;
@@ -77,10 +84,10 @@ public sealed class TransactionBuilder
 
         if (!_partitions.Contains((topic, partition)))
         {
-            var added = await AddPartitionsAsync(new() { [topic] = [partition] }, cancellationToken);
-            var refused = added.Values.SelectMany(p => p).FirstOrDefault(p => p.ErrorCode != SurgewaveErrorCode.None);
-            if (refused is not null)
-                throw new ProtocolException(SurgewaveOpCode.AddPartitionsToTxn, refused.ErrorCode);
+            var added = await OnceThePreviousIsOverAsync(
+                () => AddPartitionsAsync(new() { [topic] = [partition] }, cancellationToken), ErrorOf, cancellationToken);
+            if (ErrorOf(added) is var refused and not SurgewaveErrorCode.None)
+                throw new ProtocolException(SurgewaveOpCode.AddPartitionsToTxn, refused);
             _partitions.Add((topic, partition));
         }
 
@@ -95,6 +102,31 @@ public sealed class TransactionBuilder
         string topic, int partition, byte[]? key, byte[] value, IReadOnlyDictionary<string, byte[]>? headers = null,
         CancellationToken cancellationToken = default)
         => SendBatchAsync(topic, partition, [(key, value, headers)], cancellationToken);
+
+    private static SurgewaveErrorCode ErrorOf(Dictionary<string, List<PartitionTxnResult>> results)
+        => results.Values.SelectMany(p => p).Select(p => p.ErrorCode).FirstOrDefault(e => e != SurgewaveErrorCode.None);
+
+    // The broker answers a commit when its outcome is decided, and refuses the next transaction until that is written to
+    // every partition.
+    private static async Task<T> OnceThePreviousIsOverAsync<T>(
+        Func<Task<T>> request, Func<T, SurgewaveErrorCode> errorOf, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var result = await request().ConfigureAwait(false);
+                if (errorOf(result) != SurgewaveErrorCode.ConcurrentTransactions || attempt == MaxAttempts)
+                    return result;
+            }
+            catch (SurgewaveProtocolException ex) when (ex.ErrorCode == SurgewaveErrorCode.ConcurrentTransactions && attempt < MaxAttempts)
+            {
+                // Asked again below.
+            }
+
+            await Task.Delay(RetryDelayMs, cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>
     /// Commit the transaction. One that added nothing completes without a request.
@@ -147,8 +179,9 @@ public sealed class TransactionBuilder
     {
         // First, add the consumer group to the transaction
         _started = true;
-        var addResult = await _client.Transactions.AddOffsetsToTxnAsync(
-            _transactionalId, _producerId, _producerEpoch, groupId, cancellationToken);
+        var addResult = await OnceThePreviousIsOverAsync(
+            () => _client.Transactions.AddOffsetsToTxnAsync(_transactionalId, _producerId, _producerEpoch, groupId, cancellationToken),
+            error => error, cancellationToken);
 
         if (addResult != SurgewaveErrorCode.None)
         {
