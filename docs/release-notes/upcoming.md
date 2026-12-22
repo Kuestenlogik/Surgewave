@@ -1394,6 +1394,14 @@ the timestamps and writes its own time. (#145)
 partition 0; the answer names the partition. A member of a group that has to join again is told
 `REBALANCE_IN_PROGRESS`, which was `UNKNOWN`. (#145)
 
+### Control's pages for tenants and data products speak the plugin's API (#35, #36)
+
+Both pages said that the browser keeps their data, while nothing kept it. They use `/api/tenants` and `/api/data-mesh` of
+the broker now, as the plugins for multi-tenancy and data mesh provide them, and say so where the broker has no such
+plugin. A tenant is created with its ID, a namespace with partitions, replicas, retention and principals; both were refused
+before, and the dialog stayed open without a word. Products are published, deprecated and removed from the page. An error
+of the broker is shown. The setting is `Surgewave:Tenancy:Enabled`; the documentation had `Surgewave:MultiTenancy:Enabled`.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

@@ -422,6 +422,8 @@ The [MCP server](../ai/mcp-server.md) of the broker.
 
 ## Surgewave:DataMesh
 
+Of the plugin for [Data Mesh](../features/data-mesh.md); without it these settings do nothing.
+
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `Enabled` | bool | `false` | Enable Data Mesh subsystem |
@@ -442,7 +444,9 @@ The [MCP server](../ai/mcp-server.md) of the broker.
 
 ---
 
-## Surgewave:MultiTenancy
+## Surgewave:Tenancy
+
+Of the plugin for multi-tenancy; without it these settings do nothing.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
