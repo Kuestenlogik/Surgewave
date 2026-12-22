@@ -25,7 +25,8 @@ public class ProducerServiceImpl : ProducerService.ProducerServiceBase
                 new PayloadRecord
                 {
                     Topic = request.Topic,
-                    Partition = request.Partition,
+                    // A client without a choice of its own sends -1, as GrpcProducer does: the key decides then.
+                    Partition = request.Partition >= 0 ? request.Partition : null,
                     Key = record?.Key?.ToByteArray() ?? [],
                     Value = record?.Value?.ToByteArray() ?? [],
                     Headers = record?.Headers != null ? HeaderSerializer.Serialize(record.Headers) : [],
@@ -36,7 +37,7 @@ public class ProducerServiceImpl : ProducerService.ProducerServiceBase
             return new ProduceResponse
             {
                 Topic = request.Topic,
-                Partition = request.Partition,
+                Partition = result.Partition,
                 Offset = result.Offset,
                 Timestamp = result.Timestamp,
                 Status = result.IsAppended

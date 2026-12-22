@@ -1,6 +1,7 @@
-using Google.Protobuf;
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Mapping;
+using Kuestenlogik.Surgewave.Api.Grpc.Server;
 
 namespace Kuestenlogik.Surgewave.Gateway.Services;
 
@@ -27,7 +28,13 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
         try
         {
             var client = _registry.GetClient(null); // Streaming RPCs use default cluster
-            var offset = request.Offset;
+            // As on the broker's own API: -1 is what comes from now on, -2 all that is there.
+            var offset = request.Offset switch
+            {
+                -1 => await client.Messaging.GetLatestOffsetAsync(request.Topic, request.Partition, context.CancellationToken),
+                -2 => await client.Messaging.GetEarliestOffsetAsync(request.Topic, request.Partition, context.CancellationToken),
+                _ => request.Offset,
+            };
             var maxRecords = request.MaxRecords > 0 ? request.MaxRecords : 100;
 
             while (!context.CancellationToken.IsCancellationRequested)
@@ -36,39 +43,31 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
                     request.Topic,
                     request.Partition,
                     offset,
-                    maxRecords * 1024, // Estimate bytes per record
+                    maxBytes: 1024 * 1024,
                     maxWaitMs: request.MaxWaitMs > 0 ? request.MaxWaitMs : 5000,
                     context.CancellationToken);
 
-                if (result.Messages.Count > 0)
+                foreach (var messages in result.Messages.Chunk(maxRecords))
                 {
                     var response = new ConsumeResponse
                     {
                         Topic = request.Topic,
                         Partition = request.Partition,
                         HighWatermark = result.HighWatermark,
-                        Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                        Status = ResponseStatusFactory.Success
                     };
 
-                    foreach (var msg in result.Messages)
+                    foreach (var msg in messages)
                     {
-                        response.Records.Add(new Record
-                        {
-                            Offset = msg.Offset,
-                            Timestamp = msg.Timestamp,
-                            Key = msg.Key != null ? ByteString.CopyFrom(msg.Key) : ByteString.Empty,
-                            Value = ByteString.CopyFrom(msg.Value)
-                        });
+                        response.Records.Add(GrpcRecords.Create(msg.Offset, msg.Timestamp, msg.Key, msg.Value, msg.Headers));
                         offset = msg.Offset + 1;
                     }
 
                     await responseStream.WriteAsync(response, context.CancellationToken);
                 }
-                else
-                {
-                    // No messages, wait before polling again
-                    await Task.Delay(request.MaxWaitMs > 0 ? request.MaxWaitMs : 100, context.CancellationToken);
-                }
+
+                // Past what is no message, such as the end of a transaction. The broker has waited already.
+                offset = Math.Max(offset, result.NextOffset);
             }
         }
         catch (OperationCanceledException)
@@ -78,7 +77,9 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error in Consume stream for {Topic}:{Partition}", request.Topic, request.Partition);
-            throw new RpcException(new Status(StatusCode.Internal, ex.Message));
+            await responseStream.WriteAsync(
+                new ConsumeResponse { Topic = request.Topic, Partition = request.Partition, Status = GatewayStatus.Of(ex) },
+                context.CancellationToken);
         }
     }
 
@@ -106,18 +107,12 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
                     Topic = partition.Topic,
                     Partition = partition.Partition,
                     HighWatermark = result.HighWatermark,
-                    Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                    Status = ResponseStatusFactory.Success
                 };
 
                 foreach (var msg in result.Messages)
                 {
-                    partitionResult.Records.Add(new Record
-                    {
-                        Offset = msg.Offset,
-                        Timestamp = msg.Timestamp,
-                        Key = msg.Key != null ? ByteString.CopyFrom(msg.Key) : ByteString.Empty,
-                        Value = ByteString.CopyFrom(msg.Value)
-                    });
+                    partitionResult.Records.Add(GrpcRecords.Create(msg.Offset, msg.Timestamp, msg.Key, msg.Value, msg.Headers));
                 }
 
                 response.Results.Add(partitionResult);
@@ -129,11 +124,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
                 {
                     Topic = partition.Topic,
                     Partition = partition.Partition,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = ErrorCode.Unknown,
-                        ErrorMessage = ex.Message
-                    }
+                    Status = GatewayStatus.Of(ex)
                 });
             }
         }
@@ -163,7 +154,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
                 {
                     Topic = offset.Topic,
                     Partition = offset.Partition,
-                    Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                    Status = ResponseStatusFactory.Success
                 });
             }
             catch (Exception ex)
@@ -173,11 +164,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
                 {
                     Topic = offset.Topic,
                     Partition = offset.Partition,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = ErrorCode.Unknown,
-                        ErrorMessage = ex.Message
-                    }
+                    Status = GatewayStatus.Of(ex)
                 });
             }
         }
@@ -205,7 +192,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
                     Topic = partition.Topic,
                     Partition = partition.Partition,
                     Offset = offset,
-                    Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                    Status = ResponseStatusFactory.Success
                 });
             }
             catch (Exception ex)
@@ -216,11 +203,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
                     Topic = partition.Topic,
                     Partition = partition.Partition,
                     Offset = -1,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = ErrorCode.Unknown,
-                        ErrorMessage = ex.Message
-                    }
+                    Status = GatewayStatus.Of(ex)
                 });
             }
         }
@@ -272,7 +255,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
                     Partition = partition.Partition,
                     Offset = offset,
                     Timestamp = timestamp,
-                    Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                    Status = ResponseStatusFactory.Success
                 });
             }
             catch (Exception ex)
@@ -283,11 +266,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
                     Topic = partition.Topic,
                     Partition = partition.Partition,
                     Offset = -1,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = ErrorCode.Unknown,
-                        ErrorMessage = ex.Message
-                    }
+                    Status = GatewayStatus.Of(ex)
                 });
             }
         }
@@ -318,7 +297,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
 
         return Task.FromResult(new UnsubscribeResponse
         {
-            Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+            Status = ResponseStatusFactory.Success
         });
     }
 }

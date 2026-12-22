@@ -47,7 +47,7 @@ Architecturally, Surgewave is a log-based broker with a Kafka-compatible protoco
 | `IProducer<TKey, TValue>` | `Kuestenlogik.Surgewave.Client` | Typed producer with topic/partition/headers support |
 | `IConsumer<TKey, TValue>` | `Kuestenlogik.Surgewave.Client` | Typed consumer with Subscribe/Assign/Seek/Commit |
 | `SurgewaveClientBuilder` | `Kuestenlogik.Surgewave.Client` | Fluent builder with `UseSurgewaveProtocol()` / `UseKafkaProtocol()` |
-| `SurgewaveClientExtensions` | `Kuestenlogik.Surgewave.Hosting` | DI integration (`AddSurgewaveProducer<>`, `AddSurgewaveConsumer<>`) |
+| `SurgewaveClientExtensions` | `Kuestenlogik.Surgewave.Client.Hosting` | DI integration (`AddSurgewaveProducer<>`, `AddSurgewaveConsumer<>`) |
 | `SurgewaveRequestReplyClient` | `Kuestenlogik.Surgewave.Client` | Request/reply pattern over topics |
 | `Confluent.Kafka` wrapper | `Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka` | Drop-in replacement for `Confluent.Kafka` |
 
@@ -94,7 +94,7 @@ Kuestenlogik.Surgewave.Integration.MassTransit/         ← NuGet package
 ```
 Kuestenlogik.Surgewave.Integration.MassTransit
 ├── Kuestenlogik.Surgewave.Client           (Surgewave access)
-├── Kuestenlogik.Surgewave.Hosting          (DI integration, optional)
+├── Kuestenlogik.Surgewave.Client.Hosting   (DI integration, optional)
 ├── MassTransit               (>= 8.0, < 10.0)
 └── MassTransit.Abstractions  (rider interfaces)
 ```

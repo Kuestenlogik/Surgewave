@@ -1,4 +1,5 @@
 using System.Text;
+using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Gateway.WebSocket.Protocol;
 
 namespace Kuestenlogik.Surgewave.Gateway.WebSocket.Handlers;
@@ -78,11 +79,10 @@ public sealed class ProduceHandler
                 "Producing message to topic {Topic}, partition {Partition} on session {SessionId}",
                 payload.Topic, partition, session.SessionId);
 
-            var offset = await client.Messaging.SendAsync(
+            var offset = await client.Messaging.SendMessagesAsync(
                 payload.Topic,
                 partition,
-                key,
-                value,
+                [ToMessage(key, value, payload.Headers)],
                 session.CancellationToken);
 
             var response = WebSocketMessageSerializer.CreateProduceResponse(
@@ -169,19 +169,19 @@ public sealed class ProduceHandler
                 var records = group.ToList();
 
                 // Convert records to batch format
-                var batchMessages = new List<(string? Key, string Value)>(records.Count);
+                var batchMessages = new List<Message>(records.Count);
                 foreach (var record in records)
                 {
                     var key = DecodeIfBase64(record.Key);
                     var value = DecodeIfBase64(record.Value) ?? string.Empty;
-                    batchMessages.Add((key, value));
+                    batchMessages.Add(ToMessage(key, value, record.Headers));
                 }
 
                 _logger.LogDebug(
                     "Producing batch of {Count} messages to topic {Topic}, partition {Partition}",
                     batchMessages.Count, payload.Topic, partition);
 
-                var offset = await client.Messaging.SendBatchAsync(
+                var offset = await client.Messaging.SendMessagesAsync(
                     payload.Topic,
                     partition,
                     batchMessages,
@@ -223,6 +223,11 @@ public sealed class ProduceHandler
             await SendErrorAsync(session, requestId, WebSocketErrorCode.ProduceFailed, ex.Message);
         }
     }
+
+    private static Message ToMessage(string? key, string value, Dictionary<string, string>? headers) => new(
+        key is null ? null : Encoding.UTF8.GetBytes(key),
+        Encoding.UTF8.GetBytes(value),
+        headers?.ToDictionary(h => h.Key, h => Encoding.UTF8.GetBytes(h.Value)));
 
     private static string? DecodeIfBase64(string? input)
     {
