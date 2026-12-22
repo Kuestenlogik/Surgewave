@@ -17,6 +17,9 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka;
 /// </summary>
 public sealed class ShareGroupApiHandler : IKafkaRequestHandler
 {
+    // What a fetch of version 0 brings, which has no field to say.
+    private const int DefaultMaxRecords = 100;
+
     private readonly IShareGroupCoordinator _coordinator;
     private readonly ILogger<ShareGroupApiHandler> _logger;
 
@@ -219,7 +222,8 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
         {
             GroupId = r.GroupId,
             MemberId = r.MemberId,
-            MaxRecords = r.MaxRecords,
+            // Version 0 has no such field.
+            MaxRecords = r.ApiVersion >= 1 ? r.MaxRecords : DefaultMaxRecords,
             MaxWaitMs = r.MaxWaitMs,
             MinBytes = r.MinBytes,
             Topics = topics,

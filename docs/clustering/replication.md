@@ -124,6 +124,7 @@ group.remote.assignor=rack-aware
 client.rack=rack-a
 ```
 
+- A group has one assignor: the one most of its members ask for. With as many votes for another, the one in use stays.
 - The partitions stay balanced: no two members with the same subscriptions differ by more than one. Of the assignments
   as balanced as that, it takes one with the most partitions read in their own rack. Where a rack has fewer members
   than its share of the leaders, some of its partitions are read from elsewhere.

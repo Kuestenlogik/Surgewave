@@ -322,20 +322,25 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
                 served = sessionPartitions;
         }
 
-        var maxRecords = request.MaxRecords > 0 ? request.MaxRecords : 100;
+        // None asked for: the fetch applies its acknowledgements and brings no records (#319).
+        var maxRecords = Math.Max(0, request.MaxRecords);
+        if (maxRecords == 0)
+            acquire = false;
         var mayWait = acquire && request.MaxWaitMs > 0 && request.MinBytes > 0;
         // More than one byte to wait for: the fetch measures what is there first and takes the records at the end, so they
         // stay with the group while it waits (#232).
         var measure = mayWait && request.MinBytes > 1;
         var waiting = new List<WaitingPartition>();
         var responses = new List<ShareFetchTopicResult>();
-        foreach (var fetchTopic in served.GroupBy(p => p.TopicId))
+        // The limit is the fetch's, not each partition's: what one partition gives, the next ones do not (#319).
+        var left = maxRecords;
+        foreach (var fetchTopic in InTurn(served, request.ShareSessionEpoch).GroupBy(p => p.TopicId))
         {
             var topicId = fetchTopic.Key;
             var topicName = logManager.ResolveTopicId(topicId);
             var partitions = new List<ShareFetchPartitionResult>();
 
-            foreach (var (_, partitionIndex) in fetchTopic.OrderBy(p => p.Partition))
+            foreach (var (_, partitionIndex) in fetchTopic)
             {
                 var fetchPartition = new ShareFetchPartition
                 {
@@ -414,7 +419,8 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
                     partitions.Add(acknowledged);
                     continue;
                 }
-                var (delivered, written) = await DeliverAsync(share, tp, memberId, maxRecords, settings, acknowledgeStatus, cancellationToken);
+                var (delivered, written) = await DeliverAsync(share, tp, memberId, left, settings, acknowledgeStatus, cancellationToken);
+                left -= CountOf(delivered);
                 // A state the share coordinator did not take is answered at once, with nothing: the member fetches again.
                 if (written && delivered.AcquiredRecords.Count == 0)
                     waiting.Add(new WaitingPartition(partitions, partitions.Count, share, tp, log, acknowledgeStatus) { Freed = freed });
@@ -434,7 +440,11 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
                 await WaitForRecordsAsync(waiting, memberId, maxRecords, request.MinBytes, settings, deadline, cancellationToken);
             // What is there now, as much as the member asked for or not.
             foreach (var w in waiting)
-                w.Results[w.Index] = (await DeliverAsync(w.Share, w.Partition, memberId, maxRecords, settings, w.AcknowledgeStatus, cancellationToken)).Result;
+            {
+                var delivered = (await DeliverAsync(w.Share, w.Partition, memberId, left, settings, w.AcknowledgeStatus, cancellationToken)).Result;
+                w.Results[w.Index] = delivered;
+                left -= CountOf(delivered);
+            }
         }
         else if (mayWait && nothingToTell && waiting.Count > 0)
         {
@@ -443,6 +453,21 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
 
         return new ShareFetchResult(responses);
     }
+
+    // The partitions in the order the fetch serves them: by topic and partition, and in a share session beginning one
+    // further with every epoch (KAFKA-21344), so that a full partition does not keep the ones behind it from their turn.
+    private static IEnumerable<(Guid TopicId, int Partition)> InTurn(
+        IReadOnlyCollection<(Guid TopicId, int Partition)> served, int? sessionEpoch)
+    {
+        var ordered = served.OrderBy(p => p.TopicId).ThenBy(p => p.Partition).ToList();
+        if (sessionEpoch is not > 0 || ordered.Count < 2)
+            return ordered;
+        var first = sessionEpoch.Value % ordered.Count;
+        return ordered.Skip(first).Concat(ordered.Take(first));
+    }
+
+    private static int CountOf(ShareFetchPartitionResult delivered) =>
+        (int)delivered.AcquiredRecords.Sum(r => r.LastOffset - r.FirstOffset + 1);
 
     // A share partition a fetch found nothing in, where the fetch's answer for it is, and what wakes the fetch when
     // records are freed there.
@@ -506,7 +531,8 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
             cancellationToken.ThrowIfCancellationRequested();
 
             var got = false;
-            for (var i = waiting.Count - 1; i >= 0; i--)
+            var left = maxRecords;
+            for (var i = 0; i < waiting.Count; i++)
             {
                 var w = waiting[i];
                 if (NotLeaderHere(w.Partition) is { } leader)
@@ -517,15 +543,16 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
                         Status = ShareGroupErrorStatus.NotLeaderOrFollower,
                         CurrentLeader = leader,
                     };
-                    waiting.RemoveAt(i);
+                    waiting.RemoveAt(i--);
                     got = true;
                     continue;
                 }
                 w.Freed = w.Share.RecordsFreed;
                 if (minBytes > 1)
                     continue;
-                var (delivered, written) = await DeliverAsync(w.Share, w.Partition, memberId, maxRecords, settings, w.AcknowledgeStatus, cancellationToken);
+                var (delivered, written) = await DeliverAsync(w.Share, w.Partition, memberId, left, settings, w.AcknowledgeStatus, cancellationToken);
                 w.Results[w.Index] = delivered;
+                left -= CountOf(delivered);
                 if (!written || delivered.AcquiredRecords.Count > 0)
                     got = true;
             }

@@ -1,3 +1,6 @@
+using Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
+using Kuestenlogik.Surgewave.Protocol.Kafka.Handlers;
+using Kuestenlogik.Surgewave.Protocol.Kafka;
 using Kuestenlogik.Surgewave.Coordination.Coordinators;
 using Kuestenlogik.Surgewave.Broker.Abstractions.Routing;
 using Kuestenlogik.Surgewave.Broker.ShareGroups;
@@ -389,6 +392,102 @@ public sealed class SharePartitionTests : IDisposable
     }
 
     [Fact]
+    public async Task ASessionBeginsWithTheNextPartitionAtEachFetch()
+    {
+        var topicId = await TopicOfThreePartitionsAsync("share-turns", recordsEach: 2);
+        var coordinator = Coordinator();
+
+        // Two records a fetch, which the first partition alone could give for ever if it were always asked first.
+        for (var epoch = 0; epoch < 3; epoch++)
+        {
+            var fetched = await FetchAllAsync(coordinator, topicId, maxRecords: 2, epoch);
+            Assert.Equal([epoch], [.. fetched.Where(p => p.AcquiredRecords.Count > 0).Select(p => p.PartitionIndex)]);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(10_000, 100_000)]
+    public async Task TheMostRecordsOfAFetchAreThoseOfAllItsPartitions(int maxWaitMs, int minBytes)
+    {
+        var topicId = await TopicOfThreePartitionsAsync("share-limit", recordsEach: 2);
+
+        var fetching = FetchAllAsync(Coordinator(), topicId, maxRecords: 3, epoch: null, maxWaitMs, minBytes);
+        while (!fetching.IsCompleted)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Yield();
+        }
+
+        var partitions = await fetching;
+        Assert.Equal([2L, 1L, 0L], [.. partitions.Select(p => p.AcquiredRecords.Sum(r => r.LastOffset - r.FirstOffset + 1))]);
+    }
+
+    [Fact]
+    public async Task AFetchOfNoRecordsAppliesItsAcknowledgementsAndDoesNotWait()
+    {
+        await ProduceAsync(2);
+        var coordinator = Coordinator();
+        await SessionFetchAsync(coordinator, epoch: 0, partition: true, maxRecords: 1);
+
+        // The clock of this test stands still: a fetch that waited would not come back.
+        var answer = await coordinator.ShareFetchAsync(new ShareFetchCommand
+        {
+            GroupId = "g1", MemberId = "m1", MaxRecords = 0, MaxWaitMs = 10_000, ShareSessionEpoch = 1,
+            Topics = [new ShareFetchTopic { TopicId = _topicId, Partitions = [new ShareFetchPartition { PartitionIndex = 0, AcknowledgementBatches = [new ShareAcknowledgementBatch(0, 0, [(sbyte)1])] }] }],
+        }, _ct).WaitAsync(TimeSpan.FromSeconds(30), _ct);
+
+        var partition = answer.Responses.Single().Partitions.Single();
+        Assert.Equal(ShareGroupErrorStatus.None, partition.AcknowledgeStatus);
+        Assert.Empty(partition.AcquiredRecords);
+        // The session goes on, and the acknowledged record is not delivered again.
+        var next = await SessionFetchAsync(coordinator, epoch: 2, partition: false);
+        Assert.Equal((1L, 1L, (short)1), Single(next.Responses.Single().Partitions.Single()));
+    }
+
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(1, 0)]
+    public async Task ARequestOfVersion0HasNoLimitAndGetsRecords(short apiVersion, int records)
+    {
+        await ProduceAsync(2);
+        var handler = new ShareGroupApiHandler(Coordinator(), NullLogger<ShareGroupApiHandler>.Instance);
+
+        var response = (ShareFetchResponse)await handler.HandleAsync(
+            new ShareFetchRequest
+            {
+                ApiKey = ApiKey.ShareFetch, ApiVersion = apiVersion, CorrelationId = 5, ClientId = "c1",
+                GroupId = "g1", MemberId = "m1", ShareSessionEpoch = 0,
+                Topics = [new ShareFetchRequest.FetchTopic { TopicId = _topicId, Partitions = [new ShareFetchRequest.FetchPartition { PartitionIndex = 0, AcknowledgementBatches = [] }] }],
+                ForgottenTopicsData = [],
+            },
+            new RequestContext { ConnectionState = new ConnectionState("test-host"), ClientId = "c1" }, _ct);
+
+        var acquired = response.Responses.Single().Partitions.Single().AcquiredRecords;
+        Assert.Equal(records, acquired.Sum(r => r.LastOffset - r.FirstOffset + 1));
+    }
+
+    private async Task<Guid> TopicOfThreePartitionsAsync(string topic, int recordsEach)
+    {
+        var topicId = (await _logManager.CreateTopicAsync(topic, partitionCount: 3, cancellationToken: _ct)).TopicId;
+        for (var p = 0; p < 3; p++)
+            await ProduceAsync(recordsEach, new TopicPartition { Topic = topic, Partition = p });
+        return topicId;
+    }
+
+    private async Task<IReadOnlyList<ShareFetchPartitionResult>> FetchAllAsync(
+        ShareGroupCoordinator coordinator, Guid topicId, int maxRecords, int? epoch, int maxWaitMs = 0, int minBytes = 1) =>
+        (await coordinator.ShareFetchAsync(new ShareFetchCommand
+        {
+            GroupId = "g1", MemberId = "m1", MaxRecords = maxRecords, MaxWaitMs = maxWaitMs, MinBytes = minBytes, ShareSessionEpoch = epoch,
+            Topics = epoch is > 0 ? [] : [new ShareFetchTopic
+            {
+                TopicId = topicId,
+                Partitions = [.. Enumerable.Range(0, 3).Select(p => new ShareFetchPartition { PartitionIndex = p, AcknowledgementBatches = [] })],
+            }],
+        }, _ct)).Responses.Single().Partitions;
+
+    [Fact]
     public async Task AShareCoordinatorThatCannotBeReachedIsNoErrorOfTheFetch()
     {
         await ProduceAsync(1);
@@ -465,7 +564,7 @@ public sealed class SharePartitionTests : IDisposable
     }
 
     // One batch of the given number of records.
-    private async Task ProduceAsync(int records)
+    private async Task ProduceAsync(int records, TopicPartition? partition = null)
     {
         var messages = Enumerable.Range(0, records).Select(i => new Message
         {
@@ -475,7 +574,7 @@ public sealed class SharePartitionTests : IDisposable
             Value = new byte[] { (byte)i },
             Headers = ReadOnlyMemory<byte>.Empty,
         }).ToList();
-        await _logManager.AppendBatchAsync(_partition, _serializer.SerializeMessages(messages), _ct);
+        await _logManager.AppendBatchAsync(partition ?? _partition, _serializer.SerializeMessages(messages), _ct);
     }
 
     // The bytes of the first batch of the partition, as a group of its own gets it.

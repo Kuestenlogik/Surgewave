@@ -535,7 +535,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
 
             if (maxTimestamp > 0)
             {
-                _timestampIndex[maxTimestamp] = batchBaseOffset;
+                _timestampIndex.TryAdd(maxTimestamp, batchBaseOffset);
                 _timestampsInOrder.Add(maxTimestamp);
                 if (maxTimestamp > MaxTimestamp)
                 {
@@ -774,7 +774,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
                 recovered.Add((baseOffset, position, maxTimestamp));
                 if (maxTimestamp > 0)
                 {
-                    _timestampIndex[maxTimestamp] = baseOffset;
+                    _timestampIndex.TryAdd(maxTimestamp, baseOffset);
                     _timestampsInOrder.Add(maxTimestamp);
                 }
             }
@@ -846,7 +846,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
                 var span = buffer.AsSpan(i * 16, 16);
                 var timestamp = BinaryPrimitives.ReadInt64LittleEndian(span);
                 var batchBaseOffset = BinaryPrimitives.ReadInt64LittleEndian(span.Slice(8));
-                _timestampIndex[timestamp] = batchBaseOffset;
+                _timestampIndex.TryAdd(timestamp, batchBaseOffset);
                 _timestampsInOrder.Add(timestamp);
 
                 if (timestamp > MaxTimestamp)

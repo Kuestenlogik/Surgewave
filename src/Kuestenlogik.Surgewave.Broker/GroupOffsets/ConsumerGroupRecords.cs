@@ -10,8 +10,9 @@ namespace Kuestenlogik.Surgewave.Broker.GroupOffsets;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Kafka keeps the server assignor and the rebalance timeout with each member; this broker has them per group, so each
-/// member's record carries the group's, and the group takes them back from its members.
+/// Kafka keeps the rebalance timeout with each member; this broker has it per group, so each member's record carries the
+/// group's, and the group takes it back from its members. The server assignor is the one the member asks for; the group's
+/// is voted for again from those (KAFKA-21566).
 /// </para>
 /// <para>
 /// Not kept: what a member reports it owns (it reports it again with its next heartbeat), the time of its last heartbeat
@@ -52,7 +53,7 @@ internal static class ConsumerGroupRecords
                 w.Array(member.SubscribedTopicNames, (w2, topic) => w2.String(topic));
                 w.NullableString(member.SubscribedTopicRegex);
                 w.Int32(group.RebalanceTimeoutMs);
-                w.NullableString(group.AssignorName);
+                w.NullableString(member.ServerAssignor);
             })));
             records.Add((FlexibleRecordCodec.Key(TargetAssignmentMemberKeyVersion, group.GroupId, member.MemberId),
                 FlexibleRecordCodec.Value(w => Partitions(w, member.TargetAssignment))));
@@ -76,7 +77,7 @@ internal static class ConsumerGroupRecords
     {
         ConsumerGroupV2State? group = null;
         var members = new Dictionary<string, ConsumerGroupV2Member>(StringComparer.Ordinal);
-        var settings = new Dictionary<string, (int RebalanceTimeoutMs, string? Assignor)>(StringComparer.Ordinal);
+        var rebalanceTimeouts = new Dictionary<string, int>(StringComparer.Ordinal);
         int? assignmentEpoch = null;
         ConsumerGroupV2Member Member(string id) =>
             members.TryGetValue(id, out var m) ? m : members[id] = new ConsumerGroupV2Member { MemberId = id, LastHeartbeat = DateTime.UtcNow };
@@ -104,7 +105,8 @@ internal static class ConsumerGroupRecords
                     m.ClientHost = r.String();
                     m.SubscribedTopicNames = r.StringArray();
                     m.SubscribedTopicRegex = r.NullableString();
-                    settings[memberId] = (r.Int32(), r.NullableString());
+                    rebalanceTimeouts[memberId] = r.Int32();
+                    m.ServerAssignor = r.NullableString();
                     break;
                 }
                 case TargetAssignmentMemberKeyVersion:
@@ -129,13 +131,10 @@ internal static class ConsumerGroupRecords
         foreach (var member in members.Values.Where(m => m.ClientId is not null))
         {
             group.Members[member.MemberId] = member;
-            if (settings.TryGetValue(member.MemberId, out var s))
-            {
-                if (s.Assignor is { } assignor)
-                    group.AssignorName = assignor;
-                group.RebalanceTimeoutMs = s.RebalanceTimeoutMs;
-            }
+            if (rebalanceTimeouts.TryGetValue(member.MemberId, out var rebalanceTimeoutMs))
+                group.RebalanceTimeoutMs = rebalanceTimeoutMs;
         }
+        group.AssignorName = group.VotedAssignor();
         return group;
     }
 

@@ -102,7 +102,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
 
             if (maxTimestamp > 0)
             {
-                _timestampIndex[maxTimestamp] = batchBaseOffset;
+                _timestampIndex.TryAdd(maxTimestamp, batchBaseOffset);
                 _timestampsInOrder.Add(maxTimestamp);
                 if (maxTimestamp > _maxTimestamp)
                 {
@@ -375,7 +375,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
 
                     if (entry.Timestamp > 0)
                     {
-                        _timestampIndex[entry.Timestamp] = entry.Offset;
+                        _timestampIndex.TryAdd(entry.Timestamp, entry.Offset);
                         _timestampsInOrder.Add(entry.Timestamp);
                         if (entry.Timestamp > _maxTimestamp)
                         {

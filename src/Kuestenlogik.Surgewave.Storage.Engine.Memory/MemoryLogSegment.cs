@@ -90,7 +90,7 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
 
             if (maxTimestamp > 0)
             {
-                _timestampIndex[maxTimestamp] = batchBaseOffset;
+                _timestampIndex.TryAdd(maxTimestamp, batchBaseOffset);
                 _timestampsInOrder.Add(maxTimestamp);
                 if (maxTimestamp > MaxTimestamp)
                 {

@@ -829,6 +829,20 @@ The shipped broker refused every change of a share group's config with "Share-gr
 broker", and `DescribeConfigs` did not know groups, so `kafka-configs.sh --entity-type groups` failed before it tried a
 change. Both work now. `AlterShareGroupOffsets` moves the group's epoch on, as Kafka does since KAFKA-20910.
 
+### Following Apache Kafka between October 20 and November 30, 2026
+
+The changes in Kafka's trunk that concern a compatible broker were checked and followed; the full list is in
+`docs/upstream/kafka-trunk-2026-10-to-11-relevance.md` (#319). New with this release:
+
+- **Share groups**: `ShareFetch` with `MaxRecords` 0 applies its acknowledgements and brings no records; it used to bring
+  100. The limit holds over all partitions of the fetch, no longer for each of them, and each fetch of a session begins
+  with the next partition, so a busy partition does not hold up the others.
+- **Consumer groups (KIP-848)**: the server assignor is the one most members ask for. The last heartbeat to name one used
+  to win, so a group whose members disagreed was assigned anew again and again.
+- **Lookup by timestamp**: never an offset below the log start after `DeleteRecords`, and of several batches written in
+  the same millisecond the first one. It used to be the last one, so a consumer that started from a timestamp could miss
+  records.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

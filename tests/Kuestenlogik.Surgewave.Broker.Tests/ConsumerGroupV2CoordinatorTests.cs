@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Broker.GroupOffsets;
 using Kuestenlogik.Surgewave.Broker.ConsumerGroupV2;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Coordination.Consumer;
@@ -318,6 +319,44 @@ public sealed class ConsumerGroupV2CoordinatorTests : IDisposable
         var targets = TargetsOf("g-moves");
         Assert.Superset(new HashSet<int> { 2, 5 }, targets[a.MemberId].ToHashSet());
         Assert.Superset(new HashSet<int> { 1, 4 }, targets[b.MemberId].ToHashSet());
+    }
+
+    [Fact]
+    public async Task TheGroupTakesTheAssignorMostOfItsMembersAskFor()
+    {
+        var a = await SendHeartbeatAsync("g-vote", "c1", [TopicA], serverAssignor: "roundrobin");
+        var b = await SendHeartbeatAsync("g-vote", "c2", [TopicA], serverAssignor: "uniform");
+        Assert.Equal("roundrobin", Describe("g-vote").AssignorName); // One vote each: the one in use stays.
+
+        var c = await SendHeartbeatAsync("g-vote", "c3", [TopicA], serverAssignor: "uniform");
+        Assert.Equal("uniform", Describe("g-vote").AssignorName);
+
+        // The member in the minority says its name again and nothing moves; it used to win with every heartbeat.
+        var epoch = Describe("g-vote").GroupEpoch;
+        await SendHeartbeatAsync("g-vote", "c1", null, a.MemberId, a.MemberEpoch, serverAssignor: "roundrobin");
+        Assert.Equal("uniform", Describe("g-vote").AssignorName);
+        Assert.Equal(epoch, Describe("g-vote").GroupEpoch);
+
+        // Those that asked for it leave.
+        await SendHeartbeatAsync("g-vote", "c2", null, b.MemberId, -1);
+        await SendHeartbeatAsync("g-vote", "c3", null, c.MemberId, -1);
+        Assert.Equal("roundrobin", Describe("g-vote").AssignorName);
+        await SendHeartbeatAsync("g-vote", "c1", null, a.MemberId, -1);
+        await SendHeartbeatAsync("g-vote", "c4", [TopicA]);
+        Assert.Equal("range", Describe("g-vote").AssignorName);
+    }
+
+    [Fact]
+    public void TheVotesAreInTheGroupsRecords()
+    {
+        var group = new ConsumerGroupV2State { GroupId = "g-kept", AssignorName = "uniform" };
+        foreach (var (id, assignor) in new[] { ("m1", "uniform"), ("m2", "uniform"), ("m3", "roundrobin"), ("m4", null) })
+            group.Members[id] = new ConsumerGroupV2Member { MemberId = id, ClientId = id, ServerAssignor = assignor };
+
+        var read = ConsumerGroupRecords.Read("g-kept", ConsumerGroupRecords.Of(group))!;
+
+        Assert.Equal("uniform", read.AssignorName);
+        Assert.Equal(["uniform", "uniform", "roundrobin", null], [.. read.Members.Values.OrderBy(m => m.MemberId).Select(m => m.ServerAssignor)]);
     }
 
     private Dictionary<string, int[]> TargetsOf(string group)
