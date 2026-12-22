@@ -171,8 +171,21 @@ surgewave diagnose
 ```bash
 surgewave broker config describe
 surgewave broker config describe --all
-surgewave broker config alter --set log.retention.hours=72
+surgewave broker config alter --set LogRetentionHours=72
+surgewave broker config alter --delete LogRetentionHours
 ```
+
+A setting goes by its own name and by Kafka's (`log.retention.hours`). See the
+[configuration reference](../setup/configuration.md#change-a-setting-at-runtime).
+
+### Take Over a Kafka Broker's Configuration
+
+```bash
+surgewave config from-kafka server.properties > appsettings.Production.json
+```
+
+Prints the settings as JSON and names what has no counterpart. See
+[Kafka Properties](../setup/configuration.md#kafka-properties).
 
 ---
 
