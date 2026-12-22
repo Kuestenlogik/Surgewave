@@ -243,6 +243,9 @@ public enum SurgewaveOpCode : ushort
     // #299 — a broker that describes a topic asks the leaders of its partitions for their offsets.
     InterBrokerLeaderOffsets = 0x1514,
 
+    // #335 — a broker hands a record a client of a payload protocol published to the leader of its partition.
+    InterBrokerForwardRecords = 0x1515,
+
     // #60 — inter-broker Raft/KRaft consensus (0x16xx). The real consensus already rides a
     // hand-rolled framing on the ReplicationPort (Family B); these opcodes are for unifying it
     // onto the SRWV frame later (Inc8, optional).

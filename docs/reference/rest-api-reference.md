@@ -194,6 +194,13 @@ Requires `Surgewave:QueueView:Enabled=true`.
 | `GET` | `/admin/messages/{topic}/{partition}` | Browse messages (offset, limit params) |
 | `GET` | `/admin/messages/{topic}/{partition}/{offset}` | Get single message |
 | `GET` | `/admin/messages/{topic}/{partition}/download/{offset}` | Download message payload |
+| `POST` | `/admin/messages/{topic}` | Produce a message (`key`, `value`, `headers`, `partition`) |
+| `POST` | `/admin/messages/{topic}/batch` | Produce a list of messages |
+
+A message without a `partition` goes to the partition Kafka's clients choose for its key, or to any one without a key.
+Where another broker leads the partition, the record is handed on to it. A refused message is answered with `404` for
+an unknown topic or partition, `400` for an invalid record, `413` for one that is too large, and `503` when no leader
+takes it.
 
 ---
 

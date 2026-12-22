@@ -50,6 +50,23 @@ const consumer = new WebSocket("ws://broker:9093/ws/consume/orders");
 consumer.onmessage = (event) => console.log("got:", event.data);
 ```
 
+### Messages
+
+A produced message is one record. A record with a key goes to the partition Kafka's own clients choose for that key, so the records of one key stay in order, whatever protocol they are written over. A record without a key goes to partition 0, which keeps all of them in order. Where another broker leads the partition, the record is handed on to it.
+
+A consumer gets the records of every partition of the topic, those that are committed, in order within a partition.
+Each arrives as an object with `topic`, `partition`, `offset`, `key`, `value`, `headers` and `timestamp`.
+
+`/ws/subscribe` follows several topics on one connection:
+
+```json
+{ "action": "subscribe", "topics": ["orders", "invoices"],
+  "offsets": { "orders": -2, "orders:3": 1200 } }
+```
+
+An offset is where every partition of the topic starts, and `topic:partition` names one partition, which goes first.
+`-1` is the end, which is the default, and `-2` the beginning.
+
 ### Custom path
 
 If you proxy through a reverse proxy that already mounts `/ws` for something

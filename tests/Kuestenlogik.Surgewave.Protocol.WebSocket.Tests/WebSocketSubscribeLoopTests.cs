@@ -100,4 +100,46 @@ public sealed class WebSocketSubscribeLoopTests : IDisposable
         Assert.Equal("invalid_request", frame.GetProperty("error").GetString());
         Assert.Equal("Invalid subscribe message format", frame.GetProperty("message").GetString());
     }
+
+    [Fact]
+    public async Task Subscribe_FollowsEveryPartition_FromTheOffsetGivenForOne()
+    {
+        const string topic = "ws-partitions";
+        await _logManager.CreateTopicAsync(topic, 2, cancellationToken: TestContext.Current.CancellationToken);
+        foreach (var (partition, value) in new[] { (0, "P0-A"), (1, "P1-A"), (1, "P1-B") })
+            await _logManager.AppendBatchAsync(new TopicPartition { Topic = topic, Partition = partition }, RecordBatchBuilder.BuildAsciiRecordBatch(value));
+
+        var socket = new ScriptedWebSocket();
+        socket.EnqueueText("""{"action":"subscribe","topics":["ws-partitions"],"offsets":{"ws-partitions":-2,"ws-partitions:1":1}}""");
+        socket.EnqueueText("""{"action":"unsubscribe","topics":["ws-partitions"]}""", gate: socket.WaitForSentFramesAsync(2));
+
+        await InvokeSubscribeAsync(socket, out _).WaitAsync(TestTimeout);
+
+        Assert.Equal(
+            [(0, 0L, "P0-A"), (1, 1L, "P1-B")],
+            socket.SentFrames.Select(WebSocketAdapterTestHost.ParseFrame)
+                .Select(f => (f.GetProperty("partition").GetInt32(), f.GetProperty("offset").GetInt64(), f.GetProperty("value").GetString()!))
+                .Order());
+    }
+
+    [Fact]
+    public async Task ProducedHeadersComeBackWithTheMessage()
+    {
+        const string topic = "ws-headers";
+        var adapter = WebSocketAdapterTestHost.CreateAdapter(_logManager);
+        var produce = WebSocketAdapterTestHost.GetEndpoint(WebSocketAdapterTestHost.MapEndpoints(adapter), "produce");
+        var producer = new ScriptedWebSocket();
+        producer.EnqueueText("""{"key":"k","value":"v","headers":{"trace":"a1"}}""");
+        producer.EnqueueText("""{"key":"k","value":"w"}""");
+        await produce(WebSocketAdapterTestHost.CreateWebSocketContext(producer, topic)).WaitAsync(TestTimeout);
+
+        var socket = new ScriptedWebSocket();
+        socket.EnqueueText("""{"action":"subscribe","topics":["ws-headers"],"offsets":{"ws-headers":-2}}""");
+        socket.EnqueueText("""{"action":"unsubscribe","topics":["ws-headers"]}""", gate: socket.WaitForSentFramesAsync(2));
+        await InvokeSubscribeAsync(socket, out _).WaitAsync(TestTimeout);
+
+        var frames = socket.SentFrames.Select(WebSocketAdapterTestHost.ParseFrame).ToList();
+        Assert.Equal("a1", frames[0].GetProperty("headers").GetProperty("trace").GetString());
+        Assert.False(frames[1].TryGetProperty("headers", out _));
+    }
 }

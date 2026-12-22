@@ -122,4 +122,10 @@ public interface INativeInterBrokerService
 
     /// <summary>The offsets of those of the partitions this broker leads (#299).</summary>
     IReadOnlyList<KeyValuePair<TopicPartition, PartitionOffsets>> LeaderOffsets(LeaderOffsetsPayload payload);
+
+    /// <summary>
+    /// Append what a client of a payload protocol published on another broker to a partition this broker leads (#335).
+    /// NotLeaderForPartition when it does not lead the partition; it never asks on.
+    /// </summary>
+    ValueTask<ForwardRecordsResponsePayload> AppendForwardedAsync(ForwardRecordsPayload payload, CancellationToken ct = default);
 }

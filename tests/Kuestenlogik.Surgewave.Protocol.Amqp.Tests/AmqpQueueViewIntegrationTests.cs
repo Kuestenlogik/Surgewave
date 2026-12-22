@@ -23,6 +23,9 @@ public sealed class AmqpQueueViewIntegrationTests
         public int Partition { get; init; }
         public long Offset { get; init; }
         public byte[] Body { get; init; } = [];
+        public ReadOnlyMemory<byte> Key { get; init; }
+        public ReadOnlyMemory<byte> Headers { get; init; }
+        public long Timestamp { get; init; }
         public int DeliveryCount { get; init; } = 1;
         public DateTimeOffset ExpiresAt { get; init; } = DateTimeOffset.UtcNow.AddSeconds(30);
         public string? ConsumerId { get; init; }
@@ -66,6 +69,9 @@ public sealed class AmqpQueueViewIntegrationTests
             return result;
         }
 
+        public Task<IReadOnlyList<IInFlightMessage>> ReceiveNextAsync(int maxMessages = 1, string? consumerId = null, CancellationToken ct = default) =>
+            ReceiveAsync(0, maxMessages, consumerId, ct);
+
         public bool Ack(string messageId)
         {
             AckedIds.Add(messageId);
@@ -106,6 +112,9 @@ public sealed class AmqpQueueViewIntegrationTests
         }
 
         public IQueueView GetOrCreate(string topic, Kuestenlogik.Surgewave.Core.Storage.IPartitionLog log) =>
+            _views.TryGetValue(topic, out var v) ? v : throw new KeyNotFoundException(topic);
+
+        public IQueueView GetOrCreate(string topic) =>
             _views.TryGetValue(topic, out var v) ? v : throw new KeyNotFoundException(topic);
 
         public IQueueView? Get(string topic) =>
@@ -192,7 +201,7 @@ public sealed class AmqpQueueViewIntegrationTests
         {
             var v = manager.Get(ExtractTopic(kv.Value));
             v?.Ack(kv.Value);
-            ch.DeliveryTagToMessageId.Remove(kv.Key);
+            ch.DeliveryTagToMessageId.TryRemove(kv.Key, out _);
         }
 
         Assert.Equal(3, view.AckedIds.Count);

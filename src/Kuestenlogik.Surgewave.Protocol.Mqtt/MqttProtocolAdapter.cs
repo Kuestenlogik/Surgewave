@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Microsoft.Extensions.Hosting;
@@ -148,9 +149,15 @@ public sealed class MqttProtocolAdapter : BackgroundService
         {
             // The payload is the value of a record, and the MQTT topic its key (#333): several MQTT topics may map
             // to one Surgewave topic, and on a compacted one the last payload of each MQTT topic is what is kept.
-            var result = await _producer
-                .ProduceAsync(surgewaveTopic, System.Text.Encoding.UTF8.GetBytes(mqttTopic), payload, e.CancellationToken)
-                .ConfigureAwait(false);
+            var result = await _producer.ProduceAsync(
+                new PayloadRecord
+                {
+                    Topic = surgewaveTopic,
+                    Key = Encoding.UTF8.GetBytes(mqttTopic),
+                    Value = payload,
+                    Headers = HeadersOf(e.ApplicationMessage),
+                },
+                e.CancellationToken).ConfigureAwait(false);
 
             if (!result.IsAppended)
             {
@@ -179,6 +186,21 @@ public sealed class MqttProtocolAdapter : BackgroundService
                 "Failed to produce MQTT message to Surgewave topic {SurgewaveTopic} from {ClientId}",
                 surgewaveTopic, e.ClientId);
         }
+    }
+
+    // The user properties of an MQTT 5 message under their own names, and what else it says about its payload (#335).
+    private static ReadOnlyMemory<byte> HeadersOf(MqttApplicationMessage message)
+    {
+        var headers = new List<KeyValuePair<string, ReadOnlyMemory<byte>>>();
+        foreach (var property in message.UserProperties ?? [])
+            headers.Add(new(property.Name, property.ValueBuffer));
+        if (!string.IsNullOrEmpty(message.ContentType))
+            headers.Add(new("mqtt.content-type", Encoding.UTF8.GetBytes(message.ContentType)));
+        if (!string.IsNullOrEmpty(message.ResponseTopic))
+            headers.Add(new("mqtt.response-topic", Encoding.UTF8.GetBytes(message.ResponseTopic)));
+        if (message.CorrelationData is { Length: > 0 } correlation)
+            headers.Add(new("mqtt.correlation-data", correlation));
+        return RecordHeaders.Encode(headers);
     }
 
     private Task OnClientConnectedAsync(ClientConnectedEventArgs e)

@@ -25,7 +25,7 @@ public sealed class KeylessRecordOnCompactedTopicTests : IAsyncLifetime
     {
         _logManager = new LogManager(_dataDir, new MemoryLogSegmentFactory(), persistTopicsToFile: false);
         _service = new GraphQLBrokerService(
-            _logManager, new RecordBatchSerializer(NullLogger<RecordBatchSerializer>.Instance).SerializeMessages,
+            _logManager, new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = true }),
             listGroups: null, getClusterInfo: null, NullLogger<GraphQLBrokerService>.Instance);
     }
 

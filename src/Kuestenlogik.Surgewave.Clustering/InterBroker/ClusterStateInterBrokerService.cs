@@ -154,6 +154,17 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return offsets;
     }
 
+    public async ValueTask<ForwardRecordsResponsePayload> AppendForwardedAsync(ForwardRecordsPayload payload, CancellationToken ct = default)
+    {
+        var partition = new TopicPartition { Topic = payload.Topic, Partition = payload.Partition };
+        if (_clusterState.GetPartitionState(partition)?.LeaderBrokerId != _localBrokerId
+            || _logManager.GetLog(partition) is null
+            || _logManager.IsLogDirOffline(partition))
+            return new ForwardRecordsResponsePayload(ClusterRpcStatus.NotLeaderForPartition, -1);
+        return new ForwardRecordsResponsePayload(
+            ClusterRpcStatus.None, await _logManager.AppendBatchAsync(partition, payload.RecordBatch, ct).ConfigureAwait(false));
+    }
+
     public async ValueTask<TxnErrorStatus> VerifyTxnPartitionAsync(VerifyTxnPartitionPayload payload, CancellationToken ct = default)
     {
         // The verifier here is this broker's own coordinator, which answers for the ids it coordinates and never

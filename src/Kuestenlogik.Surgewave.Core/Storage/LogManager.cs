@@ -134,7 +134,7 @@ public sealed class LogManager : IDisposable
     /// <summary>Why a record of <paramref name="payloadBytes"/> is too large for <paramref name="topic"/>; null where it is not.</summary>
     public string? RefusalForSize(string topic, long payloadBytes)
     {
-        var limit = MaxMessageBytesOf(GetTopicMetadata(topic));
+        var limit = MaxMessageBytesOf(KnownTopic(topic));
         var size = MessageSizeLimit.SizeOf(payloadBytes);
         return size > limit ? MessageSizeLimit.Refusal(topic, size, limit) : null;
     }
@@ -279,7 +279,7 @@ public sealed class LogManager : IDisposable
 
     /// <summary>
     /// Completes at the next change of the topics this broker knows — one created, one learned from the metadata log,
-    /// one deleted (#214). Take it before looking at the topics, then await it.
+    /// one deleted (#214) — or of the partitions this broker holds a log of (#335). Take it before looking at the topics, then await it.
     /// </summary>
     public Task TopicsChanged => _topicsChanged.Next;
 
@@ -306,6 +306,7 @@ public sealed class LogManager : IDisposable
 
             var log = CreateLog(topicPartition);
             _logs[topicPartition] = log;
+            _topicsChanged.Notify();
             return log;
         }
     }
@@ -1220,6 +1221,9 @@ public sealed class LogManager : IDisposable
             new Dictionary<string, string>(metadata.Config),
             previousConfig);
 
+    /// <summary>Throws once the logs are closed: a reader that waits on <see cref="TopicsChanged"/> is woken then.</summary>
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -1266,6 +1270,7 @@ public sealed class LogManager : IDisposable
         _topics.Clear();
         _shutdownCts.Dispose();
         _disposed = true;
+        _topicsChanged.Notify();
     }
 
     /// <summary>

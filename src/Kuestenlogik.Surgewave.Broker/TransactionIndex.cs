@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Kuestenlogik.Surgewave.Core.Models;
+using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Core.Util;
 
 namespace Kuestenlogik.Surgewave.Broker;
@@ -16,8 +17,13 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// - Consumer only sees messages up to LSO
 /// - Messages from aborted transactions are skipped
 /// </summary>
-public sealed class TransactionIndex
+public sealed class TransactionIndex : ITransactionOutcomes
 {
+    private readonly ChangeSignal _ended = new();
+
+    /// <inheritdoc />
+    public Task Ended => _ended.Next;
+
     /// <summary>
     /// Tracks in-flight transactions per partition.
     /// Key: TopicPartition
@@ -67,6 +73,7 @@ public sealed class TransactionIndex
             // Recalculate LSO for this partition
             RecalculateLso(partition, commitOffset);
         }
+        _ended.Notify();
     }
 
     /// <summary>
@@ -80,7 +87,7 @@ public sealed class TransactionIndex
             // The aborted range runs from the transaction's first batch on this partition to its abort marker; a
             // producer that wrote nothing here in the transaction has nothing to hide.
             if (_inFlightTransactions.TryGetValue(partition, out var partitionTxns)
-                && partitionTxns.TryRemove(producerId, out var firstOffset))
+                && partitionTxns.TryGetValue(producerId, out var firstOffset))
             {
                 var abortedTxns = _abortedTransactions.GetOrAdd(partition, _ => new ConcurrentBag<AbortedTransaction>());
                 abortedTxns.Add(new AbortedTransaction
@@ -89,11 +96,14 @@ public sealed class TransactionIndex
                     FirstOffset = firstOffset,
                     LastOffset = abortOffset,
                 });
+                // Only now: a reader that finds no open transaction takes the records for committed ones.
+                partitionTxns.TryRemove(producerId, out _);
             }
 
             // Recalculate LSO for this partition
             RecalculateLso(partition, abortOffset);
         }
+        _ended.Notify();
     }
 
     /// <summary>

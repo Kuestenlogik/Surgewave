@@ -39,6 +39,7 @@ public sealed class AmqpPublishIsARecordTests : IAsyncLifetime
             new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = true }),
             NullLogger<AmqpBrokerAdapter>.Instance);
         await _adapter.StartAsync(ct);
+        await _adapter.Listening.WaitAsync(Bound, ct);
 
         var factory = new ConnectionFactory { HostName = "127.0.0.1", Port = _port };
         _connection = await factory.CreateConnectionAsync(ct).WaitAsync(Bound, ct);

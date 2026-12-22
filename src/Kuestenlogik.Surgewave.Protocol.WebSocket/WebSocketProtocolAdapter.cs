@@ -19,6 +19,7 @@ public sealed class WebSocketProtocolAdapter
     private readonly WebSocketConfig _config;
     private readonly LogManager _logManager;
     private readonly IPayloadProducer _producer;
+    private readonly ITransactionOutcomes? _outcomes;
     private readonly ILogger<WebSocketProtocolAdapter> _logger;
     private int _activeConnections;
 
@@ -31,8 +32,10 @@ public sealed class WebSocketProtocolAdapter
         IOptions<WebSocketConfig> config,
         LogManager logManager,
         IPayloadProducer producer,
-        ILogger<WebSocketProtocolAdapter> logger)
+        ILogger<WebSocketProtocolAdapter> logger,
+        ITransactionOutcomes? outcomes = null)
     {
+        _outcomes = outcomes;
         _config = config.Value;
         _logManager = logManager;
         _producer = producer;
@@ -84,6 +87,7 @@ public sealed class WebSocketProtocolAdapter
         try
         {
             await ProduceLoopAsync(ws, topic, context.RequestAborted).ConfigureAwait(false);
+            await AnswerCloseAsync(ws, context.RequestAborted).ConfigureAwait(false);
         }
         finally
         {
@@ -94,6 +98,7 @@ public sealed class WebSocketProtocolAdapter
     private async Task ProduceLoopAsync(System.Net.WebSockets.WebSocket ws, string topic, CancellationToken cancellationToken)
     {
         var buffer = new byte[_config.MaxMessageSizeBytes];
+        using var sender = new WebSocketSender(ws, cancellationToken);
 
         while (ws.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
         {
@@ -112,7 +117,7 @@ public sealed class WebSocketProtocolAdapter
 
                 if (message?.Value is null)
                 {
-                    await SendErrorAsync(ws, "invalid_request", "Message value is required", cancellationToken).ConfigureAwait(false);
+                    await sender.SendErrorAsync("invalid_request", "Message value is required").ConfigureAwait(false);
                     continue;
                 }
 
@@ -120,10 +125,18 @@ public sealed class WebSocketProtocolAdapter
                 // batch, and the key was dropped.
                 var valueBytes = Encoding.UTF8.GetBytes(message.Value.ToString() ?? "");
                 var keyBytes = string.IsNullOrEmpty(message.Key) ? [] : Encoding.UTF8.GetBytes(message.Key);
-                var produced = await _producer.ProduceAsync(topic, keyBytes, valueBytes, cancellationToken).ConfigureAwait(false);
+                var produced = await _producer.ProduceAsync(
+                    new PayloadRecord
+                    {
+                        Topic = topic,
+                        Key = keyBytes,
+                        Value = valueBytes,
+                        Headers = RecordHeaders.EncodeText(message.Headers),
+                    },
+                    cancellationToken).ConfigureAwait(false);
                 if (!produced.IsAppended)
                 {
-                    await SendErrorAsync(ws, ErrorCodeOf(produced.Status), produced.Describe(topic), cancellationToken).ConfigureAwait(false);
+                    await sender.SendErrorAsync(ErrorCodeOf(produced.Status), produced.Describe(topic)).ConfigureAwait(false);
                     continue;
                 }
 
@@ -132,7 +145,7 @@ public sealed class WebSocketProtocolAdapter
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Error processing WebSocket produce message for topic {Topic}", topic);
-                await SendErrorAsync(ws, "internal_error", ex.Message, cancellationToken).ConfigureAwait(false);
+                await sender.SendErrorAsync("internal_error", ex.Message).ConfigureAwait(false);
             }
         }
     }
@@ -145,24 +158,6 @@ public sealed class WebSocketProtocolAdapter
         PayloadProduceStatus.TooLarge => "message_too_large",
         _ => "internal_error",
     };
-
-    // One record of the log as one message: its own offset, key and timestamp, and its value as text (#333).
-    private static async Task SendRecordAsync(
-        System.Net.WebSockets.WebSocket ws, string topic, Message record, CancellationToken cancellationToken)
-    {
-        var consumeMsg = new WebSocketConsumeMessage
-        {
-            Topic = topic,
-            Partition = 0,
-            Offset = record.Offset,
-            Key = record.Key.IsEmpty ? null : Encoding.UTF8.GetString(record.Key.Span),
-            Value = Encoding.UTF8.GetString(record.Value.Span),
-            Timestamp = record.Timestamp,
-        };
-
-        var json = WebSocketMessageSerializer.SerializeConsumeMessage(consumeMsg);
-        await ws.SendAsync(json, WebSocketMessageType.Text, endOfMessage: true, cancellationToken).ConfigureAwait(false);
-    }
 
     private async Task HandleConsumeAsync(HttpContext context)
     {
@@ -194,6 +189,7 @@ public sealed class WebSocketProtocolAdapter
         try
         {
             await ConsumeLoopAsync(ws, topic, context.RequestAborted).ConfigureAwait(false);
+            await AnswerCloseAsync(ws, context.RequestAborted).ConfigureAwait(false);
         }
         finally
         {
@@ -203,38 +199,79 @@ public sealed class WebSocketProtocolAdapter
 
     private async Task ConsumeLoopAsync(System.Net.WebSockets.WebSocket ws, string topic, CancellationToken cancellationToken)
     {
-        var tp = new TopicPartition { Topic = topic, Partition = 0 };
-        var log = _logManager.GetLog(tp);
-        long offset = log?.HighWatermark ?? 0;
+        using var sender = new WebSocketSender(ws, cancellationToken);
+        using var ends = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var following = FollowAsync(ws, sender, topic, static log => log.HighWatermark, ends.Token);
+        // That the client closes is told by a read alone, and the topic may have nothing more to send for long.
+        var closing = ReadUntilClosedAsync(ws, ends.Token);
+        await Task.WhenAny(following, closing).ConfigureAwait(false);
+        await ends.CancelAsync().ConfigureAwait(false);
+        await Task.WhenAll(following, closing).ConfigureAwait(false);
+    }
 
-        while (ws.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
+    // What a client that only consumes sends is passed over.
+    private static async Task ReadUntilClosedAsync(System.Net.WebSockets.WebSocket ws, CancellationToken cancellationToken)
+    {
+        // Not on the caller, which has a second loop to wait for.
+        await Task.Yield();
+        var buffer = new byte[1024];
+        try
         {
-            try
+            while (ws.State == WebSocketState.Open
+                && (await ws.ReceiveAsync(buffer, cancellationToken).ConfigureAwait(false)).MessageType != WebSocketMessageType.Close)
             {
-                var batches = await _logManager.ReadBatchesAsync(tp, offset, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
+        {
+            // The client is gone, or the topic could not be read any more.
+        }
+    }
 
-                if (batches.Count > 0)
-                {
-                    foreach (var record in LogRecords.From(batches, offset))
-                        await SendRecordAsync(ws, topic, record, cancellationToken).ConfigureAwait(false);
-                    offset = LogRecords.NextOffset(batches, offset);
-                }
-                else
-                {
-                    // Poll interval when no new data
-                    await Task.Delay(100, cancellationToken).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException)
+    // A client that closes waits for the answer to it.
+    private static async Task AnswerCloseAsync(System.Net.WebSockets.WebSocket ws, CancellationToken cancellationToken)
+    {
+        if (ws.State != WebSocketState.CloseReceived)
+            return;
+        try
+        {
+            await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, statusDescription: null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
+        {
+            // It did not wait.
+        }
+    }
+
+    // Sends the client the records of every partition of a topic as they come, until it is gone.
+    private async Task FollowAsync(
+        System.Net.WebSockets.WebSocket ws, WebSocketSender sender, string topic, Func<IPartitionLog, long> startAt, CancellationToken cancellationToken)
+    {
+        // Where the client starts is settled before the first wait: what is produced from here on, it gets.
+        var reader = new TopicReader(_logManager, topic, startAt, _outcomes);
+        await Task.Yield();
+        try
+        {
+            while (ws.State == WebSocketState.Open)
             {
-                break;
+                var (partition, records) = await reader.ReadAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                foreach (var record in records)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await sender.SendRecordAsync(topic, partition, record).ConfigureAwait(false);
+                }
             }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Error in WebSocket consume loop for topic {Topic}", topic);
-                await SendErrorAsync(ws, "internal_error", ex.Message, cancellationToken).ConfigureAwait(false);
-                break;
-            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
+        {
+            // The client is gone, or does not want the topic any more.
+            _logger.LogDebug(ex, "WebSocket client follows {Topic} no more", topic);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Error in WebSocket consume loop for topic {Topic}", topic);
+            try { await sender.SendErrorAsync("internal_error", ex.Message).ConfigureAwait(false); }
+            catch (Exception unsent) when (unsent is OperationCanceledException or WebSocketException) { _logger.LogDebug(unsent, "WebSocket client is gone"); }
         }
     }
 
@@ -260,6 +297,7 @@ public sealed class WebSocketProtocolAdapter
         try
         {
             await SubscribeLoopAsync(ws, context.RequestAborted).ConfigureAwait(false);
+            await AnswerCloseAsync(ws, context.RequestAborted).ConfigureAwait(false);
         }
         finally
         {
@@ -269,12 +307,9 @@ public sealed class WebSocketProtocolAdapter
 
     private async Task SubscribeLoopAsync(System.Net.WebSockets.WebSocket ws, CancellationToken cancellationToken)
     {
-        var subscribedTopics = new Dictionary<string, long>(); // topic -> current offset
+        using var sender = new WebSocketSender(ws, cancellationToken);
+        var subscriptions = new Dictionary<string, Subscription>(StringComparer.Ordinal);
         var buffer = new byte[_config.MaxMessageSizeBytes];
-
-        // Start a background task to poll for messages and send to client
-        using var pollCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var pollTask = Task.Run(() => PollSubscribedTopicsAsync(ws, subscribedTopics, pollCts.Token), pollCts.Token);
 
         try
         {
@@ -293,106 +328,81 @@ public sealed class WebSocketProtocolAdapter
 
                 if (subMsg is null)
                 {
-                    await SendErrorAsync(ws, "invalid_request", "Invalid subscribe message format", cancellationToken).ConfigureAwait(false);
+                    await sender.SendErrorAsync("invalid_request", "Invalid subscribe message format").ConfigureAwait(false);
                     continue;
                 }
 
                 if (string.Equals(subMsg.Action, "subscribe", StringComparison.OrdinalIgnoreCase))
                 {
-                    foreach (var topic in subMsg.Topics)
+                    foreach (var topic in subMsg.Topics.Where(t => !string.IsNullOrEmpty(t)))
                     {
-                        long startOffset = 0;
-                        if (subMsg.Offsets?.TryGetValue(topic, out var requested) == true)
-                        {
-                            startOffset = requested switch
-                            {
-                                -1 => _logManager.GetLog(new TopicPartition { Topic = topic, Partition = 0 })?.HighWatermark ?? 0,
-                                -2 => 0,
-                                _ => requested,
-                            };
-                        }
-                        else
-                        {
-                            // Default to latest
-                            startOffset = _logManager.GetLog(new TopicPartition { Topic = topic, Partition = 0 })?.HighWatermark ?? 0;
-                        }
-
-                        subscribedTopics[topic] = startOffset;
-                        _logger.LogDebug("WebSocket client subscribed to {Topic} at offset {Offset}", topic, startOffset);
+                        // Subscribed again, the topic starts where the new request says.
+                        await EndAsync(topic).ConfigureAwait(false);
+                        var offsets = subMsg.Offsets;
+                        subscriptions[topic] = new Subscription(
+                            ends => FollowAsync(ws, sender, topic, log => StartOffsetOf(log, offsets), ends), cancellationToken);
+                        _logger.LogDebug("WebSocket client subscribed to {Topic}", topic);
                     }
                 }
                 else if (string.Equals(subMsg.Action, "unsubscribe", StringComparison.OrdinalIgnoreCase))
                 {
                     foreach (var topic in subMsg.Topics)
                     {
-                        subscribedTopics.Remove(topic);
+                        await EndAsync(topic).ConfigureAwait(false);
                         _logger.LogDebug("WebSocket client unsubscribed from {Topic}", topic);
                     }
                 }
                 else
                 {
-                    await SendErrorAsync(ws, "invalid_request", $"Unknown action: {subMsg.Action}", cancellationToken).ConfigureAwait(false);
+                    await sender.SendErrorAsync("invalid_request", $"Unknown action: {subMsg.Action}").ConfigureAwait(false);
                 }
             }
         }
         finally
         {
-            await pollCts.CancelAsync().ConfigureAwait(false);
-            try { await pollTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            foreach (var topic in subscriptions.Keys.ToList())
+                await EndAsync(topic).ConfigureAwait(false);
         }
-    }
 
-    private async Task PollSubscribedTopicsAsync(System.Net.WebSockets.WebSocket ws, Dictionary<string, long> subscribedTopics, CancellationToken cancellationToken)
-    {
-        while (!cancellationToken.IsCancellationRequested && ws.State == WebSocketState.Open)
+        async Task EndAsync(string topic)
         {
-            try
-            {
-                bool hadData = false;
-
-                // Snapshot the topics to avoid modification during iteration
-                var topics = subscribedTopics.Keys.ToList();
-                foreach (var topic in topics)
-                {
-                    if (!subscribedTopics.TryGetValue(topic, out var offset))
-                        continue;
-
-                    var tp = new TopicPartition { Topic = topic, Partition = 0 };
-                    var batches = await _logManager.ReadBatchesAsync(tp, offset, cancellationToken: cancellationToken).ConfigureAwait(false);
-
-                    if (batches.Count > 0)
-                    {
-                        hadData = true;
-                        foreach (var record in LogRecords.From(batches, offset))
-                            await SendRecordAsync(ws, topic, record, cancellationToken).ConfigureAwait(false);
-                        subscribedTopics[topic] = LogRecords.NextOffset(batches, offset);
-                    }
-                }
-
-                if (!hadData)
-                {
-                    await Task.Delay(100, cancellationToken).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Error in WebSocket subscribe poll loop");
-                break;
-            }
+            if (subscriptions.Remove(topic, out var subscription))
+                await subscription.DisposeAsync().ConfigureAwait(false);
         }
     }
 
-    private static async Task SendErrorAsync(System.Net.WebSockets.WebSocket ws, string error, string message, CancellationToken cancellationToken)
+    // One topic a client follows; disposed, it is followed no more.
+    private sealed class Subscription : IAsyncDisposable
     {
-        if (ws.State != WebSocketState.Open)
-            return;
+        private readonly CancellationTokenSource _ends;
+        private readonly Task _following;
 
-        var errorMsg = new WebSocketErrorMessage { Error = error, Message = message };
-        var json = WebSocketMessageSerializer.SerializeErrorMessage(errorMsg);
-        await ws.SendAsync(json, WebSocketMessageType.Text, endOfMessage: true, cancellationToken).ConfigureAwait(false);
+        public Subscription(Func<CancellationToken, Task> follow, CancellationToken clientGone)
+        {
+            _ends = CancellationTokenSource.CreateLinkedTokenSource(clientGone);
+            _following = follow(_ends.Token);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _ends.CancelAsync().ConfigureAwait(false);
+            await _following.ConfigureAwait(false);
+            _ends.Dispose();
+        }
+    }
+
+    // The offset of the partition, or the one of its topic; the latest where the client gave neither.
+    private static long StartOffsetOf(IPartitionLog log, Dictionary<string, long>? offsets)
+    {
+        var (topic, partition) = (log.TopicPartition.Topic, log.TopicPartition.Partition);
+        var requested = -1L;
+        if (offsets is not null && !offsets.TryGetValue($"{topic}:{partition}", out requested))
+            requested = offsets.GetValueOrDefault(topic, -1L);
+        return requested switch
+        {
+            -1 => log.HighWatermark,
+            -2 => 0,
+            _ => requested,
+        };
     }
 }

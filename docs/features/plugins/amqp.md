@@ -63,6 +63,8 @@ vhost `/`, and routes messages into Surgewave topics.
   See `Kuestenlogik.Surgewave.Protocol.Amqp` source for the exact mapping rules.
 - **Acknowledgements** — auto-ack and manual-ack both work. Manual ack
   commits the offset; nack with requeue replays the message.
+- **Properties and confirms** — message properties are record headers, and publisher
+  confirms are answered. See [AMQP adapter](../../amqp-adapter.md).
 - **TLS** — not yet supported in this version.
 
 ## Operations

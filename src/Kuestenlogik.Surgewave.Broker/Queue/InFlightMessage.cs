@@ -29,9 +29,18 @@ public sealed class InFlightMessage : IInFlightMessage
     public required long Offset { get; init; }
 
     /// <summary>
-    /// Raw bytes of the record batch containing this message.
+    /// The record's value.
     /// </summary>
     public required byte[] Body { get; init; }
+
+    /// <inheritdoc />
+    public ReadOnlyMemory<byte> Key { get; init; }
+
+    /// <inheritdoc />
+    public ReadOnlyMemory<byte> Headers { get; init; }
+
+    /// <inheritdoc />
+    public long Timestamp { get; init; }
 
     /// <summary>
     /// Number of times this message has been delivered (starts at 1).

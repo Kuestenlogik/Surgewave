@@ -13,7 +13,7 @@ namespace Kuestenlogik.Surgewave.Api.GraphQL.Services;
 public sealed class GraphQLBrokerService : IGraphQLBrokerService
 {
     private readonly LogManager _logManager;
-    private readonly Func<List<Message>, byte[]> _serializeMessages;
+    private readonly IPayloadProducer _producer;
     private readonly Func<IReadOnlyList<GroupInfoDto>>? _listGroups;
     private readonly Func<ClusterInfoDto>? _getClusterInfo;
     private readonly ILogger<GraphQLBrokerService> _logger;
@@ -24,7 +24,7 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
     /// </summary>
     public GraphQLBrokerService(
         LogManager logManager,
-        Func<List<Message>, byte[]> serializeMessages,
+        IPayloadProducer producer,
         Func<IReadOnlyList<GroupInfoDto>>? listGroups,
         Func<ClusterInfoDto>? getClusterInfo,
         ILogger<GraphQLBrokerService> logger,
@@ -32,7 +32,7 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
     {
         _partitions = partitions;
         _logManager = logManager;
-        _serializeMessages = serializeMessages;
+        _producer = producer;
         _listGroups = listGroups;
         _getClusterInfo = getClusterInfo;
         _logger = logger;
@@ -175,45 +175,30 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
         int partition = 0,
         CancellationToken cancellationToken = default)
     {
-        // A compacted topic takes no record without a key (#329); the batch is written here, so it is asked here.
-        if (string.IsNullOrEmpty(key) && CompactedTopicKeys.AreRequiredBy(_logManager.GetTopicMetadata(topic)))
+        // To the leader of the partition, whichever broker is asked (#335).
+        var result = await _producer.ProduceAsync(
+            new PayloadRecord
+            {
+                Topic = topic,
+                Partition = partition,
+                Key = key is not null ? Encoding.UTF8.GetBytes(key) : ReadOnlyMemory<byte>.Empty,
+                Value = Encoding.UTF8.GetBytes(value),
+            },
+            cancellationToken);
+        if (!result.IsAppended)
         {
             throw new HotChocolate.GraphQLException(HotChocolate.ErrorBuilder.New()
-                .SetMessage($"{CompactedTopicKeys.Refusal}: {topic}")
-                .SetCode("INVALID_RECORD")
+                .SetMessage(result.Describe(topic))
+                .SetCode(ErrorCodeOf(result.Status))
                 .Build());
         }
-
-        var tp = new TopicPartition { Topic = topic, Partition = partition };
-        var now = DateTimeOffset.UtcNow;
-        var timestampMs = now.ToUnixTimeMilliseconds();
-
-        var message = new Message
-        {
-            Offset = 0, // Will be assigned by the log
-            Timestamp = timestampMs,
-            Key = key is not null ? Encoding.UTF8.GetBytes(key) : ReadOnlyMemory<byte>.Empty,
-            Value = Encoding.UTF8.GetBytes(value),
-            Headers = ReadOnlyMemory<byte>.Empty,
-        };
-
-        if (_logManager.RefusalForSize(topic, (long)message.Key.Length + message.Value.Length) is { } tooLarge)
-        {
-            throw new HotChocolate.GraphQLException(HotChocolate.ErrorBuilder.New()
-                .SetMessage(tooLarge)
-                .SetCode("MESSAGE_TOO_LARGE")
-                .Build());
-        }
-
-        var batchBytes = _serializeMessages([message]);
-        var assignedOffset = await _logManager.AppendBatchAsync(tp, batchBytes, cancellationToken);
 
         return new MessageType
         {
             Topic = topic,
             Partition = partition,
-            Offset = assignedOffset,
-            Timestamp = now,
+            Offset = result.Offset,
+            Timestamp = DateTimeOffset.FromUnixTimeMilliseconds(result.Timestamp),
             Key = key,
             Value = value,
             Headers = null,
@@ -241,6 +226,15 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
             CreatedAt = new DateTimeOffset(metadata.CreatedAt, TimeSpan.Zero),
         };
     }
+
+    private static string ErrorCodeOf(PayloadProduceStatus status) => status switch
+    {
+        PayloadProduceStatus.UnknownTopic or PayloadProduceStatus.UnknownPartition => "UNKNOWN_TOPIC_OR_PARTITION",
+        PayloadProduceStatus.NotLeader => "NOT_LEADER",
+        PayloadProduceStatus.InvalidRecord => "INVALID_RECORD",
+        PayloadProduceStatus.TooLarge => "MESSAGE_TOO_LARGE",
+        _ => "INTERNAL_ERROR",
+    };
 
     private int GetPartitionCount(string topic)
     {

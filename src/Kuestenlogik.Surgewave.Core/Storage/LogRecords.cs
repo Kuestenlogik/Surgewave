@@ -47,6 +47,43 @@ public static class LogRecords
     }
 
     /// <summary>
+    /// Reads the committed records of <paramref name="log"/> from an offset on (#335): none of a transaction that is
+    /// open still, where the read ends, and none of an aborted one.
+    /// </summary>
+    /// <param name="log">The partition's log.</param>
+    /// <param name="fromOffset">The offset to start at; one before the start of the log is the start.</param>
+    /// <param name="maxBytes">How many bytes of batches to read.</param>
+    /// <param name="outcomes">How transactions ended; absent on a broker without any.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    public static async ValueTask<CommittedRead> ReadCommittedAsync(
+        IPartitionLog log, long fromOffset, int maxBytes, ITransactionOutcomes? outcomes, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        fromOffset = Math.Max(fromOffset, log.LogStartOffset);
+
+        // Asked before the read: a transaction that begins meanwhile is past this high watermark, and one that ends
+        // meanwhile is known as ended before the read.
+        var highWatermark = log.HighWatermark;
+        var stable = outcomes?.GetLastStableOffset(log.TopicPartition, highWatermark) ?? long.MaxValue;
+        if (fromOffset >= stable)
+            return new CommittedRead([], fromOffset, stable < highWatermark);
+
+        var batches = await log.ReadBatchesAsync(fromOffset, maxBytes, cancellationToken).ConfigureAwait(false);
+        if (outcomes is null)
+            return new CommittedRead(From(batches, fromOffset), NextOffset(batches, fromOffset), AwaitsOutcome: false);
+
+        var settled = batches
+            .TakeWhile(b => b.Length < KafkaConstants.RecordBatch.HeaderSize || BinaryPrimitives.ReadInt64BigEndian(b) < stable)
+            .ToList();
+        var committed = settled
+            .Where(b => b.Length < KafkaConstants.RecordBatch.HeaderSize
+                || !outcomes.IsBatchAborted(log.TopicPartition, TransactionalBatches.TransactionalProducerOf(b), BinaryPrimitives.ReadInt64BigEndian(b)))
+            .ToList();
+        return new CommittedRead(
+            From(committed, fromOffset), NextOffset(settled, fromOffset), settled.Count < batches.Count && stable < highWatermark);
+    }
+
+    /// <summary>
     /// The offset to read on from after <paramref name="batches"/>: past the last offset of the last of them, a
     /// control batch included, or <paramref name="fromOffset"/> where there is none.
     /// </summary>
@@ -66,3 +103,9 @@ public static class LogRecords
         return next;
     }
 }
+
+/// <summary>What <see cref="LogRecords.ReadCommittedAsync"/> read.</summary>
+/// <param name="Records">The committed records, in order.</param>
+/// <param name="NextOffset">The offset to read on from.</param>
+/// <param name="AwaitsOutcome">Whether the read ended at a transaction that is open still.</param>
+public readonly record struct CommittedRead(IReadOnlyList<Message> Records, long NextOffset, bool AwaitsOutcome);

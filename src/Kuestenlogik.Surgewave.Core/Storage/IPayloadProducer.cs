@@ -1,8 +1,8 @@
 namespace Kuestenlogik.Surgewave.Core.Storage;
 
 /// <summary>
-/// The produce path of a protocol adapter that is handed a payload and not a record batch: MQTT, AMQP and
-/// WebSocket (#333).
+/// The produce path of whoever is handed a payload and not a record batch: MQTT, AMQP and WebSocket (#333), gRPC,
+/// REST and GraphQL (#335).
 /// </summary>
 /// <remarks>
 /// These adapters handed the bytes a client published to the log as if they were a Kafka record batch. The log
@@ -15,16 +15,44 @@ namespace Kuestenlogik.Surgewave.Core.Storage;
 public interface IPayloadProducer
 {
     /// <summary>
-    /// Appends one record with <paramref name="key"/> and <paramref name="value"/> to <paramref name="topic"/>. A
-    /// key of no bytes is no key.
+    /// Appends <paramref name="record"/> to its topic: on this broker where it leads the partition, on the broker that
+    /// does otherwise.
     /// </summary>
-    ValueTask<PayloadProduceResult> ProduceAsync(
-        string topic, ReadOnlyMemory<byte> key, ReadOnlyMemory<byte> value, CancellationToken cancellationToken = default);
+    ValueTask<PayloadProduceResult> ProduceAsync(PayloadRecord record, CancellationToken cancellationToken = default);
+}
+
+/// <summary>A record as a client of a payload protocol gives it.</summary>
+public readonly record struct PayloadRecord
+{
+    /// <summary>The topic to append to.</summary>
+    public required string Topic { get; init; }
+
+    /// <summary>
+    /// The partition, where the client chose one. Otherwise the key chooses it, as a Kafka producer's would
+    /// (<see cref="Util.KeyPartition"/>), and a record without a key goes to partition 0: the order a client is
+    /// promised is that of the records of a key, and of the records without one.
+    /// </summary>
+    public int? Partition { get; init; }
+
+    /// <summary>The key; one of no bytes is none.</summary>
+    public ReadOnlyMemory<byte> Key { get; init; }
+
+    /// <summary>The value.</summary>
+    public required ReadOnlyMemory<byte> Value { get; init; }
+
+    /// <summary>The headers, as <see cref="RecordHeaders.Encode"/> writes them.</summary>
+    public ReadOnlyMemory<byte> Headers { get; init; }
+
+    /// <summary>The client's timestamp in milliseconds since the epoch; absent, the time of the append.</summary>
+    public long? Timestamp { get; init; }
 }
 
 /// <summary>What became of a payload: appended at <paramref name="Offset"/>, or why not.</summary>
 public readonly record struct PayloadProduceResult(PayloadProduceStatus Status, int Partition, long Offset)
 {
+    /// <summary>The record's timestamp in milliseconds since the epoch, when it was appended.</summary>
+    public long Timestamp { get; init; }
+
     /// <summary>Whether the record is in the log.</summary>
     public bool IsAppended => Status == PayloadProduceStatus.Appended;
 
@@ -33,7 +61,8 @@ public readonly record struct PayloadProduceResult(PayloadProduceStatus Status, 
     {
         PayloadProduceStatus.Appended => $"Appended to {topic}-{Partition} at offset {Offset}",
         PayloadProduceStatus.UnknownTopic => $"Topic not found: {topic}",
-        PayloadProduceStatus.NotLeader => $"This broker does not lead {topic}-{Partition}",
+        PayloadProduceStatus.UnknownPartition => $"Partition not found: {topic}-{Partition}",
+        PayloadProduceStatus.NotLeader => $"This broker does not lead {topic}-{Partition}, and its leader did not take the record",
         PayloadProduceStatus.InvalidRecord => $"{CompactedTopicKeys.Refusal}: {topic}",
         PayloadProduceStatus.TooLarge => $"The message is larger than the max.message.bytes of {topic}",
         _ => Status.ToString(),
@@ -49,7 +78,10 @@ public enum PayloadProduceStatus
     /// <summary>There is no such topic, and topics are not created on first use.</summary>
     UnknownTopic = 1,
 
-    /// <summary>Another broker leads the partition, it has no leader, or its log directory is offline.</summary>
+    /// <summary>
+    /// The partition has no leader, or another broker that could not be handed the record, or its log directory is
+    /// offline. Asking again may be answered otherwise.
+    /// </summary>
     NotLeader = 2,
 
     /// <summary>The topic is compacted and the record has no key (#329).</summary>
@@ -57,4 +89,7 @@ public enum PayloadProduceStatus
 
     /// <summary>The record is larger than the topic takes (#303).</summary>
     TooLarge = 4,
+
+    /// <summary>The client chose a partition the topic does not have.</summary>
+    UnknownPartition = 5,
 }
