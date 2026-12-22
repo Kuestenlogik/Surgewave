@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Google.Protobuf;
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Server.Calls;
 using Microsoft.AspNetCore.Http;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -10,11 +11,8 @@ using ModelContextProtocol.Protocol;
 namespace Kuestenlogik.Surgewave.Api.Mcp;
 
 /// <summary>Answers the call of a tool with the call of the gRPC API behind it.</summary>
-internal sealed class McpToolHandler(BrokerCalls calls, IHttpContextAccessor accessor)
+internal sealed class McpToolHandler(InnerGrpcCalls calls, IHttpContextAccessor accessor)
 {
-    // As the REST API writes it: a field with its default value is there, not left out.
-    private static readonly JsonFormatter Formatter = new(JsonFormatter.Settings.Default.WithFormatDefaultValues(true));
-
     internal async ValueTask<CallToolResult> CallAsync(CallToolRequestParams? request, CancellationToken cancellationToken)
     {
         var tool = McpToolCatalog.Find(request?.Name ?? "")
@@ -32,7 +30,7 @@ internal sealed class McpToolHandler(BrokerCalls calls, IHttpContextAccessor acc
             return Failed(StatusCode.InvalidArgument, ex.Message);
         }
 
-        var answer = await calls.InvokeAsync(caller, tool, arguments, cancellationToken).ConfigureAwait(false);
+        var answer = await InvokeAsync(caller, tool, arguments, cancellationToken).ConfigureAwait(false);
         if (answer.Status.StatusCode != StatusCode.OK)
             return Failed(answer.Status.StatusCode, answer.Status.Detail);
 
@@ -65,7 +63,57 @@ internal sealed class McpToolHandler(BrokerCalls calls, IHttpContextAccessor acc
         };
     }
 
-    private static JsonObject ToJson(IMessage message) => JsonNode.Parse(Formatter.Format(message))!.AsObject();
+    private async Task<Answer> InvokeAsync(
+        HttpContext caller, McpTool tool, McpArguments arguments, CancellationToken cancellationToken)
+    {
+        var streams = tool.Call.IsServerStreaming;
+        using var listening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (streams)
+            listening.CancelAfter(arguments.Wait);
+
+        var messages = new List<IMessage>();
+        var call = calls.Start(caller, tool.Call, cancellationToken);
+        // Beside the reading: a call may answer before it has all of them.
+        var sending = SendAsync(call, arguments.Requests, listening.Token);
+        try
+        {
+            while (await call.ReadAsync(listening.Token).ConfigureAwait(false) is { } message)
+            {
+                messages.Add(message);
+                if (streams && messages.Count == arguments.PageSize)
+                    return new Answer(Status.DefaultSuccess, messages, Stopped: true);
+            }
+            return new Answer(call.Status, messages, Stopped: false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new Answer(Status.DefaultSuccess, messages, Stopped: true);
+        }
+        finally
+        {
+            await call.DisposeAsync().ConfigureAwait(false);
+            await sending.ConfigureAwait(false);
+        }
+    }
+
+    private static async Task SendAsync(InnerGrpcCall call, IReadOnlyList<IMessage> messages, CancellationToken cancellationToken)
+    {
+        try
+        {
+            foreach (var message in messages)
+            {
+                if (!await call.SendAsync(message, cancellationToken).ConfigureAwait(false))
+                    return;
+            }
+            await call.CompleteAsync().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Said by the reading.
+        }
+    }
+
+    private static JsonObject ToJson(IMessage message) => JsonNode.Parse(GrpcApi.Json.Format(message))!.AsObject();
 
     // Most calls say in their answer what went wrong, and end well as calls.
     private static bool IsRefusal(IMessage message) =>
@@ -77,4 +125,9 @@ internal sealed class McpToolHandler(BrokerCalls calls, IHttpContextAccessor acc
         Content = [new TextContentBlock { Text = $"{code}: {reason}" }],
         IsError = true,
     };
+
+    /// <param name="Status">How the call ended; OK where the tool stopped listening.</param>
+    /// <param name="Messages">The messages of the answer.</param>
+    /// <param name="Stopped">Whether the tool stopped listening before the broker had ended the call.</param>
+    private sealed record Answer(Status Status, IReadOnlyList<IMessage> Messages, bool Stopped);
 }

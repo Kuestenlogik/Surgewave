@@ -16,7 +16,9 @@ service ConsumerService {
     };
   }
   // The records of one partition, with the caller pausing, resuming and seeking over the same call.
-  rpc ConsumeStream(stream ConsumeStreamControl) returns (stream ConsumeResponse);
+  rpc ConsumeStream(stream ConsumeStreamControl) returns (stream ConsumeResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 
   // The records of one or more partitions from the offsets named, as many as there are now up to max_bytes.
   rpc Fetch(FetchRequest) returns (FetchResponse) {

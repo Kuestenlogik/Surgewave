@@ -204,6 +204,19 @@ takes it.
 
 ---
 
+## Streams
+
+The calls of the gRPC API that take a stream from the client, over a WebSocket. See
+[WebSocket](../transport/websocket.md).
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` (WebSocket) | `/v3/streams/producer/produce-batch` | Write records, answered once with the outcome of each |
+| `GET` (WebSocket) | `/v3/streams/producer/produce-stream` | Write records, each answered with its offset |
+| `GET` (WebSocket) | `/v3/streams/consumer/consume-stream` | Read a partition, with pause, resume and seek |
+
+---
+
 ## Quotas (Admin)
 
 | Method | Path | Description |
