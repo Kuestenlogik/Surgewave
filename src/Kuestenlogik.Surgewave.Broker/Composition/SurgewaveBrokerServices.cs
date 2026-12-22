@@ -337,6 +337,8 @@ public static partial class SurgewaveBrokerServices
             return broker;
         });
         services.AddSingleton<BrokerEngine>();
+        // For the transports beside TCP, which pass their streams on to it.
+        services.AddSingleton<ISurgewaveStreamHandler>(sp => sp.GetRequiredService<SurgewaveBroker>());
     }
 
     private static AclAuthorizer BuildAclAuthorizer(IServiceProvider sp)

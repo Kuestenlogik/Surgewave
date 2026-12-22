@@ -63,7 +63,6 @@ public static class BrokerPluginActivator
         ILicenseProvider? license = null,
         ILogger? logger = null)
     {
-        var activated = new List<IBrokerPlugin>();
         var discoverySw = System.Diagnostics.Stopwatch.StartNew();
         var discovered = Discover<IBrokerPlugin>();
         discoverySw.Stop();
@@ -71,6 +70,19 @@ public static class BrokerPluginActivator
         logger?.LogInformation("Discovered {Count} broker plugin(s) in {ElapsedMs}ms: {Plugins}",
             discovered.Count, discoverySw.ElapsedMilliseconds,
             string.Join(", ", discovered.Select(p => p.DisplayName)));
+
+        return ActivatePlugins(services, configuration, discovered, license, logger);
+    }
+
+    /// <summary>The same for the plugins a host has discovered itself, with <see cref="DiscoverIn{T}"/>.</summary>
+    public static IReadOnlyList<IBrokerPlugin> ActivatePlugins(
+        IServiceCollection services,
+        IConfiguration configuration,
+        IReadOnlyList<IBrokerPlugin> discovered,
+        ILicenseProvider? license,
+        ILogger? logger)
+    {
+        var activated = new List<IBrokerPlugin>();
 
         foreach (var plugin in discovered)
         {
@@ -172,11 +184,22 @@ public static class BrokerPluginActivator
         IConfiguration configuration,
         ILogger? logger = null)
     {
-        var activated = new List<IProtocolPlugin>();
         var discovered = Discover<IProtocolPlugin>();
 
         logger?.LogInformation("Discovered {Count} protocol plugin(s): {Plugins}",
             discovered.Count, string.Join(", ", discovered.Select(p => p.DisplayName)));
+
+        return ActivateProtocols(services, configuration, discovered, logger);
+    }
+
+    /// <summary>The same for the plugins a host has discovered itself, with <see cref="DiscoverIn{T}"/>.</summary>
+    public static IReadOnlyList<IProtocolPlugin> ActivateProtocols(
+        IServiceCollection services,
+        IConfiguration configuration,
+        IReadOnlyList<IProtocolPlugin> discovered,
+        ILogger? logger)
+    {
+        var activated = new List<IProtocolPlugin>();
 
         foreach (var plugin in discovered)
         {
@@ -241,17 +264,41 @@ public static class BrokerPluginActivator
     }
 
     /// <summary>
+    /// The implementations of T that the plugins installed in <paramref name="directory"/> bring, and no others: an embedded
+    /// broker shares its process with whatever else its host has loaded, and a process may hold several with plugins of
+    /// their own (#206).
+    /// </summary>
+    public static IReadOnlyList<T> DiscoverIn<T>(string directory, ILogger? logger = null) where T : class, IPlugin
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+
+        var plugins = SelectPlugins([directory], logger);
+        LoadAssemblies(plugins, LoadedAssemblyNames());
+
+        var loaded = AppDomain.CurrentDomain.GetAssemblies().ToLookup(a => a.GetName().Name, StringComparer.OrdinalIgnoreCase);
+        var assemblies = new List<Assembly>();
+        foreach (var (pluginDir, manifest) in plugins)
+        {
+            foreach (var file in manifest.Assemblies)
+            {
+                if (loaded[Path.GetFileNameWithoutExtension(file)].FirstOrDefault() is { } assembly)
+                    assemblies.Add(assembly);
+                else
+                    logger?.LogWarning("Plugin {PluginId} in {Directory}: its assembly {Assembly} could not be loaded", manifest.Id, pluginDir, file);
+            }
+        }
+
+        return PluginAssemblyScanner.FindImplementations<T>(assemblies.Distinct()).ToList();
+    }
+
+    /// <summary>
     /// Loads Surgewave assemblies from the application directory (dev mode) and
     /// manifest-declared assemblies from each &lt;scope&gt;/&lt;id&gt;/ subdirectory of the
     /// configured plugin directories. Already-loaded assemblies are skipped.
     /// </summary>
     private static void EnsurePluginsLoaded()
     {
-        var loadedNames = new HashSet<string>(
-            AppDomain.CurrentDomain.GetAssemblies()
-                .Select(a => a.GetName().Name)
-                .Where(n => n != null)!,
-            StringComparer.OrdinalIgnoreCase);
+        var loadedNames = LoadedAssemblyNames();
 
         // Dev mode: load Kuestenlogik.Surgewave.* assemblies that live alongside the exe.
         // In single-file publish this directory has no managed DLLs — the loop is a no-op.
@@ -261,17 +308,27 @@ public static class BrokerPluginActivator
         foreach (var dll in Directory.GetFiles(baseDir, $"{SurgewavePackageConventions.HostAssemblyPrefix}*.dll"))
             TryLoadAssembly(dll, isPluginAssembly: false, loadedNames);
 
-        // Plugin loading: each installed plugin lives in <scope>/<id>/ and declares
-        // its assemblies in a plugin.json manifest. Loading is driven by the
-        // manifest, so no naming convention filter is needed here.
-        //
-        // Resolve by plugin id across all scopes BEFORE loading anything. Doing it
-        // the other way round would make precedence an accident of iteration order:
-        // TryLoadAssembly skips assemblies that are already loaded, so whichever
-        // scope happened to be visited first would silently win, and the scope that
-        // lost would leave no trace anywhere.
-        var directories = _pluginDirectories ?? SurgewavePluginDirectories.SearchOrder();
-        var selected = new Dictionary<string, (string Dir, string Scope)>(StringComparer.OrdinalIgnoreCase);
+        LoadAssemblies(SelectPlugins(_pluginDirectories ?? SurgewavePluginDirectories.SearchOrder(), _loadLogger), loadedNames);
+    }
+
+    private static HashSet<string> LoadedAssemblyNames() => new(
+        AppDomain.CurrentDomain.GetAssemblies()
+            .Select(a => a.GetName().Name)
+            .Where(n => n != null)!,
+        StringComparer.OrdinalIgnoreCase);
+
+    // Each installed plugin lives in <scope>/<id>/ and declares its assemblies in a
+    // plugin.json manifest. Loading is driven by the manifest, so no naming convention
+    // filter is needed here.
+    //
+    // Resolve by plugin id across all scopes BEFORE loading anything. Doing it
+    // the other way round would make precedence an accident of iteration order:
+    // TryLoadAssembly skips assemblies that are already loaded, so whichever
+    // scope happened to be visited first would silently win, and the scope that
+    // lost would leave no trace anywhere.
+    private static List<(string Directory, PluginManifest Manifest)> SelectPlugins(IReadOnlyList<string> directories, ILogger? logger)
+    {
+        var selected = new Dictionary<string, (string Directory, PluginManifest Manifest)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var scopeDir in directories)
         {
@@ -283,22 +340,24 @@ public static class BrokerPluginActivator
                 var manifest = TryReadManifest(manifestFile);
                 if (manifest == null) continue;
 
-                if (selected.TryGetValue(manifest.Id, out var previous) && previous.Dir != pluginDir)
+                if (selected.TryGetValue(manifest.Id, out var previous) && previous.Directory != pluginDir)
                 {
-                    _loadLogger?.LogInformation(
+                    logger?.LogInformation(
                         "Plugin {PluginId} in {Directory} takes precedence over the copy in {ShadowedDirectory}",
-                        manifest.Id, pluginDir, previous.Dir);
+                        manifest.Id, pluginDir, previous.Directory);
                 }
 
-                selected[manifest.Id] = (pluginDir, scopeDir);
+                selected[manifest.Id] = (pluginDir, manifest);
             }
         }
 
-        foreach (var (pluginDir, _) in selected.Values)
-        {
-            var manifest = TryReadManifest(Path.Combine(pluginDir, SurgewavePackageConventions.ManifestFileName));
-            if (manifest == null) continue;
+        return [.. selected.Values];
+    }
 
+    private static void LoadAssemblies(List<(string Directory, PluginManifest Manifest)> plugins, HashSet<string> loadedNames)
+    {
+        foreach (var (pluginDir, manifest) in plugins)
+        {
             // Load the plugin's own assemblies — these are scanned for IPlugin implementations
             foreach (var assemblyFile in manifest.Assemblies)
                 TryLoadAssembly(Path.Combine(pluginDir, assemblyFile), isPluginAssembly: true, loadedNames);
