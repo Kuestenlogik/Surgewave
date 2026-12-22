@@ -323,7 +323,7 @@ cp bin/Release/net10.0/MyConnectors.dll /surgewave/plugins/MyConnectors/
 Start the source connector:
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "file-source",
@@ -339,7 +339,7 @@ curl -X POST https://localhost:9093/connectors \
 Start the sink connector:
 
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "console-sink",

@@ -3,11 +3,19 @@
 # ─── Broker ───────────────────────────────────────────────────────────────────
 
 broker:
-  # Every broker votes on metadata. A broker is ready only once it has caught up with the
-  # metadata log, which takes a majority of the brokers: one of three alone is never ready.
-  # The number is part of every broker's configuration (cluster nodes, quorum voters);
-  # changing it restarts all brokers with a new quorum.
+  # Every broker of a new release votes on metadata. A broker is ready only once it has caught
+  # up with the metadata log, which takes a majority of the voters: one of three alone is never
+  # ready. A larger number adds brokers to a running release; they get a vote with
+  # `surgewave cluster raft add-voter`. See "Number of brokers" in the chart's README.
   replicaCount: 3
+  # The brokers the cluster was formed with, which vote from its start: never changed after the
+  # installation. Empty is replicaCount for a new release and what is installed for an upgrade.
+  # Set it where the chart is rendered without the cluster (Argo CD, helm template) before
+  # replicaCount is changed.
+  initialVoters: ""
+  # Confirms that the brokers a smaller replicaCount takes away hold no partitions and no vote
+  # any more. Without it such an upgrade is refused.
+  confirmRemoval: false
   image:
     repository: ghcr.io/kuestenlogik/surgewave-broker
     # Defaults to the chart's appVersion.
@@ -25,8 +33,7 @@ broker:
     storageClassName: ""
   # The broker has two HTTP endpoints. Without TLS, as the image serves them, `grpc` answers
   # REST, /health and /metrics over HTTP/1.1 and `grpcHttp2` answers gRPC over HTTP/2: a
-  # cleartext endpoint serves one of the two. With TLS (Surgewave__GrpcUseTls and a
-  # certificate) both answer gRPC and REST over HTTPS.
+  # cleartext endpoint serves one of the two. With TLS (security.tls.http.enabled) both answer gRPC and REST over HTTPS.
   ports:
     kafka: 9092
     grpc: 9093
@@ -131,8 +138,21 @@ features:
 
 security:
   tls:
-    enabled: false
+    # A Kubernetes TLS secret (tls.crt, tls.key), as cert-manager writes it: the certificate of
+    # what is switched on below. It has to name <release>.<namespace>.svc for the client Service
+    # and *.<release>-headless.<namespace>.svc.<clusterDomain> for the brokers.
     certSecret: ""
+    # The key of that secret with the certificate authority, for a private one: "ca.crt" with
+    # cert-manager. The Control UI and Prometheus trust the broker by it.
+    caKey: ""
+    # REST, gRPC, /health and /metrics over HTTPS (Surgewave:GrpcUseTls): sets the scheme of the
+    # probes, the ServiceMonitor and the Control UI's address of the broker as well.
+    http:
+      enabled: false
+    # The listener of the Kafka and the native protocol (Surgewave:Security:TlsEnabled). Clients
+    # then connect with TLS only. The brokers talk to each other on the replication port, which
+    # this does not encrypt.
+    enabled: false
   sasl:
     enabled: false
     mechanisms:

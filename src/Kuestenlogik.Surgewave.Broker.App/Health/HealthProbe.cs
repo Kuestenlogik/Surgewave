@@ -1,4 +1,6 @@
 using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Kuestenlogik.Surgewave.Broker.Hosting;
 using Microsoft.Extensions.Configuration;
 
@@ -54,9 +56,12 @@ public static class HealthProbe
         var address = new Uri(Endpoint(configuration), $"/health/{check}");
         using var handler = new SocketsHttpHandler();
         // The broker's own endpoint over loopback: its certificate names the host clients reach it by, not localhost,
-        // so the name may differ. The chain has to hold as for any client.
-        handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, errors) =>
-            errors is SslPolicyErrors.None or SslPolicyErrors.RemoteCertificateNameMismatch;
+        // so the name may differ. It is the one the broker is configured with, or one whose chain holds as for any
+        // client: the chain of a self-signed certificate or a private CA is nothing this process can check (#280).
+        using var configured = ConfiguredCertificate(configuration);
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, presented, _, errors) =>
+            errors is SslPolicyErrors.None or SslPolicyErrors.RemoteCertificateNameMismatch
+            || (configured is not null && presented is not null && presented.GetRawCertData().AsSpan().SequenceEqual(configured.RawDataMemory.Span));
         using var client = new HttpClient(handler);
         try
         {
@@ -68,6 +73,31 @@ public static class HealthProbe
         {
             await output.WriteLineAsync($"{address}: {ex.Message}");
             return 1;
+        }
+    }
+
+    /// <summary>
+    /// The certificate the endpoint is configured with, or null where the configuration names none that can be read.
+    /// </summary>
+    private static X509Certificate2? ConfiguredCertificate(IConfiguration configuration)
+    {
+        const string section = "Kestrel:Endpoints:Grpc:Certificate";
+        var replaced = BrokerEndpoints.Resolve(configuration);
+        string? Setting(string name) => replaced.GetValueOrDefault($"{section}:{name}") ?? configuration[$"{section}:{name}"];
+
+        if (Setting("Path") is not { Length: > 0 } path)
+            return null;
+        try
+        {
+            if (string.IsNullOrEmpty(Setting("KeyPath")))
+                return X509CertificateLoader.LoadPkcs12FromFile(path, Setting("Password"), X509KeyStorageFlags.EphemeralKeySet);
+
+            // The server's own certificate is the first of a chain.
+            return X509Certificate2.CreateFromPem(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

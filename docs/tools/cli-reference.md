@@ -445,7 +445,7 @@ surgewave mirror delete dc1-to-dc2
 ## Pipelines
 
 Deploy and manage Connect pipelines (requires `Surgewave:Connect:Enabled=true`;
-endpoint from `--broker-url` / `SURGEWAVE_BROKER_URL`, default `https://localhost:9093`).
+endpoint from `--broker-url` / `SURGEWAVE_BROKER_URL`, default `http://localhost:9093`).
 
 ### List Pipelines
 

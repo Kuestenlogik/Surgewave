@@ -47,7 +47,7 @@ Surgewave connects your services, devices, and data in real time. It distributes
 **Start the broker and the Control UI:**
 ```bash
 docker network create surgewave
-docker run -d --name surgewave-broker --network surgewave -p 9092:9092 -p 9093:9093 ghcr.io/kuestenlogik/surgewave-broker
+docker run -d --name surgewave-broker --network surgewave -p 9092:9092 -p 9093:9093 -p 9094:9094 ghcr.io/kuestenlogik/surgewave-broker
 docker run -d --name surgewave-control --network surgewave -p 5050:5050 -e Broker__ApiUrl=http://surgewave-broker:9093 ghcr.io/kuestenlogik/surgewave-control
 ```
 

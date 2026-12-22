@@ -12,9 +12,21 @@ spec:
   selector:
     matchLabels:
       {{- include "surgewave.selectorLabels" . | nindent 6 }}
+      surgewave.kuestenlogik.de/scrape: "true"
   endpoints:
     - port: grpc
       path: /metrics
+      {{- if .Values.security.tls.http.enabled }}
+      scheme: https
+      tlsConfig:
+        serverName: {{ include "surgewave.fullname" . }}.{{ .Release.Namespace }}.svc
+        {{- with .Values.security.tls.caKey }}
+        ca:
+          secret:
+            name: {{ $.Values.security.tls.certSecret }}
+            key: {{ . }}
+        {{- end }}
+      {{- end }}
       interval: {{ .Values.monitoring.serviceMonitor.interval }}
       scrapeTimeout: {{ .Values.monitoring.serviceMonitor.scrapeTimeout }}
   namespaceSelector:

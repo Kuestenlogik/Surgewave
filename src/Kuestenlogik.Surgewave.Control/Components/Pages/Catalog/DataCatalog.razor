@@ -350,9 +350,11 @@
         }
     }
 
-    protected override async Task OnInitializedAsync()
+    // The catalog is in the browser's storage: not there while the page is prerendered.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await LoadDataAsync();
+        if (firstRender)
+            await LoadDataAsync();
     }
 
     private async Task LoadDataAsync()

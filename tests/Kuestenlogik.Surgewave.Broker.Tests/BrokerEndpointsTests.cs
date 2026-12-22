@@ -134,6 +134,27 @@ public sealed class BrokerEndpointsTests
     }
 
     [Fact]
+    public void WithTls_APemCertificateIsGivenWithItsKey()
+    {
+        var configuration = Configuration(
+        [
+            .. Shipped,
+            ("Surgewave:GrpcUseTls", "true"),
+            ("Surgewave:GrpcCertificatePath", "/certs/tls.crt"),
+            ("Surgewave:GrpcCertificateKeyPath", "/certs/tls.key"),
+        ]);
+
+        BrokerEndpoints.Apply(configuration);
+
+        foreach (var endpoint in (string[])["Grpc", "GrpcHttp3"])
+        {
+            Assert.Equal("/certs/tls.crt", configuration[$"Kestrel:Endpoints:{endpoint}:Certificate:Path"]);
+            Assert.Equal("/certs/tls.key", configuration[$"Kestrel:Endpoints:{endpoint}:Certificate:KeyPath"]);
+            Assert.Null(configuration[$"Kestrel:Endpoints:{endpoint}:Certificate:Password"]);
+        }
+    }
+
+    [Fact]
     public void WithTls_ASecondEndpointWithACertificateOfItsOwnKeepsIt()
     {
         var configuration = Configuration(

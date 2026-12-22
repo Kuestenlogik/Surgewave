@@ -32,7 +32,7 @@
   </PropertyGroup>
 
   <ItemGroup Label="Container Ports">
-    <ContainerPort Include="5060" Type="tcp" />
+    <ContainerPort Include="8081" Type="tcp" />
   </ItemGroup>
 
   <ItemGroup>

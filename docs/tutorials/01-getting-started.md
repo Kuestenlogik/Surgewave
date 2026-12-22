@@ -114,7 +114,7 @@ Congratulations -- you just ran a full message broker, produced a message, and c
 If you prefer running a standalone broker:
 
 ```bash
-docker run -d --name surgewave -p 9092:9092 -p 9093:9093 kuestenlogik/surgewave
+docker run -d --name surgewave -p 9092:9092 -p 9093:9093 -p 9094:9094 ghcr.io/kuestenlogik/surgewave-broker
 ```
 
 Then connect your client to `localhost:9092` without needing the embedded broker code.

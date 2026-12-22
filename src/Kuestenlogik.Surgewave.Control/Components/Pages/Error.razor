@@ -1,0 +1,17 @@
+@page "/Error"
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+
+<PageTitle>Error - Surgewave Control</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="d-flex flex-column align-center justify-center" Style="min-height: 60vh;">
+    <MudPaper Class="pa-8 text-center" Elevation="2">
+        <MudIcon Icon="@Icons.Material.Filled.Error" Size="Size.Large" Color="Color.Error" Class="mb-4" />
+        <PageHead Title="This page could not be shown" />
+        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">
+            The log of Surgewave Control says why.
+        </MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/">
+            Back to Dashboard
+        </MudButton>
+    </MudPaper>
+</MudContainer>

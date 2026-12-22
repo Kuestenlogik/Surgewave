@@ -1,27 +1,22 @@
-# Surgewave container images are built via .NET's native container support.
-# Easiest path — use the publish script (builds all services + loads into Docker):
-#   .\scripts\publish.ps1                     (default: executables + containers)
-#   .\scripts\publish.ps1 -Mode Container     (containers only)
+# One broker with the Control UI, from the published images:
+#   docker compose up -d --wait
 #
-# Produces:
-#   * Images registered in the local Docker daemon (surgewave/surgewave-*:0.1.0)
-#   * Portable .tar archives under artifacts/pub/containers/
-#     → loadable on any host via: docker load -i <file>.tar
+# With the gateway, a standalone Connect worker and the plugin marketplace as well (profile
+# "local"). No release publishes their images; .NET builds them into the local Docker daemon:
+#   for project in Gateway Connect.Worker Marketplace Tool; do
+#     dotnet publish src/Kuestenlogik.Surgewave.$project -c Release -t:PublishContainer -p:ContainerImageTag=dev
+#   done
+#   docker compose --profile local up -d --wait
+# scripts/publish.ps1 builds them too and tags them with the project's version: name it in
+# SURGEWAVE_LOCAL_TAG. A broker or Control image of your own goes into SURGEWAVE_BROKER_IMAGE
+# and SURGEWAVE_CONTROL_IMAGE.
 #
-# Manual per-project build:
-#   dotnet publish src/Kuestenlogik.Surgewave.Broker.App         -c Release /t:PublishContainer
-#   dotnet publish src/Kuestenlogik.Surgewave.Gateway        -c Release /t:PublishContainer
-#   dotnet publish src/Kuestenlogik.Surgewave.Control        -c Release /t:PublishContainer
-#   dotnet publish src/Kuestenlogik.Surgewave.Marketplace    -c Release /t:PublishContainer
-#   dotnet publish src/Kuestenlogik.Surgewave.Connect.Worker -c Release /t:PublishContainer
-#   dotnet publish src/Kuestenlogik.Surgewave.Tool           -c Release /t:PublishContainer
-#
-# Run: docker compose up -d
-# CLI (on-demand, not auto-started): docker compose run --rm surgewave-cli --help
+# The CLI (on demand, the image is a local one as well):
+#   docker compose run --rm surgewave-cli --help
 
 services:
   surgewave-broker:
-    image: surgewave/surgewave-broker:0.1.0
+    image: ${SURGEWAVE_BROKER_IMAGE:-ghcr.io/kuestenlogik/surgewave-broker:0.6.0}
     container_name: surgewave-broker
     ports:
       - "9092:9092"   # Kafka protocol
@@ -57,22 +52,24 @@ services:
       - surgewave-network
 
   surgewave-gateway:
-    image: surgewave/surgewave-gateway:0.1.0
+    image: surgewave/surgewave-gateway:${SURGEWAVE_LOCAL_TAG:-dev}
+    profiles: ["local"]
     container_name: surgewave-gateway
     ports:
       - "8082:8082"   # Gateway HTTP
     environment:
       - DOTNET_RUNNING_IN_CONTAINER=true
-      - ASPNETCORE_URLS=http://+:8082
-      - Surgewave__Broker__BootstrapServers=surgewave-broker:9092
+      - Gateway__Clusters__surgewave-cluster__BrokerHost=surgewave-broker
     depends_on:
-      - surgewave-broker
+      surgewave-broker:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - surgewave-network
 
   surgewave-connect:
-    image: surgewave/surgewave-connect:0.1.0
+    image: surgewave/surgewave-connect:${SURGEWAVE_LOCAL_TAG:-dev}
+    profiles: ["local"]
     container_name: surgewave-connect
     user: "0:0"
     ports:
@@ -83,16 +80,18 @@ services:
       - surgewave-plugins:/app/plugins
     environment:
       - DOTNET_RUNNING_IN_CONTAINER=true
+      - ASPNETCORE_URLS=http://+:8083
       - Surgewave__Connect__BootstrapServers=surgewave-broker:9092
       - Surgewave__PluginsDirectory=/app/plugins
     depends_on:
-      - surgewave-broker
+      surgewave-broker:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - surgewave-network
 
   surgewave-control:
-    image: surgewave/surgewave-control:0.1.0
+    image: ${SURGEWAVE_CONTROL_IMAGE:-ghcr.io/kuestenlogik/surgewave-control:0.6.0}
     container_name: surgewave-control
     ports:
       - "5050:5050"   # Control UI
@@ -109,16 +108,16 @@ services:
       - surgewave-network
 
   surgewave-marketplace:
-    image: surgewave/surgewave-marketplace:0.1.0
+    image: surgewave/surgewave-marketplace:${SURGEWAVE_LOCAL_TAG:-dev}
+    profiles: ["local"]
     container_name: surgewave-marketplace
     user: "0:0"
     ports:
-      - "5060:5060"   # Marketplace (API + UI)
+      - "8081:8081"   # Marketplace (API + UI)
     volumes:
       - marketplace-data:/app/data
     environment:
       - DOTNET_RUNNING_IN_CONTAINER=true
-      - ASPNETCORE_URLS=http://+:5060
       - Surgewave__Marketplace__DataDirectory=/app/data
     restart: unless-stopped
     networks:
@@ -129,7 +128,7 @@ services:
   #   docker compose run --rm surgewave-cli topics list --brokers surgewave-broker:9092
   # The `cli` profile keeps this service out of the default up/down lifecycle.
   surgewave-cli:
-    image: surgewave/surgewave-cli:0.1.0
+    image: surgewave/surgewave-cli:${SURGEWAVE_LOCAL_TAG:-dev}
     profiles: ["cli"]
     environment:
       - DOTNET_RUNNING_IN_CONTAINER=true

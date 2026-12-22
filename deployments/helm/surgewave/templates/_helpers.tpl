@@ -103,7 +103,33 @@ The broker id is the pod's ordinal.
 {{- end }}
 
 {{/*
-The brokers that vote on metadata, Surgewave:ControllerQuorumVoters: all of them.
+How many brokers the cluster was formed with. The voters of the configuration are those of the
+start; the metadata log names them from then on. A release that has other ones restarted into it has
+two sets of voters, whose majorities need not share a broker: five instead of three let two old
+brokers and three new ones each elect a leader. So an upgrade keeps those that are installed.
+*/}}
+{{- define "surgewave.initialVoters" -}}
+{{- $replicas := int .Values.broker.replicaCount -}}
+{{- $wanted := .Values.broker.initialVoters -}}
+{{- $config := (lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-config" (include "surgewave.fullname" .))) | default dict -}}
+{{- $installed := "" -}}
+{{- if $config.data -}}
+{{- $voters := get $config.data "Surgewave__ControllerQuorumVoters" -}}
+{{- $nodes := get $config.data "Surgewave__ClusterNodes" -}}
+{{- $installed = ternary (len (splitList "," ($voters | default ""))) 1 (not (empty $voters)) -}}
+{{- $brokers := ternary (len (splitList "," ($nodes | default ""))) 1 (not (empty $nodes)) -}}
+{{- if and (lt $replicas $brokers) (not .Values.broker.confirmRemoval) -}}
+{{- fail (printf "broker.replicaCount goes from %d to %d: move the partitions off the brokers that go and take their vote first, then set broker.confirmRemoval=true (Number of brokers in the chart's README)" $brokers $replicas) -}}
+{{- end -}}
+{{- if and $wanted (ne (int $wanted) $installed) -}}
+{{- fail (printf "broker.initialVoters is %v, but the cluster was formed with %d brokers: it is never changed, a broker gets its vote with 'surgewave cluster raft add-voter'" $wanted $installed) -}}
+{{- end -}}
+{{- end -}}
+{{- $wanted | default $installed | default $replicas -}}
+{{- end }}
+
+{{/*
+The brokers that vote on metadata from the start, Surgewave:ControllerQuorumVoters.
 Format: <broker-id>@<pod-fqdn>:<replication-port>
 */}}
 {{- define "surgewave.controllerQuorumVoters" -}}
@@ -111,8 +137,21 @@ Format: <broker-id>@<pod-fqdn>:<replication-port>
 {{- $domain := include "surgewave.podDomain" . -}}
 {{- $replicationPort := int .Values.broker.ports.replication -}}
 {{- $voters := list -}}
-{{- range $i := until (int .Values.broker.replicaCount) -}}
+{{- range $i := until (int (include "surgewave.initialVoters" .)) -}}
 {{- $voters = append $voters (printf "%d@%s-%d.%s:%d" $i $fullname $i $domain $replicationPort) -}}
 {{- end -}}
 {{- join "," $voters -}}
+{{- end }}
+
+{{/*
+The scheme of the brokers' HTTP endpoints. Without a certificate the broker looks for the ASP.NET
+Core development certificate, which no pod has, and does not start.
+*/}}
+{{- define "surgewave.httpScheme" -}}
+{{- if .Values.security.tls.http.enabled -}}
+{{- $_ := required "security.tls.http.enabled needs security.tls.certSecret, a Kubernetes TLS secret" .Values.security.tls.certSecret -}}
+https
+{{- else -}}
+http
+{{- end -}}
 {{- end }}

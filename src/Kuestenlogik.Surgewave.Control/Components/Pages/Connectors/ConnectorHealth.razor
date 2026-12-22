@@ -289,9 +289,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var stored = await LocalStorage.GetItemAsync<Dictionary<string, ConnectorAutoRestartConfig>>("surgewave-connector-autorestart");
-        if (stored != null) _autoRestartConfigs = stored;
-
         await LoadDataAsync();
 
         _refreshTimer = new System.Threading.Timer(async _ =>
@@ -302,6 +299,19 @@
                 StateHasChanged();
             });
         }, null, TimeSpan.FromSeconds(_autoRefreshSeconds), TimeSpan.FromSeconds(_autoRefreshSeconds));
+    }
+
+    // The browser's storage: not there while the page is prerendered.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var stored = await LocalStorage.GetItemAsync<Dictionary<string, ConnectorAutoRestartConfig>>("surgewave-connector-autorestart");
+        if (stored != null)
+        {
+            _autoRestartConfigs = stored;
+            StateHasChanged();
+        }
     }
 
     private async Task LoadDataAsync()

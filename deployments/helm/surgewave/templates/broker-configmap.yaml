@@ -88,3 +88,12 @@ data:
   Surgewave__Security__SaslEnabled: {{ .Values.security.sasl.enabled | quote }}
   Surgewave__Security__AclEnabled: {{ .Values.security.acl.enabled | quote }}
   Surgewave__Security__TlsEnabled: {{ .Values.security.tls.enabled | quote }}
+  {{- if and .Values.security.tls.enabled .Values.security.tls.certSecret }}
+  Surgewave__Security__CertificatePath: /certs/tls.crt
+  Surgewave__Security__CertificateKeyPath: /certs/tls.key
+  {{- end }}
+  {{- if .Values.security.tls.http.enabled }}
+  Surgewave__GrpcUseTls: "true"
+  Surgewave__GrpcCertificatePath: /certs/tls.crt
+  Surgewave__GrpcCertificateKeyPath: /certs/tls.key
+  {{- end }}

@@ -12,22 +12,34 @@ public sealed class ConnectorMarketplaceService : IConnectorMarketplaceService, 
 {
     private readonly SurgewaveNativeClient _client;
     private readonly ILogger<ConnectorMarketplaceService> _logger;
-    private readonly string _brokerBaseUrl;
+    private readonly IHttpClientFactory _httpClients;
     private bool _connected;
 
     public ConnectorMarketplaceService(
         IConfiguration configuration,
+        IHttpClientFactory httpClients,
         ILogger<ConnectorMarketplaceService> logger)
     {
         _logger = logger;
+        _httpClients = httpClients;
 
-        var host = configuration["Surgewave:Host"] ?? "localhost";
-        var port = int.Parse(configuration["Surgewave:Port"] ?? "9092", System.Globalization.CultureInfo.InvariantCulture);
-        var grpcPort = configuration["Surgewave:GrpcPort"] ?? "5000";
+        var (host, port) = NativeEndpoint(configuration);
 
-        _client = new SurgewaveNativeClient(host, port) { AutoReconnect = true };
-        _brokerBaseUrl = $"http://{host}:{grpcPort}";
+        // A page waits for the answer, so a broker that is not there is given up on soon.
+        _client = new SurgewaveNativeClient(host, port) { AutoReconnect = true, ConnectTimeout = TimeSpan.FromSeconds(5) };
         _logger.LogInformation("Marketplace service configured for broker at {Host}:{Port}", host, port);
+    }
+
+    /// <summary>
+    /// Where the broker speaks the native protocol: <c>Surgewave:Host</c> and <c>Surgewave:Port</c>, for want of which
+    /// the host of its REST endpoint (<c>Broker:ApiUrl</c>) and port 9092.
+    /// </summary>
+    public static (string Host, int Port) NativeEndpoint(IConfiguration configuration)
+    {
+        var host = configuration["Surgewave:Host"];
+        if (string.IsNullOrWhiteSpace(host))
+            host = Uri.TryCreate(configuration["Broker:ApiUrl"], UriKind.Absolute, out var api) ? api.DnsSafeHost : "localhost";
+        return (host, configuration.GetValue("Surgewave:Port", 9092));
     }
 
     private async Task EnsureConnectedAsync(CancellationToken cancellationToken)
@@ -156,14 +168,14 @@ public sealed class ConnectorMarketplaceService : IConnectorMarketplaceService, 
         {
             _logger.LogInformation("Uploading plugin package: {FileName}", fileName);
 
-            using var httpClient = new HttpClient();
+            using var httpClient = _httpClients.CreateClient("SurgewaveApi");
             using var content = new MultipartFormDataContent();
             using var streamContent = new StreamContent(packageStream);
             streamContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             content.Add(streamContent, "file", fileName);
 
             var response = await httpClient.PostAsync(
-                $"{_brokerBaseUrl}/api/plugins/upload", content, cancellationToken);
+                "/api/plugins/upload", content, cancellationToken);
 
             if (response.IsSuccessStatusCode)
             {

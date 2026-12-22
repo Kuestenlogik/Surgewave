@@ -10,6 +10,8 @@ namespace Kuestenlogik.Surgewave.Broker.Security;
 public sealed class TlsHandler : IDisposable
 {
     private readonly X509Certificate2 _serverCertificate;
+    private readonly X509Certificate2Collection? _chain;
+    private readonly SslStreamCertificateContext _certificateContext;
     private readonly X509Certificate2Collection? _trustedCaCertificates;
     private readonly bool _requireClientCertificate;
     private readonly SslProtocols _sslProtocols;
@@ -27,16 +29,29 @@ public sealed class TlsHandler : IDisposable
             throw new FileNotFoundException($"Certificate file not found: {config.CertificatePath}");
         }
 
-        // Load server certificate using modern API
-        _serverCertificate = X509CertificateLoader.LoadPkcs12FromFile(
-            config.CertificatePath,
-            config.CertificatePassword,
-            X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet);
+        if (!string.IsNullOrEmpty(config.CertificateKeyPath))
+        {
+            // Through a PKCS#12: Windows does not serve TLS with the in-memory key a PEM file gives.
+            using var pem = X509Certificate2.CreateFromPemFile(config.CertificatePath, config.CertificateKeyPath);
+            _serverCertificate = X509CertificateLoader.LoadPkcs12(pem.Export(X509ContentType.Pkcs12), password: null);
+            // The certificates that follow the server's own in the file are its chain, which the clients are sent.
+            _chain = [];
+            _chain.ImportFromPemFile(config.CertificatePath);
+        }
+        else
+        {
+            _serverCertificate = X509CertificateLoader.LoadPkcs12FromFile(
+                config.CertificatePath,
+                config.CertificatePassword,
+                X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet);
+        }
 
         if (!_serverCertificate.HasPrivateKey)
         {
             throw new InvalidOperationException("Server certificate must include a private key");
         }
+
+        _certificateContext = SslStreamCertificateContext.Create(_serverCertificate, _chain, offline: true);
 
         // Load trusted CA certificates for client validation (mTLS)
         if (!string.IsNullOrEmpty(config.TrustedCaCertificatePath) && File.Exists(config.TrustedCaCertificatePath))
@@ -70,7 +85,7 @@ public sealed class TlsHandler : IDisposable
 
         var authOptions = new SslServerAuthenticationOptions
         {
-            ServerCertificate = _serverCertificate,
+            ServerCertificateContext = _certificateContext,
             ClientCertificateRequired = _requireClientCertificate,
             EnabledSslProtocols = _sslProtocols,
             CertificateRevocationCheckMode = X509RevocationMode.NoCheck

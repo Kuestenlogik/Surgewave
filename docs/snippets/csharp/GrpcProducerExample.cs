@@ -11,7 +11,7 @@ public class GrpcProducerExample
     {
         Console.WriteLine("=== gRPC Producer Example ===\n");
 
-        await using var producer = new GrpcProducer("https://localhost:9093");
+        await using var producer = new GrpcProducer("http://localhost:9094");
 
         Console.WriteLine("Sending messages via gRPC...\n");
 

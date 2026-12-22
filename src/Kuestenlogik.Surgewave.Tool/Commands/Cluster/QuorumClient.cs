@@ -43,7 +43,7 @@ internal static class QuorumClient
     /// <summary>The broker's REST interface as <c>--broker-url</c> names it, with <paramref name="timeout"/> per request.</summary>
     public static HttpClient Create(ParseResult parseResult, TimeSpan timeout)
     {
-        var url = parseResult.GetValue(GlobalOptions.BrokerUrl) ?? $"https://localhost:{BrokerAdminHttp.DefaultApiPort}";
+        var url = parseResult.GetValue(GlobalOptions.BrokerUrl)!;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             throw new ArgumentException($"'{url}' is not a broker URL: http(s)://host:port is expected.");
 

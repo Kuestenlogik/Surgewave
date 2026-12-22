@@ -43,12 +43,25 @@
 
     private readonly List<RecommendedPlugin> _visible = [];
 
-    protected override async Task OnInitializedAsync()
+    // After the page is there: what was dismissed is in the browser's storage, and the broker may take its time.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        _visible.AddRange(await PluginRecommendations.ToShowAsync(
-            RecommendedPluginCatalog.ForPage(PageRoute),
-            async () => [.. (await Marketplace.ListInstalledAsync()).Select(p => p.PackageId)],
-            async key => await LocalStorage.GetItemAsync<bool>(key)));
+        if (!firstRender) return;
+
+        try
+        {
+            _visible.AddRange(await PluginRecommendations.ToShowAsync(
+                RecommendedPluginCatalog.ForPage(PageRoute),
+                async () => [.. (await Marketplace.ListInstalledAsync()).Select(p => p.PackageId)],
+                async key => await LocalStorage.GetItemAsync<bool>(key)));
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException)
+        {
+            // The page was left while the broker was asked.
+            return;
+        }
+
+        StateHasChanged();
     }
 
     private async Task DismissAsync(string pluginId)

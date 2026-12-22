@@ -68,7 +68,7 @@ surgewave connect create my-s3-sink --config s3-sink.json
 
 Using REST API:
 ```bash
-curl -X POST https://localhost:9093/connectors \
+curl -X POST http://localhost:9093/connectors \
   -H "Content-Type: application/json" \
   -d '{
     "name": "my-s3-sink",
