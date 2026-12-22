@@ -13,7 +13,12 @@ public interface IChangelogBacked
     string ChangelogTopicName { get; }
 
     /// <summary>
-    /// The partition to restore from.
+    /// How the changelog topic is created, if it is not there yet.
+    /// </summary>
+    ChangelogConfig ChangelogConfig => ChangelogConfig.Default;
+
+    /// <summary>
+    /// The partition of the changelog that the next change goes to: the one of the record that is being processed.
     /// </summary>
     int ChangelogPartition { get; }
 

@@ -13,12 +13,13 @@ public sealed class KeyValueStoreSupplier<TKey, TValue> : IStoreSupplier<IKeyVal
 
     /// <summary>
     /// Optional changelog configuration. When set and enabled, the store will be wrapped
-    /// with a ChangelogBackedStore for automatic changelog writing.
+    /// with a ChangelogBackedStore: its changes are written to a topic, and restored from there when an instance of the
+    /// application gets the partition. Needs <see cref="KeySerde"/> and <see cref="ValueSerde"/>.
     /// </summary>
     public ChangelogConfig? ChangelogConfig { get; init; }
 
     /// <summary>
-    /// The application ID, used for changelog topic naming.
+    /// The application ID, used for changelog topic naming; that of the application that uses the store if not set.
     /// </summary>
     public string? ApplicationId { get; init; }
 
@@ -42,9 +43,9 @@ public sealed class KeyValueStoreSupplier<TKey, TValue> : IStoreSupplier<IKeyVal
     {
         var store = new InMemoryKeyValueStore<TKey, TValue>(Name, _comparer);
 
-        if (ChangelogConfig is { Enabled: true } && ApplicationId != null && KeySerde != null && ValueSerde != null)
+        if (ChangelogConfig is { Enabled: true } && KeySerde != null && ValueSerde != null)
         {
-            return new ChangelogBackedStore<TKey, TValue>(store, KeySerde, ValueSerde, ApplicationId);
+            return new ChangelogBackedStore<TKey, TValue>(store, KeySerde, ValueSerde, ApplicationId) { ChangelogConfig = ChangelogConfig };
         }
 
         return store;

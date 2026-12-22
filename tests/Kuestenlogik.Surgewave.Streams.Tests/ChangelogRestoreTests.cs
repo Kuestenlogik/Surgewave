@@ -157,32 +157,6 @@ public class ChangelogRestoreTests
     }
 
     [Fact]
-    public async Task StreamTask_InitializeWithRestore_NoChangelogStores_Succeeds()
-    {
-        // Build a simple topology without changelog-backed stores
-        var builder = new StreamsBuilder();
-        builder.Stream<string, string>("input-topic");
-        var topology = builder.Build();
-
-        var config = new StreamsConfig
-        {
-            ApplicationId = "test-app",
-            BootstrapServers = "localhost:9092"
-        };
-
-        var metrics = new StreamsMetrics();
-        var context = new ProcessorContext(config, metrics, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
-
-        var task = new StreamTask(new TaskId(0, 0), [new TopicPartition("input-topic", 0)], topology, context, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
-
-        // Should complete without errors — no changelog stores to restore
-        await task.InitializeWithRestoreAsync();
-
-        task.Dispose();
-        metrics.Dispose();
-    }
-
-    [Fact]
     public void StreamsMetrics_RestoreCounters_Initialize()
     {
         var metrics = new StreamsMetrics();

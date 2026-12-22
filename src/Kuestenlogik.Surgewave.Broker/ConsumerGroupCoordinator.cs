@@ -48,14 +48,14 @@ public sealed partial class ConsumerGroupCoordinator(
                 continue;
             }
 
-            var topics = FetchOffsetsForGroup(groupRequest.GroupId, groupRequest.Topics, request.UseTopicId);
+            var topics = FetchOffsetsForGroup(groupRequest.GroupId, groupRequest.Topics, request.UseTopicId, request.RequireStable);
             groups.Add(new OffsetFetchGroupResult { GroupId = groupRequest.GroupId, Topics = topics });
         }
 
         return new OffsetFetchResult(groups);
     }
 
-    private List<OffsetFetchTopicResult> FetchOffsetsForGroup(string groupId, IReadOnlyList<OffsetFetchTopicRequest>? topicRequests, bool useTopicId)
+    private List<OffsetFetchTopicResult> FetchOffsetsForGroup(string groupId, IReadOnlyList<OffsetFetchTopicRequest>? topicRequests, bool useTopicId, bool requireStable)
     {
         topicRequests ??= AllCommittedTopics(groupId);
         var topics = new List<OffsetFetchTopicResult>(topicRequests.Count);
@@ -90,6 +90,12 @@ public sealed partial class ConsumerGroupCoordinator(
             var partitions = new List<OffsetFetchPartitionResult>(topicRequest.PartitionIndexes.Count);
             foreach (var partitionIndex in topicRequest.PartitionIndexes)
             {
+                if (requireStable && _offsets.HasPendingOffset(groupId, topicName, partitionIndex))
+                {
+                    partitions.Add(new OffsetFetchPartitionResult(partitionIndex, -1, ConsumerGroupErrorStatus.UnstableOffset));
+                    continue;
+                }
+
                 var offset = _offsets.GetCommittedOffset(groupId, topicName, partitionIndex);
                 Log.OffsetFetchFromStore(logger, groupId, topicName, partitionIndex, offset);
                 partitions.Add(new OffsetFetchPartitionResult(partitionIndex, offset, ConsumerGroupErrorStatus.None));

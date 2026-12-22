@@ -195,7 +195,9 @@ public sealed class TxnOffsetCommitCommand : ISurgewaveCommand<Dictionary<string
         string groupId,
         long producerId,
         short producerEpoch,
-        Dictionary<string, List<TxnOffsetCommitPartition>> topics)
+        Dictionary<string, List<TxnOffsetCommitPartition>> topics,
+        string? memberId = null,
+        int generation = -1)
     {
         _request = new TxnOffsetCommitRequestPayload
         {
@@ -203,7 +205,9 @@ public sealed class TxnOffsetCommitCommand : ISurgewaveCommand<Dictionary<string
             GroupId = groupId,
             ProducerId = producerId,
             ProducerEpoch = producerEpoch,
-            Topics = topics
+            Topics = topics,
+            MemberId = memberId,
+            Generation = generation
         };
     }
 

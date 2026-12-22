@@ -194,6 +194,15 @@ public sealed class OffsetStore : IDisposable, ICoordinatorStateOwner
             return _pending[partition].Values.Any(offsets => offsets.Exists(o => o.Group == groupId));
     }
 
+    /// <summary>Whether a transaction has an offset of the group for the partition that is not committed yet.</summary>
+    public bool HasPendingOffset(string groupId, string topic, int partition)
+    {
+        var key = new TopicPartitionKey(topic, partition);
+        var home = _log.PartitionFor(groupId);
+        lock (_log.SyncRoot)
+            return _pending[home].Values.Any(offsets => offsets.Exists(o => o.Group == groupId && o.Key == key));
+    }
+
     /// <summary>
     /// Commits the group's offsets: one batch in the group's partition, answered once it is durable. Nothing is
     /// written unless this broker owns the group and its partition is loaded.

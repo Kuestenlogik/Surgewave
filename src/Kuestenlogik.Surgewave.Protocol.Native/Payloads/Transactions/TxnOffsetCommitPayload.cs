@@ -54,6 +54,15 @@ public readonly record struct TxnOffsetCommitRequestPayload
     public Dictionary<string, List<TxnOffsetCommitPartition>> Topics { get; init; }
 
     /// <summary>
+    /// The member of the group that commits; null for none. The broker refuses one that the group has dropped, or left
+    /// behind in an earlier generation (KIP-447). Not on the wire when null, as before there was one.
+    /// </summary>
+    public string? MemberId { get; init; }
+
+    /// <summary>The generation of the group in which <see cref="MemberId"/> has its partitions.</summary>
+    public int Generation { get; init; }
+
+    /// <summary>
     /// Read payload from binary data. Zero-copy for the span.
     /// </summary>
     public static TxnOffsetCommitRequestPayload Read(ref SurgewavePayloadReader reader)
@@ -80,8 +89,18 @@ public readonly record struct TxnOffsetCommitRequestPayload
             topics[topic] = partitions;
         }
 
+        string? memberId = null;
+        var generation = -1;
+        if (reader.Remaining > 0)
+        {
+            memberId = reader.ReadString();
+            generation = reader.ReadInt32();
+        }
+
         return new TxnOffsetCommitRequestPayload
         {
+            MemberId = memberId,
+            Generation = generation,
             TransactionalId = transactionalId,
             GroupId = groupId,
             ProducerId = producerId,
@@ -113,6 +132,12 @@ public readonly record struct TxnOffsetCommitRequestPayload
                 }
             }
         }
+
+        if (MemberId is not null)
+        {
+            writer.WriteString(MemberId);
+            writer.WriteInt32(Generation);
+        }
     }
 
     /// <summary>
@@ -137,6 +162,12 @@ public readonly record struct TxnOffsetCommitRequestPayload
                     partition.WriteTo(writer);
                 }
             }
+        }
+
+        if (MemberId is not null)
+        {
+            writer.WriteString(MemberId);
+            writer.WriteInt32(Generation);
         }
     }
 
@@ -163,6 +194,9 @@ public readonly record struct TxnOffsetCommitRequestPayload
                 }
             }
         }
+
+        if (MemberId is not null)
+            size += 2 + System.Text.Encoding.UTF8.GetByteCount(MemberId) + 4;
 
         return size;
     }

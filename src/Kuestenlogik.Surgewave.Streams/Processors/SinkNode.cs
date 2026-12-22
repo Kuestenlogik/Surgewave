@@ -1,7 +1,9 @@
+using Kuestenlogik.Surgewave.Streams.Runtime;
+
 namespace Kuestenlogik.Surgewave.Streams.Processors;
 
 /// <summary>
-/// Sink node that writes to a topic.
+/// Sink node that writes to a topic, or to <see cref="OutputHandler"/> where there is one.
 /// </summary>
 public sealed class SinkNode<TKey, TValue> : ProcessorNode
 {
@@ -22,7 +24,10 @@ public sealed class SinkNode<TKey, TValue> : ProcessorNode
 
     public override void Process(byte[] key, byte[] value, long timestamp)
     {
-        OutputHandler?.Invoke(Topic, key, value, timestamp);
+        if (OutputHandler is not null)
+            OutputHandler(Topic, key, value, timestamp);
+        else
+            Context?.Producer?.Send(new OutputRecord(Topic, null, key, value));
     }
 
     public override void Close() { }

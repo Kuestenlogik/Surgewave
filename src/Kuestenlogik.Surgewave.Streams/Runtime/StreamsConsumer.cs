@@ -3,6 +3,7 @@ using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Consumer;
 using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Client.Native.Commands;
+using Kuestenlogik.Surgewave.Streams.ExceptionHandling;
 using Kuestenlogik.Surgewave.Transport;
 using Microsoft.Extensions.Logging;
 
@@ -45,6 +46,10 @@ internal sealed class StreamsConsumer : IDisposable
     // been fetched.
     private readonly ConcurrentDictionary<TopicPartition, long> _processedOffsets = new();
 
+    // Offsets behind the last record of a fetch that belong to no record, such as those of transaction markers: once
+    // the records before From have been processed, everything before To has.
+    private readonly Dictionary<TopicPartition, (long From, long To)> _gaps = [];
+
     private readonly ConsumerGroupMembership _group;
 
     // The join in progress. It goes on when the poll that began it runs into its timeout: it takes as long as the
@@ -53,6 +58,7 @@ internal sealed class StreamsConsumer : IDisposable
     private bool _joined;
     private readonly CancellationTokenSource _disposing = new();
     private long _lastCommitTick = Environment.TickCount64;
+    private volatile bool _commitRequested;
     private readonly object _clientLock = new();
 
     private SurgewaveNativeClient? _client;
@@ -70,6 +76,20 @@ internal sealed class StreamsConsumer : IDisposable
     /// <see cref="PollAsync"/> handed out finished, and what they changed in the state stores flushed.
     /// </summary>
     public Func<CancellationToken, Task>? FinishProcessing { get; set; }
+
+    /// <summary>
+    /// Awaited after partitions have been assigned, before their first record is handed out: has the state stores
+    /// restored from their changelogs.
+    /// </summary>
+    public Func<SurgewaveNativeClient, IReadOnlyList<TopicPartition>, CancellationToken, Task>? RestoreState { get; set; }
+
+    /// <summary>
+    /// Where the application writes. Offsets are committed after the records that came of the input, or together with
+    /// them.
+    /// </summary>
+    public IStreamsOutput? Output { get; set; }
+
+    private bool IsTransactional => Output is { IsTransactional: true };
 
     public IReadOnlyList<TopicPartition> Assignment => _currentOffsets.Keys.ToList();
 
@@ -152,10 +172,17 @@ internal sealed class StreamsConsumer : IDisposable
     }
 
     /// <summary>
-    /// Commits offsets synchronously.
+    /// Commits offsets synchronously. With transactions, they are committed by the next poll: what is being processed
+    /// belongs to the transaction as well.
     /// </summary>
     public void CommitSync()
     {
+        if (IsTransactional && !_simulatedMode)
+        {
+            _commitRequested = true;
+            return;
+        }
+
         CommitAsync().GetAwaiter().GetResult();
     }
 
@@ -164,15 +191,38 @@ internal sealed class StreamsConsumer : IDisposable
     /// </summary>
     public void MarkProcessed(TopicPartition partition, long nextOffset)
     {
-        // Not for a partition that has been revoked in the meantime.
-        if (_processedOffsets.TryGetValue(partition, out var processed))
-            _processedOffsets.TryUpdate(partition, nextOffset, processed);
+        lock (_gaps)
+        {
+            if (_gaps.TryGetValue(partition, out var gap) && nextOffset >= gap.From)
+            {
+                nextOffset = Math.Max(nextOffset, gap.To);
+                _gaps.Remove(partition);
+            }
+
+            // Not for a partition that has been revoked in the meantime.
+            if (_processedOffsets.TryGetValue(partition, out var processed))
+                _processedOffsets.TryUpdate(partition, nextOffset, processed);
+        }
+    }
+
+    private void SkipGap(TopicPartition partition, long from, long to)
+    {
+        if (to <= from)
+            return;
+        lock (_gaps)
+        {
+            if (_processedOffsets.TryGetValue(partition, out var processed) && processed >= from)
+                _processedOffsets[partition] = to;
+            else
+                _gaps[partition] = _gaps.TryGetValue(partition, out var gap) && gap.To == from ? (gap.From, to) : (from, to);
+        }
     }
 
     private async Task MaybeCommitAsync(CancellationToken cancellationToken)
     {
-        if (Environment.TickCount64 - _lastCommitTick < _config.CommitIntervalMs)
+        if (!_commitRequested && Environment.TickCount64 - _lastCommitTick < _config.CommitIntervalMs)
             return;
+        _commitRequested = false;
         _lastCommitTick = Environment.TickCount64;
 
         if (FinishProcessing is not null)
@@ -182,10 +232,66 @@ internal sealed class StreamsConsumer : IDisposable
         {
             await CommitAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (IsTransactional && ex is not (OperationCanceledException or ProductionException))
+        {
+            await StartOverAsync(ex, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or ProductionException))
         {
             // Logged. What is not committed now is the next time, or is processed again.
         }
+    }
+
+    /// <summary>
+    /// Writes what the application has produced.
+    /// </summary>
+    /// <returns>
+    /// False if a transaction failed: the partitions have been given up, and are read again from the last commit.
+    /// </returns>
+    public async Task<bool> WriteOutputAsync(CancellationToken cancellationToken)
+    {
+        if (Output is null || _simulatedMode)
+            return true;
+
+        try
+        {
+            await Output.FlushAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (IsTransactional && ex is not (OperationCanceledException or ProductionException))
+        {
+            await StartOverAsync(ex, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+    }
+
+    // A transaction has failed: nothing since the last commit has happened, for the readers of the output. The state
+    // stores know better, so they are given up with the partitions, and restored when those are assigned again.
+    private async Task StartOverAsync(Exception reason, CancellationToken cancellationToken)
+    {
+        _logger.LogWarning(reason, "The transaction of {ApplicationId} failed; going on from the last commit", _config.ApplicationId);
+
+        if (FinishProcessing is not null)
+            await FinishProcessing(cancellationToken).ConfigureAwait(false);
+        if (!_currentOffsets.IsEmpty)
+            Revoke([.. _currentOffsets.Keys]);
+        await Output!.AbortAsync(cancellationToken).ConfigureAwait(false);
+        _joined = false;
+        await Task.Delay(InitialReconnectBackoff, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task CommitTransactionAsync(CancellationToken cancellationToken)
+    {
+        if (_group.Dropped)
+            throw new InvalidOperationException($"The group {_config.ApplicationId} has given the partitions of this instance to others");
+
+        var offsets = _processedOffsets
+            .Where(p => !_committedOffsets.TryGetValue(p.Key, out var committed) || committed != p.Value)
+            .ToDictionary(p => p.Key, p => p.Value);
+        await Output!.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await Output.CommitTransactionAsync(offsets, _group.MemberId, _group.Generation, cancellationToken).ConfigureAwait(false);
+        foreach (var (partition, offset) in offsets)
+            _committedOffsets[partition] = offset;
     }
 
     /// <summary>
@@ -195,9 +301,19 @@ internal sealed class StreamsConsumer : IDisposable
     public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
         var client = _simulatedMode ? null : _client;
-        var count = 0;
+        if (client != null && IsTransactional)
+        {
+            await CommitTransactionAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
-        foreach (var (partition, offset) in _processedOffsets)
+        // What came of these records is written first: a crash in between has them processed again, and not lost.
+        var processed = _processedOffsets.ToArray();
+        if (client != null && Output is not null)
+            await Output.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+        var count = 0;
+        foreach (var (partition, offset) in processed)
         {
             if (_committedOffsets.TryGetValue(partition, out var committed) && committed == offset)
                 continue;
@@ -364,6 +480,8 @@ internal sealed class StreamsConsumer : IDisposable
             _processedOffsets.TryRemove(partition, out _);
             _committedOffsets.TryRemove(partition, out _);
             _highWatermarks.TryRemove(partition, out _);
+            lock (_gaps)
+                _gaps.Remove(partition);
         }
     }
 
@@ -371,7 +489,11 @@ internal sealed class StreamsConsumer : IDisposable
     /// Commits what has been processed, leaves the group, so that the other instances take the partitions over at once,
     /// and disposes the consumer.
     /// </summary>
-    public async Task CloseAsync()
+    /// <param name="failed">
+    /// Whether the application has failed in the middle of a record. A transaction is aborted then: part of what comes
+    /// of the record is in it.
+    /// </param>
+    public async Task CloseAsync(bool failed = false)
     {
         if (_disposed)
             return;
@@ -387,13 +509,20 @@ internal sealed class StreamsConsumer : IDisposable
             using var limit = new CancellationTokenSource(FarewellLimit);
             try
             {
-                if (!_group.Dropped)
+                if (!_group.Dropped && !(failed && IsTransactional))
                     await CommitAsync(limit.Token).ConfigureAwait(false);
                 await _group.LeaveAsync(client, limit.Token).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "StreamsConsumer could not say goodbye to group {GroupId}", _config.ApplicationId);
+            }
+
+            // Nothing is left of the transaction after its commit.
+            if (IsTransactional)
+            {
+                using var abortLimit = new CancellationTokenSource(FarewellLimit);
+                await Output!.AbortAsync(abortLimit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
 
@@ -541,7 +670,7 @@ internal sealed class StreamsConsumer : IDisposable
             _joined = true;
             return true;
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not ProductionException)
         {
             _joined = false;
             HandleClientFailure(ex);
@@ -562,10 +691,19 @@ internal sealed class StreamsConsumer : IDisposable
         {
             // The others have taken the partitions over, and may be ahead by now.
             Revoke([.. _currentOffsets.Keys]);
+            if (IsTransactional)
+                await Output!.AbortAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        await CommitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsTransactional && ex is not (OperationCanceledException or ProductionException))
+        {
+            await StartOverAsync(ex, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task<List<(string Topic, int Partition)>> JoinAsync(
@@ -608,8 +746,22 @@ internal sealed class StreamsConsumer : IDisposable
             "Group {GroupId} generation {Generation}: {Count} partition(s), {Assigned} new, {Revoked} given up",
             _config.ApplicationId, _group.Generation, partitions.Count, assigned.Count, revoked.Count);
 
-        if (assigned.Count > 0)
-            PartitionsAssigned?.Invoke(assigned.Select(a => a.Partition).ToList());
+        if (assigned.Count == 0)
+            return;
+
+        var added = assigned.ConvertAll(a => a.Partition);
+        PartitionsAssigned?.Invoke(added);
+        if (RestoreState is null)
+            return;
+        try
+        {
+            await RestoreState(client, added, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            Revoke(added); // or they would count as restored the next time
+            throw;
+        }
     }
 
     /// <summary>
@@ -621,17 +773,9 @@ internal sealed class StreamsConsumer : IDisposable
         TopicPartition tp,
         CancellationToken cancellationToken)
     {
-        long committed = -1;
-        try
-        {
-            committed = await client.Groups.FetchOffsetAsync(
-                _config.ApplicationId, tp.Topic, tp.Partition, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogDebug(ex, "Failed to fetch committed offset for {Topic}-{Partition} (group {GroupId})",
-                tp.Topic, tp.Partition, _config.ApplicationId);
-        }
+        // No answer is not the answer that there is none: the partition would be read from its beginning, or its end.
+        var committed = await client.Groups.FetchStableOffsetAsync(
+            _config.ApplicationId, tp.Topic, tp.Partition, cancellationToken).ConfigureAwait(false);
 
         if (committed >= 0)
         {
@@ -698,13 +842,20 @@ internal sealed class StreamsConsumer : IDisposable
             {
                 var result = await client.Messaging.ReceiveAsync(
                     tp.Topic, tp.Partition, fetchOffset,
-                    DefaultFetchMaxBytes, maxWaitMs, cancellationToken).ConfigureAwait(false);
+                    DefaultFetchMaxBytes, maxWaitMs,
+                    IsTransactional ? IsolationLevel.ReadCommitted : IsolationLevel.ReadUncommitted,
+                    cancellationToken).ConfigureAwait(false);
 
                 _highWatermarks[tp] = result.HighWatermark;
 
                 if (result.Messages.Count == 0)
                 {
-                    if (result.HighWatermark > fetchOffset)
+                    if (result.NextOffset > fetchOffset)
+                    {
+                        SkipGap(tp, fetchOffset, result.NextOffset);
+                        _currentOffsets[tp] = result.NextOffset;
+                    }
+                    else if (result.HighWatermark > fetchOffset)
                     {
                         // Requested range may have been deleted by retention:
                         // advance to the log start if it moved past our position.
@@ -715,6 +866,7 @@ internal sealed class StreamsConsumer : IDisposable
                             _logger.LogWarning(
                                 "Offset {Offset} for {Topic}-{Partition} is below log start {LogStart}; advancing",
                                 fetchOffset, tp.Topic, tp.Partition, logStart);
+                            SkipGap(tp, fetchOffset, logStart);
                             _currentOffsets[tp] = logStart;
                         }
                     }
@@ -731,6 +883,12 @@ internal sealed class StreamsConsumer : IDisposable
                     records.Add(new ConsumerRecord(
                         tp.Topic, tp.Partition, msg.Offset, msg.Timestamp, msg.Key ?? [], msg.Value));
                     nextOffset = msg.Offset + 1;
+                }
+
+                if (result.NextOffset > nextOffset)
+                {
+                    SkipGap(tp, nextOffset, result.NextOffset);
+                    nextOffset = result.NextOffset;
                 }
 
                 if (nextOffset > fetchOffset)

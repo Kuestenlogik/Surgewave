@@ -169,12 +169,8 @@ public sealed class TransactionCoordinatorClusterTests(ITestOutputHelper output)
             .First(g => _cluster.CoordinatorOf(CoordinatorKind.Group, g) != txnCoordinator);
         output.WriteLine($"orders-tx is coordinated by broker {txnCoordinator.BrokerId}, {group} by broker {_cluster.CoordinatorOf(CoordinatorKind.Group, group).BrokerId}");
 
-        using var consumer = new ConsumerBuilder<Null, string>(new ConsumerConfig
-        {
-            BootstrapServers = controller.BootstrapServers,
-            GroupId = group,
-            EnableAutoCommit = false,
-        }).Build();
+        using var consumer = NewConsumer(IsolationLevel.ReadCommitted);
+        using var uncommitted = NewConsumer(IsolationLevel.ReadUncommitted);
         var partition = new TopicPartition(topic, 0);
 
         using var producer = NewProducer(controller, "orders-tx");
@@ -183,12 +179,25 @@ public sealed class TransactionCoordinatorClusterTests(ITestOutputHelper output)
         await producer.ProduceAsync(partition, new Message<Null, string> { Value = "processed" }, ct);
         producer.SendOffsetsToTransaction([new TopicPartitionOffset(partition, 42)], consumer.ConsumerGroupMetadata, TimeSpan.FromSeconds(60));
 
-        // Pending in the group's partition until the transaction commits.
-        Assert.Equal(Offset.Unset, consumer.Committed([partition], TimeSpan.FromSeconds(30)).Single().Offset);
+        // Pending in the group's partition until the transaction commits. Whoever reads committed records asks for a
+        // stable offset (KIP-447) and waits for it; it would process again what the transaction covers otherwise.
+        Assert.Equal(Offset.Unset, uncommitted.Committed([partition], TimeSpan.FromSeconds(30)).Single().Offset);
+        var stable = Task.Run(() => consumer.Committed([partition], TimeSpan.FromSeconds(60)).Single().Offset, ct);
+        await Task.Delay(TimeSpan.FromSeconds(1), ct);
+        Assert.False(stable.IsCompleted);
 
         producer.CommitTransaction(TimeSpan.FromSeconds(60));
 
-        Assert.Equal(42, consumer.Committed([partition], TimeSpan.FromSeconds(30)).Single().Offset.Value);
+        Assert.Equal(42, (await stable).Value);
+        Assert.Equal(42, uncommitted.Committed([partition], TimeSpan.FromSeconds(30)).Single().Offset.Value);
+
+        IConsumer<Null, string> NewConsumer(IsolationLevel isolation) => new ConsumerBuilder<Null, string>(new ConsumerConfig
+        {
+            BootstrapServers = controller.BootstrapServers,
+            GroupId = group,
+            EnableAutoCommit = false,
+            IsolationLevel = isolation,
+        }).Build();
     }
 
     private static IProducer<Null, string> NewProducer(SurgewaveRuntime broker, string transactionalId) =>

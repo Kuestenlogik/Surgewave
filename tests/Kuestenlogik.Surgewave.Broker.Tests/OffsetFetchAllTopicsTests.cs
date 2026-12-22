@@ -69,4 +69,29 @@ public sealed class OffsetFetchAllTopicsTests : IDisposable
 
         Assert.Empty(Assert.Single(result.Groups).Topics);
     }
+
+    [Fact]
+    public async Task AnOffsetPendingInATransaction_IsRefusedToWhoeverAsksForAStableOne()
+    {
+        await _store.CommitOffsetAsync("g-tx", "orders", 0, 25, TestContext.Current.CancellationToken);
+        await _store.CommitTransactionalOffsetsAsync("g-tx", 7, 0, [new CommittedOffset("orders", 0, 40)], TestContext.Current.CancellationToken);
+
+        Assert.Equal((25L, ConsumerGroupErrorStatus.None), Fetch(requireStable: false));
+        Assert.Equal((-1L, ConsumerGroupErrorStatus.UnstableOffset), Fetch(requireStable: true));
+
+        _store.CompleteTransaction(_store.PartitionFor("g-tx"), 7, commit: true);
+        Assert.Equal((40L, ConsumerGroupErrorStatus.None), Fetch(requireStable: true));
+
+        (long, ConsumerGroupErrorStatus) Fetch(bool requireStable)
+        {
+            var result = _coordinator.FetchOffsets(new OffsetFetchCommand
+            {
+                UseTopicId = false,
+                RequireStable = requireStable,
+                Groups = [new OffsetFetchGroupRequest { GroupId = "g-tx", Topics = [new OffsetFetchTopicRequest { Topic = "orders", TopicId = Guid.Empty, PartitionIndexes = [0] }] }],
+            });
+            var partition = Assert.Single(Assert.Single(Assert.Single(result.Groups).Topics).Partitions);
+            return (partition.CommittedOffset, partition.Status);
+        }
+    }
 }

@@ -142,7 +142,8 @@ var config = new StreamsConfig
     ApplicationId = "payment-processor",
     BootstrapServers = "localhost:9092",
     ProcessingGuarantee = ProcessingGuarantee.ExactlyOnce,
-    TransactionalIdPrefix = "payment-processor"
+    TransactionalIdPrefix = "payment-processor",
+    CommitIntervalMs = 500 // readers of committed records see the output with each commit
 };
 
 var builder = new StreamsBuilder();

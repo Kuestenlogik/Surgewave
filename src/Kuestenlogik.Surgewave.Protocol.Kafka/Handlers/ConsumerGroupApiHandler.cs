@@ -97,6 +97,7 @@ public sealed partial class ConsumerGroupApiHandler : IKafkaRequestHandler
         ConsumerGroupErrorStatus.NotCoordinator => ErrorCode.NotCoordinator,
         ConsumerGroupErrorStatus.CoordinatorLoadInProgress => ErrorCode.CoordinatorLoadInProgress,
         ConsumerGroupErrorStatus.CoordinatorNotAvailable => ErrorCode.CoordinatorNotAvailable,
+        ConsumerGroupErrorStatus.UnstableOffset => ErrorCode.UnstableOffsetCommit,
         _ => ErrorCode.None,
     };
 
@@ -315,7 +316,7 @@ public sealed partial class ConsumerGroupApiHandler : IKafkaRequestHandler
             });
         }
 
-        return new OffsetFetchCommand { UseTopicId = r.ApiVersion >= 10, Groups = groups };
+        return new OffsetFetchCommand { UseTopicId = r.ApiVersion >= 10, RequireStable = r.RequireStable, Groups = groups };
     }
 
     private static IReadOnlyList<OffsetFetchTopicRequest>? ToNeutralFetchTopics(List<TopicPartitionRequest>? topicRequests)
