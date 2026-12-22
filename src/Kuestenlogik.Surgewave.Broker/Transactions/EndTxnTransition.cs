@@ -37,7 +37,7 @@ internal readonly record struct EndTxnDecision(EndTxnOutcome Outcome, TxnErrorSt
 /// on a completed transaction is the next transaction, which may be empty. A COMMIT retried at the
 /// pre-abort epoch on an aborted transaction means the coordinator aborted it (timeout) while the commit
 /// was in flight: PRODUCER_FENCED, which the client recovers from, not the fatal INVALID_TXN_STATE
-/// (KAFKA-20785).</para>
+/// (KAFKA-20785). While markers are being written, every EndTxn is CONCURRENT_TRANSACTIONS.</para>
 /// </remarks>
 internal static class EndTxnTransition
 {
@@ -67,6 +67,12 @@ internal static class EndTxnTransition
 
     private static EndTxnDecision DecideV2(TransactionMetadata txn, long producerId, short producerEpoch, bool commit)
     {
+        // The outcome is decided and its markers are on their way: the client asks again, and is answered by what the
+        // transaction completed as. Refusing a commit here because a timeout abort got in first would be fatal to the
+        // producer, which PRODUCER_FENCED a moment later is not.
+        if (txn.State is TransactionState.PrepareCommit or TransactionState.PrepareAbort)
+            return Concurrent;
+
         // A retry across a producer-id rotation: the client still holds the old id at the last epoch it saw.
         var retryOnOverflow = txn.PreviousProducerId == producerId
             && producerEpoch == short.MaxValue - 1
@@ -80,7 +86,6 @@ internal static class EndTxnTransition
 
         var validEpoch = txn.State switch
         {
-            TransactionState.PrepareCommit or TransactionState.PrepareAbort => retryOnEpochBump,
             TransactionState.CompleteCommit or TransactionState.CompleteAbort => isRetry || producerEpoch == txn.ProducerEpoch,
             _ => producerEpoch == txn.ProducerEpoch,
         };
@@ -99,9 +104,6 @@ internal static class EndTxnTransition
                 // The commit raced a coordinator-side abort and never took effect (KAFKA-20785).
                 ? (isRetry ? EndTxnDecision.Refuse(TxnErrorStatus.ProducerFenced) : EndTxnDecision.Complete(empty: true))
                 : (isRetry ? EndTxnDecision.AlreadyDone : EndTxnDecision.Complete(empty: true)),
-
-            TransactionState.PrepareCommit => commit ? Concurrent : InvalidTransition,
-            TransactionState.PrepareAbort => !commit ? Concurrent : InvalidTransition,
 
             // V2 may end a transaction that added nothing: the epoch is bumped all the same.
             TransactionState.Empty => EndTxnDecision.Complete(empty: true),

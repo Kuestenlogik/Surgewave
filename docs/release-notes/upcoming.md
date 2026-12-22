@@ -803,6 +803,13 @@ A read of a partition log that is compacted at that moment starts again where a 
 so only once. A compaction replaces the closed segments one after the other, so on a busy broker the second attempt could
 meet the next one, and the fetch failed. It now goes on until it has read.
 
+### A commit that meets the abort of a timeout does not end a Kafka Streams application
+
+A transaction the coordinator aborts for its timeout stays prepared until every partition has its marker, for seconds
+where a leader has just gone. A commit that arrived in that time was answered `INVALID_TXN_STATE`, which is fatal to the
+producer: a Kafka Streams instance shut down. It is answered `CONCURRENT_TRANSACTIONS`, as Kafka does, and
+`PRODUCER_FENCED` once the abort is complete, from which the application recovers.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
