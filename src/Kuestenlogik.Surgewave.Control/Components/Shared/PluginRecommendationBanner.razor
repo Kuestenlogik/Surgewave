@@ -45,40 +45,16 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var recommendations = RecommendedPluginCatalog.ForPage(PageRoute);
-        if (recommendations.Count == 0) return;
-
-        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            var list = await Marketplace.ListInstalledAsync();
-            foreach (var p in list) installed.Add(p.PackageId);
-        }
-        catch
-        {
-            // Broker may be unreachable on a fresh install — banner falls back to
-            // showing everything as "missing". That's the right default for
-            // onboarding: surface the recommendation, let the operator decide.
-        }
-
-        foreach (var r in recommendations)
-        {
-            if (installed.Contains(r.Id)) continue;
-
-            var dismissed = await LocalStorage.GetItemAsync<bool>(DismissKey(r.Id));
-            if (dismissed) continue;
-
-            _visible.Add(r);
-        }
+        _visible.AddRange(await PluginRecommendations.ToShowAsync(
+            RecommendedPluginCatalog.ForPage(PageRoute),
+            async () => [.. (await Marketplace.ListInstalledAsync()).Select(p => p.PackageId)],
+            async key => await LocalStorage.GetItemAsync<bool>(key)));
     }
 
     private async Task DismissAsync(string pluginId)
     {
-        await LocalStorage.SetItemAsync(DismissKey(pluginId), true);
+        await LocalStorage.SetItemAsync(PluginRecommendations.DismissKey(pluginId), true);
         _visible.RemoveAll(p => string.Equals(p.Id, pluginId, StringComparison.OrdinalIgnoreCase));
         StateHasChanged();
     }
-
-    private static string DismissKey(string pluginId)
-        => $"surgewave.recommend.dismissed.{pluginId.ToLowerInvariant()}";
 }

@@ -1,5 +1,6 @@
 using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Plugins.Licensing;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -61,9 +62,9 @@ public static class LicenseRestApi
     }
 }
 
-/// <summary>Response shape for <c>GET /api/license/status</c>.</summary>
+/// <summary>Response shape for <c>GET /api/license/status</c>. The edition goes out by its name, as Control reads it.</summary>
 public sealed record LicenseStatusResponse(
-    SurgewaveEdition Edition,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<SurgewaveEdition>))] SurgewaveEdition Edition,
     string? LicensedTo,
     DateTimeOffset? ExpiresAt,
     bool HasProvider);

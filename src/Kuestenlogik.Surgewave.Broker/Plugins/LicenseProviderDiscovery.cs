@@ -1,4 +1,7 @@
+using System.Reflection;
+using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Plugins.Licensing;
+using Kuestenlogik.Surgewave.Plugins.Packaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -21,39 +24,34 @@ public static class LicenseProviderDiscovery
         IServiceCollection services,
         IConfiguration configuration,
         ILogger? logger = null)
+        => Discover(AppDomain.CurrentDomain.GetAssemblies(), services, logger);
+
+    /// <remarks>
+    /// Only assemblies named <c>Kuestenlogik.Surgewave.*</c> are asked. A plugin of another name is loaded and may
+    /// declare that it needs a licence, but not bring the provider that grants it.
+    /// </remarks>
+    internal static ILicenseProvider? Discover(
+        IEnumerable<Assembly> assemblies,
+        IServiceCollection services,
+        ILogger? logger = null)
     {
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        var candidates = assemblies.Where(a =>
+            a.GetName().Name?.StartsWith(SurgewavePackageConventions.HostAssemblyPrefix, StringComparison.OrdinalIgnoreCase) == true);
+
+        // One type that cannot be created does not hide the others of its assembly.
+        var provider = PluginAssemblyScanner.FindImplementations<ILicenseProvider>(candidates).FirstOrDefault();
+        if (provider is null)
         {
-            var name = assembly.GetName().Name;
-            if (name is null || !name.StartsWith("Kuestenlogik.Surgewave.", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            try
-            {
-                foreach (var type in assembly.GetExportedTypes())
-                {
-                    if (type.IsAbstract || type.IsInterface || !typeof(ILicenseProvider).IsAssignableFrom(type))
-                        continue;
-
-                    if (Activator.CreateInstance(type) is ILicenseProvider provider)
-                    {
-                        services.AddSingleton(provider);
-
-                        logger?.LogInformation(
-                            "License provider loaded: {Type} — Edition: {Edition}, Licensed to: {LicensedTo}",
-                            type.Name, provider.Edition, provider.LicensedTo ?? "Community");
-
-                        return provider;
-                    }
-                }
-            }
-            catch
-            {
-                // Skip assemblies that fail type enumeration
-            }
+            logger?.LogInformation("No license provider found — running as Community Edition");
+            return null;
         }
 
-        logger?.LogInformation("No license provider found — running as Community Edition");
-        return null;
+        services.AddSingleton(provider);
+
+        logger?.LogInformation(
+            "License provider loaded: {Type} — Edition: {Edition}, Licensed to: {LicensedTo}",
+            provider.GetType().Name, provider.Edition, provider.LicensedTo ?? "Community");
+
+        return provider;
     }
 }
