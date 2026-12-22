@@ -51,7 +51,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#153](https://github.com/Kuestenlogik/Surgewave/issues/153) **Extract the client-side runtime (Core / Protocol / Transport / Client) into its own repository** `area:multi`
 - [#155](https://github.com/Kuestenlogik/Surgewave/issues/155) **Publish reference assemblies for the commercial packages so their code compiles without shipping the implementation** `area:plugin-sdk`
 - [#143](https://github.com/Kuestenlogik/Surgewave/issues/143) **Edge in the main repo is superseded by the Surgewave.Edge sibling repo — migrate and remove** 
-- [#206](https://github.com/Kuestenlogik/Surgewave/issues/206) **SurgewaveRuntime as a first-class host: one composition root shared with the broker app, documented for in-process hosting** 
 
 ### Later
 
