@@ -336,7 +336,14 @@ public class PerformanceTests
             EnableAutoCommit = true
         };
 
-        var cts = new CancellationTokenSource(TimeSpan.FromSeconds(durationSeconds));
+        // The topic is there before the consumer subscribes to it: one that joined its group first was assigned nothing,
+        // and could spend the whole run on that before it asked for the metadata again.
+        using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = BrokerFixture.BootstrapServers }).Build())
+        {
+            await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 1 }]);
+        }
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(durationSeconds));
         var producedCount = 0;
         var consumedCount = 0;
 
