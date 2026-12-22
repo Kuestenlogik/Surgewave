@@ -2,6 +2,7 @@ using Kuestenlogik.Surgewave.Broker;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage.Disaggregated.Read;
 using Kuestenlogik.Surgewave.Storage.Disaggregated.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Runtime;
@@ -229,6 +230,16 @@ public sealed record SurgewaveRuntimeOptions
     /// Enable ACL authorization.
     /// </summary>
     public bool EnableAcl { get; init; } = false;
+
+    // ==================== Configuration ====================
+
+    /// <summary>
+    /// The configuration section the broker's settings are in, by the names they have in the broker application's
+    /// section <c>Surgewave</c>: for every setting that has no option here, such as the users of SASL, the certificate
+    /// of TLS, further listeners, quotas or the audit log. What an option here says wins over it. Set it with
+    /// <see cref="SurgewaveRuntimeBuilder.WithConfiguration"/>, which takes the options from it as well.
+    /// </summary>
+    public IConfiguration? Configuration { get; init; }
 
     // ==================== Lifecycle Options ====================
 

@@ -1,5 +1,3 @@
-using Kuestenlogik.Surgewave.Broker.Lifecycle;
-using Kuestenlogik.Surgewave.Broker.Coordination;
 using System.Runtime;
 using Kuestenlogik.Surgewave.Broker;
 using Kuestenlogik.Surgewave.Broker.Plugins;
@@ -9,41 +7,22 @@ using Kuestenlogik.Surgewave.Broker.Native.Coordination;
 using Kuestenlogik.Surgewave.Broker.KeyValue;
 using Kuestenlogik.Surgewave.Broker.Queue;
 using Kuestenlogik.Surgewave.Broker.Startup;
+using Kuestenlogik.Surgewave.Broker.Composition;
 using Kuestenlogik.Surgewave.Broker.Configuration;
 using Kuestenlogik.Surgewave.Core.Configuration;
-using Kuestenlogik.Surgewave.Core.Models;
-using Kuestenlogik.Surgewave.Core.Queue;
 using Kuestenlogik.Surgewave.Clustering;
-using Kuestenlogik.Surgewave.Clustering.InterBroker;
-using Kuestenlogik.Surgewave.Clustering.Raft;
-using Kuestenlogik.Surgewave.Clustering.GeoReplication;
 using Kuestenlogik.Surgewave.Clustering.Replication;
 using Kuestenlogik.Surgewave.Broker.Security;
-using Kuestenlogik.Surgewave.Broker.Security.OAuthBearer;
 using Kuestenlogik.Surgewave.Broker.Audit;
-using Kuestenlogik.Surgewave.Broker.AutoTuning;
-using Kuestenlogik.Surgewave.Broker.CruiseControl;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Core.Storage;
-using Kuestenlogik.Surgewave.Storage.Engine;
 using Kuestenlogik.Surgewave.Storage.Engine.FileSystem;
 using Kuestenlogik.Surgewave.Storage.Engine.Memory;
-using Kuestenlogik.Surgewave.Storage.Engine.ObjectStore;
 using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Api.Grpc.Server;
 using Kuestenlogik.Surgewave.Api.Grpc.Server.Calls;
-using Kuestenlogik.Surgewave.Client;
-using Kuestenlogik.Surgewave.Protocol;
-using Kuestenlogik.Surgewave.Schema.Registry;
-using Kuestenlogik.Surgewave.Schema.Registry.Evolution;
-using Kuestenlogik.Surgewave.Schema.Registry.Handlers;
-using Kuestenlogik.Surgewave.Schema.Registry.Inference;
-using Kuestenlogik.Surgewave.Schema.Registry.Linking;
-using Kuestenlogik.Surgewave.Connect;
-using Kuestenlogik.Surgewave.Connect.Pipelines;
 using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Plugins.Packaging.Hosting;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
 using Grpc.Core;
@@ -51,11 +30,8 @@ using Kuestenlogik.Surgewave.Core.Telemetry;
 using Kuestenlogik.Surgewave.Api.GraphQL;
 // Enterprise plugin: Kuestenlogik.Surgewave.Replication
 using Kuestenlogik.Surgewave.Clustering.Upgrades;
-using Kuestenlogik.Surgewave.Wasm;
 using Kuestenlogik.Surgewave.Broker.IntentConfig;
 using Kuestenlogik.Surgewave.Broker.Quotas;
-using Kuestenlogik.Surgewave.Broker.Transactions;
-using Kuestenlogik.Surgewave.Plugins.Licensing;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -169,12 +145,6 @@ builder.Services.Configure<BrokerConfig>(
 builder.Services.AddHttpClient();
 
 
-// KIP-714 client telemetry ingestor — singleton so its Meter lives for
-// the broker's lifetime and DI handles Dispose on shutdown.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.Telemetry.LoggingTelemetryIngestor>();
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.Telemetry.ITelemetryIngestor>(sp =>
-    sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Telemetry.LoggingTelemetryIngestor>());
-
 // Surgewave:GrpcUseTls decides the scheme and the protocols of the two Kestrel endpoints, whatever their URLs are
 // written with: false alone yields cleartext, true HTTPS with Surgewave:GrpcCertificatePath on both (#276).
 Kuestenlogik.Surgewave.Broker.Hosting.BrokerEndpoints.Apply(builder.Configuration);
@@ -215,24 +185,6 @@ builder.Services.AddSingleton<ILogSegmentFactory>(sp =>
     throw new InvalidOperationException(
         $"Storage engine '{engineName}' requires a storage engine plugin. " +
         $"Install the corresponding .swpkg package to the plugins directory.");
-});
-
-// Shared log manager for both protocols
-builder.Services.AddSingleton(sp =>
-{
-    var config = sp.GetRequiredService<BrokerConfig>();
-    var segmentFactory = sp.GetRequiredService<ILogSegmentFactory>();
-    var retentionPolicy = new RetentionPolicy
-    {
-        RetentionHours = config.LogRetentionHours,
-        RetentionBytes = config.LogRetentionBytes
-    };
-    // The metadata log is the source of truth for topics (#163 step 3), so nothing is
-    // persisted alongside it. A second store would be a second answer to the same question.
-    return new LogManager(config.DataDirectory, segmentFactory, retentionPolicy: retentionPolicy, persistTopicsToFile: false)
-    {
-        MaxMessageBytes = () => config.MessageMaxBytes,
-    };
 });
 
 // Kestrel endpoint configuration from appsettings.json (Kestrel section)
@@ -435,36 +387,14 @@ var kafkaProtocolActive = activatedProtocols.Any(p => p.FeatureId == "Surgewave.
 
 var activatedFeatures = new HashSet<string>(activatedPlugins.Select(p => p.FeatureId));
 
-// Add QueueView semantics (always-on; provides RabbitMQ-style visibility timeouts)
+// Queue views (always on; they give RabbitMQ-style visibility timeouts): their settings, the rest is the broker's.
 {
     var queueViewConfig = new QueueViewConfig();
     builder.Configuration.GetSection(QueueViewConfig.SectionName).Bind(queueViewConfig);
     builder.Services.AddSingleton(queueViewConfig);
-    builder.Services.AddSingleton<QueueViewManager>();
-    builder.Services.AddSingleton<IQueueViewManager>(sp => sp.GetRequiredService<QueueViewManager>());
 }
 
 // Add AMQP 0.9.1 protocol adapter (disabled by default --— enable via Surgewave:Amqp:Enabled=true)
-
-// Register core broker singletons into DI so IBrokerPlugin implementations can
-// resolve them in their Configure() phase. This is the incremental DI-migration:
-// the objects are still used as local variables below (via GetRequiredService), but
-// plugins no longer need Program.cs locals passed in as constructor args.
-builder.Services.AddSingleton<BrokerMetrics>();
-builder.Services.AddSingleton<ClusterState>();
-// Singleton, because it persists cluster.id to disk — two instances
-// would race on the same file.
-builder.Services.AddSingleton(sp => new ClusterIdManager(
-    sp.GetRequiredService<ClusteringConfig>(), sp.GetRequiredService<ILogger<ClusterIdManager>>()));
-
-// #60 Inc6b — the shared cluster-membership authority (broker registration epochs + fencing),
-// driven by the native inter-broker receive server and the native lifecycle loop.
-// With the configured dwell: left to the container, a fenced broker was unfenced by its next heartbeat whatever
-// the configuration said (#325).
-builder.Services.AddSingleton(sp => new ClusterMembershipService(
-    sp.GetRequiredService<ClusterIdManager>(), sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<ILogger<ClusterMembershipService>>(),
-    minFencedDwell: TimeSpan.FromMilliseconds(sp.GetRequiredService<ClusteringConfig>().NativeMinFencedDwellMs)));
 
 // Broker-side observability — a single channel-multiplexer that
 // lets in-process consumers (Bowire's surgewave://embedded tap is the
@@ -478,61 +408,6 @@ builder.Services.AddSingleton(sp => new ClusterMembershipService(
 // type and the consumer-facing interface.
 Kuestenlogik.Surgewave.Core.Observability.SurgewaveObservabilityExtensions.AddSurgewaveBrokerObservability(
     builder.Services, builder.Configuration);
-builder.Services.AddSingleton(sp => new DynamicBrokerConfig(
-    sp.GetRequiredService<BrokerConfig>(),
-    sp.GetRequiredService<ILogger<DynamicBrokerConfig>>()));
-
-// Clustering + reassignment chain — registered as DI factory singletons so they
-// resolve lazily (after app.Build) and IBrokerPlugin.Configure() can depend on them.
-builder.Services.AddSingleton(sp =>
-{
-    var c = sp.GetRequiredService<BrokerConfig>();
-    return ClusteringConfig.Create(
-        brokerId: c.BrokerId, host: c.Host, port: c.Port, rack: c.Rack,
-        clusterId: c.ClusterId, dataDirectory: c.DataDirectory,
-        clusterNodes: c.ClusterNodes, replicationPort: c.ReplicationPort,
-        minInSyncReplicas: c.MinInSyncReplicas,
-        allowAutoLeaderRebalance: c.AllowAutoLeaderRebalance,
-        leaderImbalanceCheckIntervalSeconds: c.LeaderImbalanceCheckIntervalSeconds,
-        controlledShutdownMaxRetries: c.ControlledShutdownMaxRetries,
-        heartbeatIntervalMs: c.HeartbeatIntervalMs,
-        heartbeatTimeoutMs: c.HeartbeatTimeoutMs,
-        maxHeartbeatFailures: c.MaxHeartbeatFailures,
-        raftDataDirectory: c.RaftDataDirectory,
-        raftElectionTimeoutMinMs: c.RaftElectionTimeoutMinMs,
-        raftElectionTimeoutMaxMs: c.RaftElectionTimeoutMaxMs,
-        raftHeartbeatIntervalMs: c.RaftHeartbeatIntervalMs,
-        raftPeerDiscoveryTimeoutSeconds: c.RaftPeerDiscoveryTimeoutSeconds,
-        autoRebalanceEnabled: c.AutoRebalanceEnabled,
-        rebalanceCheckIntervalSeconds: c.RebalanceCheckIntervalSeconds,
-        rebalanceImbalanceThreshold: c.RebalanceImbalanceThreshold,
-        reassignmentThrottleBytesPerSec: c.ReassignmentThrottleBytesPerSec,
-        reassignmentMaxConcurrent: c.ReassignmentMaxConcurrent,
-        interBrokerTransport: c.InterBrokerTransport,
-        interBrokerCertificatePath: c.InterBrokerCertificatePath,
-        interBrokerCertificatePassword: c.InterBrokerCertificatePassword,
-        interBrokerCaCertificatePath: c.InterBrokerCaCertificatePath,
-        processRoles: c.ProcessRoles,
-        controllerQuorumVoters: c.ControllerQuorumVoters,
-        offsetsTopicNumPartitions: c.OffsetsTopicNumPartitions,
-        offsetsTopicReplicationFactor: c.OffsetsTopicReplicationFactor,
-        transactionStateLogNumPartitions: c.TransactionStateLogNumPartitions,
-        transactionStateLogReplicationFactor: c.TransactionStateLogReplicationFactor,
-        shareStateTopicNumPartitions: c.ShareStateTopicNumPartitions,
-        shareStateTopicReplicationFactor: c.ShareStateTopicReplicationFactor,
-        replicationBindAddress: c.ReplicationBindAddress,
-        brokerSessionTimeoutMs: c.BrokerSessionTimeoutMs,
-        brokerMinFencedDwellMs: c.BrokerMinFencedDwellMs,
-        raftIsolationTimeoutMs: c.RaftIsolationTimeoutMs,
-        raftVoterChangeTimeoutMs: c.RaftVoterChangeTimeoutMs,
-        raftSnapshotEntries: c.RaftSnapshotEntries,
-        raftSnapshotRetainedEntries: c.RaftSnapshotRetainedEntries,
-        raftConnectTimeoutMs: c.RaftConnectTimeoutMs,
-        raftRequestTimeoutMs: c.RaftRequestTimeoutMs,
-        // The HTTP endpoints too: a broker passes requests for the Connect worker on to the one that runs it (#282).
-        clientListeners: [.. c.AdvertisedListeners(), .. Kuestenlogik.Surgewave.Broker.EmbeddedConnect.PeerHttpEndpoints.Advertised(c, builder.Configuration)],
-        uncleanLeaderElectionEnable: c.UncleanLeaderElectionEnable);
-});
 // Inter-broker transport (TCP by default, QUIC when Surgewave:InterBrokerTransport=quic).
 // Explicitly invoke both registrations so the module initializers run even if no
 // other call site in this assembly forces the TCP/QUIC assemblies to be loaded.
@@ -601,423 +476,16 @@ builder.Services.AddSingleton<Kuestenlogik.Surgewave.Transport.IPeerTransport>(s
     return transport;
 });
 
-// Controller client (and its connection pool) for pushing LeaderAndIsr to
-// brokers and — as the leader-side IIsrChangeNotifier — reporting ISR changes
-// back to the controller (#69). Registered before ReplicaManager resolves it;
-// ControllerClient has no ReplicaManager/ClusterController dependency, so there
-// is no DI cycle (IPeerTransport -> ConnectionPool -> ControllerClient ->
-// ReplicaManager -> ClusterController).
-builder.Services.AddSingleton(sp => new ConnectionPool(
-    sp.GetRequiredService<ILogger<ConnectionPool>>(),
-    sp.GetRequiredService<Kuestenlogik.Surgewave.Transport.IPeerTransport>()));
-// #60 Inc5: the unkeyed IIsrChangeNotifier is the finalized-level gate — it routes a partition
-// leader's ISR report to the native SRWV client once the whole cluster advertises the native
-// inter-broker protocol, and falls back to the Kafka plugin's wire client (registered KEYED under
-// GatedControllerReplicaRpc.WireFallbackServiceKey) until then. A broker without the Kafka plugin
-// has no fallback while the cluster is pinned to the Kafka wire (plugin-free join completes with
-// native registration, Inc6).
-builder.Services.AddSingleton(sp => new NativeControllerClient(
-    sp.GetRequiredService<ConnectionPool>(),
-    sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<ClusteringConfig>(),
-    sp.GetRequiredService<ILogger<NativeControllerClient>>()));
-builder.Services.AddSingleton<IIsrChangeNotifier>(sp => new GatedControllerReplicaRpc(
-    sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<NativeControllerClient>(),
-    sp.GetKeyedService<IIsrChangeNotifier>(GatedControllerReplicaRpc.WireFallbackServiceKey),
-    sp.GetRequiredService<ILogger<GatedControllerReplicaRpc>>()));
-// #60 Inc7: transaction-marker replication follows the same gate — native SRWV once the cluster is
-// finalized to native, else the Kafka plugin's wire replicator (registered KEYED as the fallback).
-builder.Services.AddSingleton(sp => new NativeTransactionMarkerReplicator(
-    sp.GetRequiredService<ConnectionPool>(),
-    sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<ClusteringConfig>().BrokerId,
-    sp.GetRequiredService<ILogger<NativeTransactionMarkerReplicator>>()));
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.Transactions.ITransactionMarkerReplicator>(sp => new GatedTransactionMarkerReplicator(
-    sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<NativeTransactionMarkerReplicator>(),
-    sp.GetKeyedService<Kuestenlogik.Surgewave.Coordination.Transactions.ITransactionMarkerReplicator>(GatedTransactionMarkerReplicator.WireFallbackServiceKey),
-    sp.GetRequiredService<ILogger<GatedTransactionMarkerReplicator>>()));
-builder.Services.AddSingleton(sp => new ReplicaManager(
-    sp.GetRequiredService<ILogger<ReplicaManager>>(),
-    sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<LogManager>(),
-    sp.GetRequiredService<ClusteringConfig>(),
-    sp.GetRequiredService<Kuestenlogik.Surgewave.Transport.IPeerTransport>(),
-    sp.GetRequiredService<BrokerMetrics>(),
-    sp.GetService<IIsrChangeNotifier>()));
-// #164, #227 — who leads a partition, for the produce paths of both protocols: the Kafka plugin resolves it, and the
-// native handler is given it below.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>(sp =>
-    new ClusterStatePartitionLeadership(sp.GetRequiredService<ClusterState>(), sp.GetRequiredService<ClusteringConfig>().BrokerId));
-// #122 — the durability gate behind acks=all, registered through the neutral Core contract so the
-// Kafka plugin can resolve it without an edge to Clustering.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>(sp =>
-    new ReplicaCommitGate(sp.GetRequiredService<ClusterState>(), sp.GetRequiredService<ReplicaManager>()));
-// #171 — registration goes through the metadata log, over either wire, so a broker gets the same
-// epoch either way: the committed index of its own registration entry. Registered in DI rather than
-// built post-build because the Kafka plugin's membership handler resolves it too.
-builder.Services.AddSingleton(sp => new BrokerRegistrationCoordinator(
-    sp.GetRequiredService<ClusterMembershipService>(),
-    sp.GetRequiredService<ClusterController>(),
-    sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<ClusteringConfig>().BrokerId,
-    sp.GetRequiredService<ILogger<BrokerRegistrationCoordinator>>()));
-
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders>(sp => new ClusterPartitionLeaders(
-    sp.GetRequiredService<ClusteringConfig>().BrokerId,
-    sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>(),
-    new NativeRecordForwarder(
-        sp.GetRequiredService<ConnectionPool>(), sp.GetRequiredService<ClusterState>(),
-        sp.GetRequiredService<ClusteringConfig>().BrokerId,
-        sp.GetRequiredService<ILogger<NativeRecordForwarder>>())));
-builder.Services.AddSingleton(sp =>
-{
-    var controller = new ClusterController(
-        sp.GetRequiredService<ILogger<ClusterController>>(),
-        sp.GetRequiredService<ClusterState>(),
-        sp.GetRequiredService<ReplicaManager>(),
-        sp.GetRequiredService<ClusteringConfig>());
-    var logManager = sp.GetRequiredService<LogManager>();
-    // Every topic and every topic config change goes through the controller into the metadata log, whatever the entry
-    // point (#214, #119).
-    var topics = new MetadataLogTopics(
-        controller, controller, sp.GetRequiredService<ClusterState>(), logManager, sp.GetRequiredService<ClusteringConfig>().BrokerId,
-        controller.IsFencedBroker);
-    logManager.RouteTopicCreation(topics);
-    logManager.RouteTopicConfigChanges(topics);
-    // The broker's own records go to the leaders of their partitions (#233).
-    logManager.RouteAppends(sp.GetRequiredService<Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders>());
-    return controller;
-});
-builder.Services.AddSingleton(sp => new ReplicationServer(
-    sp.GetRequiredService<ILogger<ReplicationServer>>(),
-    sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<LogManager>(),
-    sp.GetRequiredService<ReplicaManager>(),
-    sp.GetRequiredService<ClusteringConfig>(),
-    sp.GetRequiredService<Kuestenlogik.Surgewave.Transport.IPeerTransport>()));
-builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentPlanner(
-    sp.GetRequiredService<ClusterController>().IsFencedBroker));
-builder.Services.AddSingleton(sp =>
-{
-    var c = sp.GetRequiredService<BrokerConfig>();
-    return new Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentConfig
+// The broker itself (#206): every part of it, registered by the engine and not here, so that this host and a program
+// that embeds a broker run the same one. This file adds what is this host's own: the storage engines it finds, the
+// transport to the other brokers, the plugins, the HTTP and gRPC endpoints.
+builder.Services.AddSurgewaveBroker(
+    builder.Configuration.GetSection(BrokerConfig.SectionName).Get<BrokerConfig>() ?? new BrokerConfig(),
+    new BrokerComposition
     {
-        DefaultThrottleRateBytesPerSec = (int)c.ReassignmentThrottleBytesPerSec,
-        MaxConcurrentReassignments = c.ReassignmentMaxConcurrent
-    };
-});
-builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager(
-    sp.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager>>(),
-    sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<ClusterController>(),
-    sp.GetRequiredService<ReplicaManager>(),
-    sp.GetRequiredService<LogManager>(),
-    sp.GetRequiredService<ClusteringConfig>()));
-builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentExecutor(
-    sp.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentExecutor>>(),
-    sp.GetRequiredService<ClusterState>(),
-    sp.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager>(),
-    sp.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentPlanner>(),
-    sp.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentConfig>()));
-builder.Services.AddSingleton(sp => new RecordBatchSerializer(
-    sp.GetRequiredService<ILogger<RecordBatchSerializer>>()));
-// #333 — the produce path of those that are handed a payload and not a record batch (MQTT, AMQP, WebSocket, gRPC, REST,
-// GraphQL), with what the other produce paths are told: who leads a partition and whether a topic is created on first
-// use. A client of theirs knows no leaders, so a record for a partition led elsewhere is handed on (#335).
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Storage.IPayloadProducer>(sp =>
-{
-    var brokerConfig = sp.GetRequiredService<BrokerConfig>();
-    var leadership = sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>();
-    return new Kuestenlogik.Surgewave.Core.Storage.PayloadProducer(
-        sp.GetRequiredService<LogManager>(),
-        new Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions
-        {
-            AutoCreateTopics = brokerConfig.AutoCreateTopics,
-            DefaultNumPartitions = brokerConfig.DefaultNumPartitions,
-            DefaultReplicationFactor = brokerConfig.DefaultReplicationFactor,
-            IsNotLedHere = leadership.IsNotLedHere,
-            AppendAtLeader = sp.GetRequiredService<Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders>().AppendAtLeaderAsync,
-        },
-        sp.GetRequiredService<RecordBatchSerializer>(),
-        sp.GetService<TimeProvider>());
-});
-builder.Services.AddSingleton(sp => new BandwidthQuotaManager(
-    sp.GetRequiredService<BrokerConfig>().BandwidthQuota,
-    sp.GetRequiredService<ILogger<BandwidthQuotaManager>>()));
-
-// Group-coordination + offset services in DI (#59 phase 2a). Same singletons as
-// before, now DI-managed, so both hosts compose them identically and the Kafka
-// handlers can later be DI-resolved. Behaviour-preserving.
-// Group offsets live in __consumer_offsets (#205): this broker serves the groups of the partitions it leads, loaded
-// when it takes a partition over, and answers a commit once the in-sync replicas have it.
-builder.Services.AddSingleton(sp =>
-{
-    var store = new OffsetStore(
-        sp.GetRequiredService<LogManager>(),
-        sp.GetRequiredService<RecordBatchSerializer>(),
-        sp.GetRequiredService<BrokerConfig>().OffsetsTopicNumPartitions,
-        sp.GetRequiredService<ILogger<OffsetStore>>());
-    store.FollowLeadershipOf(
-        sp.GetRequiredService<ReplicaManager>(),
-        sp.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>());
-    return store;
-});
-// The share coordinators: share partitions' state in __share_group_state, kept by its partitions' leaders (#228).
-builder.Services.AddSingleton(sp =>
-{
-    var store = new Kuestenlogik.Surgewave.Broker.ShareGroups.ShareStateStore(
-        sp.GetRequiredService<LogManager>(),
-        sp.GetRequiredService<RecordBatchSerializer>(),
-        sp.GetRequiredService<BrokerConfig>().ShareStateTopicNumPartitions,
-        sp.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareStateStore>>());
-    store.FollowLeadershipOf(
-        sp.GetRequiredService<ReplicaManager>(),
-        sp.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>());
-    return store;
-});
-// A partition leader asks its own share coordinator, or the broker that coordinates the key.
-builder.Services.AddSingleton(sp =>
-{
-    var persister = new Kuestenlogik.Surgewave.Broker.ShareGroups.RoutingShareStatePersister(
-        sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareStateStore>());
-    persister.SetRemote(new NativeShareStatePersister(
-        sp.GetRequiredService<ConnectionPool>(),
-        sp.GetRequiredService<ClusterState>(),
-        sp.GetRequiredService<ClusteringConfig>().BrokerId,
-        sp.GetRequiredService<ILogger<NativeShareStatePersister>>()));
-    return persister;
-});
-// Share group state lives in __consumer_offsets with the group's offsets (#219).
-// A share partition is served by the partition's leader (#228).
-builder.Services.AddSingleton(sp =>
-{
-    var coordinator = new Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator(
-        sp.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>>(),
-        sp.GetRequiredService<LogManager>(),
-        sp.GetRequiredService<OffsetStore>(),
-        Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupDefaults.From(sp.GetRequiredService<BrokerConfig>()),
-        shareState: sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.RoutingShareStatePersister>());
-    coordinator.SetPartitionLeadership(sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>());
-    return coordinator;
-});
-// Neutral contract (#59) resolves to the same singleton so the Kafka adapter (ShareGroupApiHandler)
-// depends only on Coordination, not the broker-internal coordinator type.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.ShareGroups.IShareGroupCoordinator>(
-    sp => sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>());
-// A group's configs (KIP-1240, KIP-1191) are described and changed over the Kafka wire (#193).
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.ShareGroups.IShareGroupConfigStore>(
-    sp => sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>());
-// KIP-848 group state lives in __consumer_offsets with the group's offsets (#219).
-builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator(
-    sp.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator>>(),
-    sp.GetRequiredService<LogManager>(),
-    sp.GetRequiredService<OffsetStore>()));
-// Neutral contract (#59) resolves to the same singleton so the Kafka adapter depends only on Coordination.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator>(
-    sp => sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator>());
-builder.Services.AddSingleton(sp => new ConsumerGroupCoordinator(
-    sp.GetRequiredService<ILogger<ConsumerGroupCoordinator>>(),
-    sp.GetRequiredService<OffsetStore>(),
-    sp.GetRequiredService<LogManager>(),
-    aclAuthorizer: null,
-    observability: sp.GetService<Kuestenlogik.Surgewave.Core.Observability.SurgewaveBrokerObservability>(),
-    v2Coordinator: sp.GetRequiredService<Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator>(),
-    streamsCoordinator: sp.GetRequiredService<Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator>())
-{
-    InitialRebalanceDelay = TimeSpan.FromMilliseconds(sp.GetRequiredService<BrokerConfig>().GroupInitialRebalanceDelayMs),
-});
-// Neutral contract (#59) resolves to the same singleton so the Kafka adapter (ConsumerGroupApiHandler)
-// depends only on Coordination, not the broker-internal coordinator type.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupCoordinator>(
-    sp => sp.GetRequiredService<ConsumerGroupCoordinator>());
-builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator(
-    sp.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator>>(),
-    sp.GetRequiredService<LogManager>(),
-    sp.GetRequiredService<OffsetStore>(),
-    Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupSettings.From(sp.GetRequiredService<BrokerConfig>())));
-// Neutral contract (#59) resolves to the same singleton so the Kafka adapter (StreamsGroupApiHandler)
-// depends only on Coordination, not the broker-internal coordinator type.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator>(
-    sp => sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator>());
-// Who coordinates which group: the leader of its __consumer_offsets partition, one answer for the Kafka and
-// the native FindCoordinator alike (#204).
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.Coordinators.ICoordinatorLocator>(
-    sp => new ClusterCoordinatorLocator(sp.GetRequiredService<ClusterState>()));
-builder.Services.AddSingleton(sp =>
-{
-    var coordinator = new NativeGroupCoordinator(
-        sp.GetRequiredService<ILogger<NativeGroupCoordinator>>(),
-        sp.GetRequiredService<OffsetStore>());
-    coordinator.SetCoordinatorLocator(
-        sp.GetRequiredService<Kuestenlogik.Surgewave.Coordination.Coordinators.ICoordinatorLocator>());
-    return coordinator;
-});
-
-// Transaction + quota + delegation stack in DI (#59 phase 2a). Same singletons,
-// now DI-managed so the Kafka handlers can be DI-resolved. Behaviour-preserving.
-builder.Services.AddSingleton(sp =>
-{
-    var config = sp.GetRequiredService<BrokerConfig>();
-    return new ProducerStateManager(new ProducerIdBlocks(config.BrokerId, config.DataDirectory));
-});
-builder.Services.AddSingleton(sp => new TransactionIndex());
-// #335 — the queue view and the AMQP and WebSocket adapters hand out committed records alone.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes>(sp => sp.GetRequiredService<TransactionIndex>());
-// Transaction state lives in __transaction_state (#197): this broker coordinates the transactional ids of the
-// partitions it leads, read when it takes a partition over.
-builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Broker.Transactions.TransactionStateLog(
-    sp.GetRequiredService<LogManager>(),
-    sp.GetRequiredService<RecordBatchSerializer>(),
-    sp.GetRequiredService<BrokerConfig>().TransactionStateLogNumPartitions,
-    sp.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Broker.Transactions.TransactionStateLog>>()));
-builder.Services.AddSingleton(sp =>
-{
-    var coordinator = new TransactionCoordinator(
-        sp.GetRequiredService<ProducerStateManager>(),
-        sp.GetRequiredService<LogManager>(),
-        sp.GetRequiredService<TransactionIndex>(),
-        sp.GetRequiredService<OffsetStore>(),
-        sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Transactions.TransactionStateLog>(),
-        sp.GetRequiredService<ILogger<TransactionCoordinator>>());
-    // Followed only once the coordinator is attached, so no partition is read before it can take the transactions.
-    sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Transactions.TransactionStateLog>().FollowLeadershipOf(
-        sp.GetRequiredService<ReplicaManager>(),
-        sp.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>());
-    // Markers go to the partitions' leaders through the gated (native / Kafka-wire) replicator — the host's unkeyed
-    // ITransactionMarkerReplicator — and a partition this broker leads is verified with the id's coordinator (#197).
-    coordinator.JoinCluster(
-        sp.GetService<Kuestenlogik.Surgewave.Coordination.Transactions.ITransactionMarkerReplicator>(),
-        sp.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>(),
-        new NativeTransactionVerifier(
-            sp.GetRequiredService<ConnectionPool>(),
-            sp.GetRequiredService<ClusterState>(),
-            sp.GetRequiredService<ClusteringConfig>().BrokerId,
-            sp.GetRequiredService<ILogger<NativeTransactionVerifier>>()));
-    return coordinator;
-});
-// Neutral contract (#59) resolves to the same singleton so the Kafka adapter (TransactionApiHandler)
-// depends only on Coordination, not the broker-internal coordinator type.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.Transactions.ITransactionCoordinator>(
-    sp => sp.GetRequiredService<TransactionCoordinator>());
-builder.Services.AddSingleton(sp => new QuotaManager(
-    sp.GetRequiredService<BrokerConfig>().Quotas,
-    sp.GetRequiredService<ILogger<QuotaManager>>(),
-    sp.GetRequiredService<BrokerConfig>().DataDirectory));
-builder.Services.AddSingleton(sp => new DelegationTokenManager(
-    sp.GetRequiredService<BrokerConfig>().DelegationTokens,
-    sp.GetRequiredService<BrokerConfig>().DataDirectory,
-    sp.GetRequiredService<ILogger<DelegationTokenManager>>()));
-
-// Neutral broker features in DI (#59 phase 2a). Conditional ones register only when
-// enabled (bootstrap-bound config); the Kafka handlers (2b) DI-resolve them nullable.
-// Post-build side-effects (metrics accessors, audit async init) stay in the bootstrap.
-var featuresConfig = builder.Configuration.GetSection(BrokerConfig.SectionName).Get<BrokerConfig>() ?? new BrokerConfig();
-if (featuresConfig.Audit.Enabled && featuresConfig.Audit.TopicSinkEnabled)
-    builder.Services.AddSingleton(sp => new AuditTopicSink(
-        sp.GetRequiredService<LogManager>(),
-        sp.GetRequiredService<RecordBatchSerializer>(),
-        sp.GetRequiredService<BrokerConfig>().Audit,
-        sp.GetRequiredService<ILogger<AuditTopicSink>>()));
-builder.Services.AddSingleton(sp => new AuditLogger(
-    sp.GetRequiredService<BrokerConfig>(),
-    sp.GetRequiredService<ILogger<AuditLogger>>(),
-    sp.GetService<AuditTopicSink>()));
-if (featuresConfig.Deduplication.Enabled)
-    builder.Services.AddSingleton(sp => new DeduplicationManager(
-        sp.GetRequiredService<BrokerConfig>().Deduplication,
-        sp.GetRequiredService<BrokerMetrics>(),
-        sp.GetRequiredService<ILogger<DeduplicationManager>>()));
-if (featuresConfig.DelayDelivery.Enabled)
-    builder.Services.AddSingleton(sp => new DelayIndex(
-        sp.GetRequiredService<BrokerConfig>().DelayDelivery,
-        sp.GetRequiredService<BrokerMetrics>(),
-        sp.GetRequiredService<ILogger<DelayIndex>>()));
-if (featuresConfig.Ttl.Enabled)
-    builder.Services.AddSingleton(sp => new TtlIndex(
-        sp.GetRequiredService<BrokerConfig>().Ttl,
-        sp.GetRequiredService<BrokerMetrics>(),
-        sp.GetRequiredService<ILogger<TtlIndex>>()));
-
-// #59 b5 ATOMIC FLIP: the Kafka request-handler stack, the SASL/SCRAM/OAUTHBEARER services, and
-// the Kafka connection loop moved into the Kafka plugin (SurgewaveKafkaProtocolPlugin.ConfigureServices,
-// activated by ActivateProtocols above when Surgewave:Kafka:Enabled). The host keeps only the SHARED
-// ACL authorizer (native gRPC + REST consume it) and exposes the protocol-neutral service seams the
-// relocated handlers resolve against.
-builder.Services.AddAclAuthorizer(featuresConfig);
-
-// Neutral seams (Broker.Abstractions / Coordination) so the relocated Kafka handlers can resolve the
-// broker's concrete services without naming them (#59 b5).
-builder.Services.AddSingleton<IBrokerConfigView>(sp => sp.GetRequiredService<BrokerConfig>());
-builder.Services.AddSingleton<IDynamicBrokerConfig>(sp => sp.GetRequiredService<DynamicBrokerConfig>());
-builder.Services.AddSingleton<IBrokerMetrics>(sp => sp.GetRequiredService<BrokerMetrics>());
-builder.Services.AddSingleton<IQuotaManager>(sp => sp.GetRequiredService<QuotaManager>());
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.Quotas.IBandwidthQuota>(sp => sp.GetRequiredService<BandwidthQuotaManager>());
-builder.Services.AddSingleton<IDelegationTokenService>(sp => sp.GetRequiredService<DelegationTokenManager>());
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.Audit.IAuditLogger>(sp => sp.GetRequiredService<AuditLogger>());
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator>(sp => sp.GetRequiredService<TransactionCoordinator>());
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.Transactions.ITransactionMarkerSink>(sp => sp.GetRequiredService<TransactionCoordinator>());
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.AutoTuning.IColdStartProfiler>(sp => sp.GetService<Kuestenlogik.Surgewave.Broker.AutoTuning.ColdStartWorkloadProfiler>()!);
-builder.Services.AddSingleton(sp => sp.GetRequiredService<BrokerConfig>().Telemetry);
-if (featuresConfig.Deduplication.Enabled)
-    builder.Services.AddSingleton<IDeduplicationManager>(sp => sp.GetRequiredService<DeduplicationManager>());
-if (featuresConfig.DelayDelivery.Enabled)
-    builder.Services.AddSingleton<IDelayIndex>(sp => sp.GetRequiredService<DelayIndex>());
-if (featuresConfig.Ttl.Enabled)
-    builder.Services.AddSingleton<ITtlIndex>(sp => sp.GetRequiredService<TtlIndex>());
-
-// KIP-714 telemetry ingestor: preserve the optional topic-sink decorator (Surgewave:Telemetry:
-// TopicSinkEnabled) host-side; the plugin's TelemetryApiHandler resolves the resulting ITelemetryIngestor.
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.Telemetry.ITelemetryIngestor>(sp =>
-{
-    var telemetryConfig = sp.GetRequiredService<BrokerConfig>().Telemetry;
-    Kuestenlogik.Surgewave.Broker.Telemetry.ITelemetryIngestor ingestor =
-        sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Telemetry.LoggingTelemetryIngestor>();
-    if (telemetryConfig.Enabled && telemetryConfig.TopicSinkEnabled)
-    {
-        var telemetrySink = new Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryTopicSink(
-            sp.GetRequiredService<LogManager>(),
-            sp.GetRequiredService<RecordBatchSerializer>(),
-            telemetryConfig,
-            sp.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryTopicSink>>());
-        ingestor = new Kuestenlogik.Surgewave.Broker.Telemetry.TopicForwardingTelemetryIngestor(ingestor, telemetrySink);
-    }
-    return ingestor;
-});
-
-// Raft components in DI so the plugin's RaftApiHandler can resolve them (#59 b5). The
-// post-build init below resolves these SAME singletons to wire SetRaftNode. Unconditional
-// since #163 step 3: the metadata log is the only model, so there is no configuration in
-// which a broker does without one.
-{
-    builder.Services.AddSingleton(sp => new RaftPersistence(
-        sp.GetRequiredService<ILogger<RaftPersistence>>(),
-        sp.GetRequiredService<ClusteringConfig>()));
-    builder.Services.AddSingleton(sp => new RaftTransport(
-        sp.GetRequiredService<ILogger<RaftTransport>>(),
-        sp.GetRequiredService<ClusterState>(),
-        sp.GetRequiredService<ClusteringConfig>(),
-        sp.GetRequiredService<Kuestenlogik.Surgewave.Transport.IPeerTransport>()));
-    // A committed assignment or leader change becomes a local leader or follower through this queue (#165, #176).
-    // The host built the state machine without it, so a broker never acted on the log: after a restart the
-    // replayed topics stood in the cluster state with no partition behind them (#212).
-    builder.Services.AddSingleton(sp => new ReplicationTransitionQueue(
-        sp.GetRequiredService<ReplicaManager>(),
-        sp.GetRequiredService<ClusteringConfig>().BrokerId,
-        sp.GetRequiredService<ILogger<ReplicationTransitionQueue>>()));
-    builder.Services.AddSingleton(sp => new MetadataStateMachine(
-        sp.GetRequiredService<ILogger<MetadataStateMachine>>(),
-        sp.GetRequiredService<ClusterState>(),
-        sp.GetRequiredService<ClusterMembershipService>(),
-        sp.GetRequiredService<ReplicationTransitionQueue>()));
-    builder.Services.AddSingleton(sp => new RaftNode(
-        sp.GetRequiredService<ILogger<RaftNode>>(),
-        sp.GetRequiredService<ClusteringConfig>(),
-        sp.GetRequiredService<RaftPersistence>(),
-        sp.GetRequiredService<RaftTransport>(),
-        sp.GetRequiredService<MetadataStateMachine>()));
-}
+        // A broker passes requests for the Connect worker on to the one that runs it (#282).
+        HttpListeners = c => Kuestenlogik.Surgewave.Broker.EmbeddedConnect.PeerHttpEndpoints.Advertised(c, builder.Configuration),
+    });
 
 var app = builder.Build();
 
@@ -1087,143 +555,14 @@ if (kafkaProperties is not null)
         logger.LogWarning("Kafka properties without a counterpart, ignored: {Properties}", string.Join(", ", kafkaProperties.Unknown));
 }
 
-// #203 — the cluster id every client is told, checked before anything starts: a configured id that is not the one
-// this broker persisted stops it. The first controller writes the cluster's id to the metadata log and every broker
-// adopts it from there.
-var clusterIdentity = app.Services.GetRequiredService<ClusterIdManager>();
-config.UseClusterIdentity(() => clusterIdentity.ClusterId);
-
-var replicaManager = app.Services.GetRequiredService<ReplicaManager>();
-var clusterController = app.Services.GetRequiredService<ClusterController>();
-clusterController.SetClusterIdentity(clusterIdentity);
-var replicationServer = app.Services.GetRequiredService<ReplicationServer>();
-
-// #121 — the failure detector. Without it ClusterController._heartbeatManager is null, and since
-// HandleBrokerFailedAsync is reachable ONLY from HeartbeatManager.OnBrokerFailed, the shipped broker
-// never shrank an ISR on failure, never elected a leader away from a dead broker, and never replaced
-// a dead controller — the embedded runtime has wired this since day one, the real process never did.
-// It has to be this detector rather than the native lifecycle heartbeat: that one runs follower ->
-// controller only (NativeBrokerLifecycleClient.ResolveController returns null on the controller), so
-// it structurally cannot observe the controller's own death, which is the case that strands a
-// cluster. Disposed via ApplicationStopping below, so CA2000 does not apply.
-#pragma warning disable CA2000
-var heartbeatManager = new HeartbeatManager(
-    app.Services.GetRequiredService<ILogger<HeartbeatManager>>(), clusterState, clusteringConfig);
-#pragma warning restore CA2000
-clusterController.SetHeartbeatManager(heartbeatManager);
-replicationServer.SetHeartbeatManager(heartbeatManager);
-
-// #72 Inc4 — controller-epoch high-water: prime the epoch from the node-local persisted floor so a
-// RESTARTED broker elects strictly above every reign it already observed, and persist every strict
-// advance. Broker epochs no longer ride on this — they are committed metadata-log indices (#171) —
-// so what remains is keeping the controller epoch itself monotone across restarts.
-var controllerEpochStore = new ControllerEpochStore(
-    clusteringConfig.DataDirectory, app.Services.GetRequiredService<ILogger<ControllerEpochStore>>());
-clusterState.PrimeControllerEpochFloor(controllerEpochStore.Load());
-clusterState.OnControllerEpochAdvanced = controllerEpochStore.Save;
-
-// #60 Inc5/Inc6b — wire the native SRWV inter-broker receive server onto the ReplicationServer's
-// shared port (the embedded runtime has done this since Inc4; the production host must too, or native
-// control-plane frames from peers would be answered with garbage by the legacy decode path). It also
-// routes native registration/heartbeat through the shared membership authority (Inc6b).
-// Unconditional: native clustering must not depend on the Kafka plugin. Legacy fetch/Raft frames
-// sit below the native opcode band, so the hot path is untouched.
-var membershipService = app.Services.GetRequiredService<ClusterMembershipService>();
-var registrationCoordinator = app.Services.GetRequiredService<BrokerRegistrationCoordinator>();
-
-// When THIS broker is both controller and partition leader, its own ISR report has to reach the
-// metadata log rather than the wire — and this host wired nothing at all (#176).
-var nativeControllerClient = app.Services.GetRequiredService<NativeControllerClient>();
-nativeControllerClient.SetIsrUpdateApplier(clusterController);
-// #180 — how this broker asks the controller to move its partitions when it leaves.
-clusterController.SetControlledShutdownRequester(nativeControllerClient);
-clusterController.SetTopicCreationRequester(nativeControllerClient);
-// #228 — a group's configs are in the metadata log, changed through the controller and read by every broker.
-clusterController.SetGroupConfigRequester(nativeControllerClient);
-clusterController.SetQuorumRequester(nativeControllerClient);
-clusterController.SetTopicConfigRequester(nativeControllerClient);
-clusterController.SetLeaderElectionRequester(nativeControllerClient);
-// #162 — a broker's heartbeat reports a failed log directory; the controller moves the partitions off it.
-clusterController.SetMembership(membershipService);
-app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>()
-    .SetGroupConfigStore(new ClusterGroupConfigStore(clusterState, clusterController));
-
-// A share group's dead letters go to the leaders of its dead letter topic's partitions (#193).
-var deadLetterLeadership = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>();
-var deadLetters = new Kuestenlogik.Surgewave.Broker.ShareGroups.LocalDeadLetterAppender(
-    app.Services.GetRequiredService<LogManager>(), deadLetterLeadership,
-    app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>());
-app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>()
-    .SetDeadLetterAppenders(deadLetterLeadership, deadLetters, new NativeDeadLetterAppender(
-        app.Services.GetRequiredService<ConnectionPool>(), clusterState, clusteringConfig.BrokerId,
-        app.Services.GetRequiredService<ILogger<NativeDeadLetterAppender>>()));
-
-replicationServer.SetNativeInterBrokerServer(new NativeInterBrokerServer(
-    app.Services.GetRequiredService<ILogger<NativeInterBrokerServer>>(),
-    new ClusterStateInterBrokerService(
-        app.Services.GetRequiredService<ILogger<ClusterStateInterBrokerService>>(),
-        clusterState, replicaManager, app.Services.GetRequiredService<LogManager>(),
-        clusteringConfig.BrokerId, isrUpdateApplier: clusterController, membership: membershipService,
-        markerSink: app.Services.GetService<Kuestenlogik.Surgewave.Coordination.Transactions.ITransactionMarkerSink>(),
-        registrationCoordinator: registrationCoordinator,
-        shutdownCoordinator: clusterController,
-        topicCreator: clusterController,
-        groupConfigs: clusterController,
-        topicConfigs: clusterController,
-        quorum: clusterController,
-        leaderElector: clusterController,
-        transactionVerifier: app.Services.GetRequiredService<TransactionCoordinator>(),
-        commitGate: app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>(),
-        shareState: app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareStateStore>(),
-        deadLetters: deadLetters)));
-
-// #60 Inc6b — the native broker-lifecycle loop: a plugin-free broker registers with the controller
-// over the ReplicationPort and heartbeats, so it JOINS the cluster. No-ops on the controller/seed
-// and when standalone.
-// Disposed via the ApplicationStopping registration below (not in this scope), so CA2000 doesn't apply.
-#pragma warning disable CA2000
-var lifecycleLoop = new BrokerLifecycleLoop(
-    new NativeBrokerLifecycleClient(
-        app.Services.GetRequiredService<ConnectionPool>(), clusterState, clusteringConfig,
-        app.Services.GetRequiredService<ILogger<NativeBrokerLifecycleClient>>()),
-    clusteringConfig,
-    app.Services.GetRequiredService<ILogger<BrokerLifecycleLoop>>(),
-    // What this broker has consumed of the metadata log; the controller unfences it by that (#316).
-    metadataPosition: () => app.Services.GetRequiredService<RaftNode>().LastAppliedIndex,
-    offlineLogDirs: () => app.Services.GetRequiredService<LogManager>().OfflineLogDirectoryIds,
-    clusterIdentity: clusterIdentity,
-    directoryId: () => app.Services.GetRequiredService<LogManager>().LogDirectory.Id,
-    membership: membershipService);
-#pragma warning restore CA2000
-// The registration this loop makes is this process's own: the startup handshake waits for it (#271).
-clusterController.SetLifecycleIncarnation(lifecycleLoop.IncarnationId, lifecycleLoop.RequestHeartbeat);
-clusterController.SetLocalDirectoryId(app.Services.GetRequiredService<LogManager>().LogDirectory.Id);
-// The controller hears of a failed log directory with the next heartbeat, sent at once rather than after the interval
-// (#162).
-app.Services.GetRequiredService<LogManager>().LogDirectory.WentOffline += _ => lifecycleLoop.RequestHeartbeat();
-
-// Initialize Raft consensus — every broker has a metadata log (#163 step 3).
-RaftNode raftNode;
-RaftTransport raftTransport;
-RaftPersistence raftPersistence;
-{
-    logger.LogInformation("Initializing Raft consensus mode...");
-
-    // Resolve the DI-registered Raft singletons (registered pre-build so the Kafka plugin's
-    // RaftApiHandler resolves the SAME RaftNode/RaftPersistence, #59 b5).
-    raftPersistence = app.Services.GetRequiredService<RaftPersistence>();
-    raftTransport = app.Services.GetRequiredService<RaftTransport>();
-    raftNode = app.Services.GetRequiredService<RaftNode>();
-
-    // Wire up Raft to replication components
-    replicationServer.SetRaftNode(raftNode);
-    clusterController.SetRaftNode(raftNode);
-    // Caught up includes acting on the log: leading and following the partitions it gives this broker (#250).
-    clusterController.SetReplicationTransitions(app.Services.GetRequiredService<ReplicationTransitionQueue>());
-
-    logger.LogInformation("Raft consensus initialized (BrokerId={BrokerId}, DataDir={DataDir})",
-        config.BrokerId, config.ResolvedRaftDataDirectory);
-}
+// The broker's part in its cluster, wired: the controller, the metadata log, the replication, the failure detector.
+var engine = app.Services.GetRequiredService<BrokerEngine>();
+var cluster = engine.Cluster!;
+var clusterController = cluster.Controller;
+var raftNode = cluster.MetadataLog;
+var clusterView = cluster.View;
+logger.LogInformation("Raft consensus initialized (BrokerId={BrokerId}, DataDir={DataDir})",
+    config.BrokerId, config.ResolvedRaftDataDirectory);
 
 // Initialize rolling upgrade infrastructure
 var rollingUpgradeConfig = new RollingUpgradeConfig
@@ -1325,16 +664,6 @@ var consumerGroupCoordinator = app.Services.GetRequiredService<ConsumerGroupCoor
 
 var streamsGroupCoordinator = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator>();
 
-// Background sweep so groups whose last member silently dies eventually GC.
-// The sweep service self-disposes inside the Task.Run so its lifetime is bounded
-// by ApplicationStopping; ownership of the constructed instance is transferred
-// to that task and the host's stopping callback drives shutdown.
-Kuestenlogik.Surgewave.Broker.Lifecycle.GroupCoordinatorSweepRunner.Start(
-    app,
-    consumerGroupV2Coordinator,
-    shareGroupCoordinator,
-    streamsGroupCoordinator);
-
 var nativeGroupCoordinator = app.Services.GetRequiredService<NativeGroupCoordinator>();
 
 // Register ConsumerGroupServiceImpl with delegates wired to NativeGroupCoordinator
@@ -1391,14 +720,6 @@ ConsumerGroupServiceImplHolder.Instance = new ConsumerGroupServiceImpl(
         var result = nativeGroupCoordinator.FindCoordinator(key, (byte)keyType);
         return new FindCoordinatorResultDto(result.ErrorCode, result.CoordinatorId, result.Host, result.Port);
     });
-
-// What this broker knows of its cluster, for the answers that describe it (#272).
-var clusterView = new Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView(
-    clusterState, config.BrokerId, heartbeatManager.IsBrokerAlive, () => raftNode.CurrentTerm,
-    new Kuestenlogik.Surgewave.Clustering.InterBroker.NativeLeaderOffsets(
-        app.Services.GetRequiredService<ConnectionPool>(), clusterState, config.BrokerId,
-        app.Services.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Clustering.InterBroker.NativeLeaderOffsets>>()),
-    clusterController.IsFencedBroker);
 
 TopicServiceImplHolder.Instance = new TopicServiceImpl(logManager, clusterView);
 
@@ -1782,12 +1103,8 @@ var dynamicBrokerConfig = app.Services.GetRequiredService<DynamicBrokerConfig>()
 // Configure() resolves BrokerMetrics, DynamicBrokerConfig and BrokerConfig from DI,
 // builds AutoTuningService, starts the background loop, and maps the REST API.
 
-// Audit logger (DI). The optional topic sink (registered in DI only when enabled)
-// mirrors events into a Surgewave topic for SIEM / compliance pipelines (G13),
-// riding on top of the file sink — never replacing it — so a topic-write failure
-// can't drop a record. Async restore stays here post-build.
-var auditLogger = app.Services.GetRequiredService<AuditLogger>();
-await auditLogger.InitializeAsync();
+// What is read before the first client or peer comes: the audit log and the key-value buckets.
+await engine.PrepareAsync(app.Lifetime.ApplicationStopping);
 if (config.Audit.Enabled && config.Audit.TopicSinkEnabled)
     logger.LogInformation("Audit topic sink enabled — mirroring events to {Topic}", config.Audit.TopicName);
 
@@ -1795,7 +1112,6 @@ if (config.Audit.Enabled && config.Audit.TopicSinkEnabled)
 var deduplicationManager = app.Services.GetService<DeduplicationManager>();
 if (deduplicationManager != null)
 {
-    metrics.RegisterDedupAccessor(() => deduplicationManager.TotalEntries);
     logger.LogInformation("Content-based deduplication enabled (window={WindowMs}ms, max={MaxEntries}/partition)",
         config.Deduplication.WindowSizeMs, config.Deduplication.MaxEntriesPerPartition);
 }
@@ -1804,7 +1120,6 @@ if (deduplicationManager != null)
 var delayIndex = app.Services.GetService<DelayIndex>();
 if (delayIndex != null)
 {
-    metrics.RegisterDelayAccessor(() => delayIndex.PendingCount);
     logger.LogInformation("Delayed message delivery enabled (maxDelay={MaxDelayMs}ms)",
         config.DelayDelivery.MaxDelayMs);
 }
@@ -1813,87 +1128,18 @@ if (delayIndex != null)
 var ttlIndex = app.Services.GetService<TtlIndex>();
 if (ttlIndex != null)
 {
-    metrics.RegisterTtlAccessor(() => ttlIndex.TrackedCount);
     logger.LogInformation("Per-message TTL enabled (maxTtl={MaxTtlMs}ms, defaultTtl={DefaultTtlMs}ms)",
         config.Ttl.MaxTtlMs, config.Ttl.DefaultTtlMs);
 }
 
-// Initialize broker-level DLQ manager (if enabled)
-DlqManager? dlqManager = null;
+// Broker-level dead letters (DI, registered only when enabled).
 if (config.BrokerDlq.Enabled)
 {
-    var dlqManagerLogger = app.Services.GetRequiredService<ILogger<DlqManager>>();
-#pragma warning disable CA2000 // Stopped by the HostCleanup at the end of this file
-    dlqManager = new DlqManager(config.BrokerDlq, logManager, delayIndex, metrics, dlqManagerLogger);
-#pragma warning restore CA2000
     logger.LogInformation("Broker-level DLQ enabled (maxRetries={MaxRetries}, backoff={BackoffMs}ms, suffix={Suffix})",
         config.BrokerDlq.MaxRetries, config.BrokerDlq.RetryBackoffMs, config.BrokerDlq.TopicSuffix);
 }
 
-// Kafka wire surface (#58/#59 phase 2b): the Kafka handlers are registered as
-// IKafkaRequestHandler in DI (AddKafkaRequestHandlers, pre-build, gated on
-// Surgewave:Kafka:Enabled). The RequestDispatcher is built ONCE from that DI set here —
-// a single startup-time branch, no per-request cost; it stays a FrozenDictionary wired
-// once at startup. When Kafka is disabled the set is empty and the dispatcher stays null
-// (native-only; SurgewaveBroker rejects Kafka connections at the accept path).
-// NOTE: RaftApiHandler is appended here rather than DI-registered because raftNode/
-// raftPersistence are post-build locals. InterBrokerApiHandler
-// IS in the DI set, so the multi-broker control plane (LeaderAndIsr / AlterPartition) still
-// rides the Kafka wire today; native-only is single-broker until that path is native (#60).
-// #59 b5 ATOMIC FLIP: the Kafka dispatcher + wire loop live in the plugin's KafkaConnectionHandler
-// (registered as IConnectionHandler when Surgewave:Kafka:Enabled). RaftApiHandler is a DI-registered
-// IKafkaRequestHandler resolving the pre-registered RaftNode/RaftPersistence, so no post-build hot-add.
-var kafkaConnectionHandlers = app.Services.GetServices<IConnectionHandler>();
-
-// Get PluginDiscovery for connector plugins (available even if Connect is disabled)
-var pluginDiscoveryForBroker = app.Services.GetService<PluginDiscovery>();
-
-// Cross-topic transaction manager: registered by SurgewaveCrossTopicTransactionsBrokerPlugin
-// when enabled. Resolve nullable — null when disabled, passed to SurgewaveBroker constructor.
-var crossTopicTxnManager = app.Services.GetService<Kuestenlogik.Surgewave.Broker.Transactions.CrossTopicTransactionManager>();
-
-// Create KV Bucket Manager (broker-native Key-Value Store)
-var kvBucketManagerLogger = app.Services.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Broker.KeyValue.KvBucketManager>>();
-// Ownership lies with the host: SurgewaveBroker.DisposeAsync does not touch the manager
-// (it only passes it through into the handler graph), so the dispose belongs to the
-// app stop. Before the assembly split the analyzer saw the chain interprocedurally
-// and stayed quiet; now the registration makes the lifetime explicit.
-#pragma warning disable CA2000 // Lifetime = process, disposed via ApplicationStopped
-var kvBucketManager = new Kuestenlogik.Surgewave.Broker.KeyValue.KvBucketManager(logManager, kvBucketManagerLogger);
-#pragma warning restore CA2000
-app.Lifetime.ApplicationStopped.Register(kvBucketManager.Dispose);
-await kvBucketManager.RestoreFromTopicsAsync(app.Lifetime.ApplicationStopping);
-
-// Consumer lag calculation: one calculator over the shared OffsetStore
-// (Kafka AND native consumers commit there). Group metadata comes from
-// both coordinators; groups that only have offsets left (no active
-// members) appear as "Empty".
-IEnumerable<(string GroupId, string State, int MemberCount)> GetGroupInfosForLag()
-{
-    var result = new Dictionary<string, (string GroupId, string State, int MemberCount)>(StringComparer.Ordinal);
-    foreach (var g in consumerGroupCoordinator.GetGroupSummaries())
-        result[g.GroupId] = g;
-    foreach (var g in nativeGroupCoordinator.ListGroups())
-        result.TryAdd(g.GroupId, (g.GroupId, g.State, 0));
-    foreach (var id in offsetStore.GetGroupIds())
-        result.TryAdd(id, (id, "Empty", 0));
-    return result.Values;
-}
-var lagCalculator = new Kuestenlogik.Surgewave.Core.Monitoring.DefaultLagCalculator(
-    new OffsetStoreProvider(offsetStore, GetGroupInfosForLag),
-    new LogManagerWatermarkProvider(logManager));
-
-var surgewaveBroker = new SurgewaveBroker(config, logManager, recordBatchSerializer, nativeGroupCoordinator, transactionCoordinator, quotaManager, metrics, brokerLogger, connectionHandlers: kafkaConnectionHandlers, pluginDiscovery: pluginDiscoveryForBroker, dlqManager: dlqManager, crossTopicTxnManager: crossTopicTxnManager, kvBucketManager: kvBucketManager, lagCalculator: lagCalculator, loggerFactory: app.Services.GetRequiredService<ILoggerFactory>());
-surgewaveBroker.SetPartitionLeadership(app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>());
-surgewaveBroker.SetCommitGate(app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>());
-
-// #272 — the native answers that describe the cluster describe it, not this broker alone.
-surgewaveBroker.SetClusterView(clusterView);
-// #132 — the rack-aware assignor asks where the partitions' replicas are.
-consumerGroupV2Coordinator.SetClusterView(clusterView);
-// #297 — an election asked for over the native protocol is held by the controller.
-surgewaveBroker.SetLeaderElector(clusterController);
-surgewaveBroker.SetDynamicConfig(dynamicBrokerConfig);
+var surgewaveBroker = engine.Listener;
 
 // Publish the broker as the Surgewave stream handler so alternative transports
 // (QUIC, shared memory, ...) can pump connections into the shared pipeline.
@@ -1953,38 +1199,10 @@ if (activatedFeatures.Contains("Surgewave.Api.GraphQL"))
     GraphQLBrokerServiceHolder.Instance = graphqlBrokerService;
 }
 
-// Start replication components, in the order a Raft node needs (#275, #270): the node reads the term, the vote and
-// the log it persisted, then the replication port opens, then the node looks for its peers and starts its elections.
-// A request that reaches the port is so answered from what the node persisted, and the peers find the port open when
-// they look for this broker. The port used to open only after the node's start, which waited for a peer first: brokers
-// started together each waited the 30 s of the peer discovery for a port none of them had opened yet.
-await clusterController.LoadAsync(CancellationToken.None);
-await replicationServer.StartAsync(CancellationToken.None);
-await clusterController.StartAsync(CancellationToken.None);
-await replicaManager.StartAsync(CancellationToken.None);
-
-// #121 — started after the controller, so the health map is seeded from a cluster state that
-// already knows the configured peers. With no peers it idles: the send loop skips self and finds
-// nothing else.
-await heartbeatManager.StartAsync(CancellationToken.None);
-
-// #60 Inc6b — start the native lifecycle loop (registers with the controller + heartbeats). Stopped
-// on ApplicationStopping so it no longer heartbeats over the connection pool during teardown.
-await lifecycleLoop.StartAsync(app.Lifetime.ApplicationStopping);
-app.Lifetime.ApplicationStopping.Register(() => lifecycleLoop.DisposeAsync().AsTask().GetAwaiter().GetResult());
-app.Lifetime.ApplicationStopping.Register(() => heartbeatManager.DisposeAsync().AsTask().GetAwaiter().GetResult());
-
-// What asks whether a broker has gone silent (#325): the embedded runtime started it and this host did not, so a
-// broker that crashed stayed unfenced here for good. It decides only while this broker is the controller.
-// Disposed via the ApplicationStopping registration, as the loop above.
-#pragma warning disable CA2000
-var sessionSweeper = new BrokerSessionSweeper(
-    membershipService,
-    TimeSpan.FromMilliseconds(clusteringConfig.NativeSessionTimeoutMs),
-    app.Services.GetRequiredService<ILogger<BrokerSessionSweeper>>());
-#pragma warning restore CA2000
-sessionSweeper.Start();
-app.Lifetime.ApplicationStopping.Register(() => sessionSweeper.DisposeAsync().AsTask().GetAwaiter().GetResult());
+// The broker's part in the cluster. The controller goes on until the cleanup at the end of this file, since the hand-over
+// of the partitions needs it; what watches the other brokers and reports to them ends when the host begins to stop.
+await engine.StartAsync(CancellationToken.None);
+app.Lifetime.ApplicationStopping.Register(() => cluster.StopWatchingAsync().AsTask().GetAwaiter().GetResult());
 
 logger.LogInformation("Replication components started (Controller: {IsController})", clusterController.IsController);
 
@@ -1997,7 +1215,7 @@ logger.LogInformation("Replication components started (Controller: {IsController
 // replication port has been listening since before the Raft node's start: the node catches up over it. As a Kafka broker in
 // KRaft mode, a broker that reaches no quorum stays not ready for as long as that lasts, or for as long as
 // Surgewave:InitialBrokerRegistrationTimeoutMs gives it (#263); its Raft node logs every election it loses.
-var metadataCaughtUp = clusterController.WaitForMetadataCaughtUpAsync(app.Lifetime.ApplicationStopping);
+var metadataCaughtUp = engine.ReadyForClientsAsync(app.Lifetime.ApplicationStopping);
 if (!metadataCaughtUp.IsCompleted)
 {
     logger.LogInformation("Catching up with the metadata log; clients on {Host}:{Port} are answered once that is done", config.Host, config.Port);
@@ -2129,7 +1347,7 @@ app.MapHealthChecks("/health/ready");
 BrokerPluginActivator.ConfigureProtocols(app, app.Services, activatedProtocols);
 
 // Map Audit REST API
-app.MapSurgewaveAudit(auditLogger);
+app.MapSurgewaveAudit(app.Services.GetRequiredService<AuditLogger>());
 logger.LogInformation("  - Audit API:           {Host}:{GrpcPort}/admin/audit", config.Host, config.GrpcPort);
 
 // Map ACL REST API
@@ -2164,7 +1382,7 @@ int GetActiveMemberCount(string groupId)
     var nativeGroup = nativeGroupCoordinator.DescribeGroup(groupId);
     return kafkaMembers + (nativeGroup?.Members.Count ?? 0);
 }
-app.MapConsumerLag(lagCalculator, offsetStore, logManager, GetActiveMemberCount);
+app.MapConsumerLag(app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Monitoring.ILagCalculator>(), offsetStore, logManager, GetActiveMemberCount);
 logger.LogInformation("  - Consumer Lag API:    {Host}:{GrpcPort}/api/consumer-groups/lag", config.Host, config.GrpcPort);
 
 // Map SQL Query REST API
@@ -2178,8 +1396,6 @@ var reassignmentConfig = app.Services.GetRequiredService<Kuestenlogik.Surgewave.
 var reassignmentPlanner = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentPlanner>();
 var reassignmentManagerForApi = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager>();
 var reassignmentExecutor = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentExecutor>();
-_ = reassignmentManagerForApi.StartAsync(app.Lifetime.ApplicationStopping);
-_ = reassignmentExecutor.StartAsync(app.Lifetime.ApplicationStopping);
 app.MapSurgewaveReassignment(reassignmentExecutor, reassignmentPlanner, reassignmentConfig);
 logger.LogInformation("  - Reassignment API:    {Host}:{GrpcPort}/api/partitions/reassign, /balance, /decommission/*", config.Host, config.GrpcPort);
 
@@ -2215,7 +1431,7 @@ app.MapIntentConfig(intentEngine);
 logger.LogInformation("  - Intent Config API:   {Host}:{GrpcPort}/api/intent", config.Host, config.GrpcPort);
 
 // Map KV Store & Object Store REST API
-app.MapSurgewaveKv(kvBucketManager);
+app.MapSurgewaveKv(app.Services.GetRequiredService<KvBucketManager>());
 logger.LogInformation("  - KV Store API:        {Host}:{GrpcPort}/api/kv/buckets, /api/kv/objects", config.Host, config.GrpcPort);
 
 // Map Plugin REST API (upload, download, list)
@@ -2367,29 +1583,8 @@ catch (Exception ex)
 await BrokerPluginActivator.DisposeBrokerPluginsAsync(activatedPlugins, logger);
 // The container disposes what it created once more with the host, at the end of this file, and finds it stopped (#311).
 // ClusterLinkManager, ConnectWorker and AutoTuningService are stopped by the plugins that own them.
-var clean = await new HostCleanup(logger)
-    // Nothing moves a partition while its broker goes, and no request is answered from what is stopped next.
-    .Then(reassignmentExecutor)
-    .Then(reassignmentManagerForApi)
-    .Then(surgewaveBroker)
-    // The metadata log is closed before the ones that write to it, so they write nothing into the next start's log.
-    .Then(raftNode)
-    .Then(raftTransport)
-    .Then(replicationServer)
-    .Then(replicaManager)
-    .Then(clusterController)
-    // What reads and writes the partitions' logs, and then the logs.
-    .Then(tieredStorageManager)
-    .ThenDispose(deduplicationManager)
-    .ThenDispose(delayIndex)
-    .ThenDispose(ttlIndex)
-    .ThenDispose(dlqManager)
-    .ThenDispose(quotaManager)
-    .ThenDispose(bandwidthQuotaManager)
-    .ThenDispose(metrics)
-    .ThenDispose(offsetStore)
-    .ThenDispose(logManager)
-    .RunAsync();
+// The tiered storage reads and writes the logs, so it stops before they do.
+var clean = await engine.StopAsync(tieredStorageManager);
 failed |= !clean;
 
 logger.LogInformation("Surgewave broker stopped");

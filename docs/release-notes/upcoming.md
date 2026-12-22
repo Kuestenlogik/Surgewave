@@ -423,6 +423,26 @@ are both kept, and one instance evaluates the alert rules, so that nobody is not
 you choose. The Helm chart has `control.sharedState` for it. Nothing changes for a single instance without the setting. See
 [Several instances of Control](../operations/control.md). (#67)
 
+### The embedded broker is the broker (#206)
+
+The broker application and `SurgewaveRuntime` each put the broker together themselves, some hundred lines apiece, and
+every fix had to land in both. There is one composition root now, `AddSurgewaveBroker` in `Kuestenlogik.Surgewave.Broker`,
+and both start and stop the same engine from it. A test refuses a host that makes a part of the broker itself.
+
+What only the broker application had is in the embedded broker with that: SASL with PLAIN, SCRAM and OAUTHBEARER, access
+rules, the audit log, persisted quotas, producer deduplication, delayed messages, the dead letter queue, key-value
+buckets, consumer lag, the sweep of expired groups and partition reassignment.
+
+- `SurgewaveRuntimeBuilder.WithConfiguration(section)` takes the broker's settings from a section of the host's
+  configuration, by the names the broker application uses. A setting the section does not name keeps the embedded default.
+- `builder.AddSurgewaveBroker("Messaging")` in `Kuestenlogik.Surgewave.Hosting` does so for a generic host, and
+  `AddHealthChecks().AddSurgewaveBroker()` adds the broker's readiness to the host's health checks.
+- `SurgewaveRuntime.MetadataStanding` says how a broker of a cluster stands to its metadata log.
+
+**Check before you upgrade:** `WithSasl()` and `WithAcl()` on an embedded broker had no effect, clients got in without a
+password. They have one now, so the users and rules have to be configured. See
+[Embedded Broker](../setup/embedded.md#configuration-section).
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to

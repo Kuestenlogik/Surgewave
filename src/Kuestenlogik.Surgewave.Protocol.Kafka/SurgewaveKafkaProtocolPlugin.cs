@@ -62,7 +62,23 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
         => configuration.GetValue<bool>("Surgewave:Kafka:Enabled", true);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+        => AddKafkaProtocol(services, configuration, clustered: true);
+
+    /// <summary>
+    /// Registers the Kafka protocol for a broker composed by the host's services: what the plugin does in the broker
+    /// application, and what a program that embeds a broker calls itself (#206).
+    /// </summary>
+    /// <param name="services">The host's services.</param>
+    /// <param name="configuration">The configuration, with the broker's settings in the section <c>Surgewave</c>.</param>
+    /// <param name="clustered">
+    /// Whether the broker is in a cluster. Without one it leads every partition and coordinates every group itself, and
+    /// the requests brokers send each other have no handler.
+    /// </param>
+    public static void AddKafkaProtocol(IServiceCollection services, IConfiguration configuration, bool clustered)
     {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
         // The broker's static config type (BrokerConfig) is not visible here; surface the neutral
         // scalars the handlers need from IConfiguration / IBrokerConfigView instead.
         // Default MUST match BrokerConfig.KafkaPipelineDepth (8) — same key, same fallback — so
@@ -115,9 +131,13 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 sp.GetRequiredService<IBrokerConfigView>(),
                 sp.GetRequiredService<LogManager>(),
                 sp.GetRequiredService<ILogger<MetadataApiHandler>>());
-            metadataApiHandler.SetClusterState(sp.GetRequiredService<ClusterState>());
-            metadataApiHandler.SetCoordinatorLocator(sp.GetRequiredService<ICoordinatorLocator>());
-            metadataApiHandler.SetBrokerFencing(sp.GetRequiredService<ClusterMembershipService>().IsKnownFenced);
+            if (clustered)
+            {
+                metadataApiHandler.SetClusterState(sp.GetRequiredService<ClusterState>());
+                metadataApiHandler.SetCoordinatorLocator(sp.GetRequiredService<ICoordinatorLocator>());
+                metadataApiHandler.SetBrokerFencing(sp.GetRequiredService<ClusterMembershipService>().IsKnownFenced);
+            }
+
             return metadataApiHandler;
         });
 
@@ -132,7 +152,7 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             // CreateTopics goes through the controller into the metadata log, the only store of topics (#163), as
             // every creation does once the cluster controller routes the log manager's (#214); resolving the
             // controller here makes sure it does before the first request.
-            _ = sp.GetRequiredService<ClusterController>();
+            _ = sp.GetService<ClusterController>();
             return topicAdminHandler;
         });
 
@@ -143,7 +163,8 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 sp.GetRequiredService<IDynamicBrokerConfig>(),
                 sp.GetRequiredService<LogManager>(),
                 sp.GetService<IShareGroupConfigStore>());
-            configApiHandler.SetClusterState(sp.GetRequiredService<ClusterState>());
+            if (clustered)
+                configApiHandler.SetClusterState(sp.GetRequiredService<ClusterState>());
             return configApiHandler;
         });
 
@@ -160,14 +181,17 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 scramSha512Store: scram.Sha512);
         });
 
-        services.AddSingleton<IKafkaRequestHandler>(sp => new InterBrokerApiHandler(
-            sp.GetRequiredService<IBrokerConfigView>(),
-            sp.GetRequiredService<ClusterState>(),
-            sp.GetRequiredService<ReplicaManager>(),
-            sp.GetRequiredService<LogManager>(),
-            sp.GetRequiredService<ILogger<InterBrokerApiHandler>>(),
-            sp.GetService<ITransactionMarkerSink>(),
-            isrUpdateApplier: sp.GetRequiredService<ClusterController>()));
+        if (clustered)
+        {
+            services.AddSingleton<IKafkaRequestHandler>(sp => new InterBrokerApiHandler(
+                sp.GetRequiredService<IBrokerConfigView>(),
+                sp.GetRequiredService<ClusterState>(),
+                sp.GetRequiredService<ReplicaManager>(),
+                sp.GetRequiredService<LogManager>(),
+                sp.GetRequiredService<ILogger<InterBrokerApiHandler>>(),
+                sp.GetService<ITransactionMarkerSink>(),
+                isrUpdateApplier: sp.GetRequiredService<ClusterController>()));
+        }
 
         services.AddSingleton<IKafkaRequestHandler>(sp =>
         {
@@ -176,7 +200,8 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 sp.GetRequiredService<IConsumerGroupV2Coordinator>(),
                 sp.GetRequiredService<ILogger<ConsumerGroupApiHandler>>(),
                 sp.GetRequiredService<IStreamsGroupCoordinator>());
-            handler.SetCoordinatorLocator(sp.GetRequiredService<ICoordinatorLocator>());
+            if (clustered)
+                handler.SetCoordinatorLocator(sp.GetRequiredService<ICoordinatorLocator>());
             return handler;
         });
 
@@ -198,7 +223,8 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 sp.GetRequiredService<IConsumerGroupV2Coordinator>(),
                 sp.GetRequiredService<LogManager>().ResolveTopicId,
                 sp.GetRequiredService<ILogger<ConsumerGroupV2ApiHandler>>());
-            handler.SetCoordinatorLocator(sp.GetRequiredService<ICoordinatorLocator>());
+            if (clustered)
+                handler.SetCoordinatorLocator(sp.GetRequiredService<ICoordinatorLocator>());
             return handler;
         });
 
@@ -206,11 +232,15 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             sp.GetRequiredService<IStreamsGroupCoordinator>(),
             sp.GetRequiredService<ILogger<StreamsGroupApiHandler>>()));
 
+        // Without a cluster nothing is being reassigned (#240), and the broker is the leader of every partition and the
+        // only one for a replica (#249): both are answers, so the handler is there all the same.
         services.AddSingleton<IKafkaRequestHandler>(sp => new ClusterAdminHandler(
-            sp.GetRequiredService<ClusterController>(),
-            sp.GetRequiredService<PartitionReassignmentManager>(),
+            sp.GetService<ClusterController>(),
+            sp.GetService<PartitionReassignmentManager>(),
             sp.GetRequiredService<ClusterState>(),
-            sp.GetRequiredService<ILogger<ClusterAdminHandler>>()));
+            sp.GetRequiredService<ILogger<ClusterAdminHandler>>(),
+            clustered ? null : sp.GetRequiredService<LogManager>(),
+            sp.GetRequiredService<IBrokerConfigView>().BrokerId));
 
         services.AddSingleton<IKafkaRequestHandler>(sp => new QuotaApiHandler(
             sp.GetRequiredService<IQuotaManager>(),
@@ -225,14 +255,17 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             sp.GetRequiredService<ClientTelemetryConfig>(),
             sp.GetRequiredService<ITelemetryIngestor>()));
 
-        // #72 Inc2 — the handler is a pure wire codec over the host's ClusterMembershipService
-        // singleton (registered in the broker host BEFORE plugin activation): one registration
-        // authority for both the Kafka and the native wire.
-        services.AddSingleton<IKafkaRequestHandler>(sp => new ClusterMembershipHandler(
-            sp.GetRequiredService<ClusterMembershipService>(),
-            // Optional: a host that wires no coordinator cannot commit a registration, which is
-            // what a non-controller answers anyway (#171).
-            sp.GetService<BrokerRegistrationCoordinator>()));
+        if (clustered)
+        {
+            // #72 Inc2 — the handler is a pure wire codec over the host's ClusterMembershipService
+            // singleton (registered in the broker host BEFORE plugin activation): one registration
+            // authority for both the Kafka and the native wire.
+            services.AddSingleton<IKafkaRequestHandler>(sp => new ClusterMembershipHandler(
+                sp.GetRequiredService<ClusterMembershipService>(),
+                // Optional: a host that wires no coordinator cannot commit a registration, which is
+                // what a non-controller answers anyway (#171).
+                sp.GetService<BrokerRegistrationCoordinator>()));
+        }
 
         // RaftApiHandler: RaftNode / RaftPersistence are optional (registered only under
         // host wiring). Resolve them nullably so the handler answers NotController otherwise.
@@ -253,28 +286,31 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             return raftApiHandler;
         });
 
-        // ── Inter-broker wire codecs (relocated with the plugin, #59 b5) ─────────
-        // #60 Inc5: registered KEYED — the unkeyed IIsrChangeNotifier is now the host's
-        // GatedControllerReplicaRpc, which picks this wire client up as its Kafka-wire fallback
-        // while the cluster is not yet finalized to the native inter-broker protocol.
-        services.AddKeyedSingleton<IIsrChangeNotifier>(
-            GatedControllerReplicaRpc.WireFallbackServiceKey,
-            (sp, _) => new ControllerClient(
-                sp.GetRequiredService<ConnectionPool>(),
-                sp.GetRequiredService<ClusterState>(),
-                sp.GetRequiredService<ClusteringConfig>(),
-                sp.GetRequiredService<ILogger<ControllerClient>>()));
+        if (clustered)
+        {
+            // ── Inter-broker wire codecs (relocated with the plugin, #59 b5) ─────────
+            // #60 Inc5: registered KEYED — the unkeyed IIsrChangeNotifier is now the host's
+            // GatedControllerReplicaRpc, which picks this wire client up as its Kafka-wire fallback
+            // while the cluster is not yet finalized to the native inter-broker protocol.
+            services.AddKeyedSingleton<IIsrChangeNotifier>(
+                GatedControllerReplicaRpc.WireFallbackServiceKey,
+                (sp, _) => new ControllerClient(
+                    sp.GetRequiredService<ConnectionPool>(),
+                    sp.GetRequiredService<ClusterState>(),
+                    sp.GetRequiredService<ClusteringConfig>(),
+                    sp.GetRequiredService<ILogger<ControllerClient>>()));
 
-        // #60 Inc7: registered KEYED — the unkeyed ITransactionMarkerReplicator is the host's
-        // GatedTransactionMarkerReplicator, which picks this wire replicator up as its Kafka-wire
-        // fallback while the cluster is not yet finalized to the native inter-broker protocol.
-        services.AddKeyedSingleton<ITransactionMarkerReplicator>(
-            GatedTransactionMarkerReplicator.WireFallbackServiceKey,
-            (sp, _) => new TransactionMarkerReplicator(
-                sp.GetRequiredService<ConnectionPool>(),
-                sp.GetRequiredService<ClusterState>(),
-                sp.GetRequiredService<IBrokerConfigView>().BrokerId,
-                sp.GetRequiredService<ILogger<TransactionMarkerReplicator>>()));
+            // #60 Inc7: registered KEYED — the unkeyed ITransactionMarkerReplicator is the host's
+            // GatedTransactionMarkerReplicator, which picks this wire replicator up as its Kafka-wire
+            // fallback while the cluster is not yet finalized to the native inter-broker protocol.
+            services.AddKeyedSingleton<ITransactionMarkerReplicator>(
+                GatedTransactionMarkerReplicator.WireFallbackServiceKey,
+                (sp, _) => new TransactionMarkerReplicator(
+                    sp.GetRequiredService<ConnectionPool>(),
+                    sp.GetRequiredService<ClusterState>(),
+                    sp.GetRequiredService<IBrokerConfigView>().BrokerId,
+                    sp.GetRequiredService<ILogger<TransactionMarkerReplicator>>()));
+        }
 
         // ── The connection handler that owns the Kafka wire loop ─────────────────
         services.AddSingleton<IConnectionHandler>(sp =>
@@ -285,7 +321,8 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 sp.GetService<IBrokerMetrics>(),
                 sp.GetRequiredService<ILogger<KafkaConnectionHandler>>(),
                 sp.GetService<ILogger<RequestDispatcher>>());
-            handler.WarnAboutUnservedApis();
+            if (clustered)
+                handler.WarnAboutUnservedApis();
             return handler;
         });
     }
@@ -325,7 +362,10 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
 
         var saslEnabled = configuration.GetValue<bool>("Surgewave:Security:SaslEnabled", false);
         if (saslEnabled)
+        {
+            services.AddHttpClient();
             services.AddSingleton(sp => BuildSaslAuthenticator(sp, configuration));
+        }
     }
 
     private static SaslAuthenticator BuildSaslAuthenticator(IServiceProvider sp, IConfiguration configuration)

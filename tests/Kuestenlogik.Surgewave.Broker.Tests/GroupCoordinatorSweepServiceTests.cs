@@ -1,6 +1,6 @@
 using System.Reflection;
 using Kuestenlogik.Surgewave.Broker.ConsumerGroupV2;
-using Kuestenlogik.Surgewave.Broker.Hosting;
+using Kuestenlogik.Surgewave.Broker.Lifecycle;
 using Kuestenlogik.Surgewave.Broker.Queue;
 using Kuestenlogik.Surgewave.Broker.ShareGroups;
 using Kuestenlogik.Surgewave.Broker.StreamsGroups;

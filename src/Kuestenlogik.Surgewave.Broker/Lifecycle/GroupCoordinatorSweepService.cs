@@ -1,10 +1,9 @@
 using Kuestenlogik.Surgewave.Broker.ConsumerGroupV2;
 using Kuestenlogik.Surgewave.Broker.ShareGroups;
 using Kuestenlogik.Surgewave.Broker.StreamsGroups;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace Kuestenlogik.Surgewave.Broker.Hosting;
+namespace Kuestenlogik.Surgewave.Broker.Lifecycle;
 
 /// <summary>
 /// Periodically sweeps stale members from the three KIP-848-style coordinators
@@ -15,7 +14,7 @@ namespace Kuestenlogik.Surgewave.Broker.Hosting;
 /// default sweep interval is 30s, which is roughly two-thirds of the per-group
 /// stale timeout so empty groups GC quickly without thrashing.
 /// </summary>
-public sealed class GroupCoordinatorSweepService : IHostedService, IAsyncDisposable
+public sealed class GroupCoordinatorSweepService : IAsyncDisposable
 {
     private readonly ConsumerGroupV2Coordinator _consumerGroupV2;
     private readonly ShareGroupCoordinator _shareGroup;

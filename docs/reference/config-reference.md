@@ -41,7 +41,7 @@ Section: `Surgewave`
 | `StreamsGroupHeartbeatIntervalMs` | int | `5000` | How often a member of a streams group sends a heartbeat (`group.streams.heartbeat.interval.ms`) |
 | `StreamsGroupNumStandbyReplicas` | int | `0` | How many copies of a stateful task's state other instances of the application keep (`group.streams.num.standby.replicas`) |
 | `StreamsGroupRackAwareAssignmentTags` | string[] | `[]` | The client tags the copies are spread over (`group.streams.rack.aware.assignment.tags`) |
-| `LogRetentionHours` | int | `168` | Retention period (hours) |
+| `LogRetentionHours` | int | `168` | Retention period (hours); `-1` keeps records for good |
 | `LogRetentionBytes` | long | `-1` | Retention size per partition (-1 = unlimited) |
 | `LogMessageTimestampBeforeMaxMs` | long | `9223372036854775807` | How far in the past the timestamp of a record a Kafka client produces may be, for a topic without `message.timestamp.before.max.ms` |
 | `LogMessageTimestampAfterMaxMs` | long | `9223372036854775807` | How far in the future it may be, for a topic without `message.timestamp.after.max.ms`. Kafka's default is one hour since 4.0 |
