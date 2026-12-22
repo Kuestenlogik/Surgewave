@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Microsoft.Extensions.Hosting;
@@ -60,10 +61,13 @@ public sealed class MqttProtocolAdapter : BackgroundService
             .WithMaxPendingMessagesPerClient(_config.MaxClients)
             .WithKeepAlive();
 
-        // The server listens on both address families, and fails to start on a host that has no IPv6: the broker went
-        // down with it.
-        if (!Socket.OSSupportsIPv6)
-            serverOptionsBuilder.WithDefaultEndpointBoundIPV6Address(IPAddress.None);
+        // The server has a listener for each address family, and one that is bound to no address is not started: a host
+        // without IPv6 took the broker down with it.
+        var address = ListenerAddress.EndPoint(_config.BindAddress, _config.Port).Address;
+        var both = address.Equals(IPAddress.IPv6Any);
+        serverOptionsBuilder
+            .WithDefaultEndpointBoundIPAddress(both ? IPAddress.Any : address.AddressFamily == AddressFamily.InterNetwork ? address : IPAddress.None)
+            .WithDefaultEndpointBoundIPV6Address(address.AddressFamily == AddressFamily.InterNetworkV6 ? address : IPAddress.None);
 
         var serverOptions = serverOptionsBuilder.Build();
 

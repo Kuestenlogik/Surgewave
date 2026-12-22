@@ -20,6 +20,7 @@ Section: `Surgewave:PostgreSql`. Every field has a recommended default in
 |---|---|---|
 | `Enabled` | `false` | Master switch. Set to `true` to start the PostgreSQL wire-protocol listener. |
 | `Port` | `5432` | TCP port. Use a non-default if you also run a real PostgreSQL on the same host. |
+| `BindAddress` | (the client listener's) | The address to listen on: an IP address, `0.0.0.0` or `::` for every interface. Unset, the one the broker's client listener binds: `Surgewave:BindAddress`, or `Surgewave:Host` without one. |
 | `RequirePassword` | `false` | Require cleartext password authentication. When `false`, all connections are accepted. |
 | `Password` | (none) | Password for cleartext authentication. Required when `RequirePassword` is `true`. |
 | `MaxConnections` | `100` | Maximum concurrent PostgreSQL client connections. |

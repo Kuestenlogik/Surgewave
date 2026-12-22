@@ -70,7 +70,7 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     /// <summary>
     /// Whether the broker's two HTTP endpoints are served over HTTPS, whatever scheme their URLs in the
     /// <c>Kestrel</c> section are written with. When <c>true</c>, the endpoint on <see cref="GrpcPort"/> binds
-    /// <c>https://*:{GrpcPort}</c> and both endpoints use the certificate of <see cref="GrpcCertificatePath"/>,
+    /// <c>https://{host}:{GrpcPort}</c> with the host of its URL, and both endpoints use the certificate of <see cref="GrpcCertificatePath"/>,
     /// or the ASP.NET Core development certificate (<c>dotnet dev-certs https --trust</c>) when none is named.
     /// When <c>false</c>, both are cleartext: the endpoint on <see cref="GrpcPort"/> serves REST, health and
     /// metrics over HTTP/1.1 and the second one gRPC over HTTP/2 with prior knowledge. The shipped

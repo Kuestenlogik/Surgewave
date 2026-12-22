@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,6 +18,7 @@ public static class QuicServiceExtensions
         IConfiguration configuration)
     {
         services.Configure<QuicConfig>(configuration.GetSection(QuicConfig.SectionName));
+        services.PostConfigure<QuicConfig>(c => c.BindAddress = string.IsNullOrEmpty(c.BindAddress) ? ListenerAddress.OfClientListener(configuration) : c.BindAddress);
 
         // QuicBrokerAdapter uses System.Net.Quic which is only supported on
         // Windows 11+/Server 2022+, Linux with libmsquic, and macOS. On any

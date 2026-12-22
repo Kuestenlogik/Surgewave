@@ -80,6 +80,20 @@ public sealed class BrokerEndpointsTests
         Assert.Null(BrokerEndpoints.CleartextGrpcPort(configuration));
     }
 
+    [Theory]
+    [InlineData("http://127.0.0.1:9093", "https://127.0.0.1:9443")]
+    [InlineData("https://[::1]:9093/", "https://[::1]:9443")]
+    [InlineData("http://localhost", "https://localhost:9443")]
+    [InlineData(null, "https://*:9443")]
+    public void WithTls_TheHostOfTheEndpointIsKept(string? url, string expected)
+    {
+        var configuration = Configuration(("Surgewave:GrpcUseTls", "true"), ("Surgewave:GrpcPort", "9443"), ("Kestrel:Endpoints:Grpc:Url", url!));
+
+        BrokerEndpoints.Apply(configuration);
+
+        Assert.Equal(expected, configuration["Kestrel:Endpoints:Grpc:Url"]);
+    }
+
     [Fact]
     public void WithTls_BothEndpointsAreHttps_WithTheirProtocolsAsWritten()
     {

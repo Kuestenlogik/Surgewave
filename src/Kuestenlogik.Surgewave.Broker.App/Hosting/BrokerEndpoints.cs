@@ -58,7 +58,8 @@ public static class BrokerEndpoints
 
         if (configuration.GetValue<bool>(UseTlsKey))
         {
-            settings[GrpcUrlKey] = $"{Https}*:{grpcPort}";
+            // The host is the endpoint's, the port the setting's.
+            settings[GrpcUrlKey] = $"{Https}{HostOf(configuration[GrpcUrlKey]) ?? "*"}:{grpcPort}";
             // A configuration that silenced Kestrel's warning about HTTP/2 without TLS gets its warnings back.
             settings["Logging:LogLevel:Microsoft.AspNetCore.Server.Kestrel"] = "Warning";
             if (secondUrl is not null)
@@ -139,6 +140,18 @@ public static class BrokerEndpoints
 
     private static bool IsProtocol(string? protocols, string protocol) =>
         string.Equals(protocols, protocol, StringComparison.OrdinalIgnoreCase);
+
+    // An IPv6 address keeps its brackets.
+    private static string? HostOf(string? url)
+    {
+        if (url is null)
+            return null;
+        var start = url.IndexOf("://", StringComparison.Ordinal) is var separator and >= 0 ? separator + 3 : 0;
+        var authority = url[start..].Split('/')[0];
+        var port = authority.LastIndexOf(':');
+        var host = port > authority.LastIndexOf(']') ? authority[..port] : authority;
+        return host.Length > 0 ? host : null;
+    }
 
     // Kestrel's wildcard hosts (*, +) are no host a Uri can carry, so the scheme is replaced in the text.
     private static string WithScheme(string url, string scheme)

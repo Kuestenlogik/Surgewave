@@ -46,7 +46,7 @@ connections that do not come over loopback are blocked until someone does. Loopb
   `http://127.0.0.1:{port}`, `ReplicationBindAddress = "127.0.0.1"` for a `ReplicationServer`. A UDP socket is bound
   to loopback before its first send; the send binds an unbound one to every interface.
 - A product type may bind every interface by its own default, as a deployment needs: `BrokerConfig` with
-  `Host = "localhost"` and `EnableDualMode` left on, a `HostInfo("localhost", port)` for interactive queries, a
+  `Host = "localhost"` and `EnableDualMode` left on, the configuration of a protocol adapter without `BindAddress`, a
   `ReplicationServer` without `ReplicationBindAddress`. A test names `127.0.0.1`.
 
 ### The guard

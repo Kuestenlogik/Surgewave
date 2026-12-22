@@ -34,6 +34,9 @@ internal sealed class BrokerProcess : IAsyncDisposable
     // Fires only once app.RunAsync() actually binds Kestrel — also catches a TLS/dev-cert bind failure.
     public const string AppStartedLine = "Application started. Press Ctrl+C to shut down.";
 
+    // How the console logger begins an entry at critical level.
+    private const string CriticalLevel = "crit: ";
+
     private readonly Process _process;
     private readonly StringBuilder _log = new();
     private readonly List<(string Text, TaskCompletionSource Seen)> _awaitedLines = []; // under the lock of _log
@@ -352,6 +355,9 @@ internal sealed class BrokerProcess : IAsyncDisposable
         catch { /* best-effort teardown; never mask the test's own assertion */ }
         finally
         {
+            // A test that fails on an answer of the broker, or on none, says nothing of why the broker went down (#317).
+            if (Log.Contains(CriticalLevel, StringComparison.Ordinal))
+                TestContext.Current.TestOutputHelper?.WriteLine(Dump());
             _guard?.Dispose();
             _process.Dispose();
         }
