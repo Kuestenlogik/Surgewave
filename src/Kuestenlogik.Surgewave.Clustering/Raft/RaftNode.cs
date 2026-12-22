@@ -1622,7 +1622,37 @@ public sealed partial class RaftNode : IAsyncDisposable
         _heartbeatTask = Task.Run(() => HeartbeatLoopAsync(_cts!.Token));
 
         // Append no-op entry to establish leadership
+        _reignStart = LastLogIndex + 1;
         _ = ProposeAsync(MetadataCommandType.Noop, [], CancellationToken.None);
+    }
+
+    // Under _lock: the index of the no-op this node appended when it took office last.
+    private long _reignStart;
+
+    /// <summary>
+    /// Waits until this leader has applied everything the leaders before it wrote: its state machine then says what is
+    /// in the metadata log. False when the node does not lead, or loses its office or its majority before.
+    /// </summary>
+    /// <remarks>
+    /// A new leader holds entries that are not committed yet or that it does not know to be, and commits them with the
+    /// first entry of its own term. A decision made before that is made without them (#258).
+    /// </remarks>
+    public async Task<bool> WaitForPredecessorsEntriesAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        long index;
+        int term;
+        lock (_lock)
+        {
+            if (_state != RaftState.Leader)
+                return false;
+            index = _reignStart;
+            term = _currentTerm;
+        }
+
+        if (!await WaitForCommitAsync(index, timeout, ct).ConfigureAwait(false))
+            return false;
+        lock (_lock)
+            return _state == RaftState.Leader && _currentTerm == term;
     }
 
     private async Task HeartbeatLoopAsync(CancellationToken ct)

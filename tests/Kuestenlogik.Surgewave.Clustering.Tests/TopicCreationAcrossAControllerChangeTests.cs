@@ -173,6 +173,37 @@ public sealed class TopicCreationAcrossAControllerChangeTests : IAsyncDisposable
         Assert.Single(machine.Applied(MetadataCommandType.TopicCreated), e => System.Text.Encoding.UTF8.GetString(e.Data).Contains("connect-configs", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task ATopicThePreviousControllerCreatedIsNotCreatedAgainByANewOneThatHasYetToApplyIt()
+    {
+        var config = LeaderConfig();
+        var state = new ClusterState();
+
+        // In the log this node starts with, and not known to be committed: as after a change of the controller.
+        var first = Guid.NewGuid();
+        var entry = new RaftLogEntry
+        {
+            Term = 1, Index = 1, CommandType = MetadataCommandType.TopicCreated,
+            Data = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                new TopicCreatedCommand("orders", first, 1, 1, null, [new PartitionAssignment(0, [1], 1, [1], 1)]),
+                ClusteringJsonContext.Default.TopicCreatedCommand),
+        };
+        await new RaftPersistence(NullLogger<RaftPersistence>.Instance, config).AppendEntriesAsync([entry]);
+
+        var transport = new CappedPeerTransport { TakesUpTo = 0 };
+        var node = NewNode(config, state, transport);
+        var controller = NewController(config, state, node, out _);
+        await controller.StartAsync(_ct);
+        await transport.HeldTopic.Task.WaitAsync(Timeout, _ct);
+        Assert.True(controller.IsController);
+
+        var creating = controller.CreateTopicAsync("orders", 1, 1, config: null, replicaAssignment: null, _ct);
+        transport.TakesUpTo = long.MaxValue;
+
+        Assert.True(await creating.WaitAsync(Timeout, _ct));
+        Assert.Equal(first, state.GetTopic("orders")!.TopicId);
+    }
+
     // The next leader, broker 2 in the next term, with entries of its own from the first index its peer had not taken
     // up to <paramref name="upTo"/>, all of them committed; from then on the node under test is refused every vote.
     private async Task DeposeAsync(RaftNode node, CappedPeerTransport transport, long upTo)

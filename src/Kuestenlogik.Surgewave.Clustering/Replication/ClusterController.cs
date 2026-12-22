@@ -1125,6 +1125,11 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             ct);
     }
 
+    // Whether this controller has applied what the ones before it wrote (#258). Until then a topic that was created just
+    // before the office changed hands looks as if it did not exist, and was created again under another id.
+    private Task<bool> KnowsTheMetadataLogAsync(CancellationToken ct) =>
+        _raftNode?.WaitForPredecessorsEntriesAsync(TimeSpan.FromSeconds(10), ct) ?? Task.FromResult(false);
+
     // A change of a topic: one at a time on the controller, handed to it from any other broker, and asked again of the
     // next controller where the office changes hands on the way.
     private async Task<bool> ThroughTheControllerAsync(
@@ -1136,7 +1141,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             TopicCreationAnswer answer;
             if (_isController)
             {
-                answer = await _topicCreation.RunAsync(here) ? TopicCreationAnswer.Created : TopicCreationAnswer.NotCreated;
+                answer = await _topicCreation.RunAsync(async () => await KnowsTheMetadataLogAsync(ct) && await here())
+                    ? TopicCreationAnswer.Created
+                    : TopicCreationAnswer.NotCreated;
             }
             else if (_topicCreationRequester is null)
             {

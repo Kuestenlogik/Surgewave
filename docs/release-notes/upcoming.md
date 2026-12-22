@@ -849,6 +849,13 @@ In the classic group protocol a member whose join was held for longer than its s
 afterwards. If it then went away without leaving the group, it kept its partitions until the next rebalance, and nobody
 read them. A member's session now starts anew when its join is answered or given up, as in Kafka. (#337)
 
+### A change of the controller does not create a topic twice
+
+A controller that had just taken office did not yet know the last entries its predecessor had written. A topic created in
+those was created again under another id, and brokers that held data of the first refused to serve the second. Each new
+controller creates the internal topics if they are missing, so `__share_group_state` was the one seen. The controller now
+applies its predecessors' entries before it creates, extends or deletes a topic. (#258)
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
