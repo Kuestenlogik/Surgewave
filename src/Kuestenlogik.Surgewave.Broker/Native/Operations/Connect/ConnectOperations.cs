@@ -309,14 +309,12 @@ public sealed class UpdateConnectorConfigOperation : IOperationHandler<UpdateCon
 
     public async Task<UpdateConnectorConfigResult> ExecuteAsync(UpdateConnectorConfigRequest request, CancellationToken cancellationToken)
     {
-        var info = _connectWorker.GetConnectorStatus(request.Name)
+        _ = _connectWorker.GetConnectorStatus(request.Name)
             ?? throw new SurgewaveOperationException(SurgewaveErrorCode.ConnectorNotFound, $"Connector '{request.Name}' not found");
 
         try
         {
-            await _connectWorker.StopConnectorAsync(request.Name);
-            var connectorClass = request.Config.TryGetValue("connector.class", out var cls) ? cls : info.Config["connector.class"];
-            await _connectWorker.CreateConnectorAsync(request.Name, connectorClass, request.Config);
+            await _connectWorker.ReplaceConnectorConfigAsync(request.Name, request.Config);
             return new UpdateConnectorConfigResult { Name = request.Name };
         }
         catch (Exception ex)

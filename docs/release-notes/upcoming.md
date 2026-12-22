@@ -1202,6 +1202,26 @@ The follower of the partition moves looked at the moves under way and then at it
 that began in between had a report and was not among the moves, so it was reported as `Cancelled`
 while it went on, and as such to the plan it belonged to. The reports are read first now.
 
+### A read-committed fetch could fail while a transaction ended
+
+A fetch that asked for the last stable offset of a partition in the moment its last open
+transaction ended was answered with an internal error. The end of a transaction could fail the same
+way, when two of them ended on a partition at once.
+
+### Connectors and pipelines survive their worker, and deleted ones do not come back (#282)
+
+- The deletion of a connector could not be stored over the native protocol, which the worker in the
+  broker uses: the connector was back after the next start. Over the Kafka protocol the opposite
+  happened: a worker that was stopped in an orderly way deleted all its connectors.
+- A new configuration for a connector was ignored by `PUT /v3/connectors/{name}/config`, which only
+  restarted the connector with the old one, or did nothing on a standalone worker. A hot deploy of a
+  pipeline changed it in memory, where no task saw it. The connector is restarted with the new
+  configuration now, and that is stored. If it does not start with it, it goes on with the old one.
+- A connector whose configuration cannot be stored is not created, and a store that cannot be read
+  fails the worker's start. The worker went on without the connectors and pipelines in it before.
+- The nodes of a pipeline are stored with the pipeline only. A broker that had crashed started them
+  twice, and marked the pipeline as failed.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
