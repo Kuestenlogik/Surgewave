@@ -282,6 +282,22 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
         }
     }
 
+    /// <summary>Whether there is another broker to connect to: not over a transport that was handed in.</summary>
+    internal bool CanConnectElsewhere => _brokers.Length > 0;
+
+    /// <summary>Whether a request can be sent now, without connecting first.</summary>
+    internal bool HasAConnection => _established && IsUsable;
+
+    /// <summary>A connection to another broker of the cluster, made as this one is. The caller connects and disposes it.</summary>
+    internal SurgewaveConnectionManager ForBroker(BrokerAddress broker, TimeSpan connectTimeout) => new(
+        [broker], _transportType, _enablePipelining, _logger)
+    {
+        ConnectTimeout = connectTimeout,
+        MaxConnectRetries = 1,
+        ResponseTimeout = ResponseTimeout,
+        CompressionEnabled = CompressionEnabled,
+    };
+
     private bool IsUsable => _transport is { IsConnected: true, ConnectionEnded.IsCompleted: false };
 
     // Also while another request is reconnecting: this one then waits for the same connection.

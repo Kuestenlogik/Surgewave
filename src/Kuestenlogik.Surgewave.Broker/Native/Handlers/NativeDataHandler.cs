@@ -82,6 +82,18 @@ public sealed class NativeDataHandler : INativeRequestHandler
     private bool IsTheClustersAndLedElsewhere(string topic, int partition) =>
         _partitionLeadership?.IsNotLedHere(new TopicPartition { Topic = topic, Partition = partition }) == true;
 
+    /// <summary>
+    /// Whether the partition cannot be read here: another broker leads it and this one has no replica of it.
+    /// </summary>
+    /// <remarks>
+    /// A broker knows the topic as soon as it hosts one of its partitions, so the question of
+    /// <see cref="IsTheClustersAndLedElsewhere"/> is not asked for the others. A fetch from such a partition
+    /// opened an empty log for it and was answered from there, with no records, for as long as the client asked (#282).
+    /// A replica is still read from: what it has is what the leader has committed.
+    /// </remarks>
+    private bool HasNoReplicaHere(TopicPartition partition) =>
+        IsTheClustersAndLedElsewhere(partition.Topic, partition.Partition) && _logManager.GetLog(partition) is null;
+
     public Task HandleAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         return context.Header.OpCode switch
@@ -635,6 +647,13 @@ public sealed class NativeDataHandler : INativeRequestHandler
             return;
         }
 
+        if (HasNoReplicaHere(topicPartition))
+        {
+            await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                SurgewaveErrorCode.NotLeader, $"Another broker leads {topicPartition}", cancellationToken);
+            return;
+        }
+
         var log = _logManager.GetOrCreateLog(topicPartition);
 
         // A read whose records are all kept from the consumer, transaction markers say, is gone on from: answered with
@@ -881,6 +900,15 @@ public sealed class NativeDataHandler : INativeRequestHandler
         }
 
         var topicPartition = new TopicPartition { Topic = topic!, Partition = partition };
+
+        // The leader's to say, as in Kafka: a replica knows the end of what it has copied, not the end.
+        if (IsTheClustersAndLedElsewhere(topicPartition.Topic, partition))
+        {
+            await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                SurgewaveErrorCode.NotLeader, $"Another broker leads {topicPartition}", cancellationToken);
+            return;
+        }
+
         var log = _logManager.GetOrCreateLog(topicPartition);
 
         long offset = timestamp switch

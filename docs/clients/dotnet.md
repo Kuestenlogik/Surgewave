@@ -131,6 +131,24 @@ await using var native = new SurgewaveNativeClient("localhost", 9092);
 await native.ConnectAsync();
 ```
 
+## Clients of a Cluster
+
+A native client is given one broker, or several to try in turn, and connects to one of them. It
+reaches the partitions and the consumer groups of the other brokers through it: when a broker
+refuses a request because another one leads the partition or coordinates the group, the client asks
+who that is, connects there and sends the request again. The next request for the same partition or
+group goes there at once. The other brokers are reached at the addresses they advertise
+([Listeners](../setup/configuration.md)).
+
+This covers producing, fetching, offsets, nacks and the operations of consumer groups. Not covered:
+
+- A partition without a leader, during an election: the request fails with `NotLeader`, as before,
+  and the caller sends it again.
+- A request that a lost connection left without an answer fails. It is not sent a second time,
+  because the broker may have carried it out.
+- Transactions stay with the broker that began them, and a streaming subscription with the broker
+  the client is connected to: use the leader of the partition for both.
+
 ## Error Handling
 
 ```csharp

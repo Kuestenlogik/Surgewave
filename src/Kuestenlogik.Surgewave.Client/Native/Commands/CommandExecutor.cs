@@ -20,9 +20,23 @@ public sealed class CommandExecutor
     /// <summary>
     /// Execute a command and return the result.
     /// </summary>
-    public async Task<TResult> ExecuteAsync<TResult>(
+    public Task<TResult> ExecuteAsync<TResult>(
         ISurgewaveCommand<TResult> command,
         CancellationToken cancellationToken = default)
+        => ExecuteAsync(command, _client.SendRequestLeasedAsync, cancellationToken);
+
+    /// <summary>
+    /// Execute a command at the coordinator of a consumer group, wherever in the cluster it is (#282).
+    /// </summary>
+    internal Task<TResult> ExecuteAtCoordinatorAsync<TResult>(
+        string groupId, ISurgewaveCommand<TResult> command, CancellationToken cancellationToken)
+        => ExecuteAsync(
+            command, (opCode, payload, ct) => _client.SendToCoordinatorAsync(groupId, opCode, payload, ct), cancellationToken);
+
+    private static async Task<TResult> ExecuteAsync<TResult>(
+        ISurgewaveCommand<TResult> command,
+        Func<SurgewaveOpCode, ReadOnlyMemory<byte>, CancellationToken, Task<Transport.SurgewaveResponseLease>> send,
+        CancellationToken cancellationToken)
     {
         // Estimate buffer size and rent from pool
         var estimatedSize = command.EstimateRequestSize();
@@ -42,10 +56,8 @@ public sealed class CommandExecutor
             }
 
             // Send request and receive response
-            var (header, responsePayload) = await _client.SendRequestAsync(
-                command.OpCode,
-                payloadMemory,
-                cancellationToken);
+            using var response = await send(command.OpCode, payloadMemory, cancellationToken);
+            var (header, responsePayload) = (response.Header, response.Payload);
 
             // Check for protocol errors
             if (header.ErrorCode != SurgewaveErrorCode.None)

@@ -28,13 +28,13 @@ public sealed class SurgewaveConsumerGroupOperations
     /// Describe a consumer group.
     /// </summary>
     public Task<ConsumerGroupDescription> DescribeAsync(string groupId, CancellationToken cancellationToken = default)
-        => _executor.ExecuteAsync(new DescribeGroupCommand(groupId), cancellationToken);
+        => _executor.ExecuteAtCoordinatorAsync(groupId, new DescribeGroupCommand(groupId), cancellationToken);
 
     /// <summary>
     /// Delete a consumer group.
     /// </summary>
     public Task DeleteAsync(string groupId, CancellationToken cancellationToken = default)
-        => _executor.ExecuteVoidAsync(new DeleteGroupCommand(groupId), cancellationToken);
+        => _executor.ExecuteAtCoordinatorAsync(groupId, new DeleteGroupCommand(groupId), cancellationToken);
 
     /// <summary>
     /// Join a consumer group.
@@ -48,7 +48,7 @@ public sealed class SurgewaveConsumerGroupOperations
         int rebalanceTimeoutMs,
         List<(string Name, byte[] Metadata)> protocols,
         CancellationToken cancellationToken = default)
-        => _executor.ExecuteAsync(new JoinGroupCommand(
+        => _executor.ExecuteAtCoordinatorAsync(groupId, new JoinGroupCommand(
             groupId, memberId, clientId, protocolType,
             sessionTimeoutMs, rebalanceTimeoutMs, protocols), cancellationToken);
 
@@ -66,7 +66,7 @@ public sealed class SurgewaveConsumerGroupOperations
         int generationId,
         List<(string MemberId, byte[] Assignment)> assignments,
         CancellationToken cancellationToken = default)
-        => _executor.ExecuteAsync(new SyncGroupCommand(groupId, memberId, generationId, assignments), cancellationToken);
+        => _executor.ExecuteAtCoordinatorAsync(groupId, new SyncGroupCommand(groupId, memberId, generationId, assignments), cancellationToken);
 
     /// <summary>
     /// Send a heartbeat to keep group membership alive.
@@ -76,13 +76,13 @@ public sealed class SurgewaveConsumerGroupOperations
         string memberId,
         int generationId,
         CancellationToken cancellationToken = default)
-        => _executor.ExecuteAsync(new HeartbeatCommand(groupId, memberId, generationId), cancellationToken);
+        => _executor.ExecuteAtCoordinatorAsync(groupId, new HeartbeatCommand(groupId, memberId, generationId), cancellationToken);
 
     /// <summary>
     /// Leave a consumer group.
     /// </summary>
     public Task LeaveAsync(string groupId, string memberId, CancellationToken cancellationToken = default)
-        => _executor.ExecuteVoidAsync(new LeaveGroupCommand(groupId, memberId), cancellationToken);
+        => _executor.ExecuteAtCoordinatorAsync(groupId, new LeaveGroupCommand(groupId, memberId), cancellationToken);
 
     /// <summary>
     /// Commit an offset for a consumer group.
@@ -95,7 +95,7 @@ public sealed class SurgewaveConsumerGroupOperations
         int partition,
         long offset,
         CancellationToken cancellationToken = default)
-        => _executor.ExecuteVoidAsync(new CommitOffsetCommand(groupId, memberId, generationId, topic, partition, offset), cancellationToken);
+        => _executor.ExecuteAtCoordinatorAsync(groupId, new CommitOffsetCommand(groupId, memberId, generationId, topic, partition, offset), cancellationToken);
 
     /// <summary>
     /// Fetch the committed offset for a consumer group.
@@ -105,7 +105,7 @@ public sealed class SurgewaveConsumerGroupOperations
         string topic,
         int partition,
         CancellationToken cancellationToken = default)
-        => _executor.ExecuteAsync(new FetchOffsetCommand(groupId, topic, partition), cancellationToken);
+        => _executor.ExecuteAtCoordinatorAsync(groupId, new FetchOffsetCommand(groupId, topic, partition), cancellationToken);
 
     /// <summary>
     /// Fetches the committed offset as <see cref="FetchOffsetAsync"/> does, once no transaction holds another one for
@@ -119,8 +119,8 @@ public sealed class SurgewaveConsumerGroupOperations
         {
             try
             {
-                return await _executor.ExecuteAsync(
-                    new FetchOffsetCommand(groupId, topic, partition, requireStable: true), cancellationToken).ConfigureAwait(false);
+                return await _executor.ExecuteAtCoordinatorAsync(
+                    groupId, new FetchOffsetCommand(groupId, topic, partition, requireStable: true), cancellationToken).ConfigureAwait(false);
             }
             catch (SurgewaveProtocolException ex) when (ex.ErrorCode == SurgewaveErrorCode.ConcurrentTransactions)
             {
@@ -135,7 +135,7 @@ public sealed class SurgewaveConsumerGroupOperations
     public Task<ConsumerGroupLag> GetLagAsync(
         string groupId,
         CancellationToken cancellationToken = default)
-        => _executor.ExecuteAsync(new GetGroupLagCommand(groupId), cancellationToken);
+        => _executor.ExecuteAtCoordinatorAsync(groupId, new GetGroupLagCommand(groupId), cancellationToken);
 
     /// <summary>
     /// Get lag summary for all consumer groups.

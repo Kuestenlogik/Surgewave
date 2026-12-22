@@ -121,9 +121,10 @@ public class SurgewavePrefetchingConsumerTests
     {
         var ct = TestContext.Current.CancellationToken;
         var fetches = 0;
-        await using var server = new ScriptedNativeServer(_ =>
+        await using var server = new ScriptedNativeServer(request =>
         {
-            Interlocked.Increment(ref fetches);
+            if (request.OpCode == SurgewaveOpCode.Fetch)
+                Interlocked.Increment(ref fetches);
             return Answer.Error(SurgewaveErrorCode.NotLeader, "not the leader");
         });
         await using var client = new SurgewaveNativeClient("127.0.0.1", server.Port);
