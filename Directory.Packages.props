@@ -194,6 +194,8 @@
     <!-- io_uring for NVMe-Direct -->
     <PackageVersion Include="IoUring" Version="0.4.0-beta1" />
     <!-- Schema Registry -->
+    <!-- Tests only: the reference implementation writes what AvroPayloadDecoder is to read. -->
+    <PackageVersion Include="Apache.Avro" Version="1.12.2" />
     <PackageVersion Include="Chr.Avro" Version="10.13.1" />
     <PackageVersion Include="Chr.Avro.Json" Version="10.13.1" />
     <PackageVersion Include="NJsonSchema" Version="11.6.1" />

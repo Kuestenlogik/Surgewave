@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kuestenlogik.Surgewave.Schema.Registry.Handlers;
 using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 
@@ -111,18 +112,40 @@ public sealed class ConfluentSchemaRegistryContractTests
     [InlineData("JSON", SchemaType.Json)]
     [InlineData("PROTOBUF", SchemaType.Protobuf)]
     [InlineData("avro", SchemaType.Avro)]
+    [InlineData("MSGPACK", SchemaType.MsgPack)]
+    [InlineData("CAPNPROTO", SchemaType.CapnProto)]
+    [InlineData("", SchemaType.Avro)]
     [InlineData(null, SchemaType.Avro)] // Confluent default for legacy clients
     public void SchemaTypeParser_AcceptsCaseInsensitiveAndDefaults(string? input, SchemaType expected)
     {
-        // Mirrors the switch in SchemaRegistryRestApi.cs (G16 audit, lines 713-722).
-        var actual = (input?.ToUpperInvariant()) switch
-        {
-            "JSON" => SchemaType.Json,
-            "PROTOBUF" => SchemaType.Protobuf,
-            "FLATBUFFERS" => SchemaType.FlatBuffers,
-            _ => SchemaType.Avro,
-        };
+        Assert.True(SchemaTypes.TryParse(input, out var actual));
         Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData("XML")]
+    [InlineData("0")]
+    [InlineData("AVRO,JSON")]
+    [InlineData(" ")]
+    public void SchemaTypeParser_TakesNothingElseForAvro(string name) => Assert.False(SchemaTypes.TryParse(name, out _));
+
+    [Fact]
+    public void EveryHandlersTypeName_IsASchemaType()
+    {
+        ISchemaTypeHandler[] handlers =
+        [
+            new AvroSchemaHandler(), new JsonSchemaHandler(), new ProtobufSchemaHandler(), new FlatBuffersSchemaHandler(),
+            new MessagePackSchemaHandler(), new CborSchemaHandler(), new HyperionSchemaHandler(), new MemoryPackSchemaHandler(),
+            new OrleansSchemaHandler(), new BondSchemaHandler(), new ThriftSchemaHandler(), new CapnProtoSchemaHandler(),
+        ];
+        var names = handlers.Select(h => h.TypeName).ToList();
+
+        Assert.All(names, name =>
+        {
+            Assert.True(SchemaTypes.TryParse(name, out var type));
+            Assert.Equal(name, type.ToString().ToUpperInvariant());
+        });
+        Assert.Equal(Enum.GetValues<SchemaType>().Length, names.Distinct().Count());
     }
 
     [Theory]

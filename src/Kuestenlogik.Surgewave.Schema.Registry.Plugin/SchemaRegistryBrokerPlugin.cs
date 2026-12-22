@@ -67,6 +67,11 @@ public sealed class SchemaRegistryBrokerPlugin : IBrokerPlugin
         services.AddJsonSchemaHandler();
         services.AddProtobufSchemaHandler();
         services.AddFlatBuffersSchemaHandler();
+        services.AddMessagePackSchemaHandler();
+        services.AddCborSchemaHandler();
+        services.AddHyperionSchemaHandler();
+        services.AddMemoryPackSchemaHandler();
+        services.AddOrleansSchemaHandler();
 
         services.AddSurgewaveSchemaInference(new SchemaInferenceConfig
         {

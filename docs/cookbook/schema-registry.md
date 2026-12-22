@@ -61,12 +61,13 @@ curl -X POST http://localhost:9093/subjects/users-value/versions \
 ## Produce with Schema Validation
 
 ```csharp
-// Install: Kuestenlogik.Surgewave.Serialization.Avro
+// Install: Kuestenlogik.Surgewave.Schema.Registry.Serdes.Avro
+using var registry = new SchemaRegistryClient(new Uri("http://localhost:9093"));
+
 await using var producer = new SurgewaveProducer<string, Order>(options =>
 {
     options.BootstrapServers = "localhost:9092";
-    options.SchemaRegistryUrl = "http://localhost:9093";
-    options.ValueSerializer = new AvroSerializer<Order>();
+    options.AsyncValueSerializer = new SchemaRegistryAvroSerializer<Order>(new AvroSerializerConfig(registry));
 });
 
 await producer.ProduceAsync("orders", "ord-1", new Order
@@ -86,8 +87,7 @@ await using var consumer = new SurgewaveConsumer<string, Order>(options =>
 {
     options.BootstrapServers = "localhost:9092";
     options.GroupId = "order-processor";
-    options.SchemaRegistryUrl = "http://localhost:9093";
-    options.ValueDeserializer = new AvroDeserializer<Order>();
+    options.AsyncValueDeserializer = new SchemaRegistryAvroDeserializer<Order>(new AvroSerializerConfig(registry));
 });
 
 consumer.Subscribe("orders");
