@@ -1,6 +1,6 @@
 # Kafka message schemas (test data)
 
-The request and response schemas of every API the broker advertises, copied unchanged from Apache Kafka
+The request and response schemas of every API the broker takes, advertised or not, copied unchanged from Apache Kafka
 (`clients/src/main/resources/common/message/`, commit `46dc4b51f7`, 2026-10-20). They are what Kafka generates its
 own codecs from; `Conformance/RequestSchemaConformanceTests` checks the broker's hand-written codecs against them.
 

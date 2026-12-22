@@ -152,7 +152,7 @@ public sealed class QuorumAccessTests
     private static RaftApiHandler Handler(QuorumAccess access)
     {
         var handler = new RaftApiHandler(
-            new BrokerConfig { BrokerId = 1 }, raftNode: null, raftPersistence: null, new ClusterState(), NullLogger<RaftApiHandler>.Instance);
+            new BrokerConfig { BrokerId = 1 }, raftNode: null, new ClusterState(), NullLogger<RaftApiHandler>.Instance);
         handler.SetQuorumAccess(access);
         return handler;
     }

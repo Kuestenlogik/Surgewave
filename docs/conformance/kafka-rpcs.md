@@ -75,7 +75,7 @@ in the repository root.
 | 24 | AddPartitionsToTxn   | 0–5 | Wired | same → `HandleAddPartitionsToTxn` | |
 | 25 | AddOffsetsToTxn      | 0–4 | Wired | same → `HandleAddOffsetsToTxn` | Exercised by `TransactionTests.ConsumeProcessProduce_AtomicallyCommitsOffsetsAndOutputs`. |
 | 26 | EndTxn               | 0–5 | Wired | same → `HandleEndTxnAsync` | Writes commit/abort markers to all participating partitions. |
-| 27 | WriteTxnMarkers      | 0–1 | Wired | `InterBrokerApiHandler` | Inter-broker only. |
+| 27 | WriteTxnMarkers      | 1–2 | Wired, not advertised | `InterBrokerApiHandler` | Inter-broker only. v2 is Kafka's. v1 has the coordinator epoch before the result, as a Surgewave broker before v0.4.0 sends it. |
 | 28 | TxnOffsetCommit      | 0–5 | Wired | same → `HandleTxnOffsetCommit` | Exercised by `TransactionTests.ConsumeProcessProduce_AtomicallyCommitsOffsetsAndOutputs`. |
 | 65 | DescribeTransactions | 0   | Wired | `SurgewaveBroker.ProcessRequestAsync` → `TransactionCoordinator.HandleDescribeTransactions` | Per-id projection onto on-the-wire `TransactionState` shape; unknown ids surface as error rows rather than being dropped. |
 | 66 | ListTransactions     | 0–2 | Wired | same → `HandleListTransactions` | Threads `StateFilters` / `ProducerIdFilters` / KIP-994 `DurationFilter` / KIP-1152 `TransactionalIdPattern` straight through; pathological-regex DoS defence applies on the wire path too. |
@@ -139,27 +139,27 @@ in the repository root.
 | 23 | OffsetForLeaderEpoch | — | Not implemented | — | |
 | 34 | AlterReplicaLogDirs  | 1–2 | Wired (rejects) | `TopicAdminHandler` | KIP-113 partition log-dir move. Surgewave runs with a single data dir per broker — every requested partition is rejected with `LogDirNotFound` so admin tools see the precise reason. |
 | 35 | DescribeLogDirs      | 1–5 | Wired | `TopicAdminHandler` | Single `LogDirResult` entry per response with `LogDir` = `LogManager.DataDirectory` and per-partition `TotalSize` from each `IPartitionLog.TotalSize`. v4+ `TotalBytes` / `UsableBytes` come from `DriveInfo`; -1 if the volume isn't readable. |
-| 56 | AlterPartition       | — | Not implemented | — | Controller responsibility. |
+| 56 | AlterPartition       | 0–3 | Wired, not advertised | `InterBrokerApiHandler` | v2–3 are Kafka's. v0–1 name the topic and are laid out as a Surgewave broker before v0.4.0 sends them. |
 | 57 | UpdateFeatures       | — | Not implemented | — | |
 | 58 | Envelope             | — | Not implemented | — | KRaft request envelope. |
 | 61 | DescribeProducers    | 0   | Wired | `SurgewaveBroker.ProcessRequestAsync` → `TransactionCoordinator.HandleDescribeProducers` | KIP-664. Per-partition listing of active producer state — producers that never wrote to or held a transaction on a partition are excluded. `LastTimestamp` and `CoordinatorEpoch` are returned as -1 (Surgewave doesn't track them per partition); `CurrentTxnStartOffset` is 0 when the producer holds an open transaction on the partition, -1 otherwise. |
-| 64 | UnregisterBroker     | 0   | Wired (controller) | `ClusterMembershipHandler` | KIP-895. |
+| 64 | UnregisterBroker     | — | Not implemented | — | KIP-895. |
 
 ## Inter-broker / KRaft
 
 | Key | API | Surgewave | Status | Handler | Notes |
 |---:|-----|-------|--------|---------|-------|
-| 4  | LeaderAndIsr        | 0–7 | Wired | `InterBrokerApiHandler` | |
-| 5  | StopReplica         | 0–3 | Wired | `InterBrokerApiHandler` | |
-| 6  | UpdateMetadata      | 0–8 | Wired | `InterBrokerApiHandler` | |
-| 7  | ControlledShutdown  | 0–3 | Wired | `InterBrokerApiHandler` | |
-| 52 | Vote                | 0–1 | Wired | `RaftApiHandler` | |
-| 53 | BeginQuorumEpoch    | 0–1 | Wired | `RaftApiHandler` | |
-| 54 | EndQuorumEpoch      | 0–1 | Wired | `RaftApiHandler` | |
+| 4  | LeaderAndIsr        | — | Not taken | — | Removed in Kafka 4.0; the controller's pushes travel Surgewave's own protocol. |
+| 5  | StopReplica         | — | Not taken | — | As LeaderAndIsr. |
+| 6  | UpdateMetadata      | — | Not taken | — | As LeaderAndIsr. |
+| 7  | ControlledShutdown  | — | Not taken | — | As LeaderAndIsr. |
+| 52 | Vote                | — | Not taken | — | The metadata log is replicated in Surgewave's own protocol on the replication port. A Kafka client's connection is closed, as for any API the broker does not have. |
+| 53 | BeginQuorumEpoch    | — | Not taken | — | As Vote. |
+| 54 | EndQuorumEpoch      | — | Not taken | — | As Vote. |
 | 55 | DescribeQuorum      | 0–2 | Wired, advertised | `RaftApiHandler` | Answered with the view of the metadata log's leader from every broker; held by `kafka-metadata-quorum.sh describe`. A voter's directory id is the one it was added with, the zero id otherwise. |
-| 59 | FetchSnapshot       | 0   | Wired | `RaftApiHandler` | |
-| 62 | BrokerRegistration  | 0–4 | Wired | `ClusterMembershipHandler` | |
-| 63 | BrokerHeartbeat     | 0–4 | Wired | `ClusterMembershipHandler` | |
+| 59 | FetchSnapshot       | — | Not taken | — | As Vote. |
+| 62 | BrokerRegistration  | 0–4 | Wired, not advertised | `ClusterMembershipHandler` | |
+| 63 | BrokerHeartbeat     | 0–2 | Wired, not advertised | `ClusterMembershipHandler` | |
 | 70 | ControllerRegistration | — | Not implemented | — | |
 | 73 | AssignReplicasToDirs   | — | Not implemented | — | |
 | 80 | AddRaftVoter        | 0–1 | Wired, advertised | `RaftApiHandler` | Made by the leader of the metadata log, to which every broker hands the request; the node is added once it has caught up as an observer. Held by `kafka-metadata-quorum.sh add-controller`. See [voter changes](../raft/voter-changes.md). |

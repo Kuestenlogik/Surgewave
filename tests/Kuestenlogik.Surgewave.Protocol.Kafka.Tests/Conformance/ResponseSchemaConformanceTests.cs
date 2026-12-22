@@ -27,18 +27,18 @@ public sealed class ResponseSchemaConformanceTests
         .GroupBy(t => t.Name)
         .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-    /// <summary>Every advertised (API, version) that Kafka's schema defines.</summary>
+    /// <summary>Every (API, version) the broker takes, advertised or not (#327), that Kafka's schema defines.</summary>
     public static TheoryData<string, short, short> AdvertisedResponses()
     {
         var data = new TheoryData<string, short, short>();
-        foreach (var api in ApiVersionsResponse.CreateDefault(0, 3).ApiVersions)
+        foreach (var api in ProtocolVersions.Advertised.Concat(ProtocolVersions.Unadvertised))
         {
-            if (!ResponseSchemas.TryGetValue(api.ApiKey, out var schema))
+            if (!ResponseSchemas.TryGetValue((short)api.ApiKey, out var schema))
                 continue;
-            for (var version = api.MinVersion; version <= api.MaxVersion; version++)
+            for (var version = api.Min; version <= api.Max; version++)
             {
                 if (schema.ValidVersions.Contains(version))
-                    data.Add(schema.Name, api.ApiKey, version);
+                    data.Add(schema.Name, (short)api.ApiKey, version);
             }
         }
         return data;

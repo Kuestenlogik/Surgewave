@@ -488,7 +488,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
                 _configApiHandler = new ConfigApiHandler(config, dynamicBrokerConfig, _logManager),
                 // Answers NotController until the cluster is built and handed to it: DescribeQuorum is advertised
                 // and was not answered by the embedded runtime at all (#340).
-                _raftApiHandler = new RaftApiHandler(config, raftNode: null, raftPersistence: null, new ClusterState(), _loggerFactory.CreateLogger<RaftApiHandler>()),
+                _raftApiHandler = new RaftApiHandler(config, raftNode: null, new ClusterState(), _loggerFactory.CreateLogger<RaftApiHandler>()),
                 new SecurityApiHandler(config, saslAuthenticator: null, aclAuthorizer: null, auditLogger: null, _loggerFactory.CreateLogger<SecurityApiHandler>()),
                 // The classic consumer-group, consumer-group v2 (KIP-848) and streams-group
                 // (KIP-1071) APIs now route through the dispatcher (their broker fast-paths
@@ -923,7 +923,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
 
             // Wire up Raft node with controller and replication server
             _clusterController.SetRaftNode(_raftNode);
-            _raftApiHandler?.SetCluster(_raftNode, _raftPersistence, _clusterState);
+            _raftApiHandler?.SetCluster(_raftNode, _clusterState);
             _raftApiHandler?.SetQuorumDescriber(_clusterController);
             _clusterController.SetReplicationTransitions(_replicationTransitions);
             _replicationServer.SetRaftNode(_raftNode);

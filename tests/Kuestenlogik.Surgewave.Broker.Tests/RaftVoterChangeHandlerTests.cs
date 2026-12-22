@@ -199,7 +199,6 @@ public sealed class RaftVoterChangeHandlerTests
         return new RaftApiHandler(
             config,
             raftNode: null,
-            raftPersistence: null,
             clusterState,
             NullLogger<RaftApiHandler>.Instance);
     }

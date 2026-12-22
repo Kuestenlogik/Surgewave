@@ -22,7 +22,7 @@ public sealed class AdvertisedVersionsGateTests
     public static TheoryData<ApiKey, short> VersionsJustOutside()
     {
         var data = new TheoryData<ApiKey, short>();
-        foreach (var range in ProtocolVersions.Advertised.Where(r => r.ApiKey != ApiKey.ApiVersions))
+        foreach (var range in ProtocolVersions.Advertised.Concat(ProtocolVersions.Unadvertised).Where(r => r.ApiKey != ApiKey.ApiVersions))
         {
             data.Add(range.ApiKey, (short)(range.Max + 1));
             if (range.Min > 0)
@@ -33,7 +33,7 @@ public sealed class AdvertisedVersionsGateTests
 
     [Theory]
     [MemberData(nameof(VersionsJustOutside))]
-    public void ARequestJustOutsideTheAdvertisedVersionsIsRefusedUnread(ApiKey apiKey, short version)
+    public void ARequestJustOutsideTheVersionsTakenIsRefusedUnread(ApiKey apiKey, short version)
     {
         // No body at all: a parser that got as far as the body fails for another reason, or does not fail.
         var refused = Assert.Throws<UnsupportedApiVersionException>(() => _handler.ParseRequest(Header(apiKey, version)));
@@ -74,6 +74,30 @@ public sealed class AdvertisedVersionsGateTests
         Assert.False(ProtocolVersions.IsOutsideAdvertised(ApiKey.LeaderAndIsr, short.MaxValue));
         Assert.False(ProtocolVersions.IsOutsideAdvertised((ApiKey)(-1), 0));
         Assert.False(ProtocolVersions.IsOutsideAdvertised((ApiKey)short.MaxValue, 0));
+    }
+
+    /// <summary>
+    /// Every API key Kafka has is either taken in a range of versions or not taken at all (#327): the APIs the broker
+    /// answered without advertising them were read whatever their version.
+    /// </summary>
+    [Fact]
+    public void EveryApiIsTakenInARangeOfVersionsOrNotAtAll()
+    {
+        Assert.Empty(ProtocolVersions.Advertised.Select(r => r.ApiKey).Intersect(ProtocolVersions.Unadvertised.Select(r => r.ApiKey)));
+
+        foreach (var apiKey in Enum.GetValues<ApiKey>())
+        {
+            var request = Header(apiKey, version: 0);
+            if (ProtocolVersions.TryGetTaken(apiKey, out _))
+            {
+                var failure = Record.Exception(() => _handler.ParseRequest(request));
+                Assert.False(failure is NotSupportedException, $"{apiKey} has a range and no reader");
+            }
+            else
+            {
+                Assert.Throws<NotSupportedException>(() => _handler.ParseRequest(request));
+            }
+        }
     }
 
     // The four fields every header version has, with client id "c".

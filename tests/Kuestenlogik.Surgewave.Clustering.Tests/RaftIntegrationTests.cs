@@ -342,59 +342,18 @@ public class RaftIntegrationTests : IAsyncLifetime
     #region RaftApiHandler Tests
 
     [Fact]
-    public void RaftApiHandler_SupportedApiKeys_IncludesAllRaftApis()
+    public void RaftApiHandler_SupportedApiKeys_AreWhatAnAdminAsksOfTheQuorum()
     {
         // Arrange
         var config = new BrokerConfig { BrokerId = 1 };
         var clusterState = new ClusterState();
         var logger = _loggerFactory.CreateLogger<RaftApiHandler>();
 
-        var handler = new RaftApiHandler(config, null, null, clusterState, logger);
+        var handler = new RaftApiHandler(config, null, clusterState, logger);
 
-        // Assert — 5 base Raft RPCs (KIP-595 / KIP-630) plus the 3 KIP-853
-        // voter-management RPCs (Add/Remove/Update Raft voter). Update this
-        // count when the handler grows another KIP, not just when CI shouts.
         var supportedApis = handler.SupportedApiKeys.ToList();
-        Assert.Contains(ApiKey.Vote, supportedApis);
-        Assert.Contains(ApiKey.BeginQuorumEpoch, supportedApis);
-        Assert.Contains(ApiKey.EndQuorumEpoch, supportedApis);
-        Assert.Contains(ApiKey.DescribeQuorum, supportedApis);
-        Assert.Contains(ApiKey.FetchSnapshot, supportedApis);
-        Assert.Contains(ApiKey.AddRaftVoter, supportedApis);
-        Assert.Contains(ApiKey.RemoveRaftVoter, supportedApis);
-        Assert.Contains(ApiKey.UpdateRaftVoter, supportedApis);
-        Assert.Equal(8, supportedApis.Count);
-    }
-
-    [Fact]
-    public async Task RaftApiHandler_VoteRequest_ReturnsNotControllerWhenNoRaftNode()
-    {
-        // Arrange
-        var config = new BrokerConfig { BrokerId = 1 };
-        var clusterState = new ClusterState();
-        var logger = _loggerFactory.CreateLogger<RaftApiHandler>();
-
-        var handler = new RaftApiHandler(config, null, null, clusterState, logger);
-
-        var request = new VoteRequest
-        {
-            ApiKey = ApiKey.Vote,
-            ApiVersion = 0,
-            CorrelationId = 1,
-            ClientId = "test-client",
-            ClusterId = "test-cluster",
-            Topics = []
-        };
-
-        var context = CreateTestRequestContext();
-
-        // Act
-        var response = await handler.HandleAsync(request, context, CancellationToken.None);
-
-        // Assert
-        Assert.IsType<VoteResponse>(response);
-        var voteResponse = (VoteResponse)response;
-        Assert.Equal(ErrorCode.NotController, voteResponse.ErrorCode);
+        // What an admin client asks of the quorum. The log is replicated in Surgewave's own protocol (#327).
+        Assert.Equal([ApiKey.DescribeQuorum, ApiKey.AddRaftVoter, ApiKey.RemoveRaftVoter, ApiKey.UpdateRaftVoter], supportedApis);
     }
 
     [Fact]
@@ -405,7 +364,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         var clusterState = new ClusterState();
         var logger = _loggerFactory.CreateLogger<RaftApiHandler>();
 
-        var handler = new RaftApiHandler(config, null, null, clusterState, logger);
+        var handler = new RaftApiHandler(config, null, clusterState, logger);
 
         var request = new DescribeQuorumRequest
         {
@@ -425,147 +384,6 @@ public class RaftIntegrationTests : IAsyncLifetime
         Assert.IsType<DescribeQuorumResponse>(response);
         var describeResponse = (DescribeQuorumResponse)response;
         Assert.Equal(ErrorCode.NotController, describeResponse.ErrorCode);
-    }
-
-    [Fact]
-    public async Task RaftApiHandler_VoteRequest_RejectsClusterIdMismatch()
-    {
-        // Arrange
-        var config = new ClusteringConfig
-        {
-            BrokerId = 1,
-            RaftElectionTimeoutMinMs = 150,
-            RaftElectionTimeoutMaxMs = 300,
-            RaftDataDirectory = Path.Combine(Path.GetTempPath(), "surgewave-raft-test-" + Guid.NewGuid().ToString("N"))
-        };
-
-        var brokerConfig = new BrokerConfig
-        {
-            BrokerId = 1,
-            ClusterId = "my-cluster"
-        };
-
-        var persistence = new RaftPersistence(_loggerFactory.CreateLogger<RaftPersistence>(), config);
-        var transport = new InMemoryRaftTransport();
-        var stateMachine = new NoOpStateMachine();
-        var raftLogger = _loggerFactory.CreateLogger<RaftNode>();
-
-        await using var raftNode = new RaftNode(raftLogger, config, persistence, transport, stateMachine);
-        await raftNode.StartAsync(CancellationToken.None);
-
-        var clusterState = new ClusterState();
-        var handlerLogger = _loggerFactory.CreateLogger<RaftApiHandler>();
-
-        var handler = new RaftApiHandler(brokerConfig, raftNode, null, clusterState, handlerLogger);
-
-        var request = new VoteRequest
-        {
-            ApiKey = ApiKey.Vote,
-            ApiVersion = 0,
-            CorrelationId = 1,
-            ClientId = "test-client",
-            ClusterId = "different-cluster", // Mismatched cluster ID
-            Topics =
-            [
-                new VoteRequest.TopicData
-                {
-                    TopicName = "__cluster_metadata",
-                    Partitions =
-                    [
-                        new VoteRequest.PartitionData
-                        {
-                            PartitionIndex = 0,
-                            CandidateEpoch = 1,
-                            CandidateId = 2,
-                            LastOffset = 0,
-                            LastOffsetEpoch = 0
-                        }
-                    ]
-                }
-            ]
-        };
-
-        var context = CreateTestRequestContext();
-
-        // Act
-        var response = await handler.HandleAsync(request, context, CancellationToken.None);
-
-        // Assert
-        Assert.IsType<VoteResponse>(response);
-        var voteResponse = (VoteResponse)response;
-        Assert.Equal(ErrorCode.InconsistentClusterId, voteResponse.ErrorCode);
-    }
-
-    [Fact]
-    public async Task RaftApiHandler_VoteRequest_HandlesValidRequest()
-    {
-        // Arrange
-        var config = new ClusteringConfig
-        {
-            BrokerId = 1,
-            RaftElectionTimeoutMinMs = 5000,
-            RaftElectionTimeoutMaxMs = 10000,
-            RaftDataDirectory = Path.Combine(Path.GetTempPath(), "surgewave-raft-test-" + Guid.NewGuid().ToString("N"))
-        };
-
-        var brokerConfig = new BrokerConfig
-        {
-            BrokerId = 1,
-            ClusterId = "test-cluster"
-        };
-
-        var persistence = new RaftPersistence(_loggerFactory.CreateLogger<RaftPersistence>(), config);
-        var transport = new InMemoryRaftTransport();
-        var stateMachine = new NoOpStateMachine();
-        var raftLogger = _loggerFactory.CreateLogger<RaftNode>();
-
-        await using var raftNode = new RaftNode(raftLogger, config, persistence, transport, stateMachine);
-        await raftNode.StartAsync(CancellationToken.None);
-
-        var clusterState = new ClusterState();
-        var handlerLogger = _loggerFactory.CreateLogger<RaftApiHandler>();
-
-        var handler = new RaftApiHandler(brokerConfig, raftNode, null, clusterState, handlerLogger);
-
-        var request = new VoteRequest
-        {
-            ApiKey = ApiKey.Vote,
-            ApiVersion = 0,
-            CorrelationId = 1,
-            ClientId = "test-client",
-            ClusterId = "test-cluster",
-            Topics =
-            [
-                new VoteRequest.TopicData
-                {
-                    TopicName = "__cluster_metadata",
-                    Partitions =
-                    [
-                        new VoteRequest.PartitionData
-                        {
-                            PartitionIndex = 0,
-                            CandidateEpoch = 10, // Higher term
-                            CandidateId = 2,
-                            LastOffset = 0,
-                            LastOffsetEpoch = 0
-                        }
-                    ]
-                }
-            ]
-        };
-
-        var context = CreateTestRequestContext();
-
-        // Act
-        var response = await handler.HandleAsync(request, context, CancellationToken.None);
-
-        // Assert
-        Assert.IsType<VoteResponse>(response);
-        var voteResponse = (VoteResponse)response;
-        Assert.Equal(ErrorCode.None, voteResponse.ErrorCode);
-        Assert.Single(voteResponse.Topics);
-        Assert.Single(voteResponse.Topics[0].Partitions);
-        Assert.True(voteResponse.Topics[0].Partitions[0].VoteGranted);
     }
 
     [Fact]
@@ -600,7 +418,7 @@ public class RaftIntegrationTests : IAsyncLifetime
         var clusterState = new ClusterState();
         var handlerLogger = _loggerFactory.CreateLogger<RaftApiHandler>();
 
-        var handler = new RaftApiHandler(brokerConfig, raftNode, null, clusterState, handlerLogger);
+        var handler = new RaftApiHandler(brokerConfig, raftNode, clusterState, handlerLogger);
 
         var request = new DescribeQuorumRequest
         {
