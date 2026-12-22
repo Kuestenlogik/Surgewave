@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Threading.Channels;
+using Confluent.Kafka.Internal;
 using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Abstractions;
 using SurgewaveProducer = Kuestenlogik.Surgewave.Client.Abstractions.IProducer<byte[], byte[]>;
@@ -11,8 +14,29 @@ namespace Confluent.Kafka;
 /// <typeparam name="TValue">The message value type.</typeparam>
 internal sealed class Producer<TKey, TValue> : IProducer<TKey, TValue>
 {
-    private readonly ISurgewaveClient _client;
-    private readonly SurgewaveProducer _surgewaveProducer;
+    private readonly Connection _connection;
+    private readonly Action<ProducerOptions<byte[], byte[]>> _configure;
+    private readonly Lock _producerGate = new();
+    private SurgewaveProducer? _surgewaveProducer;
+
+    // What Produce() took and has not reported yet. One task sends them, in the order they came in.
+    private readonly Channel<Outgoing> _outgoing = Channel.CreateUnbounded<Outgoing>(new() { SingleReader = true });
+
+    // And what has been sent, for another one that reports it, in the same order.
+    private readonly Channel<(Outgoing Outgoing, Task<DeliveryResult<TKey, TValue>> Sent)> _sent =
+        Channel.CreateUnbounded<(Outgoing, Task<DeliveryResult<TKey, TValue>>)>(new() { SingleReader = true });
+    private readonly object _outstandingGate = new();
+    private int _outstanding;
+    private Task? _sending;
+
+    private sealed record Outgoing(
+        TopicPartition Target,
+        Message<TKey, TValue> Message,
+        byte[]? Key,
+        byte[]? Value,
+        Action<DeliveryReport<TKey, TValue>>? Handler,
+        long Taken);
+
     private readonly ISerializer<TKey>? _keySerializer;
     private readonly ISerializer<TValue>? _valueSerializer;
     private readonly Action<Error>? _errorHandler;
@@ -21,16 +45,16 @@ internal sealed class Producer<TKey, TValue> : IProducer<TKey, TValue>
     private bool _disposed;
 
     internal Producer(
-        ISurgewaveClient client,
-        SurgewaveProducer surgewaveProducer,
+        ClientConfig config,
+        Action<ProducerOptions<byte[], byte[]>> configure,
         ISerializer<TKey>? keySerializer,
         ISerializer<TValue>? valueSerializer,
         Action<Error>? errorHandler,
         Action<LogMessage>? logHandler,
         Action<string>? statisticsHandler)
     {
-        _client = client;
-        _surgewaveProducer = surgewaveProducer;
+        _connection = new Connection(config);
+        _configure = configure;
         _keySerializer = keySerializer;
         _valueSerializer = valueSerializer;
         _errorHandler = errorHandler;
@@ -43,43 +67,11 @@ internal sealed class Producer<TKey, TValue> : IProducer<TKey, TValue>
     public string Name { get; }
 
     /// <inheritdoc/>
-    public async Task<DeliveryResult<TKey, TValue>> ProduceAsync(
+    public Task<DeliveryResult<TKey, TValue>> ProduceAsync(
         string topic,
         Message<TKey, TValue> message,
         CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        var keyBytes = SerializeKey(message.Key, topic);
-        var valueBytes = SerializeValue(message.Value, topic);
-        var headers = message.Headers?.ToDictionary();
-
-        try
-        {
-            var result = await _surgewaveProducer.ProduceAsync(
-                topic,
-                keyBytes,
-                valueBytes ?? [],
-                headers,
-                cancellationToken);
-
-            return CreateDeliveryResult(result, message);
-        }
-        catch (Exception ex)
-        {
-            var error = new Error(ErrorCode.Local_Fatal, ex.Message, true);
-            _errorHandler?.Invoke(error);
-            throw new ProduceException<TKey, TValue>(
-                error,
-                new DeliveryResult<TKey, TValue>
-                {
-                    Topic = topic,
-                    Error = error,
-                    Message = message,
-                    Status = PersistenceStatus.NotPersisted
-                });
-        }
-    }
+        => ProduceAsync(new TopicPartition(topic, Partition.Any), message, cancellationToken);
 
     /// <inheritdoc/>
     public Task<DeliveryResult<TKey, TValue>> ProduceAsync(
@@ -91,87 +83,64 @@ internal sealed class Producer<TKey, TValue> : IProducer<TKey, TValue>
 
         var keyBytes = SerializeKey(message.Key, topicPartition.Topic);
         var valueBytes = SerializeValue(message.Value, topicPartition.Topic);
-        var headers = message.Headers?.ToDictionary();
 
-        return ProduceToPartitionAsync(topicPartition, message, keyBytes, valueBytes, headers, cancellationToken);
+        return SendAsync(topicPartition, message, keyBytes, valueBytes, cancellationToken);
     }
 
-    private async Task<DeliveryResult<TKey, TValue>> ProduceToPartitionAsync(
+    private async Task<SurgewaveProducer> ProducerAsync(CancellationToken cancellationToken)
+    {
+        if (_surgewaveProducer is { } producer)
+            return producer;
+
+        var client = await _connection.ClientAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+        lock (_producerGate)
+            return _surgewaveProducer ??= client.CreateProducer(_configure);
+    }
+
+    private async Task<DeliveryResult<TKey, TValue>> SendAsync(
         TopicPartition topicPartition,
         Message<TKey, TValue> message,
         byte[]? keyBytes,
         byte[]? valueBytes,
-        IReadOnlyDictionary<string, byte[]>? headers,
         CancellationToken cancellationToken)
     {
         try
         {
-            var result = await _surgewaveProducer.ProduceAsync(
-                topicPartition.Topic,
-                topicPartition.Partition.Value,
-                keyBytes,
-                valueBytes ?? [],
-                headers,
-                cancellationToken);
+            var headers = message.Headers?.ToDictionary();
+            var producer = await ProducerAsync(cancellationToken).ConfigureAwait(false);
+            var result = topicPartition.Partition == Partition.Any
+                ? await producer.ProduceAsync(
+                    topicPartition.Topic, keyBytes, valueBytes ?? [], headers, cancellationToken).ConfigureAwait(false)
+                : await producer.ProduceAsync(
+                    topicPartition.Topic, topicPartition.Partition.Value, keyBytes, valueBytes ?? [], headers, cancellationToken)
+                    .ConfigureAwait(false);
 
             return CreateDeliveryResult(result, message);
         }
         catch (Exception ex)
         {
-            var error = new Error(ErrorCode.Local_Fatal, ex.Message, true);
+            var error = Connection.ToError(ex);
             _errorHandler?.Invoke(error);
-            throw new ProduceException<TKey, TValue>(
-                error,
-                new DeliveryResult<TKey, TValue>
-                {
-                    Topic = topicPartition.Topic,
-                    Partition = topicPartition.Partition,
-                    Error = error,
-                    Message = message,
-                    Status = PersistenceStatus.NotPersisted
-                });
+            throw NotDelivered(topicPartition, message, error);
         }
     }
+
+    private static ProduceException<TKey, TValue> NotDelivered(TopicPartition target, Message<TKey, TValue> message, Error error)
+        => new(error, new DeliveryResult<TKey, TValue>
+        {
+            Topic = target.Topic,
+            Partition = target.Partition,
+            Error = error,
+            Message = message,
+            Status = PersistenceStatus.NotPersisted
+        });
 
     /// <inheritdoc/>
     public void Produce(
         string topic,
         Message<TKey, TValue> message,
         Action<DeliveryReport<TKey, TValue>>? deliveryHandler = null)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var result = await ProduceAsync(topic, message);
-                var report = new DeliveryReport<TKey, TValue>
-                {
-                    Topic = result.Topic,
-                    Partition = result.Partition,
-                    Offset = result.Offset,
-                    Timestamp = result.Timestamp,
-                    Message = result.Message,
-                    Status = result.Status
-                };
-                deliveryHandler?.Invoke(report);
-            }
-            catch (ProduceException<TKey, TValue> ex)
-            {
-                var report = new DeliveryReport<TKey, TValue>
-                {
-                    Topic = ex.DeliveryResult.Topic,
-                    Partition = ex.DeliveryResult.Partition,
-                    Offset = ex.DeliveryResult.Offset,
-                    Message = ex.DeliveryResult.Message,
-                    Error = ex.Error,
-                    Status = PersistenceStatus.NotPersisted
-                };
-                deliveryHandler?.Invoke(report);
-            }
-        });
-    }
+        => Produce(new TopicPartition(topic, Partition.Any), message, deliveryHandler);
 
     /// <inheritdoc/>
     public void Produce(
@@ -181,36 +150,92 @@ internal sealed class Producer<TKey, TValue> : IProducer<TKey, TValue>
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        _ = Task.Run(async () =>
+        var outgoing = new Outgoing(
+            topicPartition, message, SerializeKey(message.Key, topicPartition.Topic),
+            SerializeValue(message.Value, topicPartition.Topic), deliveryHandler, Stopwatch.GetTimestamp());
+
+        lock (_outstandingGate)
         {
+            _outstanding++;
+            _sending ??= Task.WhenAll(Task.Run(SendOutgoingAsync), Task.Run(ReportSentAsync));
+        }
+        _outgoing.Writer.TryWrite(outgoing);
+    }
+
+    private async Task SendOutgoingAsync()
+    {
+        var connected = false;
+        Exception? failure = null;
+        var failedAt = 0L;
+
+        await foreach (var outgoing in _outgoing.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            // Messages that waited for the same broker need not each find out by themselves that it is not there.
+            if (failure is not null && outgoing.Taken <= failedAt)
+            {
+                _sent.Writer.TryWrite((outgoing, Task.FromException<DeliveryResult<TKey, TValue>>(failure)));
+                continue;
+            }
+
+            var sent = SendAsync(outgoing.Target, outgoing.Message, outgoing.Key, outgoing.Value, CancellationToken.None);
+            if (!connected)
+            {
+                // Once there is a connection a message is on its way when the call returns, and the next one is behind it.
+                await ((Task)sent).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                connected = sent.IsCompletedSuccessfully;
+                failure = sent.Exception?.InnerException;
+                failedAt = Stopwatch.GetTimestamp();
+            }
+            _sent.Writer.TryWrite((outgoing, sent));
+        }
+        _sent.Writer.Complete();
+    }
+
+    private async Task ReportSentAsync()
+    {
+        await foreach (var (outgoing, sent) in _sent.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            DeliveryResult<TKey, TValue>? result = null;
+            Exception? failure = null;
             try
             {
-                var result = await ProduceAsync(topicPartition, message);
-                var report = new DeliveryReport<TKey, TValue>
-                {
-                    Topic = result.Topic,
-                    Partition = result.Partition,
-                    Offset = result.Offset,
-                    Timestamp = result.Timestamp,
-                    Message = result.Message,
-                    Status = result.Status
-                };
-                deliveryHandler?.Invoke(report);
+                result = await sent.ConfigureAwait(false);
             }
-            catch (ProduceException<TKey, TValue> ex)
+            catch (Exception ex)
             {
-                var report = new DeliveryReport<TKey, TValue>
-                {
-                    Topic = ex.DeliveryResult.Topic,
-                    Partition = ex.DeliveryResult.Partition,
-                    Offset = ex.DeliveryResult.Offset,
-                    Message = ex.DeliveryResult.Message,
-                    Error = ex.Error,
-                    Status = PersistenceStatus.NotPersisted
-                };
-                deliveryHandler?.Invoke(report);
+                failure = ex;
             }
-        });
+            Report(outgoing, result, failure);
+        }
+    }
+
+    private void Report(Outgoing outgoing, DeliveryResult<TKey, TValue>? result, Exception? failure)
+    {
+        try
+        {
+            outgoing.Handler?.Invoke(new DeliveryReport<TKey, TValue>
+            {
+                Topic = outgoing.Target.Topic,
+                Partition = result?.Partition ?? outgoing.Target.Partition,
+                Offset = result?.Offset ?? Offset.Unset,
+                Timestamp = result?.Timestamp ?? default,
+                Message = outgoing.Message,
+                Error = failure is null ? Error.NoError : (failure as KafkaException)?.Error ?? Connection.ToError(failure),
+                Status = result?.Status ?? PersistenceStatus.NotPersisted
+            });
+        }
+        catch (Exception ex)
+        {
+            _logHandler?.Invoke(new LogMessage("producer", SyslogLevel.Error, "", $"A delivery handler failed: {ex.Message}"));
+        }
+        finally
+        {
+            lock (_outstandingGate)
+            {
+                _outstanding--;
+                Monitor.PulseAll(_outstandingGate);
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -218,22 +243,45 @@ internal sealed class Producer<TKey, TValue> : IProducer<TKey, TValue>
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         using var cts = new CancellationTokenSource(timeout);
-        try
-        {
-            _surgewaveProducer.FlushAsync(cts.Token).GetAwaiter().GetResult();
-            return 0;
-        }
-        catch (OperationCanceledException)
-        {
-            return -1; // Timeout
-        }
+        return FlushOutstanding(cts.Token);
     }
 
     /// <inheritdoc/>
     public void Flush(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _surgewaveProducer.FlushAsync(cancellationToken).GetAwaiter().GetResult();
+        FlushOutstanding(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    // Returns how many messages were not reported in time, as Confluent.Kafka does.
+    private int FlushOutstanding(CancellationToken cancellationToken)
+    {
+        using var wake = cancellationToken.Register(() =>
+        {
+            lock (_outstandingGate)
+                Monitor.PulseAll(_outstandingGate);
+        });
+
+        while (true)
+        {
+            try
+            {
+                _surgewaveProducer?.FlushAsync(cancellationToken).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                // Out of time.
+            }
+
+            lock (_outstandingGate)
+            {
+                if (_outstanding == 0 || cancellationToken.IsCancellationRequested)
+                    return _outstanding;
+                // Messages still waiting for the connection reach the producer's batches after this flush.
+                Monitor.Wait(_outstandingGate, 100);
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -343,7 +391,6 @@ internal sealed class Producer<TKey, TValue> : IProducer<TKey, TValue>
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true;
 
         try
         {
@@ -354,8 +401,13 @@ internal sealed class Producer<TKey, TValue> : IProducer<TKey, TValue>
             // Ignore flush errors during dispose
         }
 
-        _surgewaveProducer.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        _client.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _disposed = true;
+        _outgoing.Writer.TryComplete();
+        _surgewaveProducer?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _connection.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+        // What did not get out in time is reported as not delivered.
+        _sending?.GetAwaiter().GetResult();
     }
 }
 

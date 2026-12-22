@@ -4,7 +4,7 @@ The `Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka` package provides a dr
 
 ## Overview
 
-This package wraps Surgewave.Client while exposing the exact same API as `Confluent.Kafka`. You can migrate existing Kafka applications to Surgewave by simply changing a `using` statement.
+This package wraps Surgewave.Client while exposing the exact same API as `Confluent.Kafka`. You can migrate existing Kafka applications to Surgewave by exchanging the package reference; the namespace is `Confluent.Kafka` as before.
 
 ### Migration Path
 
@@ -35,7 +35,7 @@ await producer.ProduceAsync("my-topic", new Message<string, string> { Value = "H
 ### After (Surgewave Wrapper)
 
 ```csharp
-using Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka;  // Only change this line!
+using Confluent.Kafka;  // The same namespace: only the package reference changes
 
 var config = new ProducerConfig { BootstrapServers = "localhost:9092" };
 using var producer = new ProducerBuilder<string, string>(config).Build();
@@ -60,12 +60,24 @@ var config = new ProducerConfig
 | `surgewave` | Force Surgewave native protocol | lower latency |
 | `kafka` | Force Kafka protocol | Kafka compatible |
 
+## Connecting
+
+`Build()` returns at once, whether there is a broker or not, as in Confluent.Kafka. The client connects when it is first
+used:
+
+- `Produce()` takes messages and sends them in their order once there is a connection. `Flush()` returns the number of
+  messages that have not been reported by the end of its timeout.
+- `Consume()` returns `null` while no broker can be reached, and the next call goes on trying.
+- An error handler is told of `Local_AllBrokersDown`. It is not fatal; the client goes on with the broker when it is back.
+
+`SocketConnectionSetupTimeoutMs` (30 seconds by default) limits an attempt to connect.
+
 ## Producer API
 
 ### Basic Producer
 
 ```csharp
-using Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka;
+using Confluent.Kafka;
 
 var config = new ProducerConfig
 {
@@ -224,6 +236,11 @@ var consumer = new ConsumerBuilder<string, string>(config)
     .Build();
 ```
 
+The handlers are called from `Consume()`, `Unsubscribe()` and `Close()`, with the partitions the group gave this consumer.
+After `Subscribe()`, `Assignment` is empty until a `Consume()` has joined the group. The revoked handler is given the
+position in each partition and may still commit. `SetPartitionsLostHandler` is called instead where the group went on
+without the consumer and it is too late for that; without one, the revoked handler is.
+
 ### Seek and Position
 
 ```csharp
@@ -243,8 +260,8 @@ Console.WriteLine($"Current position: {position}");
 ### Create Topics
 
 ```csharp
-using Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka;
-using Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka.Admin;
+using Confluent.Kafka;
+using Confluent.Kafka.Admin;
 
 var config = new AdminClientConfig { BootstrapServers = "localhost:9092" };
 
@@ -409,6 +426,7 @@ var producer = new ProducerBuilder<string, Order>(config)
 | `TransactionalId` | string | - | Transaction ID |
 | `RequestTimeoutMs` | int | 30000 | Request timeout |
 | `MessageTimeoutMs` | int | 300000 | Delivery timeout |
+| `SocketConnectionSetupTimeoutMs` | int | 30000 | Limit of an attempt to connect |
 | `SurgewaveProtocol` | string | "auto" | Protocol selection |
 
 ### Consumer Configuration
@@ -424,6 +442,7 @@ var producer = new ProducerBuilder<string, Order>(config)
 | `SessionTimeoutMs` | int | 45000 | Session timeout |
 | `MaxPollIntervalMs` | int | 300000 | Max poll interval |
 | `IsolationLevel` | IsolationLevel | ReadUncommitted | Transaction isolation |
+| `SocketConnectionSetupTimeoutMs` | int | 30000 | Limit of an attempt to connect |
 | `SurgewaveProtocol` | string | "auto" | Protocol selection |
 
 ## Error Handling
@@ -458,6 +477,7 @@ catch (ConsumeException ex)
 |------|-------------|
 | `NoError` | Success |
 | `Local_TimedOut` | Operation timed out |
+| `Local_AllBrokersDown` | No broker can be reached; not fatal |
 | `Local_QueueFull` | Producer queue full |
 | `UnknownTopicOrPartition` | Topic doesn't exist |
 | `RequestTimedOut` | Broker request timeout |
@@ -466,7 +486,7 @@ catch (ConsumeException ex)
 ## Complete Example
 
 ```csharp
-using Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka;
+using Confluent.Kafka;
 
 // Producer
 var producerConfig = new ProducerConfig
