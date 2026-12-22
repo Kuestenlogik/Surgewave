@@ -22,6 +22,8 @@ public sealed class WebhookTrigger : SourceConnector
             "Output topic for webhook events")
         .Define("port", ConfigType.Int, "8888", Importance.Medium,
             "HTTP port to listen on")
+        .Define("host", ConfigType.String, "", Importance.Medium,
+            "Host name or IP address to listen on. Unset, every interface, or localhost where that is not permitted")
         .Define("path", ConfigType.String, "/webhook", Importance.Medium,
             "URL path prefix")
         .Define("require.auth.header", ConfigType.String, "", Importance.Low,
@@ -60,6 +62,7 @@ internal sealed class WebhookTriggerTask : SourceTask, IDisposable
     {
         _topic = config.TryGetValue("topic", out var t) ? t : "";
         var port = config.TryGetValue("port", out var p) && int.TryParse(p, out var pt) ? pt : 8888;
+        var host = config.TryGetValue("host", out var h) && h.Length > 0 ? h : null;
         _path = config.TryGetValue("path", out var ph) ? ph : "/webhook";
         _requiredAuth = config.TryGetValue("require.auth.header", out var a) ? a : null;
 
@@ -68,14 +71,14 @@ internal sealed class WebhookTriggerTask : SourceTask, IDisposable
 
         _cts = new CancellationTokenSource();
         _listener = new HttpListener();
-        _listener.Prefixes.Add($"http://+:{port}{_path}/");
+        _listener.Prefixes.Add($"http://{host ?? "+"}:{port}{_path}/");
 
         try
         {
             _listener.Start();
             _listenerTask = Task.Run(() => ListenLoop(_cts.Token));
         }
-        catch (HttpListenerException)
+        catch (HttpListenerException) when (host is null)
         {
             _listener = new HttpListener();
             _listener.Prefixes.Add($"http://localhost:{port}{_path}/");

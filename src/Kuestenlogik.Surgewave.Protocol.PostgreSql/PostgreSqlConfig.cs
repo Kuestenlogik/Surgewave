@@ -20,6 +20,12 @@ public sealed class PostgreSqlConfig : IValidatableConfig
     public bool Enabled { get; set; }
 
     /// <summary>
+    /// The address to listen on: an IP address, <c>0.0.0.0</c> or <c>::</c> for every interface. Unset, the address the
+    /// broker's client listener binds (<c>Surgewave:BindAddress</c>, or <c>Surgewave:Host</c> without one).
+    /// </summary>
+    public string? BindAddress { get; set; }
+
+    /// <summary>
     /// TCP port to listen for PostgreSQL connections. Default: 5432.
     /// </summary>
     [Range(1, 65535)]
@@ -57,6 +63,7 @@ public sealed class PostgreSqlConfig : IValidatableConfig
         if (RequirePassword && string.IsNullOrEmpty(Password))
             errors.Add($"{nameof(Password)}: required when {nameof(RequirePassword)} is enabled.");
 
+        errors.AddRange(ConfigValidator.ValidateAddress(BindAddress, nameof(BindAddress)));
         return errors;
     }
 }

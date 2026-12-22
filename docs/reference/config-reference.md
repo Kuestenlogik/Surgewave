@@ -15,7 +15,7 @@ Section: `Surgewave`
 |-----|------|---------|-------------|
 | `BrokerId` | int | `0` | Unique broker ID in a cluster |
 | `Host` | string | `localhost` | Name or address clients and the other brokers are told. Also the address the client listener binds, unless `BindAddress` is set |
-| `BindAddress` | string | *(unset)* | Address the client listener binds where that is not `Host`: an IP address, `0.0.0.0` or `::`. Needed when `Host` is a DNS name, as in a container or a pod |
+| `BindAddress` | string | *(unset)* | Address the client listener binds where that is not `Host`: an IP address, `0.0.0.0` or `::`. Needed when `Host` is a DNS name, as in a container or a pod. The MQTT, AMQP, PostgreSQL and QUIC listeners bind the same address unless they have a `BindAddress` of their own |
 | `Port` | int | `9092` | Kafka protocol port |
 | `GrpcPort` | int | `9099` | gRPC API port |
 | `DataDirectory` | string | `./data` | Log segment storage path |
@@ -347,6 +347,7 @@ Section: `Surgewave`
 |-----|------|---------|-------------|
 | `Enabled` | bool | `false` | Enable MQTT protocol adapter |
 | `Port` | int | `1883` | MQTT TCP port |
+| `BindAddress` | string | *(unset)* | Address to listen on; unset, the one of the client listener. `Amqp`, `PostgreSql` and `Quic` have the same key |
 | `TopicPrefix` | string | `mqtt.` | Prefix for Surgewave topic names (MQTT `/` becomes `.`) |
 | `MaxClients` | int | `1000` | Max concurrent MQTT connections |
 | `MaxMessageSizeBytes` | int | `262144` | Max payload size (256 KB) |

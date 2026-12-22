@@ -20,6 +20,12 @@ public sealed class AmqpConfig : IValidatableConfig
     public bool Enabled { get; set; }
 
     /// <summary>
+    /// The address to listen on: an IP address, <c>0.0.0.0</c> or <c>::</c> for every interface. Unset, the address the
+    /// broker's client listener binds (<c>Surgewave:BindAddress</c>, or <c>Surgewave:Host</c> without one).
+    /// </summary>
+    public string? BindAddress { get; set; }
+
+    /// <summary>
     /// TCP port to listen for AMQP connections. Default: 5672.
     /// </summary>
     [Range(1, 65535)]
@@ -63,5 +69,6 @@ public sealed class AmqpConfig : IValidatableConfig
     public string VirtualHost { get; set; } = "/";
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Validate() => ConfigValidator.ValidateDataAnnotations(this);
+    public IReadOnlyList<string> Validate() =>
+        [.. ConfigValidator.ValidateDataAnnotations(this), .. ConfigValidator.ValidateAddress(BindAddress, nameof(BindAddress))];
 }

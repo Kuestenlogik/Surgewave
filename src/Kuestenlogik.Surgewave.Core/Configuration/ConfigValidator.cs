@@ -17,6 +17,10 @@ namespace Kuestenlogik.Surgewave.Core.Configuration;
 /// </summary>
 public static class ConfigValidator
 {
+    /// <summary>An error where <paramref name="address"/> is given and is no IP address, naming the setting.</summary>
+    public static IReadOnlyList<string> ValidateAddress(string? address, string setting) =>
+        string.IsNullOrEmpty(address) || System.Net.IPAddress.TryParse(address, out _) ? [] : [$"{setting} '{address}' is not an IP address."];
+
     /// <summary>
     /// Evaluates all <see cref="ValidationAttribute"/>s declared on the properties of
     /// <paramref name="config"/> and returns any error messages.

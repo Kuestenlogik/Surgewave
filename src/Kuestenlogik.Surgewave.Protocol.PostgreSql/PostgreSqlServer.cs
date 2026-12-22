@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Streams.Sql.MaterializedViews;
 using Microsoft.Extensions.Hosting;
@@ -48,7 +49,7 @@ public sealed class PostgreSqlServer : BackgroundService
             return;
         }
 
-        _listener = new TcpListener(IPAddress.Any, _config.Port);
+        _listener = ListenerAddress.Listener(_config.BindAddress, _config.Port);
         _listener.Start();
 
         _logger.LogInformation(

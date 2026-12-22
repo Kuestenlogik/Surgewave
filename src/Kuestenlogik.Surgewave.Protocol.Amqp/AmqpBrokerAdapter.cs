@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Queue;
 using Kuestenlogik.Surgewave.Core.Storage;
@@ -122,7 +123,7 @@ public sealed class AmqpBrokerAdapter : BackgroundService
             return;
         }
 
-        _listener = new TcpListener(IPAddress.Any, _config.Port);
+        _listener = ListenerAddress.Listener(_config.BindAddress, _config.Port);
         _listener.Start();
         _listening.TrySetResult();
 

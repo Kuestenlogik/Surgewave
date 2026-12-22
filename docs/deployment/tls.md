@@ -24,6 +24,9 @@ the two.
 Without TLS a gRPC client therefore connects to `http://broker:9094`, and a REST client, a health
 check and the Control UI to `http://broker:9093`. With TLS both use `https://broker:9093`.
 
+An endpoint binds the host of its URL in either mode: `*` for every interface, or one address. With TLS the port of
+the `Grpc` endpoint is `Surgewave:GrpcPort`.
+
 The deployments under `deployments/` publish both ports, so gRPC is reachable in either mode. The
 ports are the image's except in `docker-compose.cluster.yml`, whose brokers bind `9095` and `9098`
 in their place; see [Docker](docker.md#ports), [Kubernetes](kubernetes.md#ports) and

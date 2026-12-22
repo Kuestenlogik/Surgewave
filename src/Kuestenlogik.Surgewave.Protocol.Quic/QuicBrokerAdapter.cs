@@ -4,6 +4,7 @@ using System.Net.Security;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Protocol;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -87,7 +88,7 @@ public sealed partial class QuicBrokerAdapter : BackgroundService
 
         var listenerOptions = new QuicListenerOptions
         {
-            ListenEndPoint = new IPEndPoint(IPAddress.Any, _config.Port),
+            ListenEndPoint = ListenerAddress.EndPoint(_config.BindAddress, _config.Port),
             ApplicationProtocols = [SurgewaveAlpn],
             ConnectionOptionsCallback = (_, _, _) => ValueTask.FromResult(new QuicServerConnectionOptions
             {

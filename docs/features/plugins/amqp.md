@@ -20,6 +20,7 @@ Section: `Surgewave:Amqp`. Every field has a recommended default in
 |---|---|---|
 | `Enabled` | `false` | Master switch. Set to `true` to start the AMQP listener. |
 | `Port` | `5672` | TCP port for plain AMQP (AMQP-over-TLS uses port 5671 by convention but is not yet supported). |
+| `BindAddress` | (the client listener's) | The address to listen on: an IP address, `0.0.0.0` or `::` for every interface. Unset, the one the broker's client listener binds: `Surgewave:BindAddress`, or `Surgewave:Host` without one. |
 | `MaxChannels` | `256` | Maximum channels per connection. AMQP clients multiplex requests over channels within a connection. |
 | `HeartbeatInterval` | `60` | Heartbeat interval in seconds. Connections that miss two consecutive heartbeats are considered dead. |
 | `MaxConnections` | `1000` | Maximum concurrent AMQP client connections. |

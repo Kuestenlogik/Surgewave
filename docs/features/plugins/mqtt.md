@@ -19,6 +19,7 @@ Section: `Surgewave:Mqtt`. Every field has a recommended default shipped via
 |---|---|---|
 | `Enabled` | `false` | Master switch. Set to `true` to start the MQTT listener at broker startup. |
 | `Port` | `1883` | TCP port for plain MQTT. Use a non-default if you also run a separate MQTT broker on the same host. |
+| `BindAddress` | (the client listener's) | The address to listen on: an IP address, `0.0.0.0` or `::` for every interface. Unset, the one the broker's client listener binds: `Surgewave:BindAddress`, or `Surgewave:Host` without one. |
 | `TopicPrefix` | `"mqtt."` | Surgewave topic prefix applied to inbound MQTT topics. MQTT topic `sensors/temp` lands in Surgewave topic `mqtt.sensors.temp` (slashes converted to dots). |
 | `MaxClients` | `1000` | Maximum concurrent MQTT client connections. |
 | `MaxMessageSizeBytes` | `262144` (256 KB) | Maximum MQTT message payload size. |
