@@ -1139,7 +1139,7 @@ var lifecycleLoop = new BrokerLifecycleLoop(
     clusteringConfig,
     app.Services.GetRequiredService<ILogger<BrokerLifecycleLoop>>(),
     // What this broker has consumed of the metadata log; the controller unfences it by that (#316).
-    metadataPosition: () => app.Services.GetRequiredService<RaftNode>().CommitIndex,
+    metadataPosition: () => app.Services.GetRequiredService<RaftNode>().LastAppliedIndex,
     offlineLogDirs: () => app.Services.GetRequiredService<LogManager>().OfflineLogDirectoryIds,
     clusterIdentity: clusterIdentity,
     directoryId: () => app.Services.GetRequiredService<LogManager>().LogDirectory.Id);

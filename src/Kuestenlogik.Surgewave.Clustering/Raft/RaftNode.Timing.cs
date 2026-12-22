@@ -61,8 +61,8 @@ public sealed partial class RaftNode
             {
                 LogAppendTimes(
                     NodeId, timing.Entries, timing.Applied,
-                    Between(arrived, timing.Locked), Between(timing.Locked, timing.Unlocked), timing.ApplyingMs,
-                    Between(timing.Unlocked, timing.Announced), Between(timing.Announced, timing.StateSaved),
+                    Between(arrived, timing.Locked), Between(timing.Locked, timing.Unlocked), Between(timing.Unlocked, timing.AppliedAt),
+                    Between(timing.AppliedAt, timing.Announced), Between(timing.Announced, timing.StateSaved),
                     MillisecondsSince(timing.StateSaved));
             }
         }
@@ -76,15 +76,15 @@ public sealed partial class RaftNode
         public int Entries;
         public long Applied;
         public long Locked;
-        public long ApplyingMs;
         public long Unlocked;
+        public long AppliedAt;
         public long Announced;
         public long StateSaved;
     }
 
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "[node {NodeId}] of that request ({Entries} entries, {Applied} applied): {LockWaitMs} ms until the node's lock, "
-            + "{LockedMs} ms under it ({ApplyingMs} ms applying), {AnnounceMs} ms telling the listeners, {StateMs} ms saving the term, "
+            + "{LockedMs} ms under it, {ApplyingMs} ms applying, {AnnounceMs} ms telling the listeners, {StateMs} ms saving the term, "
             + "{WriteMs} ms until the log was on disk")]
     private partial void LogAppendTimes(
         int nodeId, int entries, long applied, long lockWaitMs, long lockedMs, long applyingMs, long announceMs, long stateMs, long writeMs);

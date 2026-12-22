@@ -17,7 +17,13 @@ public sealed partial class RaftNode : IAsyncDisposable
     private readonly IRaftStateMachine _stateMachine;
     // The voters in force: those of the newest voter set in the log, else those of the configuration (#341).
     private volatile IRaftVoterSet _voterSet;
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
+
+    // Held while committed entries are applied, one caller at a time; never taken with _lock held (#360).
+    private readonly Lock _applyLock = new();
+
+    // 1 while a task that applies in the background is on its way to _applyLock.
+    private int _applyAsked;
     private readonly Random _random = new();
 
     // Persistent state (persisted to disk before responding to RPCs)
@@ -52,11 +58,11 @@ public sealed partial class RaftNode : IAsyncDisposable
     // Released by a proposal, so it goes out now rather than on the next heartbeat tick.
     private readonly SemaphoreSlim _replicateNow = new(0, 1);
 
-    // Follows _commitIndex, advanced under _lock each time it moves: what WaitForCommitAsync and
+    // Follows _lastApplied, advanced under _lock each time it moves: what WaitForCommitAsync and
     // WaitForCommitIndexAsync wait on. Costs no allocation per commit while nobody waits (#201).
-    private readonly IndexWatermark _committed = new();
+    private readonly IndexWatermark _applied = new();
 
-    // Whether the commit index has reached an entry of the term this node is in, noted under _lock; _caughtUp is
+    // Whether an entry of the term this node is in has been applied, noted under _lock; _caughtUp is
     // completed for it outside the lock, once the listeners know who leads.
     private bool _reachedCurrentTerm;
     private int _caughtUpSaid;
@@ -171,6 +177,10 @@ public sealed partial class RaftNode : IAsyncDisposable
     public int? LeaderId => _leaderId;
     public bool IsLeader => _state == RaftState.Leader;
     public long CommitIndex => _commitIndex;
+
+    /// <summary>The last entry whose effect the metadata has, at or shortly behind <see cref="CommitIndex"/>.</summary>
+    public long LastAppliedIndex => _applied.Value;
+
     /// <summary>
     /// Whether this node has caught up with the metadata log since it started; see
     /// <see cref="WaitForCaughtUpAsync"/>.
@@ -740,12 +750,7 @@ public sealed partial class RaftNode : IAsyncDisposable
             if (request.LeaderCommit > _commitIndex)
             {
                 _commitIndex = Math.Min(request.LeaderCommit, LastLogIndex);
-                var applying = Stopwatch.GetTimestamp();
                 timing.Applied = _commitIndex - _lastApplied;
-                ApplyCommittedEntries();
-                timing.ApplyingMs = MillisecondsSince(applying);
-                _committed.Advance(_commitIndex);
-                NoteCommitIndexMoved();
             }
 
             // Asked for under the lock, so that the file takes the changes in the order the log took them (#262),
@@ -767,6 +772,8 @@ public sealed partial class RaftNode : IAsyncDisposable
 
     PersistAndReturn:
         timing.Unlocked = Stopwatch.GetTimestamp();
+        ApplyCommittedEntries();
+        timing.AppliedAt = Stopwatch.GetTimestamp();
         AnnounceLeadership();
         timing.Announced = Stopwatch.GetTimestamp();
 
@@ -856,15 +863,15 @@ public sealed partial class RaftNode : IAsyncDisposable
     }
 
     /// <summary>
-    /// Wait for a log entry to be committed.
+    /// Wait for a log entry to be committed, and applied on this node.
     /// </summary>
     /// <remarks>
-    /// Woken by the commit index moving, not by polling it; the timeout is only the bound for an entry that never
+    /// Woken by the entry being applied, not by polling; the timeout is only the bound for an entry that never
     /// commits, such as one a leader that lost its office proposed.
     /// </remarks>
     public async Task<bool> WaitForCommitAsync(long index, TimeSpan timeout, CancellationToken ct)
     {
-        if (_committed.Value >= index)
+        if (_applied.Value >= index)
             return true;
 
         if (ct.IsCancellationRequested || timeout <= TimeSpan.Zero)
@@ -875,17 +882,17 @@ public sealed partial class RaftNode : IAsyncDisposable
         bounded.CancelAfter(timeout);
         try
         {
-            await _committed.WaitAsync(index, bounded.Token).ConfigureAwait(false);
+            await _applied.WaitAsync(index, bounded.Token).ConfigureAwait(false);
             return true;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return _committed.Value >= index;
+            return _applied.Value >= index;
         }
     }
 
     /// <summary>
-    /// Completes when this node's commit index reaches <paramref name="index"/>: at once if it already has.
+    /// Completes when this node has applied the committed entries up to <paramref name="index"/>: at once if it already has.
     /// </summary>
     /// <remarks>
     /// On a follower or observer the commit index is what the leader's AppendEntries said, capped at the node's own
@@ -893,7 +900,7 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// matching) and has applied them (#201). Not bounded: a caller that may wait for an entry that never commits
     /// bounds the wait with <paramref name="ct"/>, or uses <see cref="WaitForCommitAsync"/>.
     /// </remarks>
-    public Task WaitForCommitIndexAsync(long index, CancellationToken ct) => _committed.WaitAsync(index, ct);
+    public Task WaitForCommitIndexAsync(long index, CancellationToken ct) => _applied.WaitAsync(index, ct);
 
     /// <summary>
     /// Completes when this node has caught up with the metadata log since it started: at once if it already has.
@@ -922,10 +929,10 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// </remarks>
     public Task WaitForCaughtUpAsync(CancellationToken ct) => _caughtUp.Task.WaitAsync(ct);
 
-    // Under _lock, each time the commit index moved and the entries up to it are applied.
-    private void NoteCommitIndexMoved()
+    // Under _lock, each time an entry has been applied.
+    private void NoteEntryApplied()
     {
-        if (!_reachedCurrentTerm && GetLogEntry(_commitIndex)?.Term == _currentTerm)
+        if (!_reachedCurrentTerm && GetLogEntry(_lastApplied)?.Term == _currentTerm)
             _reachedCurrentTerm = true;
     }
 
@@ -942,7 +949,7 @@ public sealed partial class RaftNode : IAsyncDisposable
         {
             if (!_reachedCurrentTerm)
                 return;
-            index = _commitIndex;
+            index = _lastApplied;
             term = _currentTerm;
         }
 
@@ -1828,8 +1835,7 @@ public sealed partial class RaftNode : IAsyncDisposable
 
         // Once before any send: a lone voter is its own majority and has no peer whose
         // completion could ever trigger the check after one.
-        TryAdvanceCommitIndex(peers);
-        SignalCaughtUp();
+        AdvanceCommitIndexWhileSending(peers);
 
         // Each peer on its own: the round does not wait for the sends, and a peer whose last send is still under way
         // is skipped. A majority is what commits an entry, and waiting for the rest hands a single unreachable peer
@@ -1865,8 +1871,7 @@ public sealed partial class RaftNode : IAsyncDisposable
             return;
         }
 
-        TryAdvanceCommitIndex(PeerIds);
-        SignalCaughtUp();
+        AdvanceCommitIndexWhileSending(PeerIds);
     }
 
     // Lets the heartbeat loop run its next round now; at most one wake-up is pending.
@@ -1897,8 +1902,55 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// </remarks>
     private void TryAdvanceCommitIndex(IReadOnlyList<int> voters)
     {
-        if (AdvanceCommitIndex(voters))
+        var steppedDown = AdvanceCommitIndex(voters);
+        ApplyCommittedEntries();
+        if (steppedDown)
             AnnounceLeadership();
+    }
+
+    // The same from the loops a leader sends its heartbeats with, which do not wait for the entries to be applied: a
+    // follower that hears nothing for that long campaigns (#360).
+    private void AdvanceCommitIndexWhileSending(IReadOnlyList<int> voters)
+    {
+        var steppedDown = AdvanceCommitIndex(voters);
+        bool toApply;
+        lock (_lock)
+        {
+            toApply = _lastApplied < _commitIndex;
+        }
+
+        if (!toApply && !steppedDown)
+        {
+            SignalCaughtUp();
+            return;
+        }
+
+        ApplyInTheBackground(steppedDown);
+    }
+
+    // A disposed node applies nothing more, and its disposal waits for what is under way. One task waits at most: a
+    // leader asks with every heartbeat round while an entry is applied, and each task holds a thread meanwhile.
+    private void ApplyInTheBackground(bool steppedDown = false)
+    {
+        if (Interlocked.Exchange(ref _applyAsked, 1) != 0 && !steppedDown)
+            return;
+
+        _ = Task.Run(() =>
+        {
+            if (!_writes.TryEnter())
+                return;
+            try
+            {
+                ApplyCommittedEntries();
+                if (steppedDown)
+                    AnnounceLeadership();
+                SignalCaughtUp();
+            }
+            finally
+            {
+                _writes.Exit();
+            }
+        });
     }
 
     // True where the commit ended this node's leadership, which the listeners are told outside the lock.
@@ -1940,9 +1992,6 @@ public sealed partial class RaftNode : IAsyncDisposable
 
             _commitIndex = newCommitIndex;
             LogCommitIndexAdvanced(_commitIndex);
-            ApplyCommittedEntries();
-            _committed.Advance(_commitIndex);
-            NoteCommitIndexMoved();
 
             // The voter set that leaves this node out is committed: it has no say any more, and one of the voters
             // takes over. Here, where the commit is found, and not where the removal was asked for (#343): a request
@@ -2081,16 +2130,56 @@ public sealed partial class RaftNode : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Applies what is committed and not applied yet, in the order of the log. When it returns, everything that was
+    /// committed when it was called is applied, by this call or by another one under way.
+    /// </summary>
+    /// <remarks>
+    /// Outside <see cref="_lock"/> (#360): applying one entry, a topic of fifty partitions say, can take a loaded
+    /// machine two hundred milliseconds, and for that long the node answered no vote and no heartbeat. One caller
+    /// applies at a time. A committed entry is never cut off the log, so what is read under the lock stays right.
+    /// </remarks>
     private void ApplyCommittedEntries()
     {
-        while (_lastApplied < _commitIndex)
+        // From inside an entry being applied, whose loop goes on with the next one.
+        if (_applyLock.IsHeldByCurrentThread)
+            return;
+
+        // The two locks are taken in one order only. A node that takes office proposes its first entry under the lock,
+        // and a lone voter commits it there.
+        if (_lock.IsHeldByCurrentThread)
         {
-            _lastApplied++;
-            var entry = GetLogEntry(_lastApplied);
-            if (entry != null && entry.CommandType != MetadataCommandType.Noop)
+            ApplyInTheBackground();
+            return;
+        }
+
+        lock (_applyLock)
+        {
+            Volatile.Write(ref _applyAsked, 0);
+            while (true)
             {
-                _stateMachine.Apply(entry);
-                LogEntryApplied(entry.Index, entry.CommandType);
+                long index;
+                RaftLogEntry? entry;
+                lock (_lock)
+                {
+                    if (_lastApplied >= _commitIndex)
+                        return;
+                    index = _lastApplied + 1;
+                    entry = GetLogEntry(index);
+                }
+
+                if (entry != null && entry.CommandType != MetadataCommandType.Noop)
+                {
+                    _stateMachine.Apply(entry);
+                    LogEntryApplied(entry.Index, entry.CommandType);
+                }
+
+                lock (_lock)
+                {
+                    _lastApplied = index;
+                    _applied.Advance(index);
+                    NoteEntryApplied();
+                }
             }
         }
     }
