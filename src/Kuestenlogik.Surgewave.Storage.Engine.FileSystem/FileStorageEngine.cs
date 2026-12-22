@@ -266,8 +266,25 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
             return EmptyStorageReadLease.Instance;
         }
 
-        var bytesToRead = (int)Math.Min(maxBytes, availableBytes);
+        var lease = maxBytes < BatchHeaderSize
+            ? EmptyStorageReadLease.Instance
+            : await ReadAtAsync(filePosition, (int)Math.Min(maxBytes, availableBytes), cancellationToken);
+        if (!lease.IsEmpty || maxBytes >= availableBytes)
+            return lease;
 
+        // The first batch is larger than what was asked for. It is returned all the same, as Kafka does: a reader would
+        // otherwise never get past it (#303).
+        lease.Dispose();
+        var start = new byte[12];
+        RandomAccess.Read(_logFile.SafeFileHandle, start, filePosition);
+        var size = RecordBatchSpan.SizeOf(start);
+        return size > Math.Min(availableBytes, int.MaxValue)
+            ? EmptyStorageReadLease.Instance
+            : await ReadAtAsync(filePosition, (int)size, cancellationToken);
+    }
+
+    private async ValueTask<IStorageReadLease> ReadAtAsync(long filePosition, int bytesToRead, CancellationToken cancellationToken)
+    {
         // Try zero-copy mmap read first. The region must lie fully below the write position:
         // the log is append-only, so those bytes are final, whereas anything at or beyond it may
         // still be in flight.

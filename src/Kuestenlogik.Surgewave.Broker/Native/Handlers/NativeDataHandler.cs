@@ -238,6 +238,8 @@ public sealed class NativeDataHandler : INativeRequestHandler
             // request is refused as a whole: none of its records is appended.
             var keysRequired = CompactedTopicKeys.AreRequiredBy(topicMetadata);
             var keyless = -1;
+            var maxMessageBytes = _logManager.MaxMessageBytesOf(topicMetadata);
+            var tooLarge = 0L;
 
             for (int i = 0; i < messageCount; i++)
             {
@@ -271,6 +273,14 @@ public sealed class NativeDataHandler : INativeRequestHandler
                     : ReadOnlyMemory<byte>.Empty;
                 position += headerBytes;
 
+                // Nor one that is larger than the topic takes (#303).
+                var size = MessageSizeLimit.SizeOf((long)key.Length + value.Length + headers.Length);
+                if (size > maxMessageBytes)
+                {
+                    tooLarge = size;
+                    break;
+                }
+
                 messages.Add(new Message
                 {
                     Offset = baseOffset + i,
@@ -285,6 +295,13 @@ public sealed class NativeDataHandler : INativeRequestHandler
             {
                 await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
                     SurgewaveErrorCode.InvalidRecord, $"{CompactedTopicKeys.Refusal}: record {keyless} of {topic}", cancellationToken);
+                return;
+            }
+
+            if (tooLarge > 0)
+            {
+                await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                    SurgewaveErrorCode.MessageTooLarge, MessageSizeLimit.Refusal(topic, tooLarge, maxMessageBytes), cancellationToken);
                 return;
             }
 
@@ -403,6 +420,15 @@ public sealed class NativeDataHandler : INativeRequestHandler
                     if (CompactedTopicKeys.AreRequiredBy(topicMetadata) && partitionBatch.Messages.Exists(m => m.Key.IsEmpty))
                     {
                         writer.Write((short)SurgewaveErrorCode.InvalidRecord);
+                        writer.Write(-1L);
+                        continue;
+                    }
+
+                    var maxMessageBytes = _logManager.MaxMessageBytesOf(topicMetadata);
+                    if (partitionBatch.Messages.Exists(m =>
+                        MessageSizeLimit.SizeOf((long)m.Key.Length + m.Value.Length + m.Headers.Length) > maxMessageBytes))
+                    {
+                        writer.Write((short)SurgewaveErrorCode.MessageTooLarge);
                         writer.Write(-1L);
                         continue;
                     }

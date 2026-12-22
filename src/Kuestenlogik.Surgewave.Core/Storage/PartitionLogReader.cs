@@ -126,7 +126,7 @@ internal sealed class PartitionLogReader : IDisposable
         var readTasks = new List<Task<(ReadOnlyMemory<byte> Data, List<int> BatchOffsets, int SegmentIndex)>>();
         var remainingBytes = maxBytes;
 
-        for (int i = 0; i < segmentsToRead.Count && remainingBytes > 0; i++)
+        for (int i = 0; i < segmentsToRead.Count && (i == 0 || remainingBytes > 0); i++)
         {
             var (currentSegment, segmentStartOffset) = segmentsToRead[i];
             var bytesToRead = remainingBytes;
@@ -213,39 +213,34 @@ internal sealed class PartitionLogReader : IDisposable
     private static (ReadOnlyMemory<byte> Data, List<int> BatchOffsets) CombineSegmentResults(
         List<(ReadOnlyMemory<byte> Data, List<int> BatchOffsets, int SegmentIndex)> sortedResults, int maxBytes)
     {
-        var totalSize = sortedResults.Sum(r => r.Data.Length);
-        var combinedData = new byte[Math.Min(totalSize, maxBytes)];
+        // Whole batches alone, and the first one whatever its size.
+        var lengths = new List<int>(sortedResults.Count);
+        var totalSize = 0;
+        foreach (var (data, _, _) in sortedResults)
+        {
+            var length = RecordBatchSpan.WholeBatchesIn(data.Span, maxBytes - totalSize);
+            if (totalSize > 0 && length > maxBytes - totalSize)
+                length = 0;
+            lengths.Add(length);
+            totalSize += length;
+            if (length < data.Length)
+                break;
+        }
+
+        var combinedData = new byte[totalSize];
         var combinedOffsets = new List<int>();
         var currentOffset = 0;
-
-        foreach (var (data, offsets, _) in sortedResults)
+        for (var i = 0; i < lengths.Count; i++)
         {
-            if (currentOffset + data.Length > maxBytes)
-            {
-                // Partial copy to stay within maxBytes
-                var bytesToCopy = maxBytes - currentOffset;
-                data.Span.Slice(0, bytesToCopy).CopyTo(combinedData.AsSpan(currentOffset));
-
-                // Add offsets for batches that fit
-                foreach (var offset in offsets)
-                {
-                    if (currentOffset + offset < maxBytes)
-                    {
-                        combinedOffsets.Add(currentOffset + offset);
-                    }
-                }
-                break;
-            }
-
-            data.Span.CopyTo(combinedData.AsSpan(currentOffset));
-
-            // Adjust batch offsets for combined buffer
+            var (data, offsets, _) = sortedResults[i];
+            data.Span[..lengths[i]].CopyTo(combinedData.AsSpan(currentOffset));
             foreach (var offset in offsets)
             {
-                combinedOffsets.Add(currentOffset + offset);
+                if (offset < lengths[i])
+                    combinedOffsets.Add(currentOffset + offset);
             }
 
-            currentOffset += data.Length;
+            currentOffset += lengths[i];
         }
 
         return (combinedData, combinedOffsets);

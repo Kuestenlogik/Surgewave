@@ -189,6 +189,14 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
             Headers = ReadOnlyMemory<byte>.Empty,
         };
 
+        if (_logManager.RefusalForSize(topic, (long)message.Key.Length + message.Value.Length) is { } tooLarge)
+        {
+            throw new HotChocolate.GraphQLException(HotChocolate.ErrorBuilder.New()
+                .SetMessage(tooLarge)
+                .SetCode("MESSAGE_TOO_LARGE")
+                .Build());
+        }
+
         var batchBytes = _serializeMessages([message]);
         var assignedOffset = await _logManager.AppendBatchAsync(tp, batchBytes, cancellationToken);
 

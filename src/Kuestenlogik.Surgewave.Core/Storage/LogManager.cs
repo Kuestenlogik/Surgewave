@@ -124,6 +124,21 @@ public sealed class LogManager : IDisposable
         _compactionTask = Task.Run(() => CompactionWorkerAsync(_shutdownCts.Token));
     }
 
+    /// <summary>The broker's <c>message.max.bytes</c>, asked at every produce as it can change while the broker runs (#303).</summary>
+    public Func<int> MaxMessageBytes { get; init; } = static () => MessageSizeLimit.Default;
+
+    /// <summary>What <paramref name="topic"/> takes for the size of a message: its own bound, or the broker's.</summary>
+    public long MaxMessageBytesOf(TopicMetadata? topic)
+        => topic is null ? MaxMessageBytes() : ConfigParser.GetMaxMessageBytes(topic.Config, MaxMessageBytes());
+
+    /// <summary>Why a record of <paramref name="payloadBytes"/> is too large for <paramref name="topic"/>; null where it is not.</summary>
+    public string? RefusalForSize(string topic, long payloadBytes)
+    {
+        var limit = MaxMessageBytesOf(GetTopicMetadata(topic));
+        var size = MessageSizeLimit.SizeOf(payloadBytes);
+        return size > limit ? MessageSizeLimit.Refusal(topic, size, limit) : null;
+    }
+
     /// <summary>
     /// Hands every topic creation to the cluster from now on (#214): through the controller into the metadata log. A
     /// broker in a cluster sets it at its start; without it, topics are created here.

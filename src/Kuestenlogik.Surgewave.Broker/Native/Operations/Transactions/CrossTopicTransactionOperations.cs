@@ -106,6 +106,7 @@ public sealed class CrossTopicTxnAddWriteOperation : IOperationHandler<CrossTopi
                 CrossTopicWriteRefusal.TransactionNotFound => SurgewaveErrorCode.CrossTopicTxnNotFound,
                 CrossTopicWriteRefusal.TooManyWrites => SurgewaveErrorCode.CrossTopicTxnMaxWritesExceeded,
                 CrossTopicWriteRefusal.RecordWithoutKey => SurgewaveErrorCode.InvalidRecord,
+                CrossTopicWriteRefusal.RecordTooLarge => SurgewaveErrorCode.MessageTooLarge,
                 _ => SurgewaveErrorCode.CrossTopicTxnInvalidState,
             };
             var response = new CrossTopicTxnAddWriteResponsePayload { ErrorCode = (ushort)errorCode, PendingWriteCount = 0 };

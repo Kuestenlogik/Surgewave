@@ -49,6 +49,17 @@ public class ProducerServiceImpl : ProducerService.ProducerServiceBase
                 };
             }
 
+            if (_logManager.RefusalForSize(request.Topic, (request.Record?.Key?.Length ?? 0L) + (request.Record?.Value?.Length ?? 0)) is { } tooLarge)
+            {
+                return new ProduceResponse
+                {
+                    Topic = request.Topic,
+                    Partition = request.Partition,
+                    Offset = -1,
+                    Status = ResponseStatusFactory.Error(ErrorCode.MessageTooLarge, tooLarge)
+                };
+            }
+
             var log = _logManager.GetOrCreateLog(topicPartition);
 
             if (log == null)

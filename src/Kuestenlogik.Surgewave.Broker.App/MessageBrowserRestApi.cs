@@ -111,6 +111,13 @@ public static class MessageBrowserRestApi
     // batch is written here and not by the client, whose batch the Kafka path checks (#323).
     private static IResult? RefusalFor(LogManager logManager, string topic, IReadOnlyList<ProduceMessageRequest> requests)
     {
+        foreach (var request in requests)
+        {
+            var size = (long)Encoding.UTF8.GetByteCount(request.Key ?? "") + Encoding.UTF8.GetByteCount(request.Value ?? "");
+            if (logManager.RefusalForSize(topic, size) is { } tooLarge)
+                return Results.Problem(detail: tooLarge, statusCode: StatusCodes.Status413PayloadTooLarge, title: "Message too large");
+        }
+
         if (!CompactedTopicKeys.AreRequiredBy(logManager.GetTopicMetadata(topic)))
             return null;
 

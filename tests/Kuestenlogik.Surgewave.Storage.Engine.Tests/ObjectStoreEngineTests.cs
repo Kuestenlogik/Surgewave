@@ -319,6 +319,21 @@ public class ObjectStoreEngineTests : IDisposable
         return new WriteBuffer(maxSizeBytes, _provider, "test-topic", 0, baseOffset);
     }
 
+    [Fact]
+    public async Task ABatchLargerThanTheReadIsReturned_FromTheBufferAndFromTheStore()
+    {
+        var large = Kuestenlogik.Surgewave.Testing.TestRecordBatch.Create(recordCount: 500);
+        using var engine = CreateEngine(0);
+        await engine.AppendAsync(large, TestContext.Current.CancellationToken);
+
+        using (var buffered = await engine.ReadAsync(0, 100, TestContext.Current.CancellationToken))
+            Assert.Equal(large, buffered.Data.ToArray());
+
+        await engine.FlushAsync(TestContext.Current.CancellationToken);
+        using var stored = await engine.ReadAsync(0, 100, TestContext.Current.CancellationToken);
+        Assert.Equal(large, stored.Data.ToArray());
+    }
+
     private ObjectStoreEngine CreateEngine(long baseOffset)
     {
         var config = new ObjectStoreConfig
