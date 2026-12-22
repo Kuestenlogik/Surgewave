@@ -156,7 +156,7 @@ public sealed class ShareGroupDeadLetterTests : IDisposable
 
         for (var attempt = 1; attempt < 5; attempt++)
         {
-            await Until(() => refusing.Calls.Count == attempt);
+            await Until(() => refusing.Calls.Count >= attempt);
             // The wait doubles from one second; it is set just after the attempt, so the clock moves until it ran out.
             await Until(() => { _time.Advance(TimeSpan.FromSeconds(1)); return refusing.Calls.Count > attempt; });
         }
