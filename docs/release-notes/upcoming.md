@@ -452,6 +452,19 @@ broker does not have. Their request and response types are gone from `Kuestenlog
 edition without a provider whatever the broker had. The edition goes out by its name, `Community` or `Enterprise`. A
 licence provider is found behind a type of its assembly that cannot be created; such a type hid it before.
 
+### A damaged length in the metadata log is not taken for a torn write (#295)
+
+An entry whose length had changed on the disk and pointed past the end of the file was cut off with every entry behind
+it, as the end of a write the crash tore. Where the entry itself is whole, or the next one stands behind it, the log is
+now refused as it is for any other damage, and left as it is for whoever repairs it. An entry is looked up by its place
+in the log and not by a search from its start.
+
+### The CLI prints into a pipe on Linux's own console
+
+With `TERM=linux`, as on a machine's text console, `surgewave ... | grep` and `surgewave ... > file` got nothing for
+every command that does not write JSON itself: the terminal does not say how wide it is there, and a width of 0 was
+taken at its word. It is 80 columns now.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

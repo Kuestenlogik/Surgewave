@@ -149,6 +149,44 @@ public sealed class RaftLogRecoveryTests : IDisposable
         Assert.Equal(damaged, await File.ReadAllBytesAsync(LogFile, ct));
     }
 
+    /// <summary>
+    /// A length that points past the end of the file looks like a write the crash tore. It is not one where the entry is
+    /// there to its end, or the next one stands behind it: that was flushed, and cutting it off would lose it (#295).
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task ADamagedLengthIsRefused_AndNothingIsCutOff(int entry)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ends = await WriteThreeEntriesAsync();
+        var damaged = await File.ReadAllBytesAsync(LogFile, ct);
+        var start = entry == 1 ? 8 : ends[entry - 2];
+        damaged[start + 1] ^= 0x10;
+        await File.WriteAllBytesAsync(LogFile, damaged, ct);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => NewPersistence().LoadLogAsync(ct));
+
+        Assert.Equal(damaged, await File.ReadAllBytesAsync(LogFile, ct));
+    }
+
+    [Fact]
+    public async Task AWriteOfSeveralEntriesTornInTheFirstIsCutOff()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ends = await WriteThreeEntriesAsync();
+
+        // The end of the second entry and all of the third are missing.
+        await using (var file = new FileStream(LogFile, FileMode.Open, FileAccess.Write))
+        {
+            file.SetLength(ends[1] - 1);
+        }
+
+        Assert.Equal([1L], (await NewPersistence().LoadLogAsync(ct)).Select(e => e.Index));
+        Assert.Equal(ends[0], new FileInfo(LogFile).Length);
+    }
+
     [Fact]
     public async Task ANodeDoesNotWriteBehindALogItRefused()
     {
