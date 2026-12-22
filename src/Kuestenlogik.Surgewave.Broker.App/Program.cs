@@ -1142,7 +1142,8 @@ var lifecycleLoop = new BrokerLifecycleLoop(
     metadataPosition: () => app.Services.GetRequiredService<RaftNode>().LastAppliedIndex,
     offlineLogDirs: () => app.Services.GetRequiredService<LogManager>().OfflineLogDirectoryIds,
     clusterIdentity: clusterIdentity,
-    directoryId: () => app.Services.GetRequiredService<LogManager>().LogDirectory.Id);
+    directoryId: () => app.Services.GetRequiredService<LogManager>().LogDirectory.Id,
+    membership: membershipService);
 #pragma warning restore CA2000
 // The registration this loop makes is this process's own: the startup handshake waits for it (#271).
 clusterController.SetLifecycleIncarnation(lifecycleLoop.IncarnationId, lifecycleLoop.RequestHeartbeat);
