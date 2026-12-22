@@ -22,7 +22,7 @@ public sealed class LicenseApiClient : ILicenseApiClient
         {
             return await _http.GetFromJsonAsync<LicenseStatusModel>("/api/license/status", JsonOptions, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return null;
         }
@@ -35,7 +35,7 @@ public sealed class LicenseApiClient : ILicenseApiClient
             var rows = await _http.GetFromJsonAsync<List<LicensePluginRowModel>>("/api/license/plugins", JsonOptions, cancellationToken).ConfigureAwait(false);
             return (IReadOnlyList<LicensePluginRowModel>?)rows ?? [];
         }
-        catch (Exception)
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return [];
         }
