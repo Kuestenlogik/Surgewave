@@ -1196,6 +1196,12 @@ automatic creation off, or with the append to it failed, the broker logged an er
 consumer that it was in the DLQ. The nack is now answered as a retry, and the next one tries the DLQ again. On a
 cluster that also met a DLQ topic the broker had not heard of from the metadata log yet.
 
+### A move that had just begun could be reported as cancelled
+
+The follower of the partition moves looked at the moves under way and then at its reports. A move
+that began in between had a report and was not among the moves, so it was reported as `Cancelled`
+while it went on, and as such to the plan it belonged to. The reports are read first now.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
