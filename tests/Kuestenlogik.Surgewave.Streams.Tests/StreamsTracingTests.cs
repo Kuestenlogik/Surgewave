@@ -132,7 +132,7 @@ public sealed class StreamsTracingTests : IDisposable
         using var listener = new MeterListener();
         listener.InstrumentPublished = (instrument, meterListener) =>
         {
-            if (instrument.Name == "surgewave_streams_processing_latency_ms")
+            if (instrument.Meter == metrics.Meter && instrument.Name == "surgewave_streams_processing_latency_ms")
                 meterListener.EnableMeasurementEvents(instrument);
         };
         listener.SetMeasurementEventCallback<double>((instrument, measurement, tags, state) =>
