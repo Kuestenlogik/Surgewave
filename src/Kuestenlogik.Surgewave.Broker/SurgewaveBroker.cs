@@ -42,6 +42,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
 
     // Completed when the listener is bound and its connections are accepted, failed with what kept it from binding.
     private readonly TaskCompletionSource _accepting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<Task> _clientTasks = [];
 
     // The sockets of the connections being served, so that a stop that has run out of time can close them: a
@@ -232,6 +233,13 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
     public Task WaitUntilAcceptingAsync(CancellationToken cancellationToken = default) =>
         _accepting.Task.WaitAsync(cancellationToken);
 
+    /// <summary>
+    /// Completes when the listener is bound, whether connections are accepted yet or not (#318): its port is this
+    /// broker's, and a client that connects waits. Fails with what kept the listener from binding.
+    /// </summary>
+    public Task WaitUntilListeningAsync(CancellationToken cancellationToken = default) =>
+        _listening.Task.WaitAsync(cancellationToken);
+
     /// <summary>Binds the listener and accepts connections until the broker stops.</summary>
     public Task StartAsync(CancellationToken cancellationToken = default) =>
         StartAsync(Task.CompletedTask, cancellationToken);
@@ -266,10 +274,12 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         }
         catch (Exception ex)
         {
+            _listening.TrySetException(ex);
             _accepting.TrySetException(ex);
             throw;
         }
 
+        _listening.TrySetResult();
         Log.BrokerStarted(_logger);
 
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdownCts.Token);
