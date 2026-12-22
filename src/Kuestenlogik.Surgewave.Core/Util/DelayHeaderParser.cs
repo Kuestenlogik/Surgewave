@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Core.Storage;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
@@ -57,8 +58,7 @@ public static class DelayHeaderParser
             return null;
 
         // Get base timestamp for relative delay calculation
-        var baseTimestamp = BinaryPrimitives.ReadInt64BigEndian(
-            recordBatch.Slice(KafkaConstants.RecordBatch.BaseTimestampOffset, 8));
+        var baseTimestamp = RecordTimestamps.Of(recordBatch).At(0);
 
         var recordsData = recordBatch[KafkaConstants.RecordBatch.HeaderSize..];
         long? maxDeliverAt = null;
@@ -96,8 +96,7 @@ public static class DelayHeaderParser
         {
             var records = decompressed.AsSpan(0, decompressedLength);
             var recordCount = CompressionCodec.GetRecordCount(recordBatch);
-            var baseTimestamp = BinaryPrimitives.ReadInt64BigEndian(
-                recordBatch.Slice(KafkaConstants.RecordBatch.BaseTimestampOffset, 8));
+            var baseTimestamp = RecordTimestamps.Of(recordBatch).At(0);
 
             long? maxDeliverAt = null;
             var offset = 0;

@@ -36,6 +36,8 @@ Section: `Surgewave`
 | `ShareRenewAcknowledgeEnable` | bool | `true` | Whether a share-group member may renew a record's lock, for a group without its own `share.renew.acknowledge.enable` |
 | `LogRetentionHours` | int | `168` | Retention period (hours) |
 | `LogRetentionBytes` | long | `-1` | Retention size per partition (-1 = unlimited) |
+| `LogMessageTimestampBeforeMaxMs` | long | `9223372036854775807` | How far in the past the timestamp of a record a Kafka client produces may be, for a topic without `message.timestamp.before.max.ms` |
+| `LogMessageTimestampAfterMaxMs` | long | `9223372036854775807` | How far in the future it may be, for a topic without `message.timestamp.after.max.ms`. Kafka's default is one hour since 4.0 |
 | `LogSegmentBytes` | long | `1073741824` | Max segment size (1 GB) |
 | `MaxConnectionsPerIp` | int | `100` | Max concurrent connections per IP |
 | `MaxRequestSize` | int | `1048576` | Max message size (1 MB) |

@@ -42,6 +42,10 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
         "log.retention.bytes",
         "log.segment.bytes",
 
+        // Timestamps of produced records, where the topic has no bound of its own
+        "log.message.timestamp.before.max.ms",
+        "log.message.timestamp.after.max.ms",
+
         // Topic defaults (affect new topics)
         "num.partitions",
         "default.replication.factor",
@@ -210,6 +214,8 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
             "log.retention.hours" => _staticConfig.LogRetentionHours.ToString(),
             "log.retention.ms" => (_staticConfig.LogRetentionHours == -1 ? -1 : _staticConfig.LogRetentionHours * 3600000L).ToString(),
             "log.retention.bytes" => _staticConfig.LogRetentionBytes.ToString(),
+            "log.message.timestamp.before.max.ms" => _staticConfig.LogMessageTimestampBeforeMaxMs.ToString(),
+            "log.message.timestamp.after.max.ms" => _staticConfig.LogMessageTimestampAfterMaxMs.ToString(),
             "num.partitions" => _staticConfig.DefaultNumPartitions.ToString(),
             "default.replication.factor" => _staticConfig.DefaultReplicationFactor.ToString(),
             "auto.create.topics.enable" => _staticConfig.AutoCreateTopics.ToString().ToLowerInvariant(),
@@ -271,6 +277,10 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
             {
                 return $"Config '{name}' must be at least 1";
             }
+            if (lowerName.StartsWith("log.message.timestamp.", StringComparison.Ordinal) && numValue < 0)
+            {
+                return $"Config '{name}' must be at least 0";
+            }
             if (lowerName.EndsWith(".bytes", StringComparison.Ordinal) && numValue < 0 && numValue != -1)
             {
                 return $"Config '{name}' must be non-negative or -1 (unlimited)";
@@ -331,6 +341,14 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
             case "log.segment.bytes":
                 if (long.TryParse(value, out var segBytes))
                     _staticConfig.LogSegmentBytes = segBytes;
+                break;
+            case "log.message.timestamp.before.max.ms":
+                if (long.TryParse(value, out var beforeMax))
+                    _staticConfig.LogMessageTimestampBeforeMaxMs = beforeMax;
+                break;
+            case "log.message.timestamp.after.max.ms":
+                if (long.TryParse(value, out var afterMax))
+                    _staticConfig.LogMessageTimestampAfterMaxMs = afterMax;
                 break;
             case "num.partitions":
                 if (int.TryParse(value, out var numParts))

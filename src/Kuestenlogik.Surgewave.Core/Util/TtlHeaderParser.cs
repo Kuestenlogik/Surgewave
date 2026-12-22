@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Core.Storage;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
@@ -50,8 +51,7 @@ public static class TtlHeaderParser
             return null;
 
         // Get base timestamp for expiry calculation
-        var baseTimestamp = BinaryPrimitives.ReadInt64BigEndian(
-            recordBatch.Slice(KafkaConstants.RecordBatch.BaseTimestampOffset, 8));
+        var baseTimestamp = RecordTimestamps.Of(recordBatch).At(0);
 
         var recordsData = recordBatch[KafkaConstants.RecordBatch.HeaderSize..];
         long? minExpiry = null;
@@ -89,8 +89,7 @@ public static class TtlHeaderParser
         {
             var records = decompressed.AsSpan(0, decompressedLength);
             var recordCount = CompressionCodec.GetRecordCount(recordBatch);
-            var baseTimestamp = BinaryPrimitives.ReadInt64BigEndian(
-                recordBatch.Slice(KafkaConstants.RecordBatch.BaseTimestampOffset, 8));
+            var baseTimestamp = RecordTimestamps.Of(recordBatch).At(0);
 
             long? minExpiry = null;
             var offset = 0;

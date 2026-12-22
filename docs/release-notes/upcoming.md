@@ -174,6 +174,18 @@ partitions are read without crossing a zone. It is not the default; see `docs/cl
 An embedded broker takes its rack from `SurgewaveRuntimeBuilder.WithRack`; `Rack` in a configuration given to
 `ConfigureFrom` was dropped.
 
+### Whose clock stamps a record, and how far off it may be (#328)
+
+`message.timestamp.type=LogAppendTime` has the broker stamp a topic's batches with the time it appends them. The
+config was accepted and had no effect. Every way in is stamped, the native protocol and gRPC as well as Kafka's, and
+every reader reports the stamped time.
+
+`message.timestamp.before.max.ms` and `message.timestamp.after.max.ms` bound the timestamps a Kafka client may
+produce; a record outside is refused with `INVALID_TIMESTAMP`, by its index. The broker defaults are
+`LogMessageTimestampBeforeMaxMs` and `LogMessageTimestampAfterMaxMs`, also as
+`log.message.timestamp.before.max.ms` and `log.message.timestamp.after.max.ms` at runtime. Neither bounds anything
+by default; Kafka's default for the future is one hour since 4.0.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -623,6 +635,12 @@ takes. `uniform`, the name of Kafka's own server-side assignor, is known; it was
 
 A group with `group.protocol=consumer` was only assigned anew when a member joined, left or changed its subscription.
 Partitions added to a topic, or a topic created after the group had subscribed to it, were read by nobody until then.
+
+### A producer is told its own timestamp, not the broker's (#328)
+
+The answer to a Kafka produce request carried the broker's time as the append time for every topic. A client takes
+that for the record's timestamp, so `RecordMetadata` and delivery reports named a time the record does not have. It is
+-1 now, as Kafka's, unless the topic has `LogAppendTime`.
 
 ### <Grouped fix headline> (#issue, #issue)
 

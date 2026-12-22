@@ -222,6 +222,11 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
         return copy;
     }
 
+    // The time the broker stamped the batch with, -1 where the timestamps are the producer's: a client takes any other
+    // value for the record's timestamp. The append stamps the array the batch is in.
+    private static long AppendTimeOf(ReadOnlySpan<byte> appended)
+        => RecordTimestamps.IsAppendTime(appended) ? RecordTimestamps.Of(appended).At(0) : -1;
+
     private static void StampCrc(Span<byte> batch)
     {
         var crc = Crc32C.Compute(batch[RecordBatchValidator.CrcDataOffset..]);
@@ -484,13 +489,16 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                     // a batch that is refused must not have advanced its producer's sequence.
                     if (ProducedBatchValidator.Validate(
                             producerRecords.Span,
-                            compactedTopic: topicMetadata?.CleanupPolicy.HasFlag(CleanupPolicy.Compact) == true) is { } refusal)
+                            compactedTopic: topicMetadata?.CleanupPolicy.HasFlag(CleanupPolicy.Compact) == true,
+                            TimestampRules.Of(topicMetadata?.Config, _config.LogMessageTimestampBeforeMaxMs, _config.LogMessageTimestampAfterMaxMs),
+                            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is { } refusal)
                     {
-                        _metrics?.RecordProduceError(topic, partitionData.Index, ErrorCode.InvalidRecord.ToString());
+                        var refusalError = refusal.IsForTimestamps ? ErrorCode.InvalidTimestamp : ErrorCode.InvalidRecord;
+                        _metrics?.RecordProduceError(topic, partitionData.Index, refusalError.ToString());
                         partitionResponses.Add(new ProduceResponse.PartitionProduceResponse
                         {
                             Index = partitionData.Index,
-                            ErrorCode = ErrorCode.InvalidRecord,
+                            ErrorCode = refusalError,
                             BaseOffset = -1,
                             LogAppendTimeMs = -1,
                             RecordErrors = [.. refusal.RecordErrors.Select(e => (e.RecordIndex, (string?)e.Message))],
@@ -551,7 +559,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                                 Index = partitionData.Index,
                                 ErrorCode = ErrorCode.None,
                                 BaseOffset = check.DuplicateBaseOffset,
-                                LogAppendTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                                LogAppendTimeMs = -1
                             });
                             continue;
                         }
@@ -597,7 +605,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                                 Index = partitionData.Index,
                                 ErrorCode = ErrorCode.None,
                                 BaseOffset = dedupResult.OriginalOffset,
-                                LogAppendTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                                LogAppendTimeMs = -1
                             });
                             continue;
                         }
@@ -625,7 +633,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                                 Index = partitionData.Index,
                                 ErrorCode = ErrorCode.None,
                                 BaseOffset = droppedLog?.NextOffset ?? 0,
-                                LogAppendTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                                LogAppendTimeMs = -1
                             });
                             continue;
                         }
@@ -716,7 +724,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                         Index = partitionData.Index,
                         ErrorCode = ErrorCode.None,
                         BaseOffset = baseOffset,
-                        LogAppendTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                        LogAppendTimeMs = AppendTimeOf(recordsToAppend.Span)
                     });
 
                     // acks=all: the record is in the LEADER's log, which is not what the producer

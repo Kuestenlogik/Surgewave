@@ -1,6 +1,8 @@
 using Kuestenlogik.Surgewave.Coordination.Transactions;
+using Kuestenlogik.Surgewave.Core;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Protocol;
 using Kuestenlogik.Surgewave.Protocol.Kafka;
 using Kuestenlogik.Surgewave.Protocol.Kafka.Handlers;
@@ -29,6 +31,7 @@ public sealed class ProduceRecordValidationTests : IAsyncLifetime
     private const string Compacted = "validated-compacted";
     private const long ProducerId = 7;
 
+    private readonly BrokerConfig _config = new();
     private readonly string _dataDir;
     private readonly LogManager _logManager;
     private readonly OffsetStore _offsetStore;
@@ -40,7 +43,7 @@ public sealed class ProduceRecordValidationTests : IAsyncLifetime
         Directory.CreateDirectory(_dataDir);
         _logManager = new LogManager(_dataDir, new MemoryLogSegmentFactory(), persistTopicsToFile: false);
 
-        var config = new BrokerConfig();
+        var config = _config;
         _offsetStore = OffsetStore.InMemory();
         var transactionCoordinator = new TransactionCoordinator(
             new ProducerStateManager(), _logManager, new TransactionIndex(), _offsetStore,
@@ -70,6 +73,73 @@ public sealed class ProduceRecordValidationTests : IAsyncLifetime
         try { Directory.Delete(_dataDir, recursive: true); } catch { /* best-effort */ }
         return ValueTask.CompletedTask;
     }
+
+    [Fact]
+    public async Task ATimestampOutsideTheBrokersOrTheTopicsBoundIsRefused_WithTheRecord()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        const long hour = 3_600_000;
+        _config.LogMessageTimestampAfterMaxMs = hour;
+        var inTwoHours = TestRecordBatch.Create(2, timestamp: now, timestampDeltaOf: i => i * 2 * hour);
+
+        var refused = await ProduceAsync(Topic, inTwoHours);
+
+        Assert.Equal(ErrorCode.InvalidTimestamp, refused.ErrorCode);
+        Assert.Equal(1, Assert.Single(refused.RecordErrors).Item1);
+        Assert.Equal("One or more records have been rejected due to invalid timestamp", refused.ErrorMessage);
+        Assert.Equal(0, NextOffset(Topic));
+
+        // The topic's own bound goes before the broker's, in both directions.
+        await SetAsync(TimestampRules.AfterMaxConfig, (3 * hour).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await SetAsync(TimestampRules.BeforeMaxConfig, hour.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(ErrorCode.None, (await ProduceAsync(Topic, inTwoHours)).ErrorCode);
+        Assert.Equal(ErrorCode.InvalidTimestamp, (await ProduceAsync(Topic, TestRecordBatch.Create(timestamp: now - (2 * hour)))).ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(KafkaConstants.Compression.None)]
+    [InlineData(KafkaConstants.Compression.Zstd)]
+    public async Task ATopicWithLogAppendTimeHasItsBatchesStamped(int compression)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SetAsync(TimestampRules.BeforeMaxConfig, "1000");
+        await SetAsync(TimestampRules.TypeConfig, "LogAppendTime");
+        var before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        // Too old for the bound, which does not apply: the producer's timestamps are not kept.
+        var partition = await ProduceAsync(Topic, TestRecordBatch.Create(3, compression: compression, timestampDeltaOf: i => i * 100));
+
+        Assert.Equal(ErrorCode.None, partition.ErrorCode);
+        Assert.InRange(partition.LogAppendTimeMs, before, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var log = _logManager.GetLog(new TopicPartition { Topic = Topic, Partition = 0 })!;
+        var stored = Assert.Single(await log.ReadBatchesAsync(0, cancellationToken: ct));
+        Assert.True(RecordBatchValidator.ValidateCrc(stored, out _, out _));
+        Assert.True(RecordTimestamps.IsAppendTime(stored));
+        var records = new RecordBatchSerializer(NullLogger<RecordBatchSerializer>.Instance).ParseRecordBatch(stored);
+        Assert.Equal(3, records.Count);
+        Assert.All(records, r => Assert.Equal(partition.LogAppendTimeMs, r.Timestamp));
+        Assert.All(RecordBatchBrowser.Parse(stored).Records, r => Assert.Equal(partition.LogAppendTimeMs, r.TimestampMs));
+        Assert.Equal(0, log.FindOffsetByTimestamp(before));
+
+        // Back to the producer's time, for what is appended from now on.
+        await SetAsync(TimestampRules.TypeConfig, "CreateTime");
+        await SetAsync(TimestampRules.BeforeMaxConfig, "");
+        Assert.Equal(-1, (await ProduceAsync(Topic, TestRecordBatch.Create())).LogAppendTimeMs);
+    }
+
+    [Fact]
+    public async Task ACorruptBatchIsRefusedWhereItWouldBeStampedToo()
+    {
+        await SetAsync(TimestampRules.TypeConfig, "LogAppendTime");
+        var batch = TestRecordBatch.Create();
+        batch[KafkaConstants.RecordBatch.CrcOffset] ^= 0xFF;
+
+        Assert.Equal(ErrorCode.CorruptMessage, (await ProduceAsync(Topic, batch)).ErrorCode);
+    }
+
+    private async Task SetAsync(string config, string value)
+        => Assert.True(await _logManager.UpdateTopicConfigAsync(
+            Topic, new Dictionary<string, string> { [config] = value }, cancellationToken: TestContext.Current.CancellationToken));
 
     [Fact]
     public async Task ABatchAsAProducerWritesItIsAppended()
