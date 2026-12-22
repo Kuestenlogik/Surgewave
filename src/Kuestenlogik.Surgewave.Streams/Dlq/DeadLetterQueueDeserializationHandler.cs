@@ -41,7 +41,7 @@ public sealed class DeadLetterQueueDeserializationHandler : IDeserializationExce
         };
 
         var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(record);
-        _producer.Produce(new ProducerRecord(dlqTopic, partition, rawKey ?? [], jsonBytes, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        _producer.Send(new OutputRecord(dlqTopic, null, rawKey ?? [], jsonBytes));
         _metrics.RecordDlqMessage();
 
         return DeserializationHandlerResponse.Continue;

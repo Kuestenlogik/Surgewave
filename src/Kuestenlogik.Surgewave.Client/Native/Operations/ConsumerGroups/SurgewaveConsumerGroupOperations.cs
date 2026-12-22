@@ -1,4 +1,5 @@
 using Kuestenlogik.Surgewave.Client.Native.Commands;
+using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Client.Native.Commands.ConsumerGroups;
 
 namespace Kuestenlogik.Surgewave.Client.Native.Operations.ConsumerGroups;
@@ -105,6 +106,28 @@ public sealed class SurgewaveConsumerGroupOperations
         int partition,
         CancellationToken cancellationToken = default)
         => _executor.ExecuteAsync(new FetchOffsetCommand(groupId, topic, partition), cancellationToken);
+
+    /// <summary>
+    /// Fetches the committed offset as <see cref="FetchOffsetAsync"/> does, once no transaction holds another one for
+    /// the partition that is neither committed nor aborted yet. Whoever takes a partition over from an instance that
+    /// commits its offsets in transactions would otherwise process again what that one has just committed.
+    /// </summary>
+    internal async Task<long> FetchStableOffsetAsync(
+        string groupId, string topic, int partition, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            try
+            {
+                return await _executor.ExecuteAsync(
+                    new FetchOffsetCommand(groupId, topic, partition, requireStable: true), cancellationToken).ConfigureAwait(false);
+            }
+            catch (SurgewaveProtocolException ex) when (ex.ErrorCode == SurgewaveErrorCode.ConcurrentTransactions)
+            {
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
 
     /// <summary>
     /// Get lag information for a consumer group.

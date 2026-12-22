@@ -74,6 +74,13 @@ public sealed class SurgewaveTransactionOperations
         CancellationToken cancellationToken = default)
         => _executor.ExecuteAsync(new TxnOffsetCommitCommand(transactionalId, groupId, producerId, producerEpoch, topics), cancellationToken);
 
+    internal Task<Dictionary<string, List<PartitionTxnResult>>> TxnOffsetCommitAsync(
+        string transactionalId, string groupId, long producerId, short producerEpoch,
+        Dictionary<string, List<Protocol.Native.Payloads.Transactions.TxnOffsetCommitPartition>> topics,
+        string? memberId, int generation, CancellationToken cancellationToken)
+        => _executor.ExecuteAsync(
+            new TxnOffsetCommitCommand(transactionalId, groupId, producerId, producerEpoch, topics, memberId, generation), cancellationToken);
+
     /// <summary>
     /// List all active transactions (for admin/CLI use).
     /// </summary>
