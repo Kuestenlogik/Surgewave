@@ -44,6 +44,12 @@ public enum VoterChangeKind : byte
 
     /// <summary>A voter's endpoints change.</summary>
     Update = 3,
+
+    /// <summary>
+    /// A node names its own directory and replication endpoint, for the case that it is a voter and its entry says
+    /// something else (#356). It does not have to know its entry: the leader holds the two against each other.
+    /// </summary>
+    Own = 4,
 }
 
 /// <summary>
@@ -228,6 +234,7 @@ public sealed partial class RaftNode
             VoterChangeKind.Add => AddVoterAsync(change.NodeId, change.DirectoryId, change.Listeners, change.Timeout, ct, change.AwaitCommit),
             VoterChangeKind.Remove => RemoveVoterAsync(change.NodeId, change.Timeout, ct, change.DirectoryId),
             VoterChangeKind.Update => UpdateVoterAsync(change.NodeId, change.DirectoryId, change.Listeners, change.Timeout, ct),
+            VoterChangeKind.Own => KeepVoterAsync(change.NodeId, change.DirectoryId, change.Listeners, change.Timeout, ct),
             _ => Task.FromResult(Refused(VoterChangeOutcome.Invalid, $"A change of kind {(byte)change.Kind} is not known.")),
         };
     }
@@ -304,6 +311,47 @@ public sealed partial class RaftNode
                     }), default),
             catchUp: null, timeout, ct);
     }
+
+    /// <summary>
+    /// Makes the entry of <paramref name="nodeId"/> in the voter set say what the node says of itself (#356). Nothing
+    /// is written where the entry says it already, where the node does not vote, and where the log names no voters.
+    /// </summary>
+    /// <returns>
+    /// <see cref="VoterChangeOutcome.Done"/> with a message where there was nothing to write;
+    /// <see cref="VoterChangeOutcome.VoterNotFound"/> where the voter has another directory.
+    /// </returns>
+    public Task<VoterChangeResult> KeepVoterAsync(
+        int nodeId, Guid directoryId, IReadOnlyList<RaftListener> listeners, TimeSpan timeout, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(listeners);
+        if (listeners.FirstOrDefault(l => l.Name == OwnVoterEntry.ReplicationListener) is not { } own)
+            return Task.FromResult(Refused(VoterChangeOutcome.Invalid, $"Node {nodeId} named no replication endpoint."));
+
+        return ChangeVotersAsync(
+            current =>
+            {
+                // The voters of the configuration stay those of the configuration: an entry for one of them would
+                // make a voter set of the log out of a list every node reads for itself.
+                var (state, update) = OwnVoterEntry.Hold(_logVoters, nodeId, directoryId, own.Host, own.Port);
+                return state switch
+                {
+                    OwnVoterEntryState.None => (null, NothingToChange($"The voter set of the log does not name node {nodeId}.")),
+                    OwnVoterEntryState.Current => (null, NothingToChange($"The entry of node {nodeId} is as it says.")),
+                    OwnVoterEntryState.OtherDirectory =>
+                        (null, Refused(VoterChangeOutcome.VoterNotFound, $"Node {nodeId} with directory {directoryId} is no voter.")),
+                    _ => (current.UpdateVoter(new RaftVoter
+                    {
+                        NodeId = nodeId,
+                        DirectoryId = update!.DirectoryId,
+                        Listeners = [.. update.Listeners],
+                    }), default),
+                };
+            },
+            catchUp: null, timeout, ct);
+    }
+
+    private VoterChangeResult NothingToChange(string message)
+        => new(VoterChangeOutcome.Done, message, _leaderId ?? -1, _currentTerm);
 
     private async Task<VoterChangeResult> ChangeVotersAsync(
         Func<RaftConfiguration, (RaftConfiguration? Changed, VoterChangeResult Refusal)> change,

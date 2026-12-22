@@ -44,16 +44,84 @@ public sealed class RaftTransportConnectionTests : IAsyncDisposable
         Assert.False(_connections.Made[1].Disposed);
     }
 
+    [Fact]
+    public async Task AVoterIsDialledWhereTheVoterSetNamesIt()
+    {
+        // #356. The peer registered at localhost:10092, and its entry says node-2:9002.
+        var ct = TestContext.Current.CancellationToken;
+        _transport.UseVoters(() => VotersOf(Voter(Peer, "node-2", 9002)));
+
+        Assert.True(await _transport.IsPeerReachableAsync(Peer, ct));
+
+        Assert.Equal([("node-2", 9002)], _connections.Dialled);
+    }
+
+    [Fact]
+    public async Task AVoterThatIsNotAtItsEntryIsDialledWhereItRegistered()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _transport.UseVoters(() => VotersOf(Voter(Peer, "node-2", 9002)));
+        _connections.Refused.Add(("node-2", 9002));
+
+        Assert.True(await _transport.IsPeerReachableAsync(Peer, ct));
+
+        // And there first when the connection is lost: it is where the peer answered.
+        _connections.Made.Single().IsConnected = false;
+        Assert.True(await _transport.IsPeerReachableAsync(Peer, ct));
+        Assert.Equal([("node-2", 9002), ("localhost", 10092), ("localhost", 10092)], _connections.Dialled);
+    }
+
+    [Fact]
+    public async Task AVoterWithoutAnEndpointInItsEntryIsDialledWhereItRegistered()
+    {
+        // The voters of the configuration, as the first change writes them.
+        var ct = TestContext.Current.CancellationToken;
+        _transport.UseVoters(() => VotersOf(new RaftVoter { NodeId = Peer, DirectoryId = Guid.Empty, Listeners = [] }));
+
+        Assert.True(await _transport.IsPeerReachableAsync(Peer, ct));
+
+        Assert.Equal([("localhost", 10092)], _connections.Dialled);
+    }
+
+    [Fact]
+    public async Task AVoterTheClusterHasNoBrokerForIsAPeerByItsEntry()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _transport.UseVoters(() => VotersOf(
+            Voter(1, "node-1", 9001), Voter(7, "node-7", 9007), new RaftVoter { NodeId = 8, DirectoryId = Guid.Empty, Listeners = [] }));
+
+        // Not this node itself, nor a voter there is no endpoint for.
+        Assert.Equal([Peer, 7], _transport.GetPeerIds().Order());
+        Assert.True(await _transport.IsPeerReachableAsync(7, ct));
+        Assert.Equal([("node-7", 9007)], _connections.Dialled);
+    }
+
     public ValueTask DisposeAsync() => _transport.DisposeAsync();
+
+    private static RaftVoter Voter(int id, string host, ushort port) => new()
+    {
+        NodeId = id,
+        DirectoryId = Guid.Empty,
+        Listeners = [new RaftListener { Name = "REPLICATION", Host = host, Port = port }],
+    };
+
+    private static RaftConfiguration VotersOf(params RaftVoter[] voters) => new() { Voters = [.. voters], ConfigurationSequence = 1 };
 
     private sealed class Connections : IPeerTransport
     {
         public List<Connection> Made { get; } = [];
 
+        public List<(string Host, int Port)> Dialled { get; } = [];
+
+        public HashSet<(string Host, int Port)> Refused { get; } = [];
+
         public string Name => "test";
 
         public ValueTask<IPeerConnection> ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
         {
+            Dialled.Add((host, port));
+            if (Refused.Contains((host, port)))
+                throw new IOException("refused");
             var connection = new Connection();
             Made.Add(connection);
             return ValueTask.FromResult<IPeerConnection>(connection);

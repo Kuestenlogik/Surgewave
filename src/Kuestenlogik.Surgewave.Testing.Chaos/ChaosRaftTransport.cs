@@ -87,6 +87,8 @@ public sealed class ChaosRaftTransport : IRaftTransport
     }
 
     /// <inheritdoc />
+    public void UseVoters(Func<RaftConfiguration?> votersOfLog) => _inner.UseVoters(votersOfLog);
+
     public async Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct)
     {
         ThrowIfCrashed();

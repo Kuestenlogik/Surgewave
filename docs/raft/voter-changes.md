@@ -132,18 +132,21 @@ the client id of a Kafka request, the node, and how it ended (`outcome`: `Done`,
   new directory id with every start. The voter set a description goes by is the leader's, which comes with the
   leader's answer: a broker that is asked may hold the entry of a change a moment after the leader has committed
   it, and named a voter that had just been added without its directory and endpoints.
-- **Endpoints.** The log is replicated over the replication endpoint a broker registered with, not over the
-  listeners of the voter set: a broker registers by calling the controller, so a voter that moved is reached before
-  its entry says where, where a leader that dialled the entry would not reach it to hear of the move. The entry is
-  kept true by the voter itself. When a broker has caught up with the metadata log after a start, it holds its entry
-  against the directory and the replication endpoint it runs with, and asks the leader for an update
-  (`UpdateRaftVoter`) where the entry lacks the directory or names another endpoint — as the voters of the
-  configuration do, which the first change writes into the log with neither. The other listeners of the entry are
-  kept. An update that found no leader or ran out of time is asked for again when the leadership has changed. A
-  node whose entry names another directory than the one it runs with says nothing and logs a warning: an update
-  under another directory is refused with `VOTER_NOT_FOUND`, as a removal is, so that a node that starts under the
-  id of a voter cannot take its vote. That is the broker with memory storage as well, whose directory is new with
-  every start: remove and add it to give its entry the new one.
+- **Endpoints.** The log is replicated to a voter at the `REPLICATION` listener of its entry in the voter set, and
+  at the endpoint its broker registered with where the entry names none — a voter of the configuration, an observer —
+  or is not answered at. The two differ while a voter has moved and its entry does not say so yet. A request names
+  the node it is for, and a node that gets one for another leaves it unanswered: an endpoint may have passed to
+  another node since it was written down.
+  The entry is kept true by the voter itself. As soon as a broker knows a leader after a start, before it has caught
+  up with the metadata log, it tells the leader the directory and the replication endpoint it runs with; the leader
+  holds them against the entry and writes a new one (`UpdateRaftVoter`) where the entry lacks the directory or names
+  another endpoint — as the voters of the configuration do, which the first change writes into the log with neither.
+  Where the entry says it already, where the node does not vote, and while the log names no voters, nothing is
+  written. The other listeners of the entry are kept. A broker that no leader took it from says it again when the
+  leadership has changed or after a pause of up to 30 s. An entry that names another directory than the node's stays
+  as it is, and the node logs a warning: an update under another directory is refused with `VOTER_NOT_FOUND`, as a
+  removal is, so that a node that starts under the id of a voter cannot take its vote. That is the broker with memory
+  storage as well, whose directory is new with every start: remove and add it to give its entry the new one.
 - **The log's format.** The voter set is Surgewave's own entry, not Kafka's `VotersRecord`, and the log is pushed to
   the nodes, not fetched by them. A Kafka controller cannot join this quorum; that is the mixed cluster of #339.
 - **`kraft.version`.** There is no feature level to raise before voters can be changed.
@@ -164,9 +167,13 @@ same settings: the broker's log says both times that the voters are the four. Bo
 from the brokers' `meta.properties`: the description names every node with its own, a node added with none named
 has its own in the voter set, and a removal that names another is refused.
 
-`OwnVoterEntryTests` holds what a voter makes of its entry, `RaftVoterChangeTests` that an update is held against
+`OwnVoterEntryTests` holds what is made of a voter's entry, `RaftVoterChangeTests` that an update is held against
 the voter's directory, and the third test of `QuorumOverRestAndCliTests` restarts a voter of the configuration after
 a change: its log says that it told the leader its directory and endpoint, and the description names it with both.
+Its fourth test restarts a voter on another replication port while the settings and the voter set name the old one,
+and then restarts the leader with the third voter down, which is ready only once it has reached the voter that moved.
+`RaftTransportConnectionTests` holds which endpoint is dialled, and `RaftRequestBeforeStartTests` that a node leaves
+a request for another node unanswered.
 
 `QuorumAccessTests` holds the rights: what describing and changing take, that Kafka's requests and the gRPC API are
 refused alike without them, before the leader is asked, and what the audit log is handed for a change that was

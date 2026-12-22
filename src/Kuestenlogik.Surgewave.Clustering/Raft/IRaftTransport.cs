@@ -32,6 +32,13 @@ public interface IRaftTransport
     /// Used during startup to wait for peers before enabling elections.
     /// </summary>
     Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct);
+
+    /// <summary>
+    /// Told once, by the node that sends over this transport, where the voter set of its log is read (#356): it names
+    /// the endpoints of the voters. A transport that reaches its peers another way leaves it.
+    /// </summary>
+    /// <param name="votersOfLog">Gives the newest voter set of the log; null while the log names none.</param>
+    void UseVoters(Func<RaftConfiguration?> votersOfLog) { }
 }
 
 /// <summary>
