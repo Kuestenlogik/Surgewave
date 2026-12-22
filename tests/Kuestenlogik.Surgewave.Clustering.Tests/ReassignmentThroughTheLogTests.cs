@@ -1,5 +1,6 @@
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.Raft;
+using Kuestenlogik.Surgewave.Clustering.Reassignment;
 using Kuestenlogik.Surgewave.Clustering.Replication;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
@@ -110,6 +111,48 @@ public sealed class ReassignmentThroughTheLogTests : IAsyncLifetime
         Assert.Equal(8, state.LeaderBrokerId);
         Assert.Empty(_moves.GetActiveReassignments());
         Assert.Equal(ReassignmentStatus.Completed, await EndOfTheMoveAsync(ct));
+    }
+
+    [Fact]
+    public async Task APlanIsOverWithItsLastMove_AndSaysSoWhenOneWasRefused()
+    {
+        // The monitor looks at the progress every hour: what ends the plan is the end of its moves (#332).
+        var ct = TestContext.Current.CancellationToken;
+        await TakeOfficeAsync(ct);
+        GivenThePartition(replicas: [Self, 7], isr: [Self, 7]);
+        await _moves.StartAsync(ct);
+        await using var executor = new ReassignmentExecutor(
+            NullLogger<ReassignmentExecutor>.Instance, _state, _moves, new ReassignmentPlanner(),
+            new ReassignmentConfig { ProgressCheckInterval = TimeSpan.FromHours(1) });
+        await executor.StartAsync(ct);
+        var plan = new OnlineReassignmentPlan
+        {
+            Assignments =
+            [
+                new() { Topic = Topic, Partition = 0, CurrentReplicas = [Self, 7], TargetReplicas = [8, 7] },
+                new() { Topic = Topic, Partition = 99, CurrentReplicas = [Self], TargetReplicas = [8] },
+            ],
+        };
+
+        await executor.ExecuteAsync(plan, ct);
+        await UntilAsync(() => plan.Assignments[1].Status == ReassignmentStatus.Failed, ct);
+        Assert.Equal(ReassignmentPlanStatus.Executing, plan.Status);
+
+        _state.AddToIsr(Tp, 8);
+        await UntilAsync(() => plan.Status != ReassignmentPlanStatus.Executing, ct);
+
+        Assert.Equal(ReassignmentPlanStatus.Failed, plan.Status);
+        Assert.Equal(ReassignmentStatus.Completed, plan.Assignments[0].Status);
+        Assert.Equal(ReassignmentStatus.Failed, plan.Assignments[1].Status);
+    }
+
+    // A plan's own report has no signal.
+    private static async Task UntilAsync(Func<bool> reached, CancellationToken ct)
+    {
+        using var bound = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        bound.CancelAfter(Bound);
+        while (!reached())
+            await Task.Delay(10, bound.Token);
     }
 
     [Fact]

@@ -20,6 +20,14 @@ public sealed partial class GeoReplicaFetcher : IAsyncDisposable
     private readonly ConcurrentDictionary<TopicPartition, long> _fetchPositions = new();
     private readonly ConcurrentDictionary<TopicPartition, long> _replicationLag = new();
 
+    private readonly Kuestenlogik.Surgewave.Core.Util.ChangeSignal _lagChanged = new();
+
+    /// <summary>
+    /// Completes at the next fetch that says how far behind a partition is, and when partitions are taken off this
+    /// fetcher. Take it before looking at the lag, then await it.
+    /// </summary>
+    public Task LagChanged => _lagChanged.Next;
+
     private CancellationTokenSource? _cts;
     private Task[]? _fetchTasks;
 
@@ -68,6 +76,8 @@ public sealed partial class GeoReplicaFetcher : IAsyncDisposable
             _fetchPositions.TryRemove(tp, out _);
             _replicationLag.TryRemove(tp, out _);
         }
+
+        _lagChanged.Notify();
     }
 
     /// <summary>
@@ -163,6 +173,7 @@ public sealed partial class GeoReplicaFetcher : IAsyncDisposable
         {
             // Update lag even when no data
             _replicationLag[tp] = Math.Max(0, result.HighWatermark - fetchOffset);
+            _lagChanged.Notify();
             return;
         }
 
@@ -203,6 +214,7 @@ public sealed partial class GeoReplicaFetcher : IAsyncDisposable
         // Update lag
         var lag = Math.Max(0, result.HighWatermark - newOffset);
         _replicationLag[tp] = lag;
+        _lagChanged.Notify();
 
         // Update link timestamp
         _link.LastFetchTimestamp = DateTimeOffset.UtcNow;

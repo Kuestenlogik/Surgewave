@@ -80,6 +80,8 @@ public sealed partial class MirrorTopicManager
         {
             if (ct.IsCancellationRequested) return false;
 
+            // Taken before the look, so a fetch during it is not missed.
+            var lagChanged = fetcher?.LagChanged;
             var totalLag = 0L;
             if (fetcher != null)
             {
@@ -89,11 +91,22 @@ public sealed partial class MirrorTopicManager
                 }
             }
 
-            if (totalLag == 0)
+            if (totalLag == 0 || lagChanged is null)
                 break;
 
             LogWaitingForZeroLag(topic, totalLag);
-            await Task.Delay(500, ct);
+            var left = deadline - DateTimeOffset.UtcNow;
+            if (left <= TimeSpan.Zero)
+                break;
+
+            try
+            {
+                await lagChanged.WaitAsync(left, ct);
+            }
+            catch (TimeoutException)
+            {
+                break;
+            }
         }
 
         // Stop fetcher for this topic

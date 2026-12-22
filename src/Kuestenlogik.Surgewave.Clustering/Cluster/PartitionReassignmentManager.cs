@@ -24,6 +24,14 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
     private readonly LogManager _logManager;
 
     private readonly ConcurrentDictionary<TopicPartition, PartitionReassignmentState> _reassignments = new();
+    private readonly Kuestenlogik.Surgewave.Core.Util.ChangeSignal _movesEnded = new();
+
+    /// <summary>
+    /// Completes when the next move this broker follows is over: at its target, refused or taken back (#332). Take it
+    /// before looking at the reports, then await it.
+    /// </summary>
+    public Task MovesEnded => _movesEnded.Next;
+
     private CancellationTokenSource? _cts;
     private int _disposed;
     private Task? _monitorTask;
@@ -314,12 +322,14 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
     private static bool IsOver(PartitionReassignmentState report)
         => report.Status is ReassignmentStatus.Completed or ReassignmentStatus.Failed or ReassignmentStatus.Cancelled;
 
-    private static void End(PartitionReassignmentState report, ReassignmentStatus how)
+    private void End(PartitionReassignmentState report, ReassignmentStatus how)
     {
         report.Status = how;
         report.CompletedAt = DateTimeOffset.UtcNow;
         if (how == ReassignmentStatus.Completed)
             report.BytesReplicated = report.TotalBytes;
+
+        _movesEnded.Notify();
     }
 
     // The report of a move under way, brought up to date.
