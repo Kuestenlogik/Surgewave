@@ -143,7 +143,7 @@ public class EndToEndTests
         await adminClient.CreateTopicsAsync([
             new TopicSpecification { Name = topic, NumPartitions = 3, ReplicationFactor = 1 }
         ]);
-        await TestWaitHelpers.WaitForTopicAsync(adminClient, topic, expectedPartitionCount: 3, ct: cts.Token, output: _output);
+        await BrokerFixture.Broker.WaitForTopicAsync(topic, TimeSpan.FromSeconds(30), partitions: 3, ct: cts.Token);
 
         // Produce some messages
         await ProduceMessages(topic, count: 30);
@@ -182,7 +182,7 @@ public class EndToEndTests
         await adminClient.CreateTopicsAsync([
             new TopicSpecification { Name = topic, NumPartitions = 2, ReplicationFactor = 1 }
         ]);
-        await TestWaitHelpers.WaitForTopicAsync(adminClient, topic, expectedPartitionCount: 2, ct: cts.Token, output: _output);
+        await BrokerFixture.Broker.WaitForTopicAsync(topic, TimeSpan.FromSeconds(30), partitions: 2, ct: cts.Token);
 
         await ProduceMessages(topic, count: 20);
 
@@ -244,7 +244,7 @@ public class EndToEndTests
         await adminClient.CreateTopicsAsync([
             new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 1 }
         ]);
-        var topicExists = await TestWaitHelpers.WaitForTopicAsync(adminClient, topic, ct: cts.Token, output: _output);
+        var topicExists = await BrokerFixture.Broker.WaitForTopicAsync(topic, TimeSpan.FromSeconds(30), ct: cts.Token);
         Assert.True(topicExists, "Topic should exist after creation");
         _output.WriteLine($"Topic '{topic}' created");
 
@@ -270,7 +270,7 @@ public class EndToEndTests
 
         // Delete topic
         await adminClient.DeleteTopicsAsync([topic]);
-        var deleted = await TestWaitHelpers.WaitForTopicDeletedAsync(adminClient, topic, ct: cts.Token, output: _output);
+        var deleted = await BrokerFixture.Broker.WaitForTopicGoneAsync(topic, TimeSpan.FromSeconds(30), cts.Token);
         Assert.True(deleted, "Topic should be deleted");
         _output.WriteLine($"Topic '{topic}' deleted — lifecycle complete");
     }
@@ -290,7 +290,7 @@ public class EndToEndTests
             new TopicSpecification { Name = topic, NumPartitions = numPartitions, ReplicationFactor = 1 }
         ]);
 
-        await TestWaitHelpers.WaitForTopicAsync(adminClient, topic, expectedPartitionCount: numPartitions, ct: cts.Token, output: _output);
+        await BrokerFixture.Broker.WaitForTopicAsync(topic, TimeSpan.FromSeconds(30), partitions: numPartitions, ct: cts.Token);
 
         var metadata = adminClient.GetMetadata(topic, TimeSpan.FromSeconds(10));
         Assert.Single(metadata.Topics);
@@ -533,9 +533,8 @@ public class EndToEndTests
         Assert.Equal(firstBatchSize, firstBatch.Count);
         _output.WriteLine("First batch consumed and committed");
 
-        // Wait for session to expire so the group is clean
-        using var admin = BuildAdminClient();
-        await TestWaitHelpers.WaitForConsumerGroupMemberCountAsync(admin, groupId, 0, ct: cts.Token, output: _output);
+        // The group is empty once the consumer has left it
+        await BrokerFixture.Broker.WaitForGroupMembersAsync(groupId, 0, TimeSpan.FromSeconds(30), cts.Token);
 
         // Second consumer: should resume from committed position
         List<ConsumeResult<string, string>> secondBatch;
@@ -719,9 +718,9 @@ public class EndToEndTests
             consumer.CloseWithinBound();
         }
 
-        // Wait for session to expire
+        // The group is empty once the consumer has left it
         using var admin = BuildAdminClient();
-        await TestWaitHelpers.WaitForConsumerGroupMemberCountAsync(admin, groupId, 0, ct: cts.Token, output: _output);
+        await BrokerFixture.Broker.WaitForGroupMembersAsync(groupId, 0, TimeSpan.FromSeconds(30), cts.Token);
 
         // Query offsets for the group to calculate lag
         var topicPartitionOffsets = await admin.ListConsumerGroupOffsetsAsync(

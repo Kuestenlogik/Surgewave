@@ -61,7 +61,7 @@ public class CreatePartitionsTests
         });
 
         // Wait for partition count to update
-        var updated = await TestWaitHelpers.WaitForTopicAsync(adminClient, topicName, expectedPartitionCount: 5, ct: cts.Token, output: _output);
+        var updated = await BrokerFixture.Broker.WaitForTopicAsync(topicName, TimeSpan.FromSeconds(30), partitions: 5, ct: cts.Token);
         Assert.True(updated, "Partition count should update within timeout");
 
         // Assert - verify partition count increased
@@ -98,8 +98,8 @@ public class CreatePartitionsTests
         });
 
         // Wait for partition counts to update
-        var updated1 = await TestWaitHelpers.WaitForTopicAsync(adminClient, topicName1, expectedPartitionCount: 3, ct: cts.Token, output: _output);
-        var updated2 = await TestWaitHelpers.WaitForTopicAsync(adminClient, topicName2, expectedPartitionCount: 4, ct: cts.Token, output: _output);
+        var updated1 = await BrokerFixture.Broker.WaitForTopicAsync(topicName1, TimeSpan.FromSeconds(30), partitions: 3, ct: cts.Token);
+        var updated2 = await BrokerFixture.Broker.WaitForTopicAsync(topicName2, TimeSpan.FromSeconds(30), partitions: 4, ct: cts.Token);
         Assert.True(updated1 && updated2, "Both topics should update partition counts");
 
         // Assert
@@ -248,7 +248,7 @@ public class CreatePartitionsTests
         });
 
         // Wait for partition count to update
-        var updated = await TestWaitHelpers.WaitForTopicAsync(adminClient, topicName, expectedPartitionCount: 3, ct: cts.Token, output: _output);
+        var updated = await BrokerFixture.Broker.WaitForTopicAsync(topicName, TimeSpan.FromSeconds(30), partitions: 3, ct: cts.Token);
         Assert.True(updated, "Partition count should update within timeout");
 
         // Act - produce messages to all partitions including new ones
@@ -336,7 +336,7 @@ public class CreatePartitionsTests
         });
 
         // Wait for partition count to update
-        var partitionsUpdated = await TestWaitHelpers.WaitForTopicAsync(adminClient, topicName, expectedPartitionCount: 3, ct: cts.Token, output: _output);
+        var partitionsUpdated = await BrokerFixture.Broker.WaitForTopicAsync(topicName, TimeSpan.FromSeconds(30), partitions: 3, ct: cts.Token);
         Assert.True(partitionsUpdated, "Partition count should update within timeout");
 
         // Act - consume messages from partition 0

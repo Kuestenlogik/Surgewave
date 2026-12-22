@@ -30,6 +30,13 @@ public sealed partial class ConsumerGroupCoordinator(
 {
     private readonly Dictionary<string, ConsumerGroupState> _consumerGroups = [];
     private readonly Lock _groupLock = new();
+    private readonly Kuestenlogik.Surgewave.Core.Util.ChangeSignal _groupsChanged = new();
+
+    /// <summary>
+    /// Completes at the next change of a group on the classic protocol: a member that joined or left, a step of its
+    /// rebalance, a group that is gone (#330). Take it before looking, then await it.
+    /// </summary>
+    public Task GroupsChanged => _groupsChanged.Next;
 
     // Every offset and the generation a group reached live in __consumer_offsets (#205); without a store, in memory.
     private readonly OffsetStore _offsets = offsetStore ?? OffsetStore.InMemory();
@@ -404,7 +411,8 @@ public sealed partial class ConsumerGroupCoordinator(
                     results.Add(new DeleteGroupResult(groupId, ConsumerGroupErrorStatus.NonEmptyGroup));
                     continue;
                 }
-                _consumerGroups.Remove(groupId);
+                if (_consumerGroups.Remove(groupId))
+                    _groupsChanged.Notify();
             }
 
             // The state of a KIP-848 or streams group goes first: one with members keeps its offsets too.
@@ -576,7 +584,19 @@ internal sealed class ConsumerGroupState
     public Dictionary<string, GroupMember> Members { get; } = new();
 
     // The rebalance cycle (#216): where the group is, who leads, and who is waiting for the next step.
-    public ClassicGroupPhase Phase { get; set; } = ClassicGroupPhase.Empty;
+    public ClassicGroupPhase Phase
+    {
+        get;
+        set
+        {
+            field = value;
+            Changed.Notify();
+        }
+    } = ClassicGroupPhase.Empty;
+
+    /// <summary>The coordinator's signal: told when this group's phase or members change.</summary>
+    public required Kuestenlogik.Surgewave.Core.Util.ChangeSignal Changed { get; init; }
+
     public string? LeaderId { get; set; }
     public Dictionary<string, TaskCompletionSource<JoinGroupResult>> PendingJoins { get; } = new();
     public Dictionary<string, TaskCompletionSource<SyncGroupResult>> PendingSyncs { get; } = new();

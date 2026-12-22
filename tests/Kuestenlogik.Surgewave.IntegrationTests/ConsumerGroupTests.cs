@@ -330,9 +330,7 @@ public class ConsumerGroupTests
         _output.WriteLine($"First consumer received {firstBatch.Count} messages and committed");
 
         // Wait for consumer group to be empty (stale member cleaned up)
-        var adminConfig = new AdminClientConfig { BootstrapServers = BrokerFixture.BootstrapServers };
-        using var adminClient = new AdminClientBuilder(adminConfig).Build();
-        var groupEmpty = await TestWaitHelpers.WaitForConsumerGroupMemberCountAsync(adminClient, groupId, expectedMemberCount: 0, ct: cts.Token, output: _output);
+        var groupEmpty = await BrokerFixture.Broker.WaitForGroupMembersAsync(groupId, 0, TimeSpan.FromSeconds(30), cts.Token);
         _output.WriteLine($"Consumer group empty: {groupEmpty}");
 
         // Second consumer: should resume from committed offset

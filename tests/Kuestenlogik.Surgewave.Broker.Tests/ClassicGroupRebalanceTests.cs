@@ -35,6 +35,27 @@ public sealed class ClassicGroupRebalanceTests
         Assert.Single(join.Members);
     }
 
+    // #330 — whoever holds the coordinator is told of a change of its groups instead of asking again and again.
+    [Fact]
+    public async Task AChangeOfAGroupIsTold()
+    {
+        var joined = _coordinator.GroupsChanged;
+        var member = await JoinAsync(string.Empty);
+        Assert.True(joined.IsCompletedSuccessfully);
+        Assert.Equal(1, Assert.Single(_coordinator.GetGroupSummaries()).MemberCount);
+
+        var left = _coordinator.GroupsChanged;
+        Assert.False(left.IsCompleted);
+        _coordinator.LeaveGroup(new LeaveGroupCommand { GroupId = Group, MemberId = member.MemberId, Members = [] });
+        Assert.True(left.IsCompletedSuccessfully);
+        Assert.Equal(0, Assert.Single(_coordinator.GetGroupSummaries()).MemberCount);
+
+        var gone = _coordinator.GroupsChanged;
+        await _coordinator.DeleteGroupsAsync([Group], _ct);
+        Assert.True(gone.IsCompletedSuccessfully);
+        Assert.Empty(_coordinator.GetGroupSummaries());
+    }
+
     // #286 — Kafka holds the first round of an empty group, so consumers started together share its first generation.
     [Fact]
     public async Task ConsumersThatStartTogetherShareTheFirstGeneration()

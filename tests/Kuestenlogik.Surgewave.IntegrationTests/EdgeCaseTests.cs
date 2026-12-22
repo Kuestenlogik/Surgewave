@@ -47,7 +47,7 @@ public class EdgeCaseTests
                     new TopicSpecification { Name = topic, NumPartitions = 3, ReplicationFactor = 1 }
                 });
                 // Wait for topic metadata to propagate
-                await TestWaitHelpers.WaitForTopicAsync(adminClient, topic, expectedPartitionCount: 3, ct: cts.Token, output: _output);
+                await BrokerFixture.Broker.WaitForTopicAsync(topic, TimeSpan.FromSeconds(30), partitions: 3, ct: cts.Token);
             }
             catch (CreateTopicsException ex) when (ex.Results[0].Error.Code == ErrorCode.TopicAlreadyExists)
             {

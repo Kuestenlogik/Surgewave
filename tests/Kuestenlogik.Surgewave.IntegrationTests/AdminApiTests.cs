@@ -112,7 +112,7 @@ public class AdminApiTests
         await adminClient.DeleteTopicsAsync(new[] { topicName });
 
         // Wait for topic deletion to propagate
-        var deleted = await TestWaitHelpers.WaitForTopicDeletedAsync(adminClient, topicName, ct: cts.Token, output: _output);
+        var deleted = await BrokerFixture.Broker.WaitForTopicGoneAsync(topicName, TimeSpan.FromSeconds(30), cts.Token);
         Assert.True(deleted, "Topic should be deleted within timeout");
 
         // Assert - topic should be gone from the all-topics list

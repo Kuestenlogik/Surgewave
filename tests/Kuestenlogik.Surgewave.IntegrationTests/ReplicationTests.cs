@@ -96,6 +96,14 @@ public class ReplicationTests : IAsyncLifetime
         _loggerFactory.Dispose();
     }
 
+    private static Kuestenlogik.Surgewave.Core.Models.TopicPartition[] PartitionsOf(string topic) =>
+        [.. Enumerable.Range(0, 3).Select(p => new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = topic, Partition = p })];
+
+    // The brokers are this test's own, so they say when each of them knows a leader for every partition (#330).
+    private Task<bool> WaitForLeadersAsync(string topic, CancellationToken ct) => _brokers.WaitForAsync(
+        () => _brokers.All(b => PartitionsOf(topic).All(tp => b.ClusterState!.GetPartitionState(tp)?.LeaderBrokerId > 0)),
+        TimeSpan.FromSeconds(60), ct);
+
     [Fact]
     public async Task Cluster_ThreeBrokersStart_AllBrokersRespond()
     {
@@ -143,7 +151,7 @@ public class ReplicationTests : IAsyncLifetime
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         // Wait for controller election
-        var elected = await TestWaitHelpers.WaitForControllerElectionAsync(_brokers, ct: cts.Token, output: _output);
+        var elected = await _brokers.WaitForAsync(() => _brokers.Any(b => b.IsController), TimeSpan.FromSeconds(30), cts.Token);
         Assert.True(elected, "Controller should be elected within timeout");
 
         var controllers = _brokers.Where(b => b.IsController).ToList();
@@ -177,7 +185,7 @@ public class ReplicationTests : IAsyncLifetime
         ]);
 
         // Wait for topic to propagate with expected partition count
-        var topicCreated = await TestWaitHelpers.WaitForTopicAsync(adminClient, topicName, expectedPartitionCount: 3, ct: cts.Token, output: _output);
+        var topicCreated = await WaitForLeadersAsync(topicName, cts.Token);
         Assert.True(topicCreated, "Topic should be created within timeout");
 
         // Verify metadata from any broker shows the topic
@@ -224,27 +232,11 @@ public class ReplicationTests : IAsyncLifetime
         ]);
 
         // Wait for topic to propagate with leaders assigned
-        var topicReady = await TestWaitHelpers.WaitForTopicLeadersAsync(adminClient, topicName, ct: cts.Token, output: _output);
+        var topicReady = await WaitForLeadersAsync(topicName, cts.Token);
         Assert.True(topicReady, "Topic should have leaders within timeout");
 
-        // Wait for replicas to be assigned (poll metadata until all partitions have expected replicas)
-        Confluent.Kafka.TopicMetadata? topic = null;
-        var replicasAssigned = false;
-        var deadline = DateTime.UtcNow.AddSeconds(45); // Increased timeout for replica propagation
-        while (DateTime.UtcNow < deadline)
-        {
-            var metadata = adminClient.GetMetadata(topicName, TimeSpan.FromSeconds(10));
-            topic = metadata.Topics.FirstOrDefault(t => t.Topic == topicName);
-            if (topic != null && topic.Partitions.Count == 3 && topic.Partitions.All(p => p.Replicas.Length == 3))
-            {
-                replicasAssigned = true;
-                break;
-            }
-            _output.WriteLine($"Waiting for replicas... Topic partitions: {topic?.Partitions.Count ?? 0}, Replicas per partition: {string.Join(",", topic?.Partitions.Select(p => p.Replicas.Length) ?? [])}");
-            await Task.Delay(1000, cts.Token);
-        }
-        Assert.NotNull(topic);
-        Assert.True(replicasAssigned, $"Replicas not assigned within timeout. Partitions: {topic.Partitions.Count}, Replicas per partition: {string.Join(",", topic.Partitions.Select(p => p.Replicas.Length))}");
+        // The leaders are assigned with the replicas, in one entry of the metadata log.
+        var topic = Assert.Single(adminClient.GetMetadata(topicName, TimeSpan.FromSeconds(10)).Topics);
         Assert.Equal(3, topic.Partitions.Count);
         _output.WriteLine($"Topic {topicName} created with {topic.Partitions.Count} partitions");
         foreach (var partition in topic.Partitions)
@@ -320,7 +312,7 @@ public class ReplicationTests : IAsyncLifetime
         ]);
 
         // Wait for topic to propagate with leaders
-        var topicReady = await TestWaitHelpers.WaitForTopicLeadersAsync(adminClient, topicName, ct: cts.Token);
+        var topicReady = await WaitForLeadersAsync(topicName, cts.Token);
         Assert.True(topicReady, "Topic should have leaders within timeout");
 
         // Produce some initial messages
@@ -366,19 +358,12 @@ public class ReplicationTests : IAsyncLifetime
         // Update bootstrap servers to exclude broker 3
         _bootstrapServers = string.Join(",", _brokers.Select(b => b.BootstrapServers));
 
-        // Wait for cluster to detect broker 3 is unavailable
-        _output.WriteLine("Waiting for broker 3 to be removed from cluster...");
-        var brokerRemoved = await TestWaitHelpers.WaitForBrokerUnavailableAsync(
-            adminClient,
-            brokerId: 3,
-            timeout: TimeSpan.FromSeconds(30),
-            ct: cts.Token,
-            output: _output);
-        if (!brokerRemoved)
-        {
-            _output.WriteLine("Warning: Broker 3 still in metadata, proceeding with test anyway");
-        }
-
+        // Every partition is led by a broker that stays, on both of them
+        Assert.True(
+            await _brokers.WaitForAsync(
+                () => _brokers.All(b => partitions.All(tp => b.ClusterState!.GetPartitionState(tp)?.LeaderBrokerId is 1 or 2)),
+                TimeSpan.FromSeconds(30), cts.Token),
+            "the partitions of broker 3 were not taken over by the brokers that stay");
 
         // Produce more messages to remaining brokers
         // Use longer timeout and retries to handle metadata refresh after broker shutdown
@@ -450,16 +435,16 @@ public class ReplicationTests : IAsyncLifetime
         ]);
 
         // Wait for topic to propagate with leaders
-        var topicReady = await TestWaitHelpers.WaitForTopicLeadersAsync(adminClient, topicName, ct: cts.Token, output: _output);
+        var topicReady = await WaitForLeadersAsync(topicName, cts.Token);
         Assert.True(topicReady, "Topic should have leaders within timeout");
 
         // Wait for the followers to catch up: every partition must reach full
         // ISR (RF=3) before acks=all can be satisfied. This is the deterministic
         // catch-up condition the test is named for. Without it the acks=all
         // produces below race the still-forming ISR and time out.
-        var fullIsr = await TestWaitHelpers.WaitForFullIsrAsync(
-            adminClient, topicName, expectedReplicationFactor: 3,
-            timeout: TimeSpan.FromSeconds(60), ct: cts.Token, output: _output);
+        var fullIsr = await _brokers.WaitForAsync(
+            () => _brokers.All(b => PartitionsOf(topicName).All(tp => b.ClusterState!.GetIsrSnapshot(tp).Count == 3)),
+            TimeSpan.FromSeconds(60), cts.Token);
         Assert.True(fullIsr, "All partitions should reach full ISR (followers catch up) within timeout");
 
         // Produce messages with acks=all (requires all ISR replicas)

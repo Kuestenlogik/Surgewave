@@ -30,6 +30,9 @@ public sealed class BrokerFixture : IAsyncLifetime, IDisposable
     /// </summary>
     public static string BootstrapServers => _instance?._surgewave?.BootstrapServers ?? throw new InvalidOperationException("Broker not started");
 
+    /// <summary>The broker itself, for a test that waits on its signals (<see cref="TestSignals"/>).</summary>
+    public static SurgewaveRuntime Broker => _instance?._surgewave ?? throw new InvalidOperationException("Broker not started");
+
     /// <summary>
     /// The actual port (dynamically assigned).
     /// </summary>

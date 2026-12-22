@@ -158,30 +158,11 @@ public sealed class SaslBrokerFixture : IAsyncLifetime, IDisposable
         _cts = new CancellationTokenSource();
         _brokerTask = Task.Run(() => _broker.StartAsync(_cts.Token));
 
-        // Wait for broker to be ready
-        await WaitForBrokerReady();
+        // Fails with what kept the listener from binding.
+        await _broker.WaitUntilAcceptingAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
         // Set static instance for backward compatibility
         _instance = this;
-    }
-
-    private async Task WaitForBrokerReady(int maxRetries = 30)
-    {
-        for (int i = 0; i < maxRetries; i++)
-        {
-            try
-            {
-                using var client = new System.Net.Sockets.TcpClient();
-                await client.ConnectAsync("127.0.0.1", _actualPort);
-                return; // Connected successfully
-            }
-            catch
-            {
-                await Task.Delay(100);
-            }
-        }
-
-        throw new InvalidOperationException($"SASL Broker did not start within {maxRetries * 100}ms");
     }
 
     public async ValueTask DisposeAsync()
