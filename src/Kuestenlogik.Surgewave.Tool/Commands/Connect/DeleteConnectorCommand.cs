@@ -23,7 +23,6 @@ public class DeleteConnectorCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var name = parseResult.GetRequiredValue(_nameArg);
         var localYes = parseResult.GetValue(_yesOpt);
@@ -39,7 +38,7 @@ public class DeleteConnectorCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             await client.Connect.DeleteConnectorAsync(name, ct);

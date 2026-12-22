@@ -44,7 +44,6 @@ public class VerifyCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var topic = parseResult.GetValue(_topicOpt);
         var partition = parseResult.GetValue(_partitionOpt);
@@ -60,7 +59,7 @@ public class VerifyCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             Client.Native.Operations.Cluster.LogVerificationInfo result;

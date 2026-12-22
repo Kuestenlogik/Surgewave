@@ -28,11 +28,10 @@ public class StatusMirrorCommand : CommandBase
         var name = parseResult.GetValue(_nameArgument);
         var watch = parseResult.GetValue(_watchOption);
         var format = GetFormat(parseResult);
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             do

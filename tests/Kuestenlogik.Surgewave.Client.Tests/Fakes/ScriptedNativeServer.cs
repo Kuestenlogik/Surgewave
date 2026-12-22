@@ -49,6 +49,11 @@ internal sealed class ScriptedNativeServer : IAsyncDisposable
 
     public int Port { get; }
 
+    /// <summary>How many requests have arrived.</summary>
+    public int Requests => Volatile.Read(ref _requests);
+
+    private int _requests;
+
     /// <summary>Closes the client's connection, as a broker that stops does. Everything the client sent has been read.</summary>
     public async Task CloseConnectionAsync()
     {
@@ -80,6 +85,7 @@ internal sealed class ScriptedNativeServer : IAsyncDisposable
                 var header = SurgewaveRequestHeader.ReadFrom(headerBytes);
                 await stream.ReadExactlyAsync(new byte[header.PayloadLength], token);
 
+                Interlocked.Increment(ref _requests);
                 if (_answer(header) is { } answer)
                     await WriteAsync(stream, header.RequestId, answer, token);
             }

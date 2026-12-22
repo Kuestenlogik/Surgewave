@@ -43,7 +43,6 @@ public class ConsumeCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetValue(_topicArg);
         var offsetStr = parseResult.GetValue(_offsetOpt);
         var partition = parseResult.GetValue(_partitionOpt);
@@ -63,7 +62,7 @@ public class ConsumeCommand : CommandBase
             format = OutputFormat.Plain;
         }
 
-        await using var client = new SurgewaveNativeClient(host, port);
+        await using var client = CreateClient(parseResult);
         await client.ConnectAsync(ct);
 
         // Determine starting offset

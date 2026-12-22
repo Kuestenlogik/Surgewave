@@ -25,7 +25,7 @@ public class PluginsCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var plugins = await client.Connect.ListConnectorPluginsAsync(ct);

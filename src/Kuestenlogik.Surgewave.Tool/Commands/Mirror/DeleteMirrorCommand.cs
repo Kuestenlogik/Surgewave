@@ -25,7 +25,6 @@ public class DeleteMirrorCommand : CommandBase
     {
         var name = parseResult.GetValue(_nameArgument);
         var localYes = parseResult.GetValue(_yesOption);
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
 
         try
         {
@@ -37,7 +36,7 @@ public class DeleteMirrorCommand : CommandBase
 
             WriteVerbose(parseResult, $"Deleting replication flow '{name}'...");
 
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             // Delete all mirror connectors (source, checkpoint, heartbeat)

@@ -26,7 +26,6 @@ public class DescribeAclCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var resourceTypeStr = parseResult.GetValue(_resourceTypeArg);
         var resourceName = parseResult.GetValue(_resourceNameArg);
@@ -35,7 +34,7 @@ public class DescribeAclCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var resourceType = resourceTypeStr!.ToLowerInvariant() switch

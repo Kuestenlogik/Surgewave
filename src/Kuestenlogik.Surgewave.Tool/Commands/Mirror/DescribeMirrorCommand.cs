@@ -23,14 +23,13 @@ public class DescribeMirrorCommand : CommandBase
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
         var name = parseResult.GetValue(_nameArgument);
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
 
         WriteVerbose(parseResult, $"Fetching details for replication flow '{name}'...");
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var info = await client.Connect.GetConnectorAsync($"{name}-source", ct);

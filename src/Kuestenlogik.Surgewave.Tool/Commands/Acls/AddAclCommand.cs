@@ -33,7 +33,6 @@ public class AddAclCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var principal = parseResult.GetValue(_principalOpt)!;
         var resourceTypeStr = parseResult.GetValue(_resourceTypeOpt)!;
         var resourceName = parseResult.GetValue(_resourceNameOpt)!;
@@ -46,7 +45,7 @@ public class AddAclCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var acl = new AclEntry

@@ -22,7 +22,6 @@ public class ListTasksCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var name = parseResult.GetRequiredValue(_nameArg);
 
@@ -30,7 +29,7 @@ public class ListTasksCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var tasks = await client.Connect.GetConnectorTasksAsync(name, ct);

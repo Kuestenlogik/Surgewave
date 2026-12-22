@@ -40,7 +40,6 @@ public class GetMessageCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetValue(_topicArg)!;
         var offset = parseResult.GetValue(_offsetArg);
         var partition = parseResult.GetValue(_partitionOpt);
@@ -51,7 +50,7 @@ public class GetMessageCommand : CommandBase
 
         WriteVerbose(parseResult, $"Fetching message from {topic}[{partition}] at offset {offset}...");
 
-        await using var client = new SurgewaveNativeClient(host, port);
+        await using var client = CreateClient(parseResult);
         await client.ConnectAsync(ct);
 
         var result = await client.Messaging.ReceiveAsync(topic, partition, offset, cancellationToken: ct);

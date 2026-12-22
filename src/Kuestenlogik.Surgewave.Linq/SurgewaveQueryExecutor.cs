@@ -88,8 +88,7 @@ internal sealed class SurgewaveQueryExecutor
         int? skip) where T : class
     {
         var options = source.Options;
-        var (host, port) = ParseBootstrapServers(options.BootstrapServers);
-        var client = new SurgewaveNativeClient(host, port);
+        var client = new SurgewaveNativeClient(options.BootstrapServers);
         client.ConnectAsync().GetAwaiter().GetResult();
 
         try
@@ -168,13 +167,5 @@ internal sealed class SurgewaveQueryExecutor
         var description = client.Topics.DescribeAsync(topic)
             .GetAwaiter().GetResult();
         return Enumerable.Range(0, description.PartitionCount).ToArray();
-    }
-
-    private static (string Host, int Port) ParseBootstrapServers(string bootstrapServers)
-    {
-        var parts = bootstrapServers.Split(':');
-        var host = parts[0];
-        var port = parts.Length > 1 && int.TryParse(parts[1], out var p) ? p : 9092;
-        return (host, port);
     }
 }

@@ -465,6 +465,23 @@ With `TERM=linux`, as on a machine's text console, `surgewave ... | grep` and `s
 every command that does not write JSON itself: the terminal does not say how wide it is there, and a width of 0 was
 taken at its word. It is 80 columns now.
 
+### A client gives up on a broker it cannot reach, and goes to the next (#43, #241)
+
+`BootstrapServers` takes a comma-separated list everywhere: producer, consumer, client builder, streams, connect, LINQ and
+the CLI. A client connects to the first broker of it that can be connected to. Most of these stopped with a parse error
+on a list before, or used only its first entry. After a lost connection the producer, the consumer and the clients
+inside streams, connect, the gateway and Control go on to the next broker. The sends that were waiting when the connection
+went still fail, because it is not known whether the broker wrote them. `SurgewaveNativeClient` does this only with
+`AutoReconnect = true`; calling its `ConnectAsync` again after a loss works as well.
+
+How long to try is one limit over all attempts and brokers, one minute unless set: `ConnectTimeoutMs` on the producer and
+consumer options, `WithConnectTimeout` on the client builder, `ConnectTimeout` on `SurgewaveNativeClient`. When it is
+reached the client throws a `BrokerUnreachableException`, which names the brokers and the last failure. The CLI takes
+it from `--timeout`, which it used to ignore while connecting.
+
+A client builder left to detect the protocol waits for a broker that is not there yet, up to the same limit. It used to
+return a Kafka client in that case. It still falls back to Kafka where something answers that does not speak the native protocol.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

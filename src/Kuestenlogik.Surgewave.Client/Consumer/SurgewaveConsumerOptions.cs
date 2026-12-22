@@ -98,7 +98,14 @@ public sealed class SurgewaveConsumerOptions<TKey, TValue>
     public bool EnablePrefetch { get; set; }
 
     /// <summary>
-    /// Enable automatic reconnection on connection loss.
+    /// How long to try for a connection in milliseconds, over all attempts and brokers, before giving up with a
+    /// <see cref="BrokerUnreachableException"/>. A reconnection attempt has the same limit.
+    /// Default: 60000ms (1 minute).
+    /// </summary>
+    public int ConnectTimeoutMs { get; set; } = 60000;
+
+    /// <summary>
+    /// Enable automatic reconnection on connection loss, to the next broker of the list.
     /// Default: true.
     /// </summary>
     public bool EnableAutoReconnect { get; set; } = true;
@@ -161,6 +168,7 @@ public sealed class SurgewaveConsumerOptions<TKey, TValue>
         Validation.Guard.ValidTimeoutMs(MaxPollIntervalMs, maxTimeoutMs: 3600000);
         Validation.Guard.ValidTimeoutMs(SessionTimeoutMs, maxTimeoutMs: 3600000);
         Validation.Guard.ValidTimeoutMs(HeartbeatIntervalMs, maxTimeoutMs: SessionTimeoutMs);
+        Validation.Guard.ValidTimeoutMs(ConnectTimeoutMs, maxTimeoutMs: 3600000);
         Validation.Guard.GreaterThan(FetchMaxBytes, 0);
         Validation.Guard.GreaterThanOrEqual(MaxReconnectAttempts, 0);
         Validation.Guard.GreaterThan(ReconnectBackoffMs, 0);

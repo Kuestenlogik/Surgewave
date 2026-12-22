@@ -39,10 +39,10 @@ surgewave --version
 surgewave <command> [options]
 
 Options:
-  -b, --bootstrap-servers  Broker address (default: localhost:9092)
+  -b, --bootstrap-servers  Broker addresses, separated by commas (default: localhost:9092)
   -f, --format             Output format: table, json, plain
   -v, --verbose            Verbose output
-  --timeout                Request timeout (ms)
+  --timeout                How long to try for a connection (ms, default: 30000)
 ```
 
 ## Configuration

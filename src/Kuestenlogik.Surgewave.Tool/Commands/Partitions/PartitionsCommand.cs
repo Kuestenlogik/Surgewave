@@ -48,13 +48,12 @@ public class DescribePartitionsCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetRequiredValue(_topicArg);
         var format = GetFormat(parseResult);
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
             var topics = await client.Topics.ListAsync(ct);
             var topicInfo = topics.FirstOrDefault(t => t.Name == topic);
@@ -170,7 +169,6 @@ public class ReassignPartitionsCommand : CommandBase
             return 1;
         }
 
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topicList = topicsStr.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).ToList();
         var brokerList = brokersStr.Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(b => int.Parse(b.Trim()))
@@ -178,7 +176,7 @@ public class ReassignPartitionsCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var plan = new ReassignmentPlan { Version = 1, Partitions = [] };
@@ -245,7 +243,6 @@ public class ReassignPartitionsCommand : CommandBase
             return 1;
         }
 
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
 
         try
@@ -264,7 +261,7 @@ public class ReassignPartitionsCommand : CommandBase
                 .Select(p => new PartitionReassignmentRequest(p.Topic, p.Partition, p.Replicas))
                 .ToList();
 
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var result = await client.Cluster.AlterPartitionReassignmentsAsync(reassignments, ct);
@@ -316,12 +313,11 @@ public class ReassignPartitionsCommand : CommandBase
 
     private async Task<int> VerifyPlanAsync(ParseResult parseResult, string? file, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var reassignments = await client.Cluster.ListPartitionReassignmentsAsync(ct);
@@ -437,7 +433,6 @@ public class ElectLeaderCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var topic = parseResult.GetValue(_topicOpt);
         var partitions = parseResult.GetValue(_partitionsOpt);
@@ -452,7 +447,7 @@ public class ElectLeaderCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var partitionList = new List<(string Topic, int Partition)>();

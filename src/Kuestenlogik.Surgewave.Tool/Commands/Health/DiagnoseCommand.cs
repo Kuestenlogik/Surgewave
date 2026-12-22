@@ -39,11 +39,11 @@ public class DiagnoseCommand : CommandBase
 
         // Run all diagnostic checks
         checks.Add(await CheckTcpConnectivityAsync(host, port, ct));
-        checks.Add(await CheckNativeProtocolAsync(host, port, ct));
+        checks.Add(await CheckNativeProtocolAsync(parseResult, ct));
         checks.Add(await CheckKafkaProtocolAsync(bootstrapServers, ct));
         checks.Add(await CheckTopicsAsync(bootstrapServers, ct));
         checks.Add(await CheckConsumerGroupsAsync(bootstrapServers, ct));
-        checks.Add(await CheckLatencyAsync(host, port, ct));
+        checks.Add(await CheckLatencyAsync(parseResult, ct));
 
         // Output results
         return OutputResults(format, checks);
@@ -82,7 +82,7 @@ public class DiagnoseCommand : CommandBase
         return check;
     }
 
-    private static async Task<DiagnosticCheck> CheckNativeProtocolAsync(string host, int port, CancellationToken ct)
+    private static async Task<DiagnosticCheck> CheckNativeProtocolAsync(ParseResult parseResult, CancellationToken ct)
     {
         var check = new DiagnosticCheck("Native Protocol", "Surgewave native protocol health");
 
@@ -91,7 +91,7 @@ public class DiagnoseCommand : CommandBase
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(5000);
 
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(cts.Token);
 
             var sw = Stopwatch.StartNew();
@@ -290,7 +290,7 @@ public class DiagnoseCommand : CommandBase
         return check;
     }
 
-    private static async Task<DiagnosticCheck> CheckLatencyAsync(string host, int port, CancellationToken ct)
+    private static async Task<DiagnosticCheck> CheckLatencyAsync(ParseResult parseResult, CancellationToken ct)
     {
         var check = new DiagnosticCheck("Latency", "Network latency analysis");
 
@@ -299,7 +299,7 @@ public class DiagnoseCommand : CommandBase
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(10000);
 
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(cts.Token);
 
             var latencies = new List<long>();

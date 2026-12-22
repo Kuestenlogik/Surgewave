@@ -40,7 +40,7 @@ public static class GlobalOptions
     /// </summary>
     public static readonly Option<int> Timeout = new("--timeout", "-t")
     {
-        Description = "Request timeout in milliseconds",
+        Description = "How long to try for a connection to a broker, in milliseconds",
         DefaultValueFactory = _ => 30000
     };
 

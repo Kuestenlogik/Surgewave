@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.CommandLine.Parsing;
 using Kuestenlogik.Surgewave.Cli.Console;
 using Kuestenlogik.Surgewave.Client.Diagnostics;
+using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Core.Util;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -28,6 +29,19 @@ public abstract class CommandBase : Command
     /// </summary>
     protected static string GetBootstrapServers(ParseResult parseResult)
         => parseResult.GetValue(GlobalOptions.BootstrapServers) ?? "localhost:9092";
+
+    /// <summary>
+    /// A client for the brokers of <c>--bootstrap-server</c>, not connected yet. Connecting takes no longer than
+    /// <c>--timeout</c>.
+    /// </summary>
+    protected static SurgewaveNativeClient CreateClient(ParseResult parseResult)
+    {
+        var timeout = GetTimeout(parseResult);
+        return new SurgewaveNativeClient(GetBootstrapServers(parseResult))
+        {
+            ConnectTimeout = timeout > 0 ? TimeSpan.FromMilliseconds(timeout) : Timeout.InfiniteTimeSpan
+        };
+    }
 
     /// <summary>
     /// Parses bootstrap server string into host and port

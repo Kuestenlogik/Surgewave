@@ -33,6 +33,7 @@ public sealed class SurgewaveClientBuilder
     private ProtocolType _protocol = ProtocolType.Auto;
     private string? _clientId;
     private SurgewaveTransportType _transport = SurgewaveTransportType.Auto;
+    private TimeSpan _connectTimeout = SurgewaveConnectionManager.DefaultConnectTimeout;
     private SslOptions? _ssl;
     private SaslOptions? _sasl;
 
@@ -91,6 +92,19 @@ public sealed class SurgewaveClientBuilder
     public SurgewaveClientBuilder WithTransport(SurgewaveTransportType transport)
     {
         _transport = transport;
+        return this;
+    }
+
+    /// <summary>
+    /// How long the client, and every producer and consumer it creates, tries for a connection over all attempts and
+    /// brokers before giving up with a <see cref="BrokerUnreachableException"/>. Default: 1 minute.
+    /// Has no effect when using Kafka protocol.
+    /// </summary>
+    public SurgewaveClientBuilder WithConnectTimeout(TimeSpan timeout)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(timeout, TimeSpan.FromMilliseconds(1));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(timeout, TimeSpan.FromHours(1));
+        _connectTimeout = timeout;
         return this;
     }
 
@@ -213,31 +227,38 @@ public sealed class SurgewaveClientBuilder
         if (_sasl is not null)
             throw new NotSupportedException(
                 "SASL for the Surgewave-native protocol is not implemented yet. Use UseKafkaProtocol() for SASL-authenticated connections.");
-        return new SurgewaveClient(_bootstrapServers, _clientId, _transport);
+        return new SurgewaveClient(_bootstrapServers, _clientId, _transport, _connectTimeout);
     }
 
     /// <summary>
     /// Probe the Surgewave native protocol and return the CONNECTED client for
-    /// reuse, or <c>null</c> if native isn't reachable (the caller then falls back
-    /// to Kafka). Bounded by a short detection timeout — and that token is actually
-    /// passed to <c>ConnectAsync</c>, so a hung native connect can't stall Auto
-    /// selection. The probe client is the same one Auto would return, so a
+    /// reuse, or <c>null</c> if something else answers there (the caller then falls
+    /// back to Kafka). A broker that takes a connection and says nothing is given
+    /// <see cref="DetectionTimeout"/>. Where nothing listens there is nothing to tell the
+    /// protocol from, and the client waits for the broker as it does with a protocol
+    /// that was chosen. The probe client is the same one Auto would return, so a
     /// successful probe avoids a second connect.
     /// </summary>
+    /// <exception cref="BrokerUnreachableException">Nothing listened within the connect timeout.</exception>
     // CA2000: on success the connected client is RETURNED and owned by the caller
     // (same "caller owns the result" pattern as BuildAsync); every failure
     // path below disposes the probe. The analyzer can't prove the ownership
     // transfer through the try/catch, so suppress it here.
 #pragma warning disable CA2000
+    private static readonly TimeSpan DetectionTimeout = TimeSpan.FromSeconds(5);
+
     private async Task<ISurgewaveClient?> TryConnectNativeAsync(CancellationToken cancellationToken)
     {
-        var client = new SurgewaveClient(_bootstrapServers, _clientId, _transport);
+        var client = new SurgewaveClient(_bootstrapServers, _clientId, _transport, _connectTimeout);
         try
         {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(5)); // Quick timeout for detection
-            await client.ConnectAsync(cts.Token);
+            await client.DetectAsync(DetectionTimeout, cancellationToken);
             return client; // caller owns the connected client
+        }
+        catch (BrokerUnreachableException ex) when (!ex.SomethingAnswered)
+        {
+            await client.DisposeAsync();
+            throw;
         }
         catch when (!cancellationToken.IsCancellationRequested)
         {

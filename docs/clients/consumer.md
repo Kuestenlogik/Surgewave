@@ -47,7 +47,7 @@ await using var consumer = new SurgewaveConsumer<string, Order>(options =>
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `BootstrapServers` | string | Required | Broker address (host:port) |
+| `BootstrapServers` | string | Required | Broker addresses (host:port), separated by commas |
 | `GroupId` | string | null | Consumer group ID (optional for simple consumers) |
 | `ClientId` | string | null | Client identifier for logging |
 | `KeyDeserializer` | IDeserializer | Auto | Key deserializer (auto-detected by type) |
@@ -66,7 +66,8 @@ await using var consumer = new SurgewaveConsumer<string, Order>(options =>
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `EnableAutoReconnect` | bool | true | Auto-reconnect on connection loss |
+| `ConnectTimeoutMs` | int | 60000 | How long to try for a connection, over all attempts and brokers, before a `BrokerUnreachableException`; a reconnection attempt has the same limit |
+| `EnableAutoReconnect` | bool | true | Auto-reconnect on connection loss, to the next broker of the list |
 | `MaxReconnectAttempts` | int | 10 | Max reconnection attempts |
 | `ReconnectBackoffMs` | int | 100 | Initial backoff between retries |
 | `ReconnectBackoffMaxMs` | int | 10000 | Maximum backoff (10 seconds) |

@@ -58,8 +58,7 @@ public sealed class SurgewaveProducer<TKey, TValue> : IProducer<TKey, TValue>
         configure(_options);
         _options.Validate();
 
-        var (host, port) = ParseBootstrapServers(_options.BootstrapServers!);
-        _client = new SurgewaveNativeClient(host, port, _options.Transport);
+        _client = CreateClient(_options);
     }
 
     /// <summary>
@@ -71,9 +70,15 @@ public sealed class SurgewaveProducer<TKey, TValue> : IProducer<TKey, TValue>
         _options = options;
         _options.Validate();
 
-        var (host, port) = ParseBootstrapServers(_options.BootstrapServers!);
-        _client = new SurgewaveNativeClient(host, port, _options.Transport);
+        _client = CreateClient(_options);
     }
+
+    private static SurgewaveNativeClient CreateClient(SurgewaveProducerOptions<TKey, TValue> options, ILogger? logger = null)
+        => new(options.BootstrapServers!, options.Transport, logger: logger)
+        {
+            ConnectTimeout = TimeSpan.FromMilliseconds(options.ConnectTimeoutMs),
+            AutoReconnect = options.EnableAutoReconnect
+        };
 
     private SurgewaveProducer(SurgewaveProducerOptions<TKey, TValue> options, SurgewaveNativeClient client)
     {
@@ -111,8 +116,7 @@ public sealed class SurgewaveProducer<TKey, TValue> : IProducer<TKey, TValue>
         configure(options);
         options.Validate();
 
-        var (host, port) = ParseBootstrapServers(options.BootstrapServers!);
-        var client = new SurgewaveNativeClient(host, port, options.Transport, logger: logger);
+        var client = CreateClient(options, logger);
         try
         {
             await client.ConnectAsync(cancellationToken);
@@ -136,8 +140,7 @@ public sealed class SurgewaveProducer<TKey, TValue> : IProducer<TKey, TValue>
     {
         options.Validate();
 
-        var (host, port) = ParseBootstrapServers(options.BootstrapServers!);
-        var client = new SurgewaveNativeClient(host, port, options.Transport, logger: logger);
+        var client = CreateClient(options, logger);
         try
         {
             await client.ConnectAsync(cancellationToken);
@@ -306,12 +309,6 @@ public sealed class SurgewaveProducer<TKey, TValue> : IProducer<TKey, TValue>
             await batcher.Value.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static (string host, int port) ParseBootstrapServers(string servers)
-    {
-        var parts = servers.Split(':');
-        return (parts[0], parts.Length > 1 ? int.Parse(parts[1]) : 9092);
-    }
-
     /// <summary>Flushes pending messages and releases all resources.</summary>
     public async ValueTask DisposeAsync()
     {
@@ -389,6 +386,19 @@ public sealed class SurgewaveProducerOptions<TKey, TValue>
     public int RequestTimeoutMs { get; set; } = 30000;
 
     /// <summary>
+    /// How long to try for a connection in milliseconds, over all attempts and brokers, before giving up with a
+    /// <see cref="BrokerUnreachableException"/>. Default: 60000ms (1 minute).
+    /// </summary>
+    public int ConnectTimeoutMs { get; set; } = 60000;
+
+    /// <summary>
+    /// Connect again on the first send after the connection was lost, to the next broker of the list. The sends that
+    /// were waiting when it went fail: whether the broker has written them is not known.
+    /// Default: true.
+    /// </summary>
+    public bool EnableAutoReconnect { get; set; } = true;
+
+    /// <summary>
     /// Transport type to use for connecting to the broker.
     /// Auto (default) uses SharedMemory for local brokers, TCP for remote.
     /// </summary>
@@ -406,6 +416,7 @@ public sealed class SurgewaveProducerOptions<TKey, TValue>
         Validation.Guard.GreaterThan(BatchSize, 0);
         Validation.Guard.GreaterThanOrEqual(LingerMs, 0);
         Validation.Guard.ValidTimeoutMs(RequestTimeoutMs);
+        Validation.Guard.ValidTimeoutMs(ConnectTimeoutMs, maxTimeoutMs: 3600000);
     }
 
     private static ISerializer<T> GetDefaultSerializer<T>()

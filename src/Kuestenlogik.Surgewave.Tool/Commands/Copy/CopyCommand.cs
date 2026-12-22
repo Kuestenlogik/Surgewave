@@ -42,7 +42,6 @@ public class CopyCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var sourceTopic = parseResult.GetValue(_sourceTopicArg);
         var destTopic = parseResult.GetValue(_destTopicArg);
         var offsetStr = parseResult.GetValue(_offsetOpt);
@@ -55,7 +54,7 @@ public class CopyCommand : CommandBase
         var batchSize = parseResult.GetValue(_batchSizeOpt);
         var format = GetFormat(parseResult);
 
-        await using var client = new SurgewaveNativeClient(host, port);
+        await using var client = CreateClient(parseResult);
         await client.ConnectAsync(ct);
 
         // Determine starting offset

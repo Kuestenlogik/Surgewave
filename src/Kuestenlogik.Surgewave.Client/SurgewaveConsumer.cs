@@ -5,6 +5,7 @@ using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Client.Native.Commands;
 using Kuestenlogik.Surgewave.Client.Native.Operations.ConsumerGroups;
 using Kuestenlogik.Surgewave.Client.Serialization;
+using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Transport;
 using Microsoft.Extensions.Logging;
@@ -49,8 +50,6 @@ namespace Kuestenlogik.Surgewave.Client;
 public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
 {
     private readonly SurgewaveConsumerOptions<TKey, TValue> _options;
-    private readonly string _host;
-    private readonly int _port;
     private SurgewaveNativeClient _client;
     private readonly List<string> _subscribedTopics = [];
     private readonly Dictionary<(string topic, int partition), long> _offsets = [];
@@ -158,8 +157,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         configure(_options);
         _options.Validate();
 
-        (_host, _port) = ParseBootstrapServers(_options.BootstrapServers!);
-        _client = CreateClient(_options, _host, _port);
+        _client = CreateClient(_options);
     }
 
     /// <summary>
@@ -172,8 +170,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         _options = options;
         _options.Validate();
 
-        (_host, _port) = ParseBootstrapServers(_options.BootstrapServers!);
-        _client = CreateClient(_options, _host, _port);
+        _client = CreateClient(_options);
     }
 
     /// <summary>
@@ -181,17 +178,18 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     /// options carry one (#102), over a real connection otherwise.
     /// </summary>
     private static SurgewaveNativeClient CreateClient(
-        SurgewaveConsumerOptions<TKey, TValue> options, string host, int port, ILogger? logger = null)
+        SurgewaveConsumerOptions<TKey, TValue> options, ILogger? logger = null)
         => options.TransportFactory is { } factory
             ? new SurgewaveNativeClient(factory())
-            : new SurgewaveNativeClient(host, port, options.Transport, logger: logger);
+            : new SurgewaveNativeClient(options.BootstrapServers!, options.Transport, logger: logger)
+            {
+                ConnectTimeout = TimeSpan.FromMilliseconds(options.ConnectTimeoutMs)
+            };
 
-    private SurgewaveConsumer(SurgewaveConsumerOptions<TKey, TValue> options, SurgewaveNativeClient client, string host, int port)
+    private SurgewaveConsumer(SurgewaveConsumerOptions<TKey, TValue> options, SurgewaveNativeClient client)
     {
         _options = options;
         _client = client;
-        _host = host;
-        _port = port;
         _isConnected = true;
         _reconnectAttempts = 0;
         _connect = Task.CompletedTask; // CreateAsync connected it
@@ -210,8 +208,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         configure(options);
         options.Validate();
 
-        var (host, port) = ParseBootstrapServers(options.BootstrapServers!);
-        var client = CreateClient(options, host, port, logger);
+        var client = CreateClient(options, logger);
         try
         {
             await client.ConnectAsync(cancellationToken);
@@ -222,7 +219,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
             throw;
         }
 
-        return new SurgewaveConsumer<TKey, TValue>(options, client, host, port);
+        return new SurgewaveConsumer<TKey, TValue>(options, client);
     }
 
     /// <summary>
@@ -235,8 +232,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     {
         options.Validate();
 
-        var (host, port) = ParseBootstrapServers(options.BootstrapServers!);
-        var client = CreateClient(options, host, port, logger);
+        var client = CreateClient(options, logger);
         try
         {
             await client.ConnectAsync(cancellationToken);
@@ -247,7 +243,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
             throw;
         }
 
-        return new SurgewaveConsumer<TKey, TValue>(options, client, host, port);
+        return new SurgewaveConsumer<TKey, TValue>(options, client);
     }
 #pragma warning restore CA2000
 
@@ -278,10 +274,17 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         catch (Exception ex)
         {
             _isConnected = false;
-            throw new BrokerConnectionException(
-                $"Failed to connect to broker at {_host}:{_port}",
-                _host, _port, ex);
+            if (ex is BrokerConnectionException)
+                throw;
+
+            throw ConnectionFailure($"Failed to connect to broker at {_options.BootstrapServers}", ex);
         }
+    }
+
+    private BrokerConnectionException ConnectionFailure(string message, Exception cause)
+    {
+        var (host, port) = BrokerAddress.ParseFirst(_options.BootstrapServers!);
+        return new BrokerConnectionException(message, host, port, cause);
     }
 
     /// <summary>
@@ -853,13 +856,11 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
 
         if (!_options.EnableAutoReconnect)
         {
-            throw new BrokerConnectionException(
-                $"Disconnected from broker at {_host}:{_port}",
-                _host, _port, ex);
+            throw ConnectionFailure($"Disconnected from broker at {_options.BootstrapServers}", ex);
         }
 
         // Attempt reconnection with exponential backoff
-        while (_reconnectAttempts < _options.MaxReconnectAttempts && !cancellationToken.IsCancellationRequested)
+        while (_reconnectAttempts < _options.MaxReconnectAttempts)
         {
             _reconnectAttempts++;
             var delay = Math.Min(
@@ -870,9 +871,17 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
 
             try
             {
-                await _client.DisposeAsync();
-                _client = CreateClient(_options, _host, _port);
-                await _client.ConnectAsync();
+                if (_options.TransportFactory is not null)
+                {
+                    await _client.DisposeAsync();
+                    _client = CreateClient(_options);
+                    await _client.ConnectAsync(cancellationToken);
+                }
+                else
+                {
+                    await _client.ReconnectAsync(cancellationToken);
+                }
+
                 lock (_connectLock)
                     _connect = Task.CompletedTask; // the new client is the connected one
                 _isConnected = true;
@@ -880,15 +889,13 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
                 Reconnected?.Invoke(this, EventArgs.Empty);
                 return;
             }
-            catch
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
             {
                 // Continue retry loop
             }
         }
 
-        throw new BrokerConnectionException(
-            $"Failed to reconnect to broker at {_host}:{_port} after {_reconnectAttempts} attempts",
-            _host, _port, ex);
+        throw ConnectionFailure($"Failed to reconnect to broker at {_options.BootstrapServers} after {_reconnectAttempts} attempts", ex);
     }
 
     /// <summary>
@@ -1311,12 +1318,6 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         {
             await _defaultHandler(result, cancellationToken);
         }
-    }
-
-    private static (string host, int port) ParseBootstrapServers(string servers)
-    {
-        var parts = servers.Split(':');
-        return (parts[0], parts.Length > 1 ? int.Parse(parts[1]) : 9092);
     }
 
     public async ValueTask DisposeAsync()

@@ -40,12 +40,11 @@ public class QuotaConfigCommand : CommandBase
 
     private static async Task<int> ExecuteShowAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var config = await client.Admin.GetQuotaConfigAsync(ct);
@@ -118,12 +117,11 @@ public class QuotaConfigShowCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var config = await client.Admin.GetQuotaConfigAsync(ct);
@@ -205,8 +203,6 @@ public class QuotaConfigSetCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
-
         var produceRate = parseResult.GetValue(_produceRateOption);
         var fetchRate = parseResult.GetValue(_fetchRateOption);
         var requestRate = parseResult.GetValue(_requestRateOption);
@@ -220,7 +216,7 @@ public class QuotaConfigSetCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             await client.Admin.SetQuotaConfigAsync(
@@ -273,12 +269,11 @@ public class QuotaClientsCommand : CommandBase
 
     private static async Task<int> ExecuteListAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var clients = await client.Admin.ListClientQuotasAsync(ct);
@@ -365,12 +360,11 @@ public class QuotaClientsListCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var clients = await client.Admin.ListClientQuotasAsync(ct);
@@ -460,7 +454,6 @@ public class QuotaClientsDescribeCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var clientIds = parseResult.GetValue(_clientIdsArg)?.ToList() ?? [];
 
@@ -472,7 +465,7 @@ public class QuotaClientsDescribeCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var descriptions = await client.Admin.DescribeClientQuotasAsync(clientIds, ct);

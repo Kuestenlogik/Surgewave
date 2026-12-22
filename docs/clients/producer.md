@@ -34,13 +34,15 @@ await using var producer = new SurgewaveProducer<string, Order>(options =>
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `BootstrapServers` | string | Required | Broker address (host:port) |
+| `BootstrapServers` | string | Required | Broker addresses (host:port), separated by commas |
 | `ClientId` | string | null | Client identifier for logging |
 | `KeySerializer` | ISerializer | Auto | Key serializer (auto-detected by type) |
 | `ValueSerializer` | ISerializer | Auto | Value serializer (auto-detected by type) |
 | `BatchSize` | int | 100 | Maximum messages per batch |
 | `LingerMs` | int | 5 | Wait time before sending batch |
 | `RequestTimeoutMs` | int | 30000 | Request timeout |
+| `ConnectTimeoutMs` | int | 60000 | How long to try for a connection, over all attempts and brokers, before a `BrokerUnreachableException` |
+| `EnableAutoReconnect` | bool | true | Connect again on the first send after the connection was lost, to the next broker of the list |
 | `Transport` | SurgewaveTransportType | Auto | Transport type (Auto, Tcp, SharedMemory) |
 
 ### Transport Selection

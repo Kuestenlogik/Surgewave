@@ -214,14 +214,7 @@ public sealed class PipelineChatManager : IAsyncDisposable
 
     private async Task EnsureConnectedAsync(CancellationToken cancellationToken)
     {
-        if (_client is { IsConnected: true })
-            return;
-
-        var parts = _config.BootstrapServers.Split(':');
-        var host = parts[0];
-        var port = parts.Length > 1 ? int.Parse(parts[1]) : 9092;
-
-        _client = new SurgewaveNativeClient(host, port);
+        _client ??= new SurgewaveNativeClient(_config.BootstrapServers) { AutoReconnect = true };
         await _client.ConnectAsync(cancellationToken);
     }
 
