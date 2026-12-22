@@ -93,8 +93,13 @@ public sealed class GroupCoordinatorSweepService : IHostedService, IAsyncDisposa
         }
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         if (!_cts.IsCancellationRequested) await _cts.CancelAsync().ConfigureAwait(false);
         if (_loop is { } t)
         {

@@ -1037,8 +1037,13 @@ public sealed class StreamsApplication : IAsyncDisposable
         ShutdownCompleted?.Invoke(this, EventArgs.Empty);
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         await CloseAsync();
         _taskManager.Dispose();
         _context.Metrics.Dispose();

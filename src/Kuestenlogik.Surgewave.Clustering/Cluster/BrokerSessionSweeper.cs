@@ -80,8 +80,13 @@ public sealed class BrokerSessionSweeper : IAsyncDisposable
         }
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         await _cts.CancelAsync().ConfigureAwait(false);
 
         if (_loop is not null)

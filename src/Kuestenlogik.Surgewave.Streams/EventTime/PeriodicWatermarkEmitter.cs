@@ -84,8 +84,13 @@ public sealed class PeriodicWatermarkEmitter<T> : IAsyncDisposable
         _watermarkChannel.Writer.Complete();
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         _cts.Cancel();
         if (_emitTask != null)
         {

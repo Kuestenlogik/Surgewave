@@ -373,8 +373,13 @@ internal sealed class RemoteQueryServer : IAsyncDisposable
         return 0;
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         _cts.Cancel();
         _listener?.Stop();
 

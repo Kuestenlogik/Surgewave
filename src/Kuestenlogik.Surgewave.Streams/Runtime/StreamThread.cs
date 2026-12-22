@@ -204,8 +204,13 @@ internal sealed class StreamThread : IAsyncDisposable
             await Task.Delay(5, cancellationToken);
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         if (State == StreamThreadState.Dead || State == StreamThreadState.Created)
         {
             _taskManager.Dispose();

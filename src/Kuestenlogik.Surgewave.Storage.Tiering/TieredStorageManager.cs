@@ -411,8 +411,13 @@ public sealed class TieredStorageManager : IAsyncDisposable
         }
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         _cts.Cancel();
         try
         {

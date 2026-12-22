@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Broker.Lifecycle;
 using Kuestenlogik.Surgewave.Broker.Coordination;
 using System.Runtime;
 using Kuestenlogik.Surgewave.Broker;
@@ -1028,7 +1029,9 @@ logger.LogInformation("Storage engine: {StorageEngine} ({Persistent})",
 
 // Register and initialize tiered storage
 TieredStorageInitializer.RegisterProviders();
+#pragma warning disable CA2000 // Stopped by the HostCleanup at the end of this file
 var tieredStorageManager = TieredStorageInitializer.Create(config, logger);
+#pragma warning restore CA2000
 
 // Resolve the DI-registered singletons (all registered as factory singletons before
 // app.Build so IBrokerPlugin.Configure can also resolve them via IServiceProvider).
@@ -1776,7 +1779,9 @@ DlqManager? dlqManager = null;
 if (config.BrokerDlq.Enabled)
 {
     var dlqManagerLogger = app.Services.GetRequiredService<ILogger<DlqManager>>();
+#pragma warning disable CA2000 // Stopped by the HostCleanup at the end of this file
     dlqManager = new DlqManager(config.BrokerDlq, logManager, delayIndex, metrics, dlqManagerLogger);
+#pragma warning restore CA2000
     logger.LogInformation("Broker-level DLQ enabled (maxRetries={MaxRetries}, backoff={BackoffMs}ms, suffix={Suffix})",
         config.BrokerDlq.MaxRetries, config.BrokerDlq.RetryBackoffMs, config.BrokerDlq.TopicSuffix);
 }
@@ -2312,32 +2317,32 @@ catch (Exception ex)
 
 // Cleanup — dispose plugins first (they may hold connections/background services)
 await BrokerPluginActivator.DisposeBrokerPluginsAsync(activatedPlugins, logger);
-await reassignmentExecutor.DisposeAsync();
-await reassignmentManagerForApi.DisposeAsync();
-await surgewaveBroker.DisposeAsync();
-// Enterprise plugin: Kuestenlogik.Surgewave.Replication
-// ClusterLinkManager lifecycle is managed by SurgewaveGeoReplicationBrokerPlugin.
-// ConnectWorker lifecycle is managed by SurgewaveConnectBrokerPlugin.
-if (raftNode != null)
-    await raftNode.DisposeAsync();
-if (raftTransport != null)
-    await raftTransport.DisposeAsync();
-await replicationServer.DisposeAsync();
-await replicaManager.DisposeAsync();
-await clusterController.DisposeAsync();
-if (tieredStorageManager != null)
-    await tieredStorageManager.DisposeAsync();
-// AutoTuningService lifecycle is managed by SurgewaveAutoTuningBrokerPlugin.
-// Shutdown is handled by the application's hosted service shutdown sequence.
-deduplicationManager?.Dispose();
-delayIndex?.Dispose();
-ttlIndex?.Dispose();
-dlqManager?.Dispose();
-quotaManager.Dispose();
-bandwidthQuotaManager.Dispose();
-metrics.Dispose();
-offsetStore.Dispose();
-logManager.Dispose();
+// The container disposes what it created once more with the host, at the end of this file, and finds it stopped (#311).
+// ClusterLinkManager, ConnectWorker and AutoTuningService are stopped by the plugins that own them.
+var clean = await new HostCleanup(logger)
+    // Nothing moves a partition while its broker goes, and no request is answered from what is stopped next.
+    .Then(reassignmentExecutor)
+    .Then(reassignmentManagerForApi)
+    .Then(surgewaveBroker)
+    // The metadata log is closed before the ones that write to it, so they write nothing into the next start's log.
+    .Then(raftNode)
+    .Then(raftTransport)
+    .Then(replicationServer)
+    .Then(replicaManager)
+    .Then(clusterController)
+    // What reads and writes the partitions' logs, and then the logs.
+    .Then(tieredStorageManager)
+    .ThenDispose(deduplicationManager)
+    .ThenDispose(delayIndex)
+    .ThenDispose(ttlIndex)
+    .ThenDispose(dlqManager)
+    .ThenDispose(quotaManager)
+    .ThenDispose(bandwidthQuotaManager)
+    .ThenDispose(metrics)
+    .ThenDispose(offsetStore)
+    .ThenDispose(logManager)
+    .RunAsync();
+failed |= !clean;
 
 logger.LogInformation("Surgewave broker stopped");
 
