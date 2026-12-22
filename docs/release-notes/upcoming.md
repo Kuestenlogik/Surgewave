@@ -890,6 +890,18 @@ disk failed kept its partitions too, as it sends itself no heartbeat; it now mov
 `CreateTopics`, `CreatePartitions` and `DeleteTopics` waited for the next controller for as long as the connection lived.
 They answer `REQUEST_TIMED_OUT` after the request's `timeoutMs` now, as Kafka does; the change may still come about. (#283)
 
+### Every broker lists and describes the topics of the whole cluster (#299)
+
+The native topic list and metadata, `DescribeConfig`, the gRPC topic list and description (`/v3/topics`) and the
+GraphQL topics and cluster info answered from the asked broker's own replicas: a topic it held none of was missing, so
+`surgewave cluster status` counted differently on every broker. They answer for the cluster now. The native metadata
+names every live broker and each partition's leader instead of the asked broker alone, and the gRPC description names the
+leader, the replicas and the in-sync replicas, which were always broker 0.
+
+The offsets of a described partition are its leader's. A broker asks the leaders for them over the replication port
+(`InterBrokerLeaderOffsets`, at most three seconds); where a leader does not answer, it falls back to its own copy.
+A leader of an earlier release does not know the request, so that is the case for its partitions until it is upgraded.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

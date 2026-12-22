@@ -2,6 +2,7 @@ using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 using Kuestenlogik.Surgewave.Clustering.Replication;
 using Kuestenlogik.Surgewave.Core.Models;
+using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Protocol.Native.Serialization;
 using Xunit;
@@ -23,6 +24,33 @@ public class InterBrokerPayloadRoundTripTests
         payload.Write(ref writer);
         var reader = new SurgewavePayloadReader(buffer.AsSpan(0, writer.Position));
         return T.Read(ref reader);
+    }
+
+    [Fact]
+    public void LeaderOffsets_RoundTrip()
+    {
+        var first = new TopicPartition { Topic = "orders", Partition = 0 };
+        var second = new TopicPartition { Topic = "orders-\u20ac", Partition = 7 };
+
+        Assert.Equal([first, second], RoundTrip(new LeaderOffsetsPayload([first, second])).Partitions);
+        Assert.Empty(RoundTrip(new LeaderOffsetsPayload([])).Partitions);
+
+        KeyValuePair<TopicPartition, PartitionOffsets>[] offsets =
+            [new(first, new PartitionOffsets(3, long.MaxValue)), new(second, new PartitionOffsets(0, 0))];
+        Assert.Equal(offsets, RoundTrip(new LeaderOffsetsResponsePayload(offsets)).Offsets);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public void LeaderOffsets_RefuseACountTheFrameCannotHold(int count)
+    {
+        var buffer = new byte[16];
+        var writer = new SurgewavePayloadWriter(buffer);
+        writer.WriteInt32(count);
+
+        Assert.Throws<InvalidDataException>(() => { var r = new SurgewavePayloadReader(buffer); LeaderOffsetsPayload.Read(ref r); });
+        Assert.Throws<InvalidDataException>(() => { var r = new SurgewavePayloadReader(buffer); LeaderOffsetsResponsePayload.Read(ref r); });
     }
 
     [Fact]

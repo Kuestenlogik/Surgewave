@@ -1212,7 +1212,6 @@ ConsumerServiceImplHolder.Instance = new ConsumerServiceImpl(
     grpcGroupOffsets.CommitAsync,
     grpcGroupOffsets.Fetch,
     grpcGroupOffsets.CoordinatorOf);
-TopicServiceImplHolder.Instance = new TopicServiceImpl(logManager);
 AdminServiceImplHolder.Instance = new AdminServiceImpl(
     config.BrokerId,
     config.Host,
@@ -1346,7 +1345,12 @@ ConsumerGroupServiceImplHolder.Instance = new ConsumerGroupServiceImpl(
 
 // What this broker knows of its cluster, for the answers that describe it (#272).
 var clusterView = new Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView(
-    clusterState, config.BrokerId, heartbeatManager.IsBrokerAlive, () => raftNode.CurrentTerm);
+    clusterState, config.BrokerId, heartbeatManager.IsBrokerAlive, () => raftNode.CurrentTerm,
+    new Kuestenlogik.Surgewave.Clustering.InterBroker.NativeLeaderOffsets(
+        app.Services.GetRequiredService<ConnectionPool>(), clusterState, config.BrokerId,
+        app.Services.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Clustering.InterBroker.NativeLeaderOffsets>>()));
+
+TopicServiceImplHolder.Instance = new TopicServiceImpl(logManager, clusterView);
 
 // Register ClusterServiceImpl with delegates
 // The rights to the quorum of the metadata log and the record of its changes (#347): the authorizer and the audit
@@ -1888,9 +1892,10 @@ if (activatedFeatures.Contains("Surgewave.Api.GraphQL"))
             .ToList(),
         getClusterInfo: () => new Kuestenlogik.Surgewave.Api.GraphQL.Services.ClusterInfoDto(
             config.BrokerId, config.Host, config.Port,
-            logManager.ListTopics().Count(),
-            logManager.ListTopics().Sum(t => t.PartitionCount)),
-        graphqlBrokerServiceLogger);
+            logManager.KnownTopics().Count,
+            logManager.KnownTopics().Sum(t => t.PartitionCount)),
+        graphqlBrokerServiceLogger,
+        clusterView);
     GraphQLBrokerServiceHolder.Instance = graphqlBrokerService;
 }
 

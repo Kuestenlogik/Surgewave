@@ -750,12 +750,8 @@ public sealed class LogManager : IDisposable
     /// <returns>Configuration dictionary or null if topic doesn't exist</returns>
     public Dictionary<string, string>? GetTopicConfig(string topicName)
     {
-        if (!_topics.TryGetValue(topicName, out var metadata))
-        {
-            return null;
-        }
-
-        return new Dictionary<string, string>(metadata.Config);
+        // The cluster's, for a topic this broker holds no replica of (#299).
+        return KnownTopic(topicName) is { } metadata ? new Dictionary<string, string>(metadata.Config) : null;
     }
 
     /// <summary>
@@ -860,6 +856,12 @@ public sealed class LogManager : IDisposable
     /// </summary>
     public TopicMetadata? KnownTopic(string topicName)
         => _topicCreator?.KnownTopic(topicName) ?? GetTopicMetadata(topicName);
+
+    /// <summary>
+    /// The topics as they are known where topics are created (#299): those of the cluster for a broker in one, where
+    /// <see cref="ListTopics"/> has only the topics this broker holds a replica of.
+    /// </summary>
+    public IReadOnlyCollection<TopicMetadata> KnownTopics() => _topicCreator?.KnownTopics() ?? [.. _topics.Values];
 
     /// <summary>The topic with this id, as <see cref="KnownTopic(string)"/> finds it by its name.</summary>
     public TopicMetadata? KnownTopic(Guid topicId)

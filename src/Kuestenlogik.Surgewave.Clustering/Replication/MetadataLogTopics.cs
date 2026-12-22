@@ -78,6 +78,11 @@ public sealed class MetadataLogTopics(
     public TopicMetadata? KnownTopic(string topicName) => clusterState.GetTopic(topicName) ?? logManager.GetTopicMetadata(topicName);
 
     /// <inheritdoc />
+    public IReadOnlyCollection<TopicMetadata> KnownTopics()
+        => [.. clusterState.Topics.Values.Concat(logManager.ListTopics().Where(local => clusterState.GetTopic(local.Name) is null))
+            .OrderBy(topic => topic.Name, StringComparer.Ordinal)];
+
+    /// <inheritdoc />
     public TopicMetadata? KnownTopic(Guid topicId) => clusterState.GetTopicById(topicId) ?? logManager.GetTopicMetadataById(topicId);
 
     /// <inheritdoc />

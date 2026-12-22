@@ -17,6 +17,7 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
     private readonly Func<IReadOnlyList<GroupInfoDto>>? _listGroups;
     private readonly Func<ClusterInfoDto>? _getClusterInfo;
     private readonly ILogger<GraphQLBrokerService> _logger;
+    private readonly IPartitionViews? _partitions;
 
     /// <summary>
     /// Creates a new GraphQL broker service.
@@ -26,8 +27,10 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
         Func<List<Message>, byte[]> serializeMessages,
         Func<IReadOnlyList<GroupInfoDto>>? listGroups,
         Func<ClusterInfoDto>? getClusterInfo,
-        ILogger<GraphQLBrokerService> logger)
+        ILogger<GraphQLBrokerService> logger,
+        IPartitionViews? partitions = null)
     {
+        _partitions = partitions;
         _logManager = logManager;
         _serializeMessages = serializeMessages;
         _listGroups = listGroups;
@@ -36,10 +39,12 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<TopicType>> GetTopicsAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<TopicType>> GetTopicsAsync(CancellationToken cancellationToken = default)
     {
-        var topics = _logManager.ListTopics();
+        var topics = _logManager.KnownTopics();
         var result = new List<TopicType>();
+        // What a partition holds is what its leader has of it (#299): this broker may have no copy.
+        var atOtherLeaders = _partitions is null ? null : await _partitions.OffsetsOfOtherLeadersAsync(topics, cancellationToken);
 
         foreach (var topic in topics)
         {
@@ -47,8 +52,11 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
             for (var p = 0; p < topic.PartitionCount; p++)
             {
                 var tp = new TopicPartition { Topic = topic.Name, Partition = p };
-                var log = _logManager.GetLog(tp);
-                if (log is not null)
+                if (atOtherLeaders is not null && atOtherLeaders.TryGetValue(tp, out var told))
+                {
+                    messageCount += told.HighWatermark - told.LogStartOffset;
+                }
+                else if (_logManager.GetLog(tp) is { } log)
                 {
                     messageCount += log.HighWatermark - log.LogStartOffset;
                 }
@@ -66,7 +74,7 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
             });
         }
 
-        return Task.FromResult<IReadOnlyList<TopicType>>(result);
+        return result;
     }
 
     /// <inheritdoc />
@@ -146,7 +154,7 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
         }
 
         // Fallback: derive from LogManager
-        var topics = _logManager.ListTopics().ToList();
+        var topics = _logManager.KnownTopics();
         var totalPartitions = topics.Sum(t => t.PartitionCount);
 
         return Task.FromResult(new ClusterInfoType
@@ -236,7 +244,7 @@ public sealed class GraphQLBrokerService : IGraphQLBrokerService
 
     private int GetPartitionCount(string topic)
     {
-        var topics = _logManager.ListTopics();
+        var topics = _logManager.KnownTopics();
         var metadata = topics.FirstOrDefault(t =>
             string.Equals(t.Name, topic, StringComparison.Ordinal));
         return metadata?.PartitionCount ?? 1;

@@ -148,7 +148,8 @@ public sealed class ListTopicsOperation : INoRequestOperationHandler<ListTopicsR
 
     public Task<ListTopicsResult> ExecuteAsync(CancellationToken cancellationToken)
     {
-        var topics = _logManager.ListTopics()
+        // The cluster's, not only those this broker holds a replica of (#299).
+        var topics = _logManager.KnownTopics()
             .Select(t => new TopicInfoPayload
             {
                 Name = t.Name,
@@ -309,7 +310,7 @@ public sealed class DescribeTopicOperation : IOperationHandler<DescribeTopicRequ
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "Topic name required");
     }
 
-    public Task<DescribeTopicResult> ExecuteAsync(DescribeTopicRequestPayload request, CancellationToken cancellationToken)
+    public async Task<DescribeTopicResult> ExecuteAsync(DescribeTopicRequestPayload request, CancellationToken cancellationToken)
     {
         // The cluster's topic first (#272): a broker that holds no replica of a topic has no metadata of its own for
         // it, and answered that the topic did not exist.
@@ -319,6 +320,7 @@ public sealed class DescribeTopicOperation : IOperationHandler<DescribeTopicRequ
 
         var partitions = new PartitionMetadataPayload[metadata.PartitionCount];
         var brokerId = _context.Config.BrokerId;
+        var atOtherLeaders = _cluster is null ? null : await _cluster.OffsetsOfOtherLeadersAsync([metadata], cancellationToken);
 
         for (int i = 0; i < metadata.PartitionCount; i++)
         {
@@ -326,9 +328,11 @@ public sealed class DescribeTopicOperation : IOperationHandler<DescribeTopicRequ
             var log = _logManager.GetLog(tp);
 
             // Who leads and replicates it, as the cluster knows it: the broker asked named itself the leader and the
-            // only replica of every partition. A broker that runs alone is both. The offsets are those of this
-            // broker's copy, where it has one.
+            // only replica of every partition. A broker that runs alone is both. The offsets are the leader's (#299),
+            // and those of this broker's copy where the leader did not answer.
             var partition = _cluster?.Partition(tp);
+            PartitionOffsets? told =
+                atOtherLeaders is not null && atOtherLeaders.TryGetValue(tp, out var offsets) ? offsets : null;
             partitions[i] = new PartitionMetadataPayload
             {
                 PartitionId = i,
@@ -336,8 +340,8 @@ public sealed class DescribeTopicOperation : IOperationHandler<DescribeTopicRequ
                 LeaderEpoch = partition?.LeaderEpoch ?? 0,
                 Replicas = partition is { } known ? [.. known.Replicas] : [brokerId],
                 Isr = partition is { } inSync ? [.. inSync.Isr] : [brokerId],
-                HighWatermark = log?.HighWatermark ?? 0,
-                LogStartOffset = log?.LogStartOffset ?? 0
+                HighWatermark = told?.HighWatermark ?? log?.HighWatermark ?? 0,
+                LogStartOffset = told?.LogStartOffset ?? log?.LogStartOffset ?? 0
             };
         }
 
@@ -350,7 +354,7 @@ public sealed class DescribeTopicOperation : IOperationHandler<DescribeTopicRequ
             Partitions = partitions
         };
 
-        return Task.FromResult(new DescribeTopicResult { Payload = payload });
+        return new DescribeTopicResult { Payload = payload };
     }
 
     public void WriteResponse(IPayloadWriter writer, in DescribeTopicResult response)

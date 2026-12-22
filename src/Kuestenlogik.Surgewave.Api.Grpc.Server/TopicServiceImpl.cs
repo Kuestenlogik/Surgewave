@@ -13,8 +13,13 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
 {
     private readonly LogManager _logManager;
 
-    public TopicServiceImpl(LogManager logManager)
+    private readonly IPartitionViews? _partitions;
+
+    /// <param name="logManager">The topics and this broker's own copies of their partitions.</param>
+    /// <param name="partitions">The partitions as the cluster knows them; null for a broker without a cluster.</param>
+    public TopicServiceImpl(LogManager logManager, IPartitionViews? partitions = null)
     {
+        _partitions = partitions;
         _logManager = logManager;
     }
 
@@ -33,7 +38,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
 
             return new CreateTopicResponse
             {
-                TopicInfo = MapTopicInfo(metadata),
+                TopicInfo = await MapTopicInfoAsync(metadata, context.CancellationToken),
                 Status = new ResponseStatus { ErrorCode = ErrorCode.None }
             };
         }
@@ -134,7 +139,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
 
     public override Task<ListTopicsResponse> ListTopics(ListTopicsRequest request, ServerCallContext context)
     {
-        var topicMetadata = _logManager.ListTopics()
+        var topicMetadata = _logManager.KnownTopics()
             .Where(t => request.IncludeInternal || !t.Name.StartsWith("__", StringComparison.Ordinal));
 
         var response = new ListTopicsResponse();
@@ -158,7 +163,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
         return Task.FromResult(response);
     }
 
-    public override Task<DescribeTopicResponse> DescribeTopic(DescribeTopicRequest request, ServerCallContext context)
+    public override async Task<DescribeTopicResponse> DescribeTopic(DescribeTopicRequest request, ServerCallContext context)
     {
         var response = new DescribeTopicResponse();
 
@@ -171,7 +176,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
 
         foreach (var topicName in topicNames)
         {
-            var metadata = _logManager.GetTopicMetadata(topicName);
+            var metadata = _logManager.KnownTopic(topicName);
 
             if (metadata == null)
             {
@@ -188,13 +193,13 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
             {
                 response.Topics.Add(new TopicDescription
                 {
-                    TopicInfo = MapTopicInfo(metadata),
+                    TopicInfo = await MapTopicInfoAsync(metadata, context.CancellationToken),
                     Status = new ResponseStatus { ErrorCode = ErrorCode.None }
                 });
             }
         }
 
-        return Task.FromResult(response);
+        return response;
     }
 
     public override async Task<AlterConfigResponse> AlterConfig(AlterConfigRequest request, ServerCallContext context)
@@ -278,7 +283,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
 
             if (resource.Type == ConfigResourceType.Topic)
             {
-                var metadata = _logManager.GetTopicMetadata(resource.Name);
+                var metadata = _logManager.KnownTopic(resource.Name);
                 if (metadata != null)
                 {
                     foreach (var (key, value) in metadata.Config)
@@ -312,8 +317,10 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
         return Task.FromResult(response);
     }
 
-    private TopicInfo MapTopicInfo(TopicMetadata metadata)
+    // Leaders, replicas and offsets as the cluster has them (#299); a broker without a cluster is all of them itself.
+    private async Task<TopicInfo> MapTopicInfoAsync(TopicMetadata metadata, CancellationToken cancellationToken)
     {
+        var atOtherLeaders = _partitions is null ? null : await _partitions.OffsetsOfOtherLeadersAsync([metadata], cancellationToken);
         var info = new TopicInfo
         {
             Name = metadata.Name,
@@ -324,20 +331,19 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
 
         for (int i = 0; i < metadata.PartitionCount; i++)
         {
-            var log = _logManager.GetLog(new CoreTopicPartition
-            {
-                Topic = metadata.Name,
-                Partition = i
-            });
+            var tp = new CoreTopicPartition { Topic = metadata.Name, Partition = i };
+            var log = _logManager.GetLog(tp);
+            var partition = _partitions?.Partition(tp);
+            PartitionOffsets? told = atOtherLeaders is not null && atOtherLeaders.TryGetValue(tp, out var offsets) ? offsets : null;
 
             info.Partitions.Add(new PartitionInfo
             {
                 PartitionId = i,
-                Leader = 0, // Current broker is always leader for now
-                Replicas = { 0 },
-                Isr = { 0 },
-                HighWatermark = log?.HighWatermark ?? 0,
-                LogStartOffset = log?.LogStartOffset ?? 0
+                Leader = partition?.Leader ?? 0,
+                Replicas = { partition?.Replicas ?? [0] },
+                Isr = { partition?.Isr ?? [0] },
+                HighWatermark = told?.HighWatermark ?? log?.HighWatermark ?? 0,
+                LogStartOffset = told?.LogStartOffset ?? log?.LogStartOffset ?? 0
             });
         }
 
