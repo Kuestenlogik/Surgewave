@@ -304,6 +304,7 @@ public sealed partial class RaftNode : IAsyncDisposable
         // which is what this cluster did before the setting existed (#168).
         _voterSet = voterSet ?? BuildVoterSet(config, transport);
         _configuredVoterSet = _voterSet;
+        transport.UseVoters(() => VotersOfLog);
 
         RestartElectionTimer();
     }

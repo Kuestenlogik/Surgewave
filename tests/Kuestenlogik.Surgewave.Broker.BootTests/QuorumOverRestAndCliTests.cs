@@ -325,6 +325,87 @@ public sealed class QuorumOverRestAndCliTests
         }
     }
 
+    /// <summary>
+    /// A voter starts again on another replication port (#356): the others name it at the old one, in their settings
+    /// and in the voter set. It tells the leader where it is before it has the log, is sent the log there, and is
+    /// named there; and a leader that starts again after that, whose settings still have the old port, reaches it.
+    /// </summary>
+    [Fact(Timeout = 300_000)]
+    public async Task AVoterThatMovedIsReachedAtItsNewPort()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dirs = Enumerable.Range(0, 3).Select(_ => NewDataDir()).ToArray();
+        var ports = Enumerable.Range(0, 3).Select(_ => BrokerPorts.Reserve()).ToArray();
+        var nodes = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}:127.0.0.1:{ports[i].Kafka}:{ports[i].Replication}"));
+        var voters = string.Join(",", Enumerable.Range(0, 3).Select(i => $"{i + 1}@127.0.0.1:{ports[i].Replication}"));
+        string[] ArgsOf(int broker) =>
+        [
+            $"--Surgewave:BrokerId={broker}",
+            $"--Surgewave:ClusterNodes={nodes}",
+            $"--Surgewave:ControllerQuorumVoters={voters}",
+        ];
+        var brokers = new List<BrokerProcess>();
+
+        try
+        {
+            var starting = new[] { 1, 2, 3 }.Select(id => BrokerProcess.StartAsync(dirs[id - 1], ports[id - 1], ct, ArgsOf(id))).ToArray();
+            foreach (var start in starting)
+                brokers.Add(await start);
+
+            using var http = new HttpClient();
+            Uri At(int broker, string path) => new($"http://127.0.0.1:{brokers[broker - 1].RestPort}{path}");
+            int PortOf(JsonDocument quorum, int id) => quorum.RootElement.GetProperty("voters").EnumerateArray()
+                .Single(v => NodeOf(v) == id).GetProperty("listeners").EnumerateArray()
+                .Single(l => l.GetProperty("name").GetString() == "REPLICATION").GetProperty("port").GetInt32();
+
+            // Removed and added, so that the voter set names the port it is about to leave.
+            int leader;
+            using (var quorum = await DescribedAsync(http, At(1, "/v3/quorum"), ct))
+                leader = quorum.RootElement.GetProperty("leaderId").GetInt32();
+            var moved = new[] { 1, 2, 3 }.First(id => id != leader);
+            using (var answer = await http.DeleteAsync(At(leader, $"/v3/quorum/voters/{moved}"), ct))
+                Assert.Null(await ErrorOfAsync(answer, ct));
+            using (var answer = await http.PostAsJsonAsync(At(leader, "/v3/quorum/voters"), new { node_id = moved }, ct))
+                Assert.Null(await ErrorOfAsync(answer, ct));
+            using (var quorum = await DescribedAsync(http, At(leader, "/v3/quorum"), ct))
+                Assert.Equal(ports[moved - 1].Replication, PortOf(quorum, moved));
+
+            var place = ports[moved - 1] with { Replication = BrokerPorts.Reserve().Replication };
+            await brokers[moved - 1].StopAsync(ct);
+            await brokers[moved - 1].DisposeAsync();
+            brokers[moved - 1] = await BrokerProcess.StartAsync(dirs[moved - 1], place, ct, ArgsOf(moved));
+            await brokers[moved - 1].WaitForLineAsync(
+                $"Node {moved} told the leader that it is a voter at 127.0.0.1:{place.Replication} "
+                + $"with directory {DirectoryOf(dirs[moved - 1])}: Done", ct);
+            using (var quorum = await DescribedAsync(http, At(moved, "/v3/quorum"), ct))
+            {
+                Assert.Equal([1, 2, 3], Nodes(quorum, "voters"));
+                Assert.Equal(place.Replication, PortOf(quorum, moved));
+            }
+
+            // The third voter is down, so nothing is decided without the one that moved: a restarted broker is ready
+            // only with a quorum, and finds it at the new port although its settings name the old one.
+            var third = new[] { 1, 2, 3 }.First(id => id != leader && id != moved);
+            await brokers[third - 1].StopAsync(ct);
+            await brokers[leader - 1].StopAsync(ct);
+            await brokers[leader - 1].DisposeAsync();
+            brokers[leader - 1] = await BrokerProcess.StartAsync(dirs[leader - 1], ports[leader - 1], ct, ArgsOf(leader));
+            using (var quorum = await DescribedAsync(http, At(leader, "/v3/quorum"), ct))
+                Assert.Equal(place.Replication, PortOf(quorum, moved));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && brokers.Count > 0)
+        {
+            throw new Xunit.Sdk.XunitException(ex + Environment.NewLine + string.Join(Environment.NewLine, brokers.Select(b => b.Dump())));
+        }
+        finally
+        {
+            foreach (var broker in brokers)
+                await broker.DisposeAsync();
+            foreach (var dir in dirs)
+                BrokerProcess.TryDelete(dir);
+        }
+    }
+
     private static string Text(int id) => id.ToString(CultureInfo.InvariantCulture);
 
     // The quorum as the broker at <paramref name="uri"/> gives it, which is the leader's.

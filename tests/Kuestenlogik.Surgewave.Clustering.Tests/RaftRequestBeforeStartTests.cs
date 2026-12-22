@@ -101,6 +101,15 @@ public sealed class RaftRequestBeforeStartTests : IAsyncDisposable
         Assert.False((await candidate.SendRequestVoteAsync(1, new RequestVoteRequest(6, 3, 2, 5, "theirs"), ct)).VoteGranted);
         Assert.True((await candidate.SendPreVoteAsync(1, new PreVoteRequest(6, 3, 2, 5, "ours"), ct)).VoteGranted);
         Assert.True((await candidate.SendRequestVoteAsync(1, new RequestVoteRequest(6, 3, 2, 5, "ours"), ct)).VoteGranted);
+
+        // A request says which node it is for (#356). This one was node 7's place once: it does not answer for node 7,
+        // neither with a vote nor with what its log holds.
+        candidateState.AddBroker(new BrokerNode { BrokerId = 7, Host = "127.0.0.1", Port = 9092, ReplicationPort = server.BoundEndPoint!.Port });
+        await Assert.ThrowsAnyAsync<IOException>(() => candidate.SendPreVoteAsync(7, new PreVoteRequest(7, 3, 2, 5, "ours"), ct));
+        await Assert.ThrowsAnyAsync<IOException>(() => candidate.SendRequestVoteAsync(7, new RequestVoteRequest(7, 3, 2, 5, "ours"), ct));
+        await Assert.ThrowsAnyAsync<IOException>(() => candidate.SendAppendEntriesAsync(7, new AppendEntriesRequest(7, 3, 0, 0, [], 0), ct));
+        Assert.Equal(6, node.CurrentTerm);
+        Assert.Equal(6, (await candidate.SendAppendEntriesAsync(1, new AppendEntriesRequest(5, 3, 0, 0, [], 0), ct)).Term);
         logs.Dispose();
     }
 

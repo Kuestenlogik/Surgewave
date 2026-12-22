@@ -598,6 +598,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         var lifetime = _lifetime;
         _background.Start(() => CatchUpWithMetadataAsync(raftNode, lifetime));
 
+        // Beside it and not after it: what this node says of its place is what it may be sent the log by (#356).
+        _background.Start(() => KeepOwnVoterEntryAsync(raftNode, lifetime));
+
         await _raftNode.LoadAsync(cancellationToken);
     }
 

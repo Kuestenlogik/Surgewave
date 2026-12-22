@@ -38,6 +38,9 @@ public sealed partial class ReplicationServer : IAsyncDisposable
     private CancellationTokenSource? _cts;
     private Task? _acceptTask;
 
+    // The node a request that is not for this one was last for; the log has said so.
+    private int _receiverTold = -1;
+
     /// <summary>
     /// The actual bound endpoint once started — test-only (via InternalsVisibleTo), so a harness can
     /// start the server on an ephemeral port (<c>ReplicationPort = 0</c>) and connect a follower to the
@@ -225,6 +228,17 @@ public sealed partial class ReplicationServer : IAsyncDisposable
                 }
 
                 var request = ParseRequest(body);
+
+                // Not this node's to answer (#356): the sender dialled an endpoint that was another node's. It hears
+                // nothing and asks elsewhere; an answer from here it would take for the other node's vote or log.
+                if (request.ReceiverId is { } receiver && receiver != _config.BrokerId)
+                {
+                    // Said once per node: a sender whose peer is down asks again with every heartbeat.
+                    if (Interlocked.Exchange(ref _receiverTold, receiver) != receiver)
+                        LogRequestForAnotherNode(receiver, _config.BrokerId);
+                    return false;
+                }
+
                 var response = await ProcessRequestAsync(request, ct);
                 await WriteResponseAsync(stream, response, ct);
                 return true;
@@ -314,24 +328,36 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         var lastLogIndex = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset, 8));
         offset += 8;
         var lastLogTerm = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
-        var clusterId = ReadClusterId(data, offset + 4);
+        offset += 4;
+        var clusterId = ReadClusterId(data, ref offset);
+        var receiverId = ReadReceiver(data, offset);
 
         return new ReplicationRequest
         {
             ApiKey = RequestVoteApiKey,
             CorrelationId = correlationId,
+            ReceiverId = receiverId,
             RequestVoteRequest = new RequestVoteRequest(term, candidateId, lastLogIndex, lastLogTerm, clusterId)
         };
     }
 
-    // What follows a vote request's fields: nothing from a broker of a version before #245, which names no cluster.
-    private static string? ReadClusterId(byte[] data, int offset)
+    // What follows a vote request's fields: nothing from a broker of a version before #245, which names no cluster,
+    // and no receiver from one of a version before #356.
+    private static string? ReadClusterId(byte[] data, ref int offset)
     {
         if (data.Length < offset + 2)
             return null;
-        var length = BinaryPrimitives.ReadInt16BigEndian(data.AsSpan(offset, 2));
-        return length < 0 || data.Length < offset + 2 + length ? null : Encoding.UTF8.GetString(data, offset + 2, length);
+        var length = Math.Max((short)-1, BinaryPrimitives.ReadInt16BigEndian(data.AsSpan(offset, 2)));
+        offset += 2;
+        if (length < 0 || data.Length < offset + length)
+            return null;
+        var clusterId = Encoding.UTF8.GetString(data, offset, length);
+        offset += length;
+        return clusterId;
     }
+
+    private static int? ReadReceiver(byte[] data, int offset)
+        => data.Length < offset + 4 ? null : BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
 
     private static ReplicationRequest ParsePreVoteRequest(byte[] data, int offset, int correlationId)
     {
@@ -342,12 +368,15 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         var lastLogIndex = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset, 8));
         offset += 8;
         var lastLogTerm = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
-        var clusterId = ReadClusterId(data, offset + 4);
+        offset += 4;
+        var clusterId = ReadClusterId(data, ref offset);
+        var receiverId = ReadReceiver(data, offset);
 
         return new ReplicationRequest
         {
             ApiKey = PreVoteApiKey,
             CorrelationId = correlationId,
+            ReceiverId = receiverId,
             PreVoteRequest = new PreVoteRequest(proposedTerm, candidateId, lastLogIndex, lastLogTerm, clusterId)
         };
     }
@@ -398,6 +427,7 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         {
             ApiKey = AppendEntriesApiKey,
             CorrelationId = correlationId,
+            ReceiverId = ReadReceiver(data, offset),
             AppendEntriesRequest = new AppendEntriesRequest(term, leaderId, prevLogIndex, prevLogTerm, entries, leaderCommit)
         };
     }
@@ -765,6 +795,9 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         ArrayPool<byte>.Shared.Return(frame.Buffer);
     }
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A request of the metadata log for node {ReceiverId} arrived at node {NodeId} and is not answered: the sender has an endpoint that was the other node's")]
+    private partial void LogRequestForAnotherNode(int receiverId, int nodeId);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Replication server started on port {Port}")]
     private partial void LogReplicationServerStarted(int port);
 
@@ -786,6 +819,9 @@ internal sealed class ReplicationRequest
 {
     public short ApiKey { get; set; }
     public int CorrelationId { get; set; }
+
+    /// <summary>The node a Raft request is for; null in the other requests and from a broker that names none.</summary>
+    public int? ReceiverId { get; set; }
     public ReplicaFetchRequest? FetchRequest { get; set; }
     public HeartbeatRequest? HeartbeatRequest { get; set; }
     public RequestVoteRequest? RequestVoteRequest { get; set; }
