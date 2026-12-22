@@ -92,7 +92,7 @@ public sealed class TransactionBuilder
         }
 
         return await _client.Messaging.SendBatchAsync(
-            topic, partition, messages, (_transactionalId, _producerId, _producerEpoch), cancellationToken);
+            topic, partition, messages, (_transactionalId, _producerId, _producerEpoch), timestamps: null, cancellationToken);
     }
 
     /// <summary>

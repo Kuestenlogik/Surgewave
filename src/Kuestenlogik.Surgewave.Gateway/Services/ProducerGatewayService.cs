@@ -1,5 +1,9 @@
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Mapping;
+using Kuestenlogik.Surgewave.Api.Grpc.Server;
+using Kuestenlogik.Surgewave.Client.Native;
+using Kuestenlogik.Surgewave.Core.Util;
 
 namespace Kuestenlogik.Surgewave.Gateway.Services;
 
@@ -26,22 +30,24 @@ public sealed class ProducerGatewayService : ProducerService.ProducerServiceBase
         {
             var client = _registry.GetClient(request.ClusterId);
             var key = request.Record?.Key.ToByteArray();
-            var value = request.Record?.Value.ToByteArray() ?? [];
+            var timestamp = GrpcRecords.TimestampOf(request.Record);
+            var partition = request.Partition >= 0
+                ? request.Partition
+                : await PartitionOfKeyAsync(client, request.Topic, key, context.CancellationToken);
 
-            var offset = await client.Messaging.SendAsync(
+            var offset = await client.Messaging.SendMessagesAsync(
                 request.Topic,
-                request.Partition,
-                key,
-                value,
+                partition,
+                [new Message(key, request.Record?.Value.ToByteArray() ?? [], GrpcRecords.HeadersOf(request.Record)) { Timestamp = timestamp }],
                 context.CancellationToken);
 
             return new ProduceResponse
             {
                 Topic = request.Topic,
-                Partition = request.Partition,
+                Partition = partition,
                 Offset = offset,
-                Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Timestamp = timestamp ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                Status = ResponseStatusFactory.Success
             };
         }
         catch (Exception ex)
@@ -51,13 +57,18 @@ public sealed class ProducerGatewayService : ProducerService.ProducerServiceBase
             {
                 Topic = request.Topic,
                 Partition = request.Partition,
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
+    }
+
+    // As on the broker's own API: without a partition the key decides, and without a key it is the first.
+    private static async Task<int> PartitionOfKeyAsync(SurgewaveNativeClient client, string topic, byte[]? key, CancellationToken cancellationToken)
+    {
+        if (key is null or [])
+            return 0;
+        var description = await client.Topics.DescribeAsync(topic, cancellationToken);
+        return KeyPartition.Of(key, description.PartitionCount);
     }
 
     public override async Task<ProduceBatchResponse> ProduceBatch(

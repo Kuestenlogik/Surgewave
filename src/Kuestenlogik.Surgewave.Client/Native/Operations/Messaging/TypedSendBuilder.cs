@@ -89,7 +89,7 @@ public sealed class TypedSendBuilder<TKey, TValue>
         if (_valueSet)
         {
             _batchMessages ??= new List<TypedMessage<TKey, TValue>>();
-            _batchMessages.Add(new TypedMessage<TKey, TValue>(_key, _value!, _headers));
+            _batchMessages.Add(new TypedMessage<TKey, TValue>(_key, _value!, _headers) { Timestamp = _timestamp });
         }
         _value = value;
         _valueSet = true;
@@ -191,7 +191,8 @@ public sealed class TypedSendBuilder<TKey, TValue>
             ?? throw new SerializationException(SerializationDirection.Serialize, typeof(TValue), _topic);
 
         var partition = ResolvePartition(keyBytes);
-        return _client.Messaging.SendAsync(_topic, partition, keyBytes, valueBytes, cancellationToken);
+        return _client.Messaging.SendMessagesAsync(
+            _topic, partition, [new Message(keyBytes, valueBytes, _headers) { Timestamp = _timestamp }], cancellationToken);
     }
 
     /// <summary>
@@ -203,7 +204,7 @@ public sealed class TypedSendBuilder<TKey, TValue>
         if (_valueSet)
         {
             _batchMessages ??= new List<TypedMessage<TKey, TValue>>();
-            _batchMessages.Add(new TypedMessage<TKey, TValue>(_key, _value!, _headers));
+            _batchMessages.Add(new TypedMessage<TKey, TValue>(_key, _value!, _headers) { Timestamp = _timestamp });
         }
 
         if (_batchMessages == null || _batchMessages.Count == 0)
@@ -212,7 +213,7 @@ public sealed class TypedSendBuilder<TKey, TValue>
         var keySerializer = GetKeySerializer();
         var valueSerializer = GetValueSerializer();
 
-        var byteMessages = new List<(byte[]? Key, byte[] Value)>(_batchMessages.Count);
+        var byteMessages = new List<Message>(_batchMessages.Count);
         byte[]? firstKeyBytes = null;
         foreach (var msg in _batchMessages)
         {
@@ -220,11 +221,11 @@ public sealed class TypedSendBuilder<TKey, TValue>
             firstKeyBytes ??= keyBytes;
             var valueBytes = valueSerializer.Serialize(msg.Value, _topic)
                 ?? throw new SerializationException(SerializationDirection.Serialize, typeof(TValue), _topic);
-            byteMessages.Add((keyBytes, valueBytes));
+            byteMessages.Add(new Message(keyBytes, valueBytes, msg.Headers) { Timestamp = msg.Timestamp });
         }
 
         var partition = ResolvePartition(firstKeyBytes);
-        return _client.Messaging.SendBatchAsync(_topic, partition, byteMessages, cancellationToken);
+        return _client.Messaging.SendMessagesAsync(_topic, partition, byteMessages, cancellationToken);
     }
 
     private ISerializer<TKey> GetKeySerializer()

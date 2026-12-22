@@ -1,6 +1,8 @@
 using Google.Protobuf;
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Mapping;
+using Kuestenlogik.Surgewave.Protocol.Native;
 
 namespace Kuestenlogik.Surgewave.Api.Grpc.Server;
 
@@ -393,14 +395,6 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         });
     }
 
-    private static ErrorCode MapErrorCode(int errorCode) => errorCode switch
-    {
-        0 => ErrorCode.None,
-        10 => ErrorCode.GroupNotFound,
-        15 => ErrorCode.UnknownMemberId,
-        16 => ErrorCode.IllegalGeneration,
-        18 => ErrorCode.GroupNotEmpty,
-        25 => ErrorCode.RebalanceInProgress,
-        _ => ErrorCode.Unknown
-    };
+    // The coordinator behind the delegates answers in the codes of the native protocol.
+    private static ErrorCode MapErrorCode(int errorCode) => ((SurgewaveErrorCode)errorCode).ToGrpc();
 }

@@ -24,6 +24,14 @@ public sealed class SurgewaveMessagingOperations
             writer.WriteInt16(NativeAcks.AllInSyncReplicas);
     }
 
+    // Behind the acks, which are written for it. A broker of a version before this ignores them and writes its own time.
+    private void WriteTimestamps(ref SurgewavePayloadWriter writer, IReadOnlyList<long?> timestamps)
+    {
+        writer.WriteInt16(_client.RequiredAcks == NativeAcks.AllInSyncReplicas ? NativeAcks.AllInSyncReplicas : NativeAcks.Leader);
+        foreach (var timestamp in timestamps)
+            writer.WriteInt64(timestamp ?? -1);
+    }
+
     /// <summary>
     /// Send a single message. For high-throughput, use SendBatchAsync or SurgewaveBatchingProducer.
     /// </summary>
@@ -161,19 +169,35 @@ public sealed class SurgewaveMessagingOperations
     /// Send a batch of messages with per-message headers.
     /// </summary>
     public Task<long> SendBatchAsync(string topic, int partition, IReadOnlyList<(byte[]? Key, byte[] Value, IReadOnlyDictionary<string, byte[]>? Headers)> messages, CancellationToken cancellationToken = default)
-        => SendBatchAsync(topic, partition, messages, transaction: null, cancellationToken);
+        => SendBatchAsync(topic, partition, messages, transaction: null, timestamps: null, cancellationToken);
+
+    /// <summary>
+    /// Send messages that may carry headers and a timestamp of their own. A message without a timestamp gets the
+    /// broker's time, and so does each on a topic with <c>message.timestamp.type=LogAppendTime</c>.
+    /// </summary>
+    public Task<long> SendMessagesAsync(string topic, int partition, IReadOnlyList<Message> messages, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        return SendBatchAsync(
+            topic,
+            partition,
+            [.. messages.Select(m => (m.Key, m.Value, (IReadOnlyDictionary<string, byte[]>?)m.Headers))],
+            transaction: null,
+            messages.Any(m => m.Timestamp is not null) ? [.. messages.Select(m => m.Timestamp)] : null,
+            cancellationToken);
+    }
 
     /// <summary>
     /// Send a batch of messages, in a transaction if one is given (#44). The partition must have been added to it.
     /// </summary>
     internal async Task<long> SendBatchAsync(
         string topic, int partition, IReadOnlyList<(byte[]? Key, byte[] Value, IReadOnlyDictionary<string, byte[]>? Headers)> messages,
-        (string TransactionalId, long ProducerId, short ProducerEpoch)? transaction, CancellationToken cancellationToken)
+        (string TransactionalId, long ProducerId, short ProducerEpoch)? transaction, IReadOnlyList<long?>? timestamps, CancellationToken cancellationToken)
     {
         if (messages.Count == 0) return -1;
 
         var opCode = transaction is null ? SurgewaveOpCode.Produce : SurgewaveOpCode.ProduceTransactional;
-        var totalSize = 256 + Encoding.UTF8.GetMaxByteCount(topic.Length + (transaction?.TransactionalId.Length ?? 0));
+        var totalSize = 256 + (timestamps?.Count ?? 0) * sizeof(long) + Encoding.UTF8.GetMaxByteCount(topic.Length + (transaction?.TransactionalId.Length ?? 0));
         foreach (var (key, value, headers) in messages)
             totalSize += 4 + (key?.Length ?? 0)
                        + 4 + value.Length
@@ -208,7 +232,10 @@ public sealed class SurgewaveMessagingOperations
                 var headerBytes = NativeMessageHeaderCodec.Encode(headers, payloadBuffer.AsSpan(writer.Position));
                 writer.Advance(headerBytes);
             }
-            WriteAcks(ref writer);
+            if (timestamps is null)
+                WriteAcks(ref writer);
+            else
+                WriteTimestamps(ref writer, timestamps);
 
             var request = payloadBuffer.AsMemory(0, writer.Position);
             using var response = transaction is null

@@ -13,6 +13,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Gateway\Kuestenlogik.Surgewave.Gateway.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Runtime\Kuestenlogik.Surgewave.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Storage.Engine.Memory\Kuestenlogik.Surgewave.Storage.Engine.Memory.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Kuestenlogik.Surgewave.Api.Grpc.Tests\TestServerCallContext.cs" Link="TestServerCallContext.cs" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,6 @@
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Server;
 using BrokerInfo = Kuestenlogik.Surgewave.Api.Grpc.BrokerInfo;
 using TopicInfo = Kuestenlogik.Surgewave.Api.Grpc.TopicInfo;
 
@@ -94,7 +95,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
                 ControllerId = clusterInfo.ControllerId,
                 TopicCount = clusterInfo.TopicCount,
                 PartitionCount = clusterInfo.TotalPartitions,
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
 
             foreach (var broker in brokers)
@@ -115,11 +116,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
             _logger.LogError(ex, "Failed to get cluster info");
             return new GetClusterInfoResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -133,7 +130,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
 
             var response = new ListBrokersResponse
             {
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
 
             foreach (var broker in brokers)
@@ -154,11 +151,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
             _logger.LogError(ex, "Failed to list brokers");
             return new ListBrokersResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -214,7 +207,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
 
             var response = new ListReassignmentsResponse
             {
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
 
             foreach (var r in reassignments)
@@ -236,11 +229,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
             _logger.LogError(ex, "Failed to list partition reassignments");
             return new ListReassignmentsResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -256,7 +245,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
 
             return new TriggerCompactionResponse
             {
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
         }
         catch (Exception ex)
@@ -264,11 +253,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
             _logger.LogError(ex, "Failed to trigger log compaction");
             return new TriggerCompactionResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -284,7 +269,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
 
             var response = new GetCompactionStatusResponse
             {
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
 
             foreach (var s in statuses)
@@ -313,11 +298,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
             _logger.LogError(ex, "Failed to get compaction status");
             return new GetCompactionStatusResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }

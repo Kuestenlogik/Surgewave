@@ -329,6 +329,25 @@ public sealed class NativeDataHandler : INativeRequestHandler
                 return;
             }
 
+            if (ClientTimestamps(payload.Span, position, messages) is { } timestamps)
+            {
+                var rules = TimestampRules.Of(topicMetadata.Config, _config.LogMessageTimestampBeforeMaxMs, _config.LogMessageTimestampAfterMaxMs);
+                for (var i = 0; i < messages.Count; i++)
+                {
+                    var timestamp = BinaryPrimitives.ReadInt64BigEndian(payload.Span[(timestamps + i * sizeof(long))..]);
+                    if (timestamp < 0)
+                        continue;
+                    if (!rules.Takes(timestamp, baseTimestamp))
+                    {
+                        await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode, SurgewaveErrorCode.InvalidRecord,
+                            $"The timestamp {timestamp} of record {i} is outside of what {topic} takes", cancellationToken);
+                        return;
+                    }
+
+                    messages[i] = messages[i] with { Timestamp = timestamp };
+                }
+            }
+
             // What the request is answered after, behind the records; a client that names nothing waits for the leader.
             var commitGate = payload.Length >= position + sizeof(short)
                 && BinaryPrimitives.ReadInt16BigEndian(payload.Span[position..]) == NativeAcks.AllInSyncReplicas
@@ -394,6 +413,12 @@ public sealed class NativeDataHandler : INativeRequestHandler
             ListPool<Message>.Return(messages);
         }
     }
+
+    // Where the records' own timestamps begin, behind the acks: one INT64 each, negative for a record without one (#145).
+    private static int? ClientTimestamps(ReadOnlySpan<byte> payload, int endOfRecords, List<Message> messages)
+        => payload.Length - endOfRecords - sizeof(short) >= (long)messages.Count * sizeof(long) && messages.Count > 0
+            ? endOfRecords + sizeof(short)
+            : null;
 
     private async Task HandleProduceBatchAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {

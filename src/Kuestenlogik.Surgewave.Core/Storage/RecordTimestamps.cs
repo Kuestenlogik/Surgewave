@@ -107,6 +107,15 @@ public readonly record struct TimestampRules(bool IsAppendTime, long BeforeMaxMs
         _ => null,
     };
 
+    /// <summary>Whether a record with <paramref name="timestamp"/> is taken at <paramref name="now"/>.</summary>
+    public bool Takes(long timestamp, long now)
+    {
+        if (IsAppendTime)
+            return true;
+        var (earliest, latest) = RangeAt(now);
+        return timestamp >= earliest && timestamp <= latest;
+    }
+
     /// <summary>The earliest and the latest timestamp taken at <paramref name="now"/>.</summary>
     internal (long Earliest, long Latest) RangeAt(long now)
         => (now - BeforeMaxMs, AfterMaxMs > long.MaxValue - now ? long.MaxValue : now + AfterMaxMs);

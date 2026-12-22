@@ -1,6 +1,9 @@
 using Google.Protobuf;
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Mapping;
+using Kuestenlogik.Surgewave.Api.Grpc.Server;
+using Kuestenlogik.Surgewave.Protocol.Native;
 
 namespace Kuestenlogik.Surgewave.Gateway.Services;
 
@@ -46,10 +49,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
                 ProtocolName = result.ProtocolName,
                 Leader = result.LeaderId,
                 MemberId = result.MemberId,
-                Status = new ResponseStatus
-                {
-                    ErrorCode = (ErrorCode)result.ErrorCode
-                }
+                Status = ((SurgewaveErrorCode)result.ErrorCode).ToStatus()
             };
 
             foreach (var member in result.Members)
@@ -69,11 +69,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
             _logger.LogError(ex, "Failed to join group {GroupId}", request.GroupId);
             return new JoinGroupResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -97,10 +93,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
             return new SyncGroupResponse
             {
                 Assignment = ByteString.CopyFrom(result.Assignment),
-                Status = new ResponseStatus
-                {
-                    ErrorCode = (ErrorCode)result.ErrorCode
-                }
+                Status = ((SurgewaveErrorCode)result.ErrorCode).ToStatus()
             };
         }
         catch (Exception ex)
@@ -108,11 +101,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
             _logger.LogError(ex, "Failed to sync group {GroupId}", request.GroupId);
             return new SyncGroupResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -126,7 +115,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
 
             return new LeaveGroupResponse
             {
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
         }
         catch (Exception ex)
@@ -134,11 +123,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
             _logger.LogError(ex, "Failed to leave group {GroupId}", request.GroupId);
             return new LeaveGroupResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -156,10 +141,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
 
             return new HeartbeatResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = (ErrorCode)errorCode
-                }
+                Status = ((SurgewaveErrorCode)errorCode).ToStatus()
             };
         }
         catch (Exception ex)
@@ -167,11 +149,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
             _logger.LogError(ex, "Failed to heartbeat group {GroupId}", request.GroupId);
             return new HeartbeatResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -185,7 +163,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
 
             var response = new ListGroupsResponse
             {
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
 
             foreach (var group in groups)
@@ -210,11 +188,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
             _logger.LogError(ex, "Failed to list groups");
             return new ListGroupsResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -243,10 +217,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
                     ProtocolType = description.ProtocolType,
                     ProtocolName = description.ProtocolName,
                     GenerationId = description.GenerationId,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = (ErrorCode)description.ErrorCode
-                    }
+                    Status = ((SurgewaveErrorCode)description.ErrorCode).ToStatus()
                 };
 
                 foreach (var member in description.Members)
@@ -269,11 +240,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
                 response.Groups.Add(new GroupDescription
                 {
                     GroupId = groupId,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = ErrorCode.GroupNotFound,
-                        ErrorMessage = ex.Message
-                    }
+                    Status = GatewayStatus.Of(ex)
                 });
             }
         }
@@ -301,7 +268,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
                 response.Results.Add(new DeleteGroupResult
                 {
                     GroupId = groupId,
-                    Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                    Status = ResponseStatusFactory.Success
                 });
             }
             catch (Exception ex)
@@ -310,11 +277,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
                 response.Results.Add(new DeleteGroupResult
                 {
                     GroupId = groupId,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = ErrorCode.Unknown,
-                        ErrorMessage = ex.Message
-                    }
+                    Status = GatewayStatus.Of(ex)
                 });
             }
         }
@@ -343,7 +306,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
             NodeId = 0,
             Host = clusterConfig.BrokerHost,
             Port = clusterConfig.BrokerPort,
-            Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+            Status = ResponseStatusFactory.Success
         });
     }
 }

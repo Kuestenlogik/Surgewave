@@ -211,6 +211,48 @@ var cluster = await client.Cluster.GetClusterInfoAsync();
 var quotas = await client.Admin.GetQuotaConfigAsync();
 ```
 
+## Dependency injection
+
+`Kuestenlogik.Surgewave.Client.Hosting` registers producers and consumers in an application with a service collection. It brings the
+client and no broker:
+
+```bash
+dotnet add package Kuestenlogik.Surgewave.Client.Hosting
+```
+
+```csharp
+using Kuestenlogik.Surgewave.Hosting;
+
+builder.Services.AddSurgewaveProducer<string, string>(options => options.BootstrapServers = "localhost:9092");
+builder.Services.AddSurgewaveConsumer<string, string>(options =>
+{
+    options.BootstrapServers = "localhost:9092";
+    options.GroupId = "order-processor";
+});
+```
+
+`SurgewaveProducer<string, string>` and `SurgewaveConsumer<string, string>` can be injected then. `AddSurgewaveProducerFactory` registers an
+`ISurgewaveProducerFactory` for an application that makes its producers itself. For a broker in the same process, the package
+`Kuestenlogik.Surgewave.Hosting` has `AddSurgewaveProducerForEmbeddedBroker` and `AddSurgewaveConsumerForEmbeddedBroker`.
+
+## Timestamps and headers of single messages
+
+A message has the time at which the broker took it, unless it brings its own:
+
+```csharp
+await client.Messaging.Send("orders").WithKey("order-123").WithValue("created").WithHeader("trace", "abc")
+    .At(orderedAt).ExecuteAsync();
+
+await client.Messaging.SendMessagesAsync("orders", partition: 0,
+[
+    new Message(key, first) { Timestamp = 1_700_000_000_000 },
+    new Message(key, second),
+]);
+```
+
+The topic decides what it takes: `message.timestamp.before.max.ms` and `message.timestamp.after.max.ms` refuse the messages with
+`InvalidRecord`, and with `message.timestamp.type=LogAppendTime` the broker's time replaces what the message brings.
+
 ## Using a client in a library
 
 A library that sends or reads and is itself used by an application references the contracts alone:

@@ -1,5 +1,6 @@
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Server;
 using PartitionInfo = Kuestenlogik.Surgewave.Api.Grpc.PartitionInfo;
 using TopicInfo = Kuestenlogik.Surgewave.Api.Grpc.TopicInfo;
 
@@ -39,7 +40,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
                     NumPartitions = request.NumPartitions,
                     ReplicationFactor = request.ReplicationFactor
                 },
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
         }
         catch (Exception ex)
@@ -47,11 +48,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
             _logger.LogError(ex, "Failed to create topic {Topic}", request.Topic);
             return new CreateTopicResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -65,7 +62,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
 
             return new DeleteTopicResponse
             {
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
         }
         catch (Exception ex)
@@ -73,11 +70,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
             _logger.LogError(ex, "Failed to delete topic {Topic}", request.Topic);
             return new DeleteTopicResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -103,7 +96,8 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to list topics");
-            return new ListTopicsResponse();
+            // The answer has no status, and an empty list would say that the cluster has no topics.
+            throw new RpcException(new Status(StatusCode.Internal, ex.Message));
         }
     }
 
@@ -139,7 +133,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
                 response.Topics.Add(new TopicDescription
                 {
                     TopicInfo = topicInfo,
-                    Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                    Status = ResponseStatusFactory.Success
                 });
             }
             catch (Exception ex)
@@ -147,11 +141,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
                 _logger.LogError(ex, "Failed to describe topic {Topic}", topicName);
                 response.Topics.Add(new TopicDescription
                 {
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = ErrorCode.UnknownTopicOrPartition,
-                        ErrorMessage = ex.Message
-                    }
+                    Status = GatewayStatus.Of(ex)
                 });
             }
         }
@@ -181,7 +171,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
 
             return new AlterConfigResponse
             {
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
         }
         catch (Exception ex)
@@ -189,11 +179,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
             _logger.LogError(ex, "Failed to alter config for {Resource}", request.Resource.Name);
             return new AlterConfigResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -225,7 +211,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
                 var result = new ConfigResourceResult
                 {
                     Resource = resource,
-                    Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                    Status = ResponseStatusFactory.Success
                 };
 
                 foreach (var (key, value) in config)
@@ -251,11 +237,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
                 response.Results.Add(new ConfigResourceResult
                 {
                     Resource = resource,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = ErrorCode.Unknown,
-                        ErrorMessage = ex.Message
-                    }
+                    Status = GatewayStatus.Of(ex)
                 });
             }
         }
