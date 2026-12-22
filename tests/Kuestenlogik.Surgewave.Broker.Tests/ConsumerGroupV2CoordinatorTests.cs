@@ -1,5 +1,7 @@
 using Kuestenlogik.Surgewave.Broker.ConsumerGroupV2;
+using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Coordination.Consumer;
+using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage.Engine.Memory;
 using Kuestenlogik.Surgewave.Testing;
@@ -233,6 +235,112 @@ public sealed class ConsumerGroupV2CoordinatorTests : IDisposable
         Assert.Equal(ConsumerGroupPhase.Reconciling, reconciling.Phase);
     }
 
+    [Fact]
+    public async Task Heartbeat_TopicGainsPartitions_TheGroupIsAssignedThem()
+    {
+        var first = await SendHeartbeatAsync("g-grow", "c1", [TopicB]);
+        var owned = AssignmentToOwned(first.Assignment);
+        var same = await SendHeartbeatAsync("g-grow", "c1", null, first.MemberId, first.MemberEpoch, owned);
+        Assert.Equal(first.MemberEpoch, same.MemberEpoch);
+
+        Assert.True(_logManager.AddPartitions(TopicB, 6));
+        var grown = await SendHeartbeatAsync("g-grow", "c1", null, first.MemberId, same.MemberEpoch, owned);
+
+        Assert.True(grown.MemberEpoch > same.MemberEpoch);
+        Assert.Equal([0, 1, 2, 3, 4, 5], Assert.Single(grown.Assignment).Partitions.Order());
+    }
+
+    [Fact]
+    public async Task Heartbeat_SubscribedTopicIsCreatedLater_TheGroupIsAssignedIt()
+    {
+        var first = await SendHeartbeatAsync("g-late", "c1", ["v2-late"]);
+        Assert.Empty(first.Assignment);
+
+        var topic = await _logManager.CreateTopicAsync("v2-late", partitionCount: 2, cancellationToken: TestContext.Current.CancellationToken);
+        var later = await SendHeartbeatAsync("g-late", "c1", null, first.MemberId, first.MemberEpoch, []);
+
+        var assignment = Assert.Single(later.Assignment);
+        Assert.Equal(topic.TopicId, assignment.TopicId);
+        Assert.Equal([0, 1], assignment.Partitions.Order());
+    }
+
+    [Theory]
+    [InlineData("sticky")]
+    [InlineData("rack-aware")]
+    public async Task Heartbeat_StickyGroup_AJoiningMemberGetsItsShare(string assignor)
+    {
+        var first = await SendHeartbeatAsync("g-sticky", "c1", [TopicA], serverAssignor: assignor);
+        await SendHeartbeatAsync("g-sticky", "c2", [TopicA], serverAssignor: assignor);
+
+        Assert.Equal([3, 3], TargetsOf("g-sticky").Values.Select(t => t.Length));
+        Assert.Equal(6, Assert.Single(first.Assignment).Partitions.Count);
+    }
+
+    [Fact]
+    public async Task Heartbeat_RackAwareGroup_MembersGetThePartitionsLedInTheirRack()
+    {
+        var state = ClusterOfThreeRacks();
+        var a = await SendHeartbeatAsync("g-rack", "c1", [TopicA], serverAssignor: "rack-aware", rack: "c");
+        var b = await SendHeartbeatAsync("g-rack", "c2", [TopicA], serverAssignor: "rack-aware", rack: "a");
+        var c = await SendHeartbeatAsync("g-rack", "c3", [TopicA], serverAssignor: "rack-aware", rack: "b");
+
+        // Partition p is led by broker p % 3 + 1, in rack a, b or c.
+        var targets = TargetsOf("g-rack");
+        Assert.Equal([2, 5], targets[a.MemberId]);
+        Assert.Equal([0, 3], targets[b.MemberId]);
+        Assert.Equal([1, 4], targets[c.MemberId]);
+
+        // A broker that fails leaves the cluster state; its partitions are where they were, so nothing is assigned.
+        var epoch = Describe("g-rack").GroupEpoch;
+        state.RemoveBroker(2);
+        a = await SendHeartbeatAsync("g-rack", "c1", null, a.MemberId, a.MemberEpoch);
+        Assert.Equal(epoch, Describe("g-rack").GroupEpoch);
+
+        // Partition 0 moves to rack c and partition 2 to rack a: so do the members that read them.
+        SetReplicas(state, 0, 3, 2, 1);
+        SetReplicas(state, 2, 1, 2, 3);
+        await SendHeartbeatAsync("g-rack", "c1", null, a.MemberId, a.MemberEpoch);
+        targets = TargetsOf("g-rack");
+        Assert.Equal(epoch + 1, Describe("g-rack").GroupEpoch);
+        Assert.Equal([0, 5], targets[a.MemberId]);
+        Assert.Equal([2, 3], targets[b.MemberId]);
+    }
+
+    [Fact]
+    public async Task Heartbeat_AMemberChangesItsRack_TheRackAwareGroupIsAssignedAnew()
+    {
+        ClusterOfThreeRacks();
+        var a = await SendHeartbeatAsync("g-moves", "c1", [TopicA], serverAssignor: "rack-aware", rack: "a");
+        var b = await SendHeartbeatAsync("g-moves", "c2", [TopicA], serverAssignor: "rack-aware", rack: "b");
+
+        await SendHeartbeatAsync("g-moves", "c1", null, a.MemberId, a.MemberEpoch, rack: "c");
+
+        var targets = TargetsOf("g-moves");
+        Assert.Superset(new HashSet<int> { 2, 5 }, targets[a.MemberId].ToHashSet());
+        Assert.Superset(new HashSet<int> { 1, 4 }, targets[b.MemberId].ToHashSet());
+    }
+
+    private Dictionary<string, int[]> TargetsOf(string group)
+        => Describe(group).Members.ToDictionary(
+            m => m.MemberId, m => m.TargetAssignment.SelectMany(t => t.Partitions).Order().ToArray());
+
+    private ClusterState ClusterOfThreeRacks()
+    {
+        var state = new ClusterState();
+        foreach (var (id, rack) in new[] { (1, "a"), (2, "b"), (3, "c") })
+            state.RegisterBroker(id, "127.0.0.1", 9090 + id, rack);
+        for (var p = 0; p < 6; p++)
+            SetReplicas(state, p, (p % 3) + 1, ((p + 1) % 3) + 1, ((p + 2) % 3) + 1);
+        _coordinator.SetClusterView(new ClusterView(state, 1, _ => true, () => 1));
+        return state;
+    }
+
+    private static void SetReplicas(ClusterState state, int partition, params int[] replicas)
+    {
+        var tp = new TopicPartition { Topic = TopicA, Partition = partition };
+        state.SetPartitionState(tp, new PartitionState { TopicPartition = tp, LeaderBrokerId = replicas[0], Replicas = [.. replicas], Isr = [.. replicas] });
+    }
+
     private async Task<ConsumerHeartbeatResult> SendHeartbeatAsync(
         string group,
         string clientId,
@@ -241,7 +349,8 @@ public sealed class ConsumerGroupV2CoordinatorTests : IDisposable
         int memberEpoch = 0,
         List<ConsumerTopicPartitions>? owned = null,
         string? serverAssignor = null,
-        int rebalanceTimeoutMs = -1)
+        int rebalanceTimeoutMs = -1,
+        string? rack = null)
     {
         return await _coordinator.HeartbeatAsync(new ConsumerHeartbeatCommand
         {
@@ -253,6 +362,7 @@ public sealed class ConsumerGroupV2CoordinatorTests : IDisposable
             ServerAssignor = serverAssignor,
             OwnedTopicPartitions = owned,
             RebalanceTimeoutMs = rebalanceTimeoutMs,
+            RackId = rack,
         }, TestContext.Current.CancellationToken);
     }
 

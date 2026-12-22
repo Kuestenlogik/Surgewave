@@ -49,6 +49,11 @@ public sealed record SurgewaveRuntimeOptions
     /// </summary>
     public int BrokerId { get; init; } = 0;
 
+    /// <summary>
+    /// The rack or availability zone the broker is in. Null leaves it unnamed.
+    /// </summary>
+    public string? Rack { get; init; }
+
     // ==================== Storage Options ====================
 
     /// <summary>

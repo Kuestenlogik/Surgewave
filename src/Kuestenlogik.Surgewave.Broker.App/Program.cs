@@ -1812,6 +1812,8 @@ surgewaveBroker.SetPartitionLeadership(app.Services.GetRequiredService<Kuestenlo
 
 // #272 — the native answers that describe the cluster describe it, not this broker alone.
 surgewaveBroker.SetClusterView(clusterView);
+// #132 — the rack-aware assignor asks where the partitions' replicas are.
+consumerGroupV2Coordinator.SetClusterView(clusterView);
 // #297 — an election asked for over the native protocol is held by the controller.
 surgewaveBroker.SetLeaderElector(clusterController);
 

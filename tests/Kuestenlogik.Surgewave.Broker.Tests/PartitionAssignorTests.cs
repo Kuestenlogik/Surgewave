@@ -151,6 +151,8 @@ public sealed class PartitionAssignorTests
     [InlineData("range", typeof(RangeAssignor))]
     [InlineData("roundrobin", typeof(RoundRobinAssignor))]
     [InlineData("sticky", typeof(StickyAssignor))]
+    [InlineData("uniform", typeof(StickyAssignor))]
+    [InlineData("rack-aware", typeof(RackAwareAssignor))]
     [InlineData("cooperative-sticky", typeof(CooperativeStickyAssignor))]
     public void PartitionAssignorFactory_GetAssignor_ReturnsCorrectType(string name, Type expectedType)
     {
@@ -177,6 +179,8 @@ public sealed class PartitionAssignorTests
         Assert.Contains("roundrobin", strategies);
         Assert.Contains("sticky", strategies);
         Assert.Contains("cooperative-sticky", strategies);
+        Assert.Contains("uniform", strategies);
+        Assert.Contains("rack-aware", strategies);
     }
 
     #endregion
