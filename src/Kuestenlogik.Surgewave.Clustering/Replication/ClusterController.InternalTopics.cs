@@ -29,6 +29,11 @@ public sealed partial class ClusterController
 
         try
         {
+            // Not known yet: the topics may be in the log already. Without a majority there is nothing to create them
+            // with either, and the next registration or unfencing asks again.
+            if (!await KnowsTheMetadataLogAsync(ct).ConfigureAwait(false))
+                return;
+
             await EnsureInternalTopicAsync(CoordinatorPartitioner.GroupTopic,
                 _config.OffsetsTopicNumPartitions, _config.OffsetsTopicReplicationFactor, ct).ConfigureAwait(false);
             await EnsureInternalTopicAsync(CoordinatorPartitioner.TransactionTopic,
