@@ -7,16 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- xunit.runner.json must be present in the test output for xUnit to
-         pick it up. parallelizeTestCollections=false serialises classes in
-         this assembly because SurgewaveTransportFactoryTests mutates the
-         static SurgewaveTransportFactory._tcpFactory and would otherwise leak
-         a mock into TcpTransportRegistrationTests when xUnit runs them in
-         parallel — that's the green-locally / red-on-CI failure mode. -->
-    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="NSubstitute" />
   </ItemGroup>

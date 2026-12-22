@@ -15,21 +15,8 @@ using Xunit;
 namespace Kuestenlogik.Surgewave.Connect.Eos.Tests;
 
 /// <summary>
-/// Marker that serialises the EOS suite: every test starts an
-/// in-process SurgewaveRuntime via WithPort(0). Without the collection marker
-/// xunit runs all 12 tests in parallel — on a GitHub Actions
-/// Linux runner with 4 vCPUs that hits port/process exhaustion and the
-/// test host hangs (locally on Windows with more headroom the spawn
-/// just about fits). Single-threaded across the suite is fine here,
-/// because the EOS tests do not test parallelism as such.
-/// </summary>
-[CollectionDefinition(nameof(ExactlyOnceCollection), DisableParallelization = true)]
-public sealed class ExactlyOnceCollection { }
-
-/// <summary>
 /// Integration tests for Exactly-Once Semantics (EOS) in Surgewave Connect.
 /// </summary>
-[Collection(nameof(ExactlyOnceCollection))]
 public sealed class ExactlyOnceTests : IAsyncLifetime, IDisposable
 {
     private bool _disposed;

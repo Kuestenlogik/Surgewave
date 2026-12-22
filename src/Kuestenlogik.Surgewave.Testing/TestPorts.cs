@@ -40,6 +40,20 @@ public static class TestPorts
     /// <summary><paramref name="count"/> free loopback ports, for the brokers to bind.</summary>
     public static int[] Reserve(int count) => Reserve(count, IPAddress.Loopback);
 
+    /// <summary>One free loopback port for datagrams: the same range, looked at with a UDP socket.</summary>
+    public static int ReserveUdp()
+    {
+        lock (Gate)
+        {
+            return Next(static port =>
+            {
+                using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                probe.ExclusiveAddressUse = true;
+                probe.Bind(new IPEndPoint(IPAddress.Loopback, port));
+            }, IPAddress.Loopback);
+        }
+    }
+
     /// <summary><paramref name="count"/> ports that are free on <paramref name="address"/>.</summary>
     public static int[] Reserve(int count, IPAddress address)
     {
@@ -56,7 +70,16 @@ public static class TestPorts
     }
 
     // Under Gate. The next port of the range that can be bound; each is looked at once per turn through the range.
-    private static int Next(IPAddress address)
+    private static int Next(IPAddress address) => Next(
+        port =>
+        {
+            using var probe = new TcpListener(address, port);
+            probe.ExclusiveAddressUse = true;
+            probe.Start();
+            probe.Stop();
+        }, address);
+
+    private static int Next(Action<int> bind, IPAddress address)
     {
         for (var tried = 0; tried < Count; tried++)
         {
@@ -65,10 +88,7 @@ public static class TestPorts
 
             try
             {
-                using var probe = new TcpListener(address, port);
-                probe.ExclusiveAddressUse = true;
-                probe.Start();
-                probe.Stop();
+                bind(port);
                 return port;
             }
             catch (SocketException)

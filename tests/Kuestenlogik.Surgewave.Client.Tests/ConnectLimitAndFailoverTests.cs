@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Client.Tests.Fakes;
 using Kuestenlogik.Surgewave.Protocol.Native;
+using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 using Answer = Kuestenlogik.Surgewave.Client.Tests.Fakes.ScriptedNativeServer.Answer;
 
@@ -190,11 +191,6 @@ public sealed class ConnectLimitAndFailoverTests
 
     private static int PortOf(TcpListener listener) => ((IPEndPoint)listener.LocalEndpoint).Port;
 
-    /// <summary>A port nothing listens on: bound, read, released.</summary>
-    private static int UnusedPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return PortOf(listener);
-    }
+    /// <summary>A port nothing listens on, and nothing else in this process gets.</summary>
+    private static int UnusedPort() => TestPorts.Reserve();
 }
