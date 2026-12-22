@@ -1175,6 +1175,13 @@ set and stored wins.
 `Storage` had no effect. An unknown value for either is refused at the start. `Storage = "File"` without a directory stores under
 `./data/schemas`.
 
+### A nacked message was reported as routed to the DLQ when it was not
+
+A nack past `MaxRetries` was answered `RoutedToDlq` whatever became of the message: with the DLQ topic missing and
+automatic creation off, or with the append to it failed, the broker logged an error, forgot the message and told the
+consumer that it was in the DLQ. The nack is now answered as a retry, and the next one tries the DLQ again. On a
+cluster that also met a DLQ topic the broker had not heard of from the metadata log yet.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
