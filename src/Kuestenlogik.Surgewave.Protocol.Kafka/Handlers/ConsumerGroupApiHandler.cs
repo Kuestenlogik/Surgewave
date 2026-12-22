@@ -1,4 +1,5 @@
 using Kuestenlogik.Surgewave.Coordination.Consumer;
+using Kuestenlogik.Surgewave.Coordination.Streams;
 using Kuestenlogik.Surgewave.Protocol.Kafka;
 using Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,7 @@ public sealed partial class ConsumerGroupApiHandler : IKafkaRequestHandler
 {
     private readonly IConsumerGroupCoordinator _coordinator;
     private readonly IConsumerGroupV2Coordinator _consumerGroups;
+    private readonly IStreamsGroupCoordinator? _streamsGroups;
     private readonly ILogger<ConsumerGroupApiHandler> _logger;
 
     public IEnumerable<ApiKey> SupportedApiKeys =>
@@ -37,11 +39,14 @@ public sealed partial class ConsumerGroupApiHandler : IKafkaRequestHandler
     ];
 
     /// <param name="consumerGroups">The KIP-848 coordinator, whose groups ListGroups reports next to the classic ones.</param>
+    /// <param name="streamsGroups">The coordinator of streams groups (KIP-1071), whose groups it reports too.</param>
     public ConsumerGroupApiHandler(
         IConsumerGroupCoordinator coordinator,
         IConsumerGroupV2Coordinator consumerGroups,
-        ILogger<ConsumerGroupApiHandler> logger)
+        ILogger<ConsumerGroupApiHandler> logger,
+        IStreamsGroupCoordinator? streamsGroups = null)
     {
+        _streamsGroups = streamsGroups;
         _coordinator = coordinator;
         _consumerGroups = consumerGroups;
         _logger = logger;
@@ -72,7 +77,8 @@ public sealed partial class ConsumerGroupApiHandler : IKafkaRequestHandler
             OffsetFetchRequest r => ToOffsetFetchResponse(_coordinator.FetchOffsets(ToOffsetFetchCommand(r)), r),
             DescribeGroupsRequest r => DescribeGroupsHere(r),
             ListGroupsRequest r => ToListGroupsResponse(
-                [.. _coordinator.ListGroups(r.StatesFilter), .. _consumerGroups.ListGroups(r.StatesFilter)], r),
+                [.. _coordinator.ListGroups(r.StatesFilter), .. _consumerGroups.ListGroups(r.StatesFilter),
+                    .. _streamsGroups?.ListGroups(r.StatesFilter) ?? []], r),
             _ => throw new NotSupportedException($"Request type {request.ApiKey} not supported by ConsumerGroupApiHandler")
         };
 

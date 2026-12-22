@@ -491,6 +491,12 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
                 return ConsumerGroupFenceStatus.NotAV2Group;
             }
 
+            // An admin client sets the offsets of a group nobody is in.
+            if (memberEpoch < 0 && group.Members.Count == 0)
+            {
+                return ConsumerGroupFenceStatus.Ok;
+            }
+
             if (string.IsNullOrEmpty(memberId) || !group.Members.TryGetValue(memberId, out var member))
             {
                 return ConsumerGroupFenceStatus.UnknownMember;
@@ -526,6 +532,7 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
         lock (_groupLock)
         {
             if (Current(groupId) is not { } group) return false;
+            if (memberEpoch < 0 && group.Members.Count == 0) return true;
             if (string.IsNullOrEmpty(memberId) || !group.Members.TryGetValue(memberId, out var member)) return false;
 
             // Walk the member's TARGET assignment — that's the broker's view
@@ -685,4 +692,15 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
         if (group.Members.Count == 0) return ConsumerGroupPhase.Empty;
         return ConsumerGroupV2Reconciler.IsStable(group) ? ConsumerGroupPhase.Stable : ConsumerGroupPhase.Reconciling;
     }
+
+    /// <inheritdoc />
+    public bool IsSubscribedTo(string groupId, string topic)
+    {
+        lock (_groupLock)
+            return Current(groupId) is { } group && group.Members.Values.Any(m => m.SubscribedTopicNames.Contains(topic));
+    }
+
+    /// <inheritdoc />
+    public Task<ConsumerGroupErrorStatus?> DeleteGroupAsync(string groupId, CancellationToken cancellationToken)
+        => _state.DeleteAsync(groupId, group => group.Members.Count, cancellationToken);
 }

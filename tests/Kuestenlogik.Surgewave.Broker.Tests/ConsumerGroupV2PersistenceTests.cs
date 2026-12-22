@@ -94,6 +94,40 @@ public sealed class ConsumerGroupV2PersistenceTests : IDisposable
         Assert.Equal(ConsumerGroupFenceStatus.NotCoordinator, response.Status);
     }
 
+    [Fact]
+    public async Task AGroupIsDeletedAndItsOffsetsAreSetOnlyWhileNobodyIsInIt()
+    {
+        const string group = "admin-g";
+        var offsets = await StoreAsync();
+        var groups = new ConsumerGroupV2Coordinator(NullLogger<ConsumerGroupV2Coordinator>.Instance, _logManager, offsets);
+        var admin = new ConsumerGroupCoordinator(NullLogger.Instance, offsets, _logManager, v2Coordinator: groups);
+        var member = await JoinAsync(groups, group, "c1");
+
+        Assert.Equal(ConsumerGroupErrorStatus.UnknownMember, await SetOffsetAsync());
+        Assert.Equal(ConsumerGroupErrorStatus.NonEmptyGroup, await DeleteAsync());
+        Assert.Equal(ConsumerGroupErrorStatus.GroupSubscribedToTopic, await DeleteOffsetAsync());
+
+        await groups.HeartbeatAsync(new ConsumerHeartbeatCommand { ClientId = "c1", GroupId = group, MemberId = member.MemberId!, MemberEpoch = -1 }, _ct);
+        Assert.Equal(ConsumerGroupErrorStatus.None, await SetOffsetAsync());
+        Assert.Equal(7, offsets.GetCommittedOffset(group, TopicA, 0));
+        Assert.Equal(ConsumerGroupErrorStatus.None, await DeleteOffsetAsync());
+        Assert.Equal(ConsumerGroupErrorStatus.None, await DeleteAsync());
+
+        Assert.Empty(groups.ListGroups(null));
+        // Its records are gone too: the next coordinator does not find it.
+        var next = new ConsumerGroupV2Coordinator(NullLogger<ConsumerGroupV2Coordinator>.Instance, _logManager, await StoreAsync());
+        Assert.Equal(ConsumerGroupDescribeStatus.GroupNotFound, Assert.Single(next.Describe([group])).Status);
+
+        async Task<ConsumerGroupErrorStatus> SetOffsetAsync() => (await admin.CommitOffsetsAsync(new OffsetCommitCommand
+        {
+            GroupId = group, MemberId = "", GenerationIdOrMemberEpoch = -1, UseTopicId = false,
+            Topics = [new OffsetCommitTopic { Topic = TopicA, TopicId = Guid.Empty, Partitions = [new OffsetCommitPartition(0, 7)] }],
+        }, _ct)).Topics[0].Partitions[0].Status;
+        async Task<ConsumerGroupErrorStatus> DeleteAsync() => Assert.Single(await admin.DeleteGroupsAsync([group], _ct)).Status;
+        async Task<ConsumerGroupErrorStatus> DeleteOffsetAsync() => (await admin.DeleteOffsetsAsync(
+            new OffsetDeleteCommand { GroupId = group, Topics = [new OffsetDeleteTopic { Name = TopicA, Partitions = [0] }] }, _ct)).Topics[0].Partitions[0].Status;
+    }
+
     private Task<ConsumerHeartbeatResult> JoinAsync(ConsumerGroupV2Coordinator coordinator, string group, string clientId) =>
         coordinator.HeartbeatAsync(new ConsumerHeartbeatCommand
         {

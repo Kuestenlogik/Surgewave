@@ -41,6 +41,15 @@ public interface IConsumerGroupV2Coordinator
     /// </summary>
     bool IsPartitionAssignmentValid(string groupId, string? memberId, int memberEpoch, Guid topicId, int partition);
 
+    /// <summary>Whether a member of the group subscribes to the topic: its offsets are not deleted then (KIP-496).</summary>
+    bool IsSubscribedTo(string groupId, string topic);
+
+    /// <summary>
+    /// Removes a group without members, and its records; <see cref="ConsumerGroupErrorStatus.NonEmptyGroup"/> with
+    /// members, null when it is not a KIP-848 group.
+    /// </summary>
+    Task<ConsumerGroupErrorStatus?> DeleteGroupAsync(string groupId, CancellationToken cancellationToken);
+
     /// <summary>Evicts members whose heartbeat has expired. Background maintenance; no wire concern.</summary>
     Task SweepStaleMembersAsync(CancellationToken cancellationToken);
 }

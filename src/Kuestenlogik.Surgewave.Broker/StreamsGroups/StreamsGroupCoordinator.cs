@@ -1,3 +1,7 @@
+using System.Collections.Concurrent;
+using Kuestenlogik.Surgewave.Broker.Coordination;
+using Kuestenlogik.Surgewave.Broker.GroupOffsets;
+using Kuestenlogik.Surgewave.Coordination.Consumer;
 using Kuestenlogik.Surgewave.Coordination.Streams;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Microsoft.Extensions.Logging;
@@ -5,167 +9,607 @@ using Microsoft.Extensions.Logging;
 namespace Kuestenlogik.Surgewave.Broker.StreamsGroups;
 
 /// <summary>
-/// Manages streams group lifecycle, membership, and topology-aware task assignment (KIP-1071).
-/// Similar to Consumer Group v2 but with task-based assignment instead of partition assignment.
-/// Tasks correspond to subtopology + partition combinations.
+/// Coordinates streams groups (KIP-1071): the members of a Kafka Streams application bring its topology, the coordinator
+/// creates the internal topics it needs, gives the tasks out and moves them from member to member without two running
+/// the same one.
 /// </summary>
-public sealed class StreamsGroupCoordinator(
-    ILogger<StreamsGroupCoordinator> logger,
-    LogManager logManager) : IStreamsGroupCoordinator
+/// <remarks>
+/// Served by the broker that leads the group's partition of <c>__consumer_offsets</c>, where the group's records are; a
+/// heartbeat is answered once they are durable, so a broker that takes the partition over goes on where this one was.
+/// Behaves as Kafka's coordinator does, but for these: warm-up tasks are never given, the first member of a group is not
+/// kept waiting for others, and the topology's description is kept here in memory instead of by a plugin.
+/// </remarks>
+public sealed partial class StreamsGroupCoordinator : IStreamsGroupCoordinator
 {
-    private readonly Dictionary<string, StreamsGroupState> _groups = [];
-    private readonly Lock _groupLock = new();
+    internal const int JoinEpoch = 0;
+    internal const int LeaveEpoch = -1;
+    internal const int LeaveStaticEpoch = -2;
 
-    private const int DefaultHeartbeatIntervalMs = 5000;
-    private const int DefaultAcceptableRecoveryLag = 10000;
-    private const int DefaultTaskOffsetIntervalMs = 30000;
-    private static readonly TimeSpan StaleHeartbeatTimeout = TimeSpan.FromSeconds(45);
+    private const int AcceptableRecoveryLag = 10_000;
+    private const int TaskOffsetIntervalMs = 60_000;
 
-    // ─────────────────────────────────────────────────────────────
-    // StreamsGroupHeartbeat (API Key 88)
-    // ─────────────────────────────────────────────────────────────
+    private readonly ILogger<StreamsGroupCoordinator> _logger;
+    private readonly LogManager _logManager;
+    private readonly OffsetStore _offsets;
+    private readonly GroupStateLog<StreamsGroupState> _state;
+    private readonly StreamsGroupSettings _settings;
+    private readonly TimeProvider _time;
 
-    public StreamsHeartbeatResult Heartbeat(StreamsHeartbeatCommand command)
+    // Why an internal topic could not be created, for the members to be told.
+    private readonly ConcurrentDictionary<string, string> _notCreated = new(StringComparer.Ordinal);
+
+    /// <param name="logger">The logger.</param>
+    /// <param name="logManager">The topics, and where to create them.</param>
+    /// <param name="offsets">
+    /// The store of <c>__consumer_offsets</c> the group's records are kept in; without one, a store in memory that owns
+    /// every group.
+    /// </param>
+    /// <param name="settings">What groups run with; Kafka's defaults without.</param>
+    /// <param name="time">The clock of the members' sessions.</param>
+    public StreamsGroupCoordinator(
+        ILogger<StreamsGroupCoordinator> logger,
+        LogManager logManager,
+        OffsetStore? offsets = null,
+        StreamsGroupSettings? settings = null,
+        TimeProvider? time = null)
     {
-        lock (_groupLock)
+        _logger = logger;
+        _logManager = logManager;
+        _offsets = offsets ?? OffsetStore.InMemory();
+        _settings = settings ?? new StreamsGroupSettings();
+        _time = time ?? TimeProvider.System;
+        _state = new GroupStateLog<StreamsGroupState>(
+            _offsets, k => StreamsGroupRecords.IsStreamsGroupKey(k), ReadGroup, StreamsGroupRecords.Of);
+    }
+
+    // A group taken over: its members have not been heard here, so each has a whole session from now.
+    private StreamsGroupState? ReadGroup(string groupId, IReadOnlyList<(byte[] Key, byte[] Value)> records)
+    {
+        var group = StreamsGroupRecords.Read(groupId, records);
+        foreach (var member in group?.Members.Values ?? Enumerable.Empty<StreamsGroupMember>())
         {
-            logger.LogDebug("StreamsGroupHeartbeat: GroupId={GroupId}, MemberId={MemberId}, MemberEpoch={MemberEpoch}",
-                command.GroupId, command.MemberId, command.MemberEpoch);
+            member.LastHeartbeat = _time.GetUtcNow();
+            SetRevocationDeadline(member);
+        }
+        return group;
+    }
 
-            // MemberEpoch -2 means shutdown (leave with intent to rejoin as static member)
-            // MemberEpoch -1 means leave
-            if (command.MemberEpoch == -1 || command.MemberEpoch == -2)
-            {
-                return HandleLeave(command);
-            }
+    /// <inheritdoc />
+    public async Task<StreamsHeartbeatResult> HeartbeatAsync(StreamsHeartbeatCommand command, CancellationToken cancellationToken)
+    {
+        if (WhatIsWrongWith(command) is { } wrong)
+            return Refused(command, StreamsGroupErrorStatus.InvalidRequest, wrong);
 
-            if (!_groups.TryGetValue(command.GroupId, out var group))
-            {
-                group = new StreamsGroupState { GroupId = command.GroupId };
-                _groups[command.GroupId] = group;
-                logger.LogInformation("StreamsGroup created: {GroupId}", command.GroupId);
-            }
+        switch (_offsets.OwnershipOf(command.GroupId))
+        {
+            case CoordinatorOwnership.NotOwned:
+                return Refused(command, StreamsGroupErrorStatus.NotCoordinator, $"This broker does not coordinate group {command.GroupId}.");
+            case CoordinatorOwnership.Loading:
+                return Refused(command, StreamsGroupErrorStatus.CoordinatorLoadInProgress, $"This broker is taking group {command.GroupId} over.");
+        }
 
-            // Clean stale members
-            CleanStaleMembers(group);
+        if (command.Topology is { } topology)
+            command = command with { Topology = StreamsGroupRecords.Ordered(topology) };
+        try
+        {
+            if (command.MemberEpoch >= JoinEpoch)
+                await CreateInternalTopicsAsync(command, cancellationToken).ConfigureAwait(false);
 
-            // Store topology if provided (typically on first join, MemberEpoch=0)
-            if (command.Topology != null)
-            {
-                var subtopologies = new List<StoredSubtopology>(command.Topology.Subtopologies.Count);
-                foreach (var sub in command.Topology.Subtopologies)
-                {
-                    subtopologies.Add(new StoredSubtopology
-                    {
-                        SubtopologyId = sub.SubtopologyId,
-                        SourceTopics = new List<string>(sub.SourceTopics)
-                    });
-                }
-
-                group.Topology = new StoredTopology
-                {
-                    Epoch = command.Topology.Epoch,
-                    Subtopologies = subtopologies
-                };
-                group.TopologyEpoch = command.Topology.Epoch;
-                logger.LogInformation("StreamsGroup {GroupId}: topology updated (epoch={Epoch}, subtopologies={Count})",
-                    command.GroupId, command.Topology.Epoch, subtopologies.Count);
-            }
-
-            // Generate member ID if epoch is 0 (join)
-            var memberId = command.MemberId;
-            if (command.MemberEpoch == 0 && string.IsNullOrEmpty(memberId))
-            {
-                memberId = $"{command.ClientId}-{Guid.NewGuid()}";
-            }
-
-            // Add or update member
-            bool memberJoined = false;
-            if (!group.Members.TryGetValue(memberId, out var member))
-            {
-                member = new StreamsGroupMember
-                {
-                    MemberId = memberId,
-                    InstanceId = command.InstanceId,
-                    RackId = command.RackId,
-                    ClientId = command.ClientId,
-                    ClientHost = "*",
-                    ProcessId = command.ProcessId
-                };
-                group.Members[memberId] = member;
-                memberJoined = true;
-                group.GroupEpoch++;
-                logger.LogInformation("StreamsGroup {GroupId}: member {MemberId} joined (epoch={Epoch})",
-                    command.GroupId, memberId, group.GroupEpoch);
-            }
-
-            member.LastHeartbeat = DateTime.UtcNow;
-
-            if (command.InstanceId != null)
-            {
-                member.InstanceId = command.InstanceId;
-            }
-
-            if (command.RackId != null)
-            {
-                member.RackId = command.RackId;
-            }
-
-            if (command.ProcessId != null)
-            {
-                member.ProcessId = command.ProcessId;
-            }
-
-            member.TopologyEpoch = group.TopologyEpoch;
-
-            // Rebalance tasks across members if membership changed
-            if (memberJoined)
-            {
-                RebalanceTasks(group);
-            }
-
-            member.MemberEpoch = group.GroupEpoch;
-
-            return new StreamsHeartbeatResult
-            {
-                MemberId = memberId,
-                MemberEpoch = member.MemberEpoch,
-                HeartbeatIntervalMs = DefaultHeartbeatIntervalMs,
-                AcceptableRecoveryLag = DefaultAcceptableRecoveryLag,
-                TaskOffsetIntervalMs = DefaultTaskOffsetIntervalMs,
-                ActiveTasks = ToTaskAssignments(member.ActiveTasks),
-                StandbyTasks = ToTaskAssignments(member.StandbyTasks),
-                WarmupTasks = ToTaskAssignments(member.WarmupTasks)
-            };
+            return await _state.ChangeAsync(
+                command.GroupId,
+                () => Heartbeat(command),
+                written => Refused(command, StatusOf(written), null),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidStreamsTopologyException ex)
+        {
+            return Refused(command, StreamsGroupErrorStatus.InvalidTopology, ex.Message);
         }
     }
 
-    private StreamsHeartbeatResult HandleLeave(StreamsHeartbeatCommand command)
+    // What Kafka refuses before it looks at the group.
+    private static string? WhatIsWrongWith(StreamsHeartbeatCommand command)
     {
-        if (_groups.TryGetValue(command.GroupId, out var group))
+        if (string.IsNullOrEmpty(command.MemberId)) return "MemberId can't be empty.";
+        if (string.IsNullOrEmpty(command.GroupId)) return "GroupId can't be empty.";
+        if (command.InstanceId is { Length: 0 }) return "InstanceId can't be empty.";
+        if (command.RackId is { Length: 0 }) return "RackId can't be empty.";
+
+        if (command.MemberEpoch == JoinEpoch)
         {
-            if (group.Members.Remove(command.MemberId))
-            {
-                group.GroupEpoch++;
-                RebalanceTasks(group);
-                logger.LogInformation("StreamsGroup {GroupId}: member {MemberId} left (epoch={Epoch})",
-                    command.GroupId, command.MemberId, group.GroupEpoch);
-            }
+            if (command.RebalanceTimeoutMs == -1) return "RebalanceTimeoutMs must be provided in first request.";
+            if (command.ActiveTasks is { Count: > 0 }) return "ActiveTasks must be empty when (re-)joining.";
+            if (command.StandbyTasks is { Count: > 0 }) return "StandbyTasks must be empty when (re-)joining.";
+            if (command.WarmupTasks is { Count: > 0 }) return "WarmupTasks must be empty when (re-)joining.";
+            if (command.Topology is null) return "Topology must be non-null when (re-)joining.";
+        }
+        else if (command.MemberEpoch == LeaveStaticEpoch)
+        {
+            if (command.InstanceId is null) return "InstanceId can't be null.";
+        }
+        else if (command.MemberEpoch < LeaveStaticEpoch)
+        {
+            return $"MemberEpoch is {command.MemberEpoch}, but must be greater than or equal to -2.";
         }
 
+        var kinds = (command.ActiveTasks is null ? 0 : 1) + (command.StandbyTasks is null ? 0 : 1) + (command.WarmupTasks is null ? 0 : 1);
+        if (kinds is 1 or 2) return "If one task-type is non-null, all must be non-null.";
+        if (command.MemberEpoch != JoinEpoch && command.Topology is not null) return "Topology can only be provided when (re-)joining.";
+        return command.Topology is { } topology ? WhatIsWrongWith(topology) : null;
+    }
+
+    private static string? WhatIsWrongWith(StreamsTopology topology)
+    {
+        foreach (var subtopology in topology.Subtopologies)
+        {
+            if (subtopology.SourceTopicRegex.Count > 0)
+                return "Regular expressions for source topics are not supported yet.";
+            foreach (var changelog in subtopology.StateChangelogTopics)
+            {
+                if (changelog.Partitions != 0)
+                    return $"Changelog topic {changelog.Name} must have an undefined partition count, but it is set to {changelog.Partitions}.";
+            }
+            if (subtopology.CopartitionGroups.Any(g => g.SourceTopics.Any(i => i < 0 || i >= subtopology.SourceTopics.Count)
+                || g.RepartitionSourceTopics.Any(i => i < 0 || i >= subtopology.RepartitionSourceTopics.Count)))
+                return $"A copartition group of subtopology {subtopology.SubtopologyId} names a topic the subtopology does not have.";
+        }
+        return topology.Subtopologies.GroupBy(s => s.SubtopologyId, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice
+            ? $"The topology has more than one subtopology {twice.Key}."
+            : null;
+    }
+
+    private int? PartitionsOf(string topic) => _logManager.KnownTopic(topic)?.PartitionCount;
+
+    // Before the heartbeat rather than after it, as Kafka does: the member gets its tasks with this answer and not with
+    // the next one, a heartbeat interval later.
+    private async Task CreateInternalTopicsAsync(StreamsHeartbeatCommand command, CancellationToken cancellationToken)
+    {
+        StreamsTopology? topology;
+        lock (_state.SyncRoot)
+        {
+            var group = _state.Current(command.GroupId);
+            topology = group?.Topology ?? command.Topology;
+        }
+        if (topology is null)
+            return;
+
+        foreach (var topic in StreamsTopologyConfiguration.Of(topology, PartitionsOf).MissingInternalTopics)
+        {
+            try
+            {
+                await _logManager.CreateTopicAsync(
+                    topic.Name, topic.Partitions,
+                    topic.ReplicationFactor > 0 ? topic.ReplicationFactor : _settings.DefaultReplicationFactor,
+                    topic.Configs.ToDictionary(StringComparer.Ordinal), cancellationToken).ConfigureAwait(false);
+                _notCreated.TryRemove(topic.Name, out _);
+                LogInternalTopicCreated(command.GroupId, topic.Name, topic.Partitions);
+            }
+            catch (TopicExistsException)
+            {
+                // Another member's heartbeat was first.
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // The member is told, and its next heartbeat tries again.
+                _notCreated[topic.Name] = ex.Message;
+                LogInternalTopicNotCreated(command.GroupId, topic.Name, ex);
+            }
+        }
+    }
+
+    // Under SyncRoot, as everything below that has a group.
+    private StreamsHeartbeatResult Heartbeat(StreamsHeartbeatCommand command)
+    {
+        var group = _state.Current(command.GroupId);
+        if (command.MemberEpoch < JoinEpoch)
+            return Leave(command, group);
+
+        var joins = command.MemberEpoch == JoinEpoch;
+        if (group is null && !joins)
+            return Refused(command, StreamsGroupErrorStatus.GroupNotFound, $"Group {command.GroupId} not found.");
+
+        // Everything that can refuse the request comes before the group is touched.
+        if (WhyRefused(command, group) is { } refused)
+            return refused;
+        var configuration = StreamsTopologyConfiguration.Of(group?.Topology ?? command.Topology!, PartitionsOf);
+        if (WhichTaskIsNot(command, configuration) is { } noTask)
+            return Refused(command, StreamsGroupErrorStatus.InvalidRequest, noTask);
+
+        if (group is null)
+        {
+            group = new StreamsGroupState { GroupId = command.GroupId };
+            _state.Add(command.GroupId, group);
+            LogGroupCreated(command.GroupId);
+        }
+        RemoveSilentMembers(group);
+
+        var member = MemberFor(group, command, out var changed);
+        var before = Assigned(member);
+        var endpointBefore = member.UserEndpoint;
+        changed |= Update(member, command, joins);
+
+        if (group.Topology is null)
+        {
+            group.Topology = command.Topology;
+            changed = true;
+        }
+
+        var validated = configuration.IsReady ? group.Topology!.Epoch : -1;
+        if (changed || group.TopicsFingerprint != configuration.Fingerprint || group.ValidatedTopologyEpoch != validated)
+        {
+            if (group.ValidatedTopologyEpoch != validated)
+                group.EndpointInformationEpoch++;
+            group.TopicsFingerprint = configuration.Fingerprint;
+            group.ValidatedTopologyEpoch = validated;
+            NewAssignment(group, configuration);
+        }
+
+        StreamsMemberReconciler.Step(group, member, OwnedOf(command));
+        SetRevocationDeadline(member);
+
+        var assignmentChanged = before != Assigned(member);
+        if (member.UserEndpoint != endpointBefore || (assignmentChanged && member.UserEndpoint is not null))
+            group.EndpointInformationEpoch++;
+        if (command.ShutdownApplication)
+            group.ShutdownRequestedBy = member.MemberId;
+
+        var tellsTasks = joins || assignmentChanged || command.ActiveTasks is not null;
         return new StreamsHeartbeatResult
         {
-            MemberId = command.MemberId,
-            MemberEpoch = command.MemberEpoch, // Echo back -1 or -2
-            HeartbeatIntervalMs = DefaultHeartbeatIntervalMs,
-            AcceptableRecoveryLag = DefaultAcceptableRecoveryLag,
-            TaskOffsetIntervalMs = DefaultTaskOffsetIntervalMs
+            MemberId = member.MemberId,
+            MemberEpoch = member.MemberEpoch,
+            HeartbeatIntervalMs = _settings.HeartbeatIntervalMs,
+            AcceptableRecoveryLag = AcceptableRecoveryLag,
+            TaskOffsetIntervalMs = TaskOffsetIntervalMs,
+            Statuses = [.. StatusesFor(group, member, command, configuration)],
+            ActiveTasks = tellsTasks ? ToAssignments(member.Active.Keys) : null,
+            StandbyTasks = tellsTasks ? ToAssignments(member.Standby) : null,
+            WarmupTasks = tellsTasks ? [] : null,
+            EndpointInformationEpoch = group.EndpointInformationEpoch,
+            PartitionsByUserEndpoint = command.EndpointInformationEpoch == group.EndpointInformationEpoch ? null : Endpoints(group, configuration),
+            TopologyDescriptionRequired = command.KnowsVersion1 && member.TopologyEpoch == group.Topology!.Epoch
+                && group.Description?.TopologyEpoch != group.Topology.Epoch,
         };
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // StreamsGroupDescribe (API Key 89)
-    // ─────────────────────────────────────────────────────────────
+    private static StreamsHeartbeatResult? WhyRefused(StreamsHeartbeatCommand command, StreamsGroupState? group)
+    {
+        if (group is null)
+            return null;
+
+        var member = group.Members.GetValueOrDefault(command.MemberId);
+        if (command.MemberEpoch == JoinEpoch)
+        {
+            if (group.Topology is { } topology && command.Topology is { } brought && brought.Epoch >= topology.Epoch
+                && !StreamsGroupRecords.AreSame(topology, brought))
+            {
+                return brought.Epoch == topology.Epoch
+                    ? Refused(command, StreamsGroupErrorStatus.InvalidTopologyEpoch,
+                        $"The topology sent by the member differs from the group's topology with the same epoch {topology.Epoch}. Make sure all members of the group run the same topology.")
+                    : Refused(command, StreamsGroupErrorStatus.InvalidRequest, "Topology updates are not supported yet.");
+            }
+            if (member is not null && !string.Equals(member.InstanceId, command.InstanceId, StringComparison.Ordinal))
+                return Refused(command, StreamsGroupErrorStatus.InvalidRequest, $"Member {command.MemberId} has the instance id {member.InstanceId}.");
+            return command.InstanceId is { } id && group.StaticMember(id) is { } holder && holder != member && !holder.IsAway
+                ? Refused(command, StreamsGroupErrorStatus.UnreleasedInstanceId,
+                    $"Static member {command.MemberId} with instance id {id} cannot join the group because the instance id is owned by member {holder.MemberId}.")
+                : null;
+        }
+
+        if (command.InstanceId is { } instanceId)
+        {
+            member = group.StaticMember(instanceId);
+            if (member is not null && !string.Equals(member.MemberId, command.MemberId, StringComparison.Ordinal))
+                return Refused(command, StreamsGroupErrorStatus.FencedInstanceId, $"Static member {command.MemberId} with instance id {instanceId} was fenced by member {member.MemberId}.");
+        }
+        if (member is null)
+            return Refused(command, StreamsGroupErrorStatus.UnknownMember, $"Member {command.MemberId} is not a member of group {command.GroupId}.");
+
+        // The epoch before is taken where the member has nothing it was not told it has: the answer with the new epoch
+        // was lost.
+        if (command.MemberEpoch == member.MemberEpoch
+            || (command.MemberEpoch == member.PreviousMemberEpoch && OwnedOf(command) is { } owned
+                && owned.Active.All(member.Active.ContainsKey) && owned.Standby.IsSubsetOf(member.Standby)))
+            return null;
+        return Refused(command, StreamsGroupErrorStatus.FencedEpoch,
+            $"The streams group member has a {(command.MemberEpoch > member.MemberEpoch ? "greater" : "smaller")} member epoch ({command.MemberEpoch}) than the one known by the group coordinator ({member.MemberEpoch}). The member must abandon all its partitions and rejoin.");
+    }
+
+    private static string? WhichTaskIsNot(StreamsHeartbeatCommand command, StreamsTopologyConfiguration configuration)
+    {
+        if (!configuration.IsReady)
+            return null;
+        foreach (var task in (command.ActiveTasks ?? []).Concat(command.StandbyTasks ?? []).Concat(command.WarmupTasks ?? []))
+        {
+            if (!configuration.TaskCounts.TryGetValue(task.SubtopologyId, out var count))
+                return $"Subtopology {task.SubtopologyId} does not exist in the topology.";
+            foreach (var partition in task.Partitions)
+            {
+                if (partition < 0 || partition >= count)
+                    return $"Task {partition} for subtopology {task.SubtopologyId} is invalid. Number of tasks for this subtopology: {count}";
+            }
+        }
+        return null;
+    }
+
+    private StreamsGroupMember MemberFor(StreamsGroupState group, StreamsHeartbeatCommand command, out bool isNew)
+    {
+        isNew = false;
+        var member = group.Members.GetValueOrDefault(command.MemberId);
+        if (member is not null)
+        {
+            // Back under the id it left with.
+            if (member.IsAway)
+                (member.MemberEpoch, member.PreviousMemberEpoch) = (0, 0);
+            return member;
+        }
+
+        member = new StreamsGroupMember { MemberId = command.MemberId, InstanceId = command.InstanceId };
+        if (command.InstanceId is { } instanceId && group.StaticMember(instanceId) is { } left)
+        {
+            // A static member that is back gets what it had.
+            member.Active = left.Active;
+            member.Standby = left.Standby;
+            member.TargetActive = left.TargetActive;
+            member.TargetStandby = left.TargetStandby;
+            member.RackId = left.RackId;
+            member.ProcessId = left.ProcessId;
+            member.ClientTags = left.ClientTags;
+            member.UserEndpoint = left.UserEndpoint;
+            member.TopologyEpoch = left.TopologyEpoch;
+            group.Members.Remove(left.MemberId);
+        }
+        else
+        {
+            isNew = true;
+        }
+        group.Members[member.MemberId] = member;
+        LogMemberJoined(group.GroupId, member.MemberId);
+        return member;
+    }
+
+    // Whether the tasks are to be given out anew.
+    private bool Update(StreamsGroupMember member, StreamsHeartbeatCommand command, bool joins)
+    {
+        var before = (member.ProcessId, member.RackId, member.TopologyEpoch, Tags(member.ClientTags));
+
+        member.LastHeartbeat = _time.GetUtcNow();
+        member.ClientId = command.ClientId ?? string.Empty;
+        member.ClientHost = command.ClientHost ?? string.Empty;
+        if (command.RebalanceTimeoutMs != -1)
+            member.RebalanceTimeoutMs = command.RebalanceTimeoutMs;
+        member.TopologyEpoch = command.Topology?.Epoch ?? member.TopologyEpoch;
+        member.ProcessId = command.ProcessId ?? member.ProcessId;
+        member.RackId = joins ? command.RackId : command.RackId ?? member.RackId;
+        member.UserEndpoint = joins ? command.UserEndpoint : command.UserEndpoint ?? member.UserEndpoint;
+        if (command.ClientTags is { } tags)
+        {
+            member.ClientTags = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, value) in tags)
+                member.ClientTags[key] = value;
+        }
+        member.TaskOffsets = command.TaskOffsets ?? member.TaskOffsets;
+        member.TaskEndOffsets = command.TaskEndOffsets ?? member.TaskEndOffsets;
+
+        return before != (member.ProcessId, member.RackId, member.TopologyEpoch, Tags(member.ClientTags));
+
+        static string Tags(Dictionary<string, string> tags)
+            => string.Join('\n', tags.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => $"{t.Key}={t.Value}"));
+    }
+
+    private void NewAssignment(StreamsGroupState group, StreamsTopologyConfiguration configuration)
+    {
+        group.GroupEpoch++;
+        group.AssignmentEpoch = group.GroupEpoch;
+        var tasks = configuration.Tasks.ToList();
+
+        // A member with another topology cannot run the group's tasks.
+        var able = group.Members.Values.Where(m => m.TopologyEpoch == group.Topology?.Epoch).ToList();
+        foreach (var member in group.Members.Values.Except(able))
+            (member.TargetActive, member.TargetStandby) = ([], []);
+        var withState = configuration.Topology.Subtopologies.Where(s => s.StateChangelogTopics.Count > 0).Select(s => s.SubtopologyId)
+            .ToHashSet(StringComparer.Ordinal);
+        StreamsTaskAssignor.Assign(able, tasks, withState.Contains, _settings.StandbyReplicas, _settings.RackAwareAssignmentTags);
+        LogAssigned(group.GroupId, group.GroupEpoch, tasks.Count, able.Count);
+    }
+
+    private void NewAssignment(StreamsGroupState group)
+    {
+        if (group.Topology is { } topology)
+            NewAssignment(group, StreamsTopologyConfiguration.Of(topology, PartitionsOf));
+        else
+            group.AssignmentEpoch = ++group.GroupEpoch;
+    }
+
+    private IEnumerable<StreamsGroupStatusInfo> StatusesFor(
+        StreamsGroupState group, StreamsGroupMember member, StreamsHeartbeatCommand command, StreamsTopologyConfiguration configuration)
+    {
+        if (member.TopologyEpoch < group.Topology!.Epoch)
+            yield return new(StreamsGroupStatusCode.StaleTopology,
+                $"The member's topology epoch {member.TopologyEpoch} is behind the group's topology epoch {group.Topology.Epoch}.");
+        if (configuration.Problem is { } problem)
+        {
+            var why = configuration.MissingInternalTopics.Where(t => _notCreated.ContainsKey(t.Name))
+                .Select(t => $" {t.Name}: {_notCreated.GetValueOrDefault(t.Name)}");
+            yield return problem with { Detail = problem.Detail + string.Concat(why) };
+        }
+        if (group.ShutdownRequestedBy is { } requestedBy)
+            yield return new(StreamsGroupStatusCode.ShutdownApplication,
+                $"Streams group member {requestedBy} encountered a fatal error and requested a shutdown for the entire application.");
+
+        var missingTags = _settings.RackAwareAssignmentTags.Where(tag => !member.ClientTags.ContainsKey(tag)).ToList();
+        if (command.KnowsVersion1 && missingTags.Count > 0)
+            yield return new(StreamsGroupStatusCode.MissingClientTags,
+                $"Missing required client tags for rack-aware standby assignment: [{string.Join(", ", missingTags)}]. Configure them via 'client.tag.<tagKey>' in your Streams config.");
+    }
+
+    private StreamsHeartbeatResult Leave(StreamsHeartbeatCommand command, StreamsGroupState? group)
+    {
+        if (group is null)
+            return Refused(command, StreamsGroupErrorStatus.GroupNotFound, $"Group {command.GroupId} not found.");
+        var member = command.InstanceId is { } id ? group.StaticMember(id) : group.Members.GetValueOrDefault(command.MemberId);
+        if (member is null)
+            return Refused(command, StreamsGroupErrorStatus.UnknownMember, $"Member {command.MemberId} is not a member of group {command.GroupId}.");
+        if (!string.Equals(member.MemberId, command.MemberId, StringComparison.Ordinal))
+            return Refused(command, StreamsGroupErrorStatus.FencedInstanceId, $"Static member {command.MemberId} was fenced by member {member.MemberId}.");
+
+        if (command.ShutdownApplication)
+            group.ShutdownRequestedBy = member.MemberId;
+        if (command.MemberEpoch == LeaveStaticEpoch)
+        {
+            // Its tasks are kept for it until its session runs out.
+            member.MemberEpoch = LeaveStaticEpoch;
+            member.State = StreamsMemberState.Stable;
+            member.ActivePendingRevocation = [];
+            member.StandbyPendingRevocation = [];
+            member.RevocationDeadline = null;
+            member.LastHeartbeat = _time.GetUtcNow();
+        }
+        else
+        {
+            Remove(group, member);
+            NewAssignment(group);
+        }
+        LogMemberLeft(group.GroupId, member.MemberId);
+        return new StreamsHeartbeatResult { MemberId = command.MemberId, MemberEpoch = command.MemberEpoch };
+    }
+
+    private static void Remove(StreamsGroupState group, StreamsGroupMember member)
+    {
+        group.Members.Remove(member.MemberId);
+        if (member.UserEndpoint is not null)
+            group.EndpointInformationEpoch++;
+        if (group.Members.Count == 0)
+            group.ShutdownRequestedBy = null; // the application has stopped, and may be started again
+    }
+
+    // True when members were removed, and the tasks were given out anew.
+    private bool RemoveSilentMembers(StreamsGroupState group)
+    {
+        var now = _time.GetUtcNow();
+        var silent = group.Members.Values.Where(m => now - m.LastHeartbeat > _settings.SessionTimeout || now > m.RevocationDeadline).ToList();
+        foreach (var member in silent)
+        {
+            Remove(group, member);
+            LogMemberRemoved(group.GroupId, member.MemberId);
+        }
+        if (silent.Count > 0)
+            NewAssignment(group);
+        return silent.Count > 0;
+    }
+
+    private void SetRevocationDeadline(StreamsGroupMember member)
+        => member.RevocationDeadline = member.State != StreamsMemberState.UnrevokedTasks || member.RebalanceTimeoutMs < 0
+            ? null
+            : member.RevocationDeadline ?? _time.GetUtcNow().AddMilliseconds(member.RebalanceTimeoutMs);
+
+    /// <inheritdoc />
+    public async Task SweepStaleMembersAsync(CancellationToken cancellationToken)
+    {
+        List<string> groupIds;
+        lock (_state.SyncRoot)
+            groupIds = [.. _state.Groups.Keys];
+
+        foreach (var groupId in groupIds)
+        {
+            await _state.ChangeAsync(
+                groupId, () => _state.Current(groupId) is { } group && RemoveSilentMembers(group), _ => false, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public StreamsTopologyDescriptionResult UpdateTopologyDescription(StreamsTopologyDescriptionCommand command)
+    {
+        if (string.IsNullOrEmpty(command.MemberId))
+            return new(StreamsGroupErrorStatus.InvalidRequest, "MemberId can't be empty.");
+        if (string.IsNullOrEmpty(command.GroupId))
+            return new(StreamsGroupErrorStatus.InvalidRequest, "GroupId can't be empty.");
+        switch (_offsets.OwnershipOf(command.GroupId))
+        {
+            case CoordinatorOwnership.NotOwned:
+                return new(StreamsGroupErrorStatus.NotCoordinator, $"This broker does not coordinate group {command.GroupId}.");
+            case CoordinatorOwnership.Loading:
+                return new(StreamsGroupErrorStatus.CoordinatorLoadInProgress);
+        }
+
+        lock (_state.SyncRoot)
+        {
+            // A group that is gone is answered as a member that is: the client joins again either way.
+            if (_state.Current(command.GroupId) is not { } group || !group.Members.ContainsKey(command.MemberId))
+                return new(StreamsGroupErrorStatus.UnknownMember, $"Member {command.MemberId} is not a member of group {command.GroupId}.");
+            if (group.Topology?.Epoch != command.TopologyEpoch)
+                return new(StreamsGroupErrorStatus.InvalidTopologyEpoch,
+                    $"Topology epoch {command.TopologyEpoch} does not match the group's current topology epoch {group.Topology?.Epoch}.");
+            group.Description = (command.TopologyEpoch, command.Description);
+            return new(StreamsGroupErrorStatus.None);
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StreamsGroupDescription> Describe(IReadOnlyList<string> groupIds)
+    {
+        lock (_state.SyncRoot)
+            return [.. groupIds.Select(Describe)];
+    }
+
+    private StreamsGroupDescription Describe(string groupId)
+    {
+        switch (_offsets.OwnershipOf(groupId))
+        {
+            case CoordinatorOwnership.NotOwned:
+                return new StreamsGroupDescription { GroupId = groupId, Error = StreamsGroupErrorStatus.NotCoordinator };
+            case CoordinatorOwnership.Loading:
+                return new StreamsGroupDescription { GroupId = groupId, Error = StreamsGroupErrorStatus.CoordinatorLoadInProgress };
+        }
+        if (_state.Current(groupId) is not { } group)
+            return new StreamsGroupDescription { GroupId = groupId, Error = StreamsGroupErrorStatus.GroupNotFound };
+
+        return new StreamsGroupDescription
+        {
+            GroupId = groupId,
+            Phase = PhaseOf(group),
+            GroupEpoch = group.GroupEpoch,
+            AssignmentEpoch = group.AssignmentEpoch,
+            Topology = group.Topology is { } topology ? StreamsTopologyConfiguration.Of(topology, PartitionsOf).Topology : null,
+            AssignorName = StreamsTaskAssignor.Name,
+            TopologyDescription = group.Description is { } described && described.TopologyEpoch == group.Topology?.Epoch ? described.Description : null,
+            Members = [.. group.Members.Values.Select(m => new StreamsGroupMemberDescription
+            {
+                MemberId = m.MemberId,
+                MemberEpoch = m.MemberEpoch,
+                InstanceId = m.InstanceId,
+                RackId = m.RackId,
+                ClientId = m.ClientId,
+                ClientHost = m.ClientHost,
+                TopologyEpoch = m.TopologyEpoch,
+                ProcessId = m.ProcessId,
+                UserEndpoint = m.UserEndpoint,
+                ClientTags = [.. m.ClientTags],
+                TaskOffsets = m.TaskOffsets,
+                TaskEndOffsets = m.TaskEndOffsets,
+                ActiveTasks = ToAssignments(m.Active.Keys),
+                StandbyTasks = ToAssignments(m.Standby),
+                TargetActiveTasks = ToAssignments(m.TargetActive),
+                TargetStandbyTasks = ToAssignments(m.TargetStandby),
+            })],
+        };
+    }
+
+    private static StreamsGroupPhase PhaseOf(StreamsGroupState group)
+    {
+        if (group.Members.Count == 0)
+            return StreamsGroupPhase.Empty;
+        if (group.ValidatedTopologyEpoch != group.Topology?.Epoch)
+            return StreamsGroupPhase.NotReady;
+        return group.Members.Values.All(m => m.IsAway || (m.State == StreamsMemberState.Stable && m.MemberEpoch == group.AssignmentEpoch))
+            ? StreamsGroupPhase.Stable
+            : StreamsGroupPhase.Reconciling;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<GroupListing> ListGroups(IReadOnlyList<string>? statesFilter)
+        => [.. _state.All().Select(group => new GroupListing(group.GroupId, "streams", PhaseOf(group).ToString(), "streams"))
+            .Where(listing => statesFilter is not { Count: > 0 } || statesFilter.Contains(listing.GroupState, StringComparer.OrdinalIgnoreCase))];
 
     /// <summary>
     /// All groups with the source topics of their topology — the Streams view for the
@@ -173,345 +617,129 @@ public sealed class StreamsGroupCoordinator(
     /// carries only subtopology sources, final .To() sinks stay on the client side.
     /// </summary>
     public IReadOnlyList<(string GroupId, IReadOnlyList<string> SourceTopics)> ListApplications()
+        => [.. _state.All().Where(g => g.Topology is not null).Select(g => (g.GroupId,
+            (IReadOnlyList<string>)[.. g.Topology!.Subtopologies.SelectMany(s => s.SourceTopics).Distinct(StringComparer.Ordinal)]))];
+
+    /// <inheritdoc />
+    public ConsumerGroupFenceStatus ValidateMemberForOffsetOperation(string groupId, string? memberId, int memberEpoch)
     {
-        lock (_groupLock)
+        lock (_state.SyncRoot)
         {
-            var result = new List<(string, IReadOnlyList<string>)>(_groups.Count);
-            foreach (var (groupId, group) in _groups)
-            {
-                if (group.Topology is null)
-                {
-                    continue;
-                }
-
-                var topics = group.Topology.Subtopologies
-                    .SelectMany(sub => sub.SourceTopics)
-                    .Distinct(StringComparer.Ordinal)
-                    .ToList();
-                result.Add((groupId, topics));
-            }
-
-            return result;
+            if (_state.Current(groupId) is not { } group)
+                return ConsumerGroupFenceStatus.NotAV2Group;
+            // An admin client sets the offsets of an application that is stopped.
+            if (memberEpoch < 0 && group.Members.Count == 0)
+                return ConsumerGroupFenceStatus.Ok;
+            if (string.IsNullOrEmpty(memberId) || !group.Members.TryGetValue(memberId, out var member))
+                return ConsumerGroupFenceStatus.UnknownMember;
+            return memberEpoch > member.MemberEpoch ? ConsumerGroupFenceStatus.StaleEpoch : ConsumerGroupFenceStatus.Ok;
         }
     }
 
-    public IReadOnlyList<StreamsGroupDescription> Describe(IReadOnlyList<string> groupIds)
+    /// <inheritdoc />
+    public bool IsPartitionAssignmentValid(string groupId, string? memberId, int memberEpoch, string topic, int partition)
     {
-        lock (_groupLock)
+        lock (_state.SyncRoot)
         {
-            var result = new List<StreamsGroupDescription>(groupIds.Count);
+            if (_state.Current(groupId) is not { } group)
+                return false;
+            if (memberEpoch < 0 && group.Members.Count == 0)
+                return true;
+            if (string.IsNullOrEmpty(memberId) || !group.Members.TryGetValue(memberId, out var member))
+                return false;
+            if (memberEpoch == member.MemberEpoch)
+                return true;
 
-            foreach (var groupId in groupIds)
-            {
-                if (!_groups.TryGetValue(groupId, out var group))
-                {
-                    result.Add(new StreamsGroupDescription
-                    {
-                        GroupId = groupId,
-                        Status = StreamsGroupStatus.GroupNotFound
-                    });
-                    continue;
-                }
-
-                var members = new List<StreamsGroupMemberDescription>(group.Members.Count);
-                foreach (var m in group.Members.Values)
-                {
-                    // Neutral member projection — the adapter applies the wire null-defaults
-                    // (ClientId->"", ClientHost->"*", ProcessId->"") and duplicates Assignment
-                    // into TargetAssignment when building the Kafka DTO.
-                    members.Add(new StreamsGroupMemberDescription
-                    {
-                        MemberId = m.MemberId,
-                        MemberEpoch = m.MemberEpoch,
-                        InstanceId = m.InstanceId,
-                        RackId = m.RackId,
-                        ClientId = m.ClientId,
-                        ClientHost = m.ClientHost,
-                        TopologyEpoch = m.TopologyEpoch,
-                        ProcessId = m.ProcessId,
-                        ActiveTasks = ToTaskAssignments(m.ActiveTasks),
-                        StandbyTasks = ToTaskAssignments(m.StandbyTasks),
-                        WarmupTasks = ToTaskAssignments(m.WarmupTasks)
-                    });
-                }
-
-                StreamsTopology? topology = null;
-                if (group.Topology != null)
-                {
-                    var subtopologies = new List<StreamsSubtopology>(group.Topology.Subtopologies.Count);
-                    foreach (var sub in group.Topology.Subtopologies)
-                    {
-                        subtopologies.Add(new StreamsSubtopology(sub.SubtopologyId, new List<string>(sub.SourceTopics)));
-                    }
-                    topology = new StreamsTopology(group.Topology.Epoch, subtopologies);
-                }
-
-                result.Add(new StreamsGroupDescription
-                {
-                    GroupId = groupId,
-                    Status = StreamsGroupStatus.Ok,
-                    Phase = GetGroupPhase(group),
-                    GroupEpoch = group.GroupEpoch,
-                    // The StreamsGroup state keeps NO separate AssignmentEpoch field (unlike
-                    // Java/Kafka). AssignmentEpoch == GroupEpoch is therefore guaranteed by
-                    // construction — the KAFKA-20442 invariant (empty group => epochs equal) holds
-                    // trivially.
-                    AssignmentEpoch = group.GroupEpoch,
-                    Topology = topology,
-                    Members = members
-                });
-            }
-
-            return result;
+            return group.Topology is { } topology && ReadersOf(topology, topic).Select(s => new StreamsTask(s.SubtopologyId, partition)).Any(task =>
+                (member.Active.TryGetValue(task, out var since) || member.ActivePendingRevocation.TryGetValue(task, out since)) && since <= memberEpoch);
         }
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // Task assignment (range-based across subtopology partitions)
-    // ─────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Rebalances tasks across all members using a sticky algorithm (KIP-947). Tasks
-    /// already held by a still-present member are kept on that member; only orphaned
-    /// tasks (from members that left) and brand-new tasks (from new partitions or
-    /// subtopologies) move. After the sticky placement, the assignment is balanced by
-    /// migrating one task at a time from the most-loaded to the least-loaded member
-    /// until the spread is minimal. This keeps state stores warm across minor
-    /// membership changes — the original Kafka Streams motivation for KIP-947.
-    /// </summary>
-    private void RebalanceTasks(StreamsGroupState group)
+    /// <inheritdoc />
+    public bool IsSubscribedTo(string groupId, string topic)
     {
-        if (group.Members.Count == 0 || group.Topology == null)
-        {
-            return;
-        }
-
-        // Snapshot the previous active assignment so we can preserve sticky placements
-        // before clearing.
-        var previous = SnapshotPreviousAssignment(group);
-
-        foreach (var member in group.Members.Values)
-        {
-            member.ActiveTasks.Clear();
-            member.StandbyTasks.Clear();
-            member.WarmupTasks.Clear();
-        }
-
-        // Collect all tasks: for each subtopology, determine partition count from source topics
-        var allTasks = new List<(string SubtopologyId, int Partition)>();
-        foreach (var subtopology in group.Topology.Subtopologies)
-        {
-            var partitionCount = GetMaxPartitionCount(subtopology.SourceTopics);
-            for (int p = 0; p < partitionCount; p++)
-            {
-                allTasks.Add((subtopology.SubtopologyId, p));
-            }
-        }
-
-        if (allTasks.Count == 0)
-        {
-            return;
-        }
-
-        // Sort members by MemberId for deterministic tie-breaks.
-        var memberList = new List<StreamsGroupMember>(group.Members.Values);
-        memberList.Sort((a, b) => string.Compare(a.MemberId, b.MemberId, StringComparison.Ordinal));
-        var memberById = memberList.ToDictionary(m => m.MemberId);
-        var taskBuckets = memberList.ToDictionary(
-            m => m.MemberId,
-            _ => new Dictionary<string, List<int>>(StringComparer.Ordinal));
-
-        // Pass 1 — sticky: re-assign each task to its previous owner if that member is
-        // still in the group.
-        var unassigned = new List<(string SubtopologyId, int Partition)>();
-        foreach (var task in allTasks)
-        {
-            if (previous.TryGetValue(task, out var prevOwner) && memberById.ContainsKey(prevOwner))
-            {
-                AddToBucket(taskBuckets[prevOwner], task);
-            }
-            else
-            {
-                unassigned.Add(task);
-            }
-        }
-
-        // Pass 2 — distribute orphaned tasks to whichever member currently has the
-        // fewest tasks, breaking ties by MemberId.
-        foreach (var task in unassigned)
-        {
-            var target = memberList.OrderBy(m => CountTasks(taskBuckets[m.MemberId]))
-                .ThenBy(m => m.MemberId, StringComparer.Ordinal)
-                .First();
-            AddToBucket(taskBuckets[target.MemberId], task);
-        }
-
-        // Pass 3 — balance: if any member has more than ⌈total/N⌉ tasks while another
-        // has fewer than ⌊total/N⌋, migrate one task at a time from heavy → light.
-        // This is the KIP-947 step that prevents sticky from becoming "stuck": tasks
-        // owned by a still-present member CAN move when balance demands it, but only
-        // the minimum needed.
-        var ceiling = (allTasks.Count + memberList.Count - 1) / memberList.Count;
-        var floor = allTasks.Count / memberList.Count;
-        var safety = allTasks.Count + 1; // hard cap so a logic bug can't infinite-loop
-        while (safety-- > 0)
-        {
-            var heaviest = memberList.OrderByDescending(m => CountTasks(taskBuckets[m.MemberId]))
-                .ThenBy(m => m.MemberId, StringComparer.Ordinal)
-                .First();
-            var lightest = memberList.OrderBy(m => CountTasks(taskBuckets[m.MemberId]))
-                .ThenBy(m => m.MemberId, StringComparer.Ordinal)
-                .First();
-
-            var heavyCount = CountTasks(taskBuckets[heaviest.MemberId]);
-            var lightCount = CountTasks(taskBuckets[lightest.MemberId]);
-
-            if (heavyCount <= ceiling && lightCount >= floor) break;
-            if (heavyCount - lightCount <= 1) break;
-
-            // Move the LAST task from heaviest to lightest. Picking the last (highest
-            // partition number, lexically last subtopology) is deterministic and lets
-            // sticky members keep their lower-numbered partitions across rebalances.
-            var heavyBucket = taskBuckets[heaviest.MemberId];
-            var subtopologyToMove = heavyBucket.Keys.OrderByDescending(s => s, StringComparer.Ordinal).First();
-            var partitionToMove = heavyBucket[subtopologyToMove][^1];
-            heavyBucket[subtopologyToMove].RemoveAt(heavyBucket[subtopologyToMove].Count - 1);
-            if (heavyBucket[subtopologyToMove].Count == 0) heavyBucket.Remove(subtopologyToMove);
-
-            AddToBucket(taskBuckets[lightest.MemberId], (subtopologyToMove, partitionToMove));
-        }
-
-        // Pass 3 — flatten: only after the sticky/balance pass do we mutate the group.
-        foreach (var member in memberList)
-        {
-            foreach (var (subtopologyId, partitions) in taskBuckets[member.MemberId])
-            {
-                partitions.Sort();
-                member.ActiveTasks.Add(new StreamsTaskIds
-                {
-                    SubtopologyId = subtopologyId,
-                    Partitions = partitions
-                });
-            }
-        }
-
-        logger.LogDebug("StreamsGroup {GroupId}: rebalanced {TaskCount} tasks across {MemberCount} members (epoch={Epoch}, sticky)",
-            group.GroupId, allTasks.Count, memberList.Count, group.GroupEpoch);
+        lock (_state.SyncRoot)
+            return _state.Current(groupId) is { Members.Count: > 0, Topology: { } topology } && ReadersOf(topology, topic).Any();
     }
 
-    private static Dictionary<(string Subtopology, int Partition), string> SnapshotPreviousAssignment(StreamsGroupState group)
+    private static IEnumerable<StreamsSubtopology> ReadersOf(StreamsTopology topology, string topic)
+        => topology.Subtopologies.Where(s =>
+            s.SourceTopics.Contains(topic) || s.RepartitionSourceTopics.Any(t => string.Equals(t.Name, topic, StringComparison.Ordinal)));
+
+    /// <inheritdoc />
+    public Task<ConsumerGroupErrorStatus?> DeleteGroupAsync(string groupId, CancellationToken cancellationToken)
+        => _state.DeleteAsync(groupId, group => group.Members.Count, cancellationToken);
+
+    // Which instance can be asked for which partitions: those its tasks read, as a client knows them from its topology.
+    private static List<StreamsEndpointPartitions> Endpoints(StreamsGroupState group, StreamsTopologyConfiguration configuration)
     {
-        var snapshot = new Dictionary<(string, int), string>();
-        foreach (var member in group.Members.Values)
-        {
-            foreach (var task in member.ActiveTasks)
-            {
-                foreach (var partition in task.Partitions)
-                {
-                    snapshot[(task.SubtopologyId, partition)] = member.MemberId;
-                }
-            }
-        }
-        return snapshot;
+        if (!configuration.IsReady)
+            return [];
+        var subtopologies = configuration.Topology.Subtopologies.ToDictionary(s => s.SubtopologyId, StringComparer.Ordinal);
+        return
+        [
+            .. group.Members.Values.Where(m => m.UserEndpoint is not null).OrderBy(m => m.MemberId, StringComparer.Ordinal)
+                .Select(m => new StreamsEndpointPartitions(m.UserEndpoint!, Read(m.Active.Keys), Read(m.Standby))),
+        ];
+
+        List<StreamsTopicPartitions> Read(IEnumerable<StreamsTask> tasks) =>
+        [
+            .. tasks.SelectMany(task => subtopologies[task.Subtopology].SourceTopics
+                    .Concat(subtopologies[task.Subtopology].RepartitionSourceTopics.Select(t => t.Name)).Select(topic => (Topic: topic, task.Partition)))
+                .GroupBy(read => read.Topic, read => read.Partition, StringComparer.Ordinal)
+                .OrderBy(topic => topic.Key, StringComparer.Ordinal)
+                .Select(topic => new StreamsTopicPartitions(topic.Key, [.. topic.Distinct().Order()])),
+        ];
     }
 
-    private static void AddToBucket(Dictionary<string, List<int>> bucket, (string SubtopologyId, int Partition) task)
+    private static (HashSet<StreamsTask> Active, HashSet<StreamsTask> Standby)? OwnedOf(StreamsHeartbeatCommand command)
+        => command.MemberEpoch == JoinEpoch
+            ? ([], []) // who joins has nothing
+            : command.ActiveTasks is null ? null : (Tasks(command.ActiveTasks), Tasks(command.StandbyTasks));
+
+    private static HashSet<StreamsTask> Tasks(IReadOnlyList<StreamsTaskAssignment>? assignments)
+        => [.. (assignments ?? []).SelectMany(a => a.Partitions.Select(p => new StreamsTask(a.SubtopologyId, p)))];
+
+    private static List<StreamsTaskAssignment> ToAssignments(IEnumerable<StreamsTask> tasks) =>
+    [
+        .. tasks.GroupBy(t => t.Subtopology, t => t.Partition, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new StreamsTaskAssignment(g.Key, [.. g.Order()])),
+    ];
+
+    // The member's tasks in a form two moments can be compared in.
+    private static string Assigned(StreamsGroupMember member)
+        => string.Join(' ', ToAssignments(member.Active.Keys).Select(Named)) + '/' + string.Join(' ', ToAssignments(member.Standby).Select(Named));
+
+    private static string Named(StreamsTaskAssignment tasks) => $"{tasks.SubtopologyId}:{string.Join(',', tasks.Partitions)}";
+
+    private static StreamsGroupErrorStatus StatusOf(StateWriteStatus written) => written switch
     {
-        if (!bucket.TryGetValue(task.SubtopologyId, out var partitions))
-        {
-            partitions = [];
-            bucket[task.SubtopologyId] = partitions;
-        }
-        partitions.Add(task.Partition);
-    }
+        StateWriteStatus.NotCoordinator => StreamsGroupErrorStatus.NotCoordinator,
+        StateWriteStatus.LoadInProgress => StreamsGroupErrorStatus.CoordinatorLoadInProgress,
+        _ => StreamsGroupErrorStatus.CoordinatorNotAvailable,
+    };
 
-    private static int CountTasks(Dictionary<string, List<int>> bucket)
-    {
-        var total = 0;
-        foreach (var partitions in bucket.Values) total += partitions.Count;
-        return total;
-    }
+    private static StreamsHeartbeatResult Refused(StreamsHeartbeatCommand command, StreamsGroupErrorStatus error, string? message)
+        => new() { Error = error, ErrorMessage = message, MemberId = command.MemberId ?? string.Empty, MemberEpoch = command.MemberEpoch };
 
-    /// <summary>
-    /// Returns the maximum partition count across the given source topics.
-    /// This determines how many tasks exist for a subtopology.
-    /// </summary>
-    private int GetMaxPartitionCount(List<string> sourceTopics)
-    {
-        int maxPartitions = 0;
-        foreach (var topic in sourceTopics)
-        {
-            var metadata = logManager.GetTopicMetadata(topic);
-            if (metadata != null && metadata.PartitionCount > maxPartitions)
-            {
-                maxPartitions = metadata.PartitionCount;
-            }
-        }
-        return maxPartitions;
-    }
+    [LoggerMessage(Level = LogLevel.Information, Message = "Streams group {GroupId} created")]
+    private partial void LogGroupCreated(string groupId);
 
-    // ─────────────────────────────────────────────────────────────
-    // Internal helpers
-    // ─────────────────────────────────────────────────────────────
+    [LoggerMessage(Level = LogLevel.Information, Message = "Streams group {GroupId}: member {MemberId} joined")]
+    private partial void LogMemberJoined(string groupId, string memberId);
 
-    /// <summary>
-    /// Background-sweep entry point: evicts stale members across every known streams
-    /// group. Triggers a task rebalance for any group whose membership changed.
-    /// </summary>
-    public void SweepStaleMembers()
-    {
-        lock (_groupLock)
-        {
-            foreach (var group in _groups.Values)
-            {
-                CleanStaleMembers(group);
-            }
-        }
-    }
+    [LoggerMessage(Level = LogLevel.Information, Message = "Streams group {GroupId}: member {MemberId} left")]
+    private partial void LogMemberLeft(string groupId, string memberId);
 
-    private void CleanStaleMembers(StreamsGroupState group)
-    {
-        var now = DateTime.UtcNow;
-        List<string>? staleMembers = null;
+    [LoggerMessage(Level = LogLevel.Information, Message = "Streams group {GroupId}: member {MemberId} removed, it sent no heartbeat or did not give its tasks up in time")]
+    private partial void LogMemberRemoved(string groupId, string memberId);
 
-        foreach (var kvp in group.Members)
-        {
-            if (now - kvp.Value.LastHeartbeat > StaleHeartbeatTimeout)
-            {
-                staleMembers ??= [];
-                staleMembers.Add(kvp.Key);
-            }
-        }
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Streams group {GroupId}, epoch {Epoch}: {Tasks} tasks given to {Members} members")]
+    private partial void LogAssigned(string groupId, int epoch, int tasks, int members);
 
-        if (staleMembers != null)
-        {
-            foreach (var staleMember in staleMembers)
-            {
-                group.Members.Remove(staleMember);
-                logger.LogInformation("StreamsGroup {GroupId}: removed stale member {MemberId}", group.GroupId, staleMember);
-            }
+    [LoggerMessage(Level = LogLevel.Information, Message = "Streams group {GroupId}: internal topic {Topic} created with {Partitions} partitions")]
+    private partial void LogInternalTopicCreated(string groupId, string topic, int partitions);
 
-            group.GroupEpoch++;
-            RebalanceTasks(group);
-        }
-    }
-
-    /// <summary>
-    /// Projects the internal task list into neutral <see cref="StreamsTaskAssignment"/> records
-    /// (empty list when none — the Kafka adapter maps empty to the wire's null-means-unchanged).
-    /// </summary>
-    private static IReadOnlyList<StreamsTaskAssignment> ToTaskAssignments(List<StreamsTaskIds> tasks)
-    {
-        if (tasks.Count == 0) return [];
-
-        var result = new List<StreamsTaskAssignment>(tasks.Count);
-        foreach (var task in tasks)
-        {
-            result.Add(new StreamsTaskAssignment(task.SubtopologyId, new List<int>(task.Partitions)));
-        }
-        return result;
-    }
-
-    private static StreamsGroupPhase GetGroupPhase(StreamsGroupState group)
-        => group.Members.Count == 0 ? StreamsGroupPhase.Empty : StreamsGroupPhase.Stable;
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Streams group {GroupId}: internal topic {Topic} was not created")]
+    private partial void LogInternalTopicNotCreated(string groupId, string topic, Exception ex);
 }

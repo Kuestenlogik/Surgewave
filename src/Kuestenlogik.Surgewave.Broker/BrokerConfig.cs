@@ -757,6 +757,33 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     [Range(0, int.MaxValue)]
     public int StreamsGroupAssignmentIntervalMs { get; set; } = 1000;
 
+    /// <summary>
+    /// How long a member of a streams group (KIP-1071) may stay silent before its tasks go to others. Maps to
+    /// <c>group.streams.session.timeout.ms</c> upstream. Default 45 seconds.
+    /// </summary>
+    [Range(1, int.MaxValue)]
+    public int StreamsGroupSessionTimeoutMs { get; set; } = 45_000;
+
+    /// <summary>
+    /// How often a member of a streams group is to send a heartbeat. Maps to <c>group.streams.heartbeat.interval.ms</c>
+    /// upstream. Default 5 seconds.
+    /// </summary>
+    [Range(1, int.MaxValue)]
+    public int StreamsGroupHeartbeatIntervalMs { get; set; } = 5000;
+
+    /// <summary>
+    /// How many copies of each stateful task's state a streams group keeps on other instances. Maps to
+    /// <c>group.streams.num.standby.replicas</c> upstream. Default 0.
+    /// </summary>
+    [Range(0, int.MaxValue)]
+    public int StreamsGroupNumStandbyReplicas { get; set; }
+
+    /// <summary>
+    /// The client tags (<c>client.tag.*</c> of a Streams application) whose values standby tasks are spread over. Maps
+    /// to <c>group.streams.rack.aware.assignment.tags</c> upstream. Default none.
+    /// </summary>
+    public List<string> StreamsGroupRackAwareAssignmentTags { get; set; } = [];
+
     // ─────────────────────────────────────────────────────────────────────
     // IBrokerConfigView flattened members (#59 b4-tier2)
     // ─────────────────────────────────────────────────────────────────────
