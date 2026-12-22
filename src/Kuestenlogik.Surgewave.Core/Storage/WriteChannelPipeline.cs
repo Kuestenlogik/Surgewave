@@ -12,6 +12,10 @@ internal sealed class WriteChannelPipeline : IDisposable
 {
     private readonly Channel<WriteRequest> _writeChannel;
     private readonly Task[] _writerTasks;
+    // The thread on which a worker is telling a writer the outcome of its write, by worker; 0 while it is not.
+    private readonly int[] _tellingOn;
+    // Whether a worker has batches at hand, by worker.
+    private readonly bool[] _writing;
     private readonly CancellationTokenSource _shutdownCts;
     private readonly Func<TopicPartition, IPartitionLog> _getOrCreateLog;
     private readonly int _writeBatchSize;
@@ -41,8 +45,10 @@ internal sealed class WriteChannelPipeline : IDisposable
         });
 
         // Start write workers
+        _tellingOn = new int[workerCount];
+        _writing = new bool[workerCount];
         _writerTasks = Enumerable.Range(0, workerCount)
-            .Select(_ => Task.Run(() => WriteWorkerAsync(_shutdownCts.Token)))
+            .Select(worker => Task.Run(() => WriteWorkerAsync(worker, _shutdownCts.Token)))
             .ToArray();
     }
 
@@ -52,7 +58,7 @@ internal sealed class WriteChannelPipeline : IDisposable
     /// Write worker that batches writes per partition for optimal throughput.
     /// Accumulates requests until batch is full or channel is empty (for low latency when idle).
     /// </summary>
-    private async Task WriteWorkerAsync(CancellationToken cancellationToken)
+    private async Task WriteWorkerAsync(int worker, CancellationToken cancellationToken)
     {
         // Reuse collections to avoid allocations
         var batch = new Dictionary<TopicPartition, List<WriteRequest>>(16);
@@ -96,7 +102,9 @@ internal sealed class WriteChannelPipeline : IDisposable
                 // Flush when: (1) batch is full, OR (2) no more items immediately available
                 if (batch.Count > 0)
                 {
-                    await FlushBatchAsync(batch, cancellationToken);
+                    Volatile.Write(ref _writing[worker], true);
+                    await FlushBatchAsync(worker, batch, cancellationToken);
+                    Volatile.Write(ref _writing[worker], false);
 
                     // Return lists to pool for reuse
                     foreach (var list in batch.Values)
@@ -111,18 +119,19 @@ internal sealed class WriteChannelPipeline : IDisposable
             }
             catch (Exception ex)
             {
-                request.CompletionSource.TrySetException(ex);
+                Tell(worker, request, ex);
             }
         }
 
         // Flush remaining
         if (batch.Count > 0)
         {
-            await FlushBatchAsync(batch, cancellationToken);
+            await FlushBatchAsync(worker, batch, cancellationToken);
         }
     }
 
     private async Task FlushBatchAsync(
+        int worker,
         Dictionary<TopicPartition, List<WriteRequest>> batch,
         CancellationToken cancellationToken)
     {
@@ -131,7 +140,7 @@ internal sealed class WriteChannelPipeline : IDisposable
         {
             foreach (var (topicPartition, requests) in batch)
             {
-                await FlushPartitionAsync(topicPartition, requests, cancellationToken);
+                await FlushPartitionAsync(worker, topicPartition, requests, cancellationToken);
             }
 
             return;
@@ -144,13 +153,14 @@ internal sealed class WriteChannelPipeline : IDisposable
         var i = 0;
         foreach (var (topicPartition, requests) in batch)
         {
-            tasks[i++] = FlushPartitionAsync(topicPartition, requests, cancellationToken);
+            tasks[i++] = FlushPartitionAsync(worker, topicPartition, requests, cancellationToken);
         }
 
         await Task.WhenAll(tasks);
     }
 
     private async Task FlushPartitionAsync(
+        int worker,
         TopicPartition topicPartition,
         List<WriteRequest> requests,
         CancellationToken cancellationToken)
@@ -170,13 +180,13 @@ internal sealed class WriteChannelPipeline : IDisposable
                         request.RecordBatchLength,
                         request.CrcMode,
                         cancellationToken);
-                    request.CompletionSource.TrySetResult(offset);
+                    Tell(worker, request, offset);
                 }
                 catch (DataCorruptionException dex)
                 {
                     // Only this producer's batch is bad. Faulting the whole list would reject the
                     // valid batches queued behind it on the same partition (#85).
-                    request.CompletionSource.TrySetException(dex);
+                    Tell(worker, request, dex);
                 }
             }
         }
@@ -185,16 +195,40 @@ internal sealed class WriteChannelPipeline : IDisposable
             // Fatal for the partition (IO, disposed, cancellation) — everything still pending fails.
             foreach (var request in requests)
             {
-                request.CompletionSource.TrySetException(ex);
+                Tell(worker, request, ex);
             }
         }
     }
 
+    // The writer goes on within the call that completes its write.
+    private void Tell(int worker, WriteRequest request, long offset)
+    {
+        _tellingOn[worker] = Environment.CurrentManagedThreadId;
+        request.CompletionSource.TrySetResult(offset);
+        _tellingOn[worker] = 0;
+    }
+
+    private void Tell(int worker, WriteRequest request, Exception refusal)
+    {
+        _tellingOn[worker] = Environment.CurrentManagedThreadId;
+        request.CompletionSource.TrySetException(refusal);
+        _tellingOn[worker] = 0;
+    }
+
+    /// <summary>
+    /// Waits for the workers to finish, except those that this very call may hold up. A writer goes on in the worker's
+    /// call that tells it the outcome, and when it closes the logs there, that worker waits for it, and so may one
+    /// without any batches at hand, which the same call was going to wake next.
+    /// </summary>
     public void WaitForCompletion(TimeSpan timeout)
     {
+        var thread = Environment.CurrentManagedThreadId;
+        var told = _tellingOn.Contains(thread);
         try
         {
-            Task.WaitAll(_writerTasks, timeout);
+            Task.WaitAll(
+                [.. _writerTasks.Where((_, worker) => !told || (Volatile.Read(ref _writing[worker]) && _tellingOn[worker] != thread))],
+                timeout);
         }
         catch
         {
