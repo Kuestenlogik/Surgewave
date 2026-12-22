@@ -70,6 +70,12 @@ public sealed record OffsetFetchGroupRequest
 public sealed record OffsetFetchCommand
 {
     public required bool UseTopicId { get; init; }
+
+    /// <summary>
+    /// Refuse a partition with an offset pending in a transaction, rather than answer the one before it (KIP-447).
+    /// </summary>
+    public bool RequireStable { get; init; }
+
     public required IReadOnlyList<OffsetFetchGroupRequest> Groups { get; init; }
 }
 

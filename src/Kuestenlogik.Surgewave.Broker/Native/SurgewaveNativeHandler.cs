@@ -104,7 +104,7 @@ public sealed class SurgewaveNativeHandler
             new NativeTopicHandler(logManager, () => Volatile.Read(ref _clusterView)),
             new NativeConsumerGroupHandler(groupCoordinator, lagCalculator),
             new NativeClusterHandler(logManager, reassignmentManager, () => Volatile.Read(ref _clusterView)),
-            new NativeTransactionHandler(transactionCoordinator),
+            new NativeTransactionHandler(transactionCoordinator, groupCoordinator),
             new NativeQuotaHandler(quotaManager),
             new NativeSecurityHandler(aclAuthorizer, config),
             new NativeAdminHandler(logManager, config, () => Volatile.Read(ref _leaderElector))

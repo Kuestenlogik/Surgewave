@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using Kuestenlogik.Surgewave.Client.Native;
 using Microsoft.Extensions.Logging;
+using Kuestenlogik.Surgewave.Streams.Changelog;
 using Kuestenlogik.Surgewave.Streams.ExceptionHandling;
 using Kuestenlogik.Surgewave.Streams.Monitoring;
 using Kuestenlogik.Surgewave.Streams.Processors;
@@ -404,6 +406,9 @@ public sealed class StreamsApplication : IAsyncDisposable
         _producer = new StreamsProducer(config, _logger);
         _taskManager = new TaskManager(topology, config, _context, _logger);
 
+        _consumer.Output = _producer;
+        _consumer.RestoreState = RestoreStateAsync;
+
         // Create stream threads
         var numThreads = Math.Max(1, config.NumStreamThreads);
         _streamThreads = new StreamThread[numThreads];
@@ -470,8 +475,30 @@ public sealed class StreamsApplication : IAsyncDisposable
         var thread = new StreamThread(threadId, _config, _topology, _loggerFactory);
         thread.OnUncaughtException += HandleThreadUncaughtException;
         thread.RecordHandled += MarkProcessed;
+        thread.Context.Producer = _context.Producer;
         return thread;
     }
+
+    // The changelogs have a partition for each of the input, so a task reads the ones with its own number.
+    private async Task RestoreStateAsync(
+        SurgewaveNativeClient client, IReadOnlyList<TopicPartition> partitions, CancellationToken cancellationToken)
+    {
+        var stores = partitions
+            .SelectMany(p => (TasksFor(p).GetTask(p.Topic, p.Partition)?.ChangelogStores ?? []).Select(s => (Store: s, p.Partition)))
+            .Distinct()
+            .GroupBy(s => s.Store, s => s.Partition)
+            .ToList();
+        if (stores.Count == 0)
+            return;
+
+        var restorer = new ChangelogRestorer(client, _config, _context.Metrics, _logger);
+        await restorer.CreateTopicsAsync(stores.Select(s => s.Key), partitions.Select(p => p.Topic), cancellationToken);
+        foreach (var store in stores)
+            await restorer.RestoreAsync(store.Key, [.. store], cancellationToken);
+    }
+
+    private TaskManager TasksFor(TopicPartition partition)
+        => _streamThreads.Length > 1 ? _streamThreads[_partitionToThread[partition]].Tasks : _taskManager;
 
     private void MarkProcessed(ConsumerRecord record)
         => _consumer.MarkProcessed(new TopicPartition(record.Topic, record.Partition), record.Offset + 1);
@@ -603,10 +630,12 @@ public sealed class StreamsApplication : IAsyncDisposable
 
         _consumer.Subscribe(topics);
 
-        // Initialize transactions if exactly-once is enabled
-        if (_config.ProcessingGuarantee == ProcessingGuarantee.ExactlyOnce)
+        // From here on, what the topology writes goes to the broker
+        _context.Producer = _producer;
+        if (_streamThreads.Length > 1)
         {
-            _producer.InitTransactions();
+            foreach (var thread in _streamThreads)
+                thread.Context.Producer = _producer;
         }
 
         // Start peer queries if a provider is registered (opt-in via WithInteractiveQueries)
@@ -660,11 +689,15 @@ public sealed class StreamsApplication : IAsyncDisposable
                         record.Timestamp,
                         record.Offset);
                     MarkProcessed(record);
+
+                    if (_producer.IsFull && !await _consumer.WriteOutputAsync(_cts.Token))
+                        break; // the partitions are read again from the last commit
                 }
 
                 var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 _taskManager.Punctuate(now);
                 _taskManager.MaybeCommitAll();
+                await _consumer.WriteOutputAsync(_cts.Token);
             }
         }
         catch (OperationCanceledException) { }
@@ -672,7 +705,7 @@ public sealed class StreamsApplication : IAsyncDisposable
         {
             _logger.LogError(ex, "Error in processing loop");
             State = StreamsState.Error;
-            await _consumer.CloseAsync();
+            await _consumer.CloseAsync(failed: true);
         }
     }
 
@@ -699,6 +732,8 @@ public sealed class StreamsApplication : IAsyncDisposable
                         await thread.WriteAsync(record, _cts.Token);
                     }
                 }
+
+                await _consumer.WriteOutputAsync(_cts.Token);
             }
         }
         catch (OperationCanceledException) { }
@@ -706,7 +741,7 @@ public sealed class StreamsApplication : IAsyncDisposable
         {
             _logger.LogError(ex, "Error in multi-thread dispatch loop");
             State = StreamsState.Error;
-            await _consumer.CloseAsync();
+            await _consumer.CloseAsync(failed: true);
         }
     }
 
@@ -854,6 +889,7 @@ public sealed class StreamsApplication : IAsyncDisposable
     /// </summary>
     public void AssignPartitions(IEnumerable<TopicPartition> partitions)
     {
+        _producer.Discard();
         _consumer.SimulateAssignment(partitions);
     }
 
@@ -886,7 +922,8 @@ public sealed class StreamsApplication : IAsyncDisposable
     internal StreamsProducer Producer => _producer;
 
     /// <summary>
-    /// Commits all tasks.
+    /// Commits all tasks. With <see cref="ProcessingGuarantee.ExactlyOnce"/> this asks for a commit, which follows once
+    /// the records in progress have been processed.
     /// </summary>
     public void Commit()
     {
@@ -900,7 +937,6 @@ public sealed class StreamsApplication : IAsyncDisposable
             _taskManager.CommitAll();
         }
         _consumer.CommitSync();
-        _producer.Flush();
     }
 
     // --- Peer queries delegation ---

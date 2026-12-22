@@ -903,8 +903,9 @@ public sealed class NativeDataHandler : INativeRequestHandler
         var groupId = reader.ReadString() ?? "";
         var topic = reader.ReadString() ?? "";
         var partition = reader.ReadInt32();
+        var requireStable = reader.Remaining > 0 && reader.ReadUInt8() == 1;
 
-        var result = _groupCoordinator.FetchOffset(groupId, topic, partition);
+        var result = _groupCoordinator.FetchOffset(groupId, topic, partition, requireStable);
 
         using var writer = new BigEndianWriter();
         writer.Write((ushort)result.ErrorCode);

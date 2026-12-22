@@ -331,6 +331,54 @@ var config = new StreamsConfig
 };
 ```
 
+## Output, Changelogs and Exactly-Once
+
+What a topology writes with `To` goes to the topic's partition for the key. The broker assigns the timestamp. A record
+the broker does not take, such as one for a topic that does not exist, goes to `ProductionExceptionHandler`: the
+default stops the application, `Retry` tries again. While the broker cannot be reached the application waits for it.
+
+**At least once** (the default): the offsets of the input are committed after its output has been written. After a crash
+the records since the last commit are processed, and written, again.
+
+**Exactly once**, with `ProcessingGuarantee = ProcessingGuarantee.ExactlyOnce`: the output, the changelogs, the dead
+letters and the offsets of the input are one transaction.
+
+- A consumer that reads committed records gets the output with the commit, every `CommitIntervalMs`. The default of 30
+  seconds is long for that; a second or less is common.
+- Only committed records are read from the input.
+- When a record fails, or the transaction does, none of it is visible. The application goes on from the last commit.
+  Stores with a changelog are restored to it, others start empty.
+- An instance that has lost its partitions to another cannot commit any more, and an instance that takes partitions
+  over waits for a transaction that is still open, for up to `TransactionTimeoutMs` after a crash.
+- The effect of processing on anything but Surgewave topics, such as a call to a service, is not part of it.
+
+`app.Commit()` asks for a commit before the interval has passed.
+
+### Changelogs
+
+A key-value store with a changelog survives the instance:
+
+```csharp
+builder.AddStateStore(new KeyValueStoreSupplier<string, long>("totals")
+{
+    ChangelogConfig = ChangelogConfig.Default,
+    KeySerde = Serdes.String(),
+    ValueSerde = Serdes.Json<long>()
+});
+```
+
+Every change is written to `{ApplicationId}-{store}-changelog`, a compacted topic with as many partitions as the input
+has; the application creates it. An instance that gets a partition of the input reads the changelog's partition of the
+same number before it processes the first record. `StateRestoreListener` follows the progress. The stores that
+`Count`, `Reduce` and `Aggregate` create have no changelog. With more than one stream thread the threads share the
+processors of the topology, so use one thread for a topology with stores.
+
+### Dead letters
+
+With `DeadLetterQueue = new DeadLetterQueueConfig { Enabled = true }` and a `ProcessingExceptionHandler` that skips,
+such as `LogAndSkipProcessingHandler`, a record that fails is written to `{topic}.DLQ`, as JSON with the error and the
+original key and value.
+
 ## Running Several Instances
 
 Instances started with the same `ApplicationId` share the partitions of the source topics. They form the consumer group
@@ -346,8 +394,8 @@ of that name, and the broker moves partitions when an instance starts, closes or
 - An instance beyond the number of partitions has nothing to do and waits as a spare.
 - A topic that is created later, or gets more partitions, is shared out too.
 
-An instance keeps the state of the partitions it processes to itself. State does **not** move with a partition: the new
-owner builds it up from the records it reads.
+An instance keeps the state of the partitions it processes to itself. The new owner of a partition restores the stores
+that have a [changelog](#changelogs); it builds the others up from the records it reads.
 
 ## Foreign Key Table-Table Joins
 

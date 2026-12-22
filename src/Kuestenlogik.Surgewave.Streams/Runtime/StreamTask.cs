@@ -18,7 +18,6 @@ internal sealed class StreamTask : IDisposable
     private readonly Topology _topology;
     private readonly ProcessorContext _context;
     private readonly ILogger _logger;
-    private readonly StreamsProducer? _producer;
     private readonly HashSet<TopicPartition> _partitions;
     private readonly Dictionary<string, IStateStore> _localStores = new();
     private readonly Dictionary<TopicPartition, long> _currentOffsets = new();
@@ -30,29 +29,28 @@ internal sealed class StreamTask : IDisposable
     private bool _commitNeeded;
     private long _lastCommitTime;
     private bool _disposed;
-    private bool _transactionInProgress;
     private CheckpointManager? _checkpointManager;
 
     public TaskId TaskId => _taskId;
     public StreamTaskState State { get; private set; } = StreamTaskState.Created;
     public IReadOnlyCollection<TopicPartition> Partitions => _partitions;
     public IReadOnlyDictionary<TopicPartition, long> CurrentOffsets => _currentOffsets;
-    private bool IsEosEnabled => _context.Config.ProcessingGuarantee == ProcessingGuarantee.ExactlyOnce;
+
+    /// <summary>The stores of the task whose changes are written to a topic, to be read from there again.</summary>
+    public IEnumerable<IChangelogBacked> ChangelogStores => _localStores.Values.OfType<IChangelogBacked>();
 
     public StreamTask(
         TaskId taskId,
         IEnumerable<TopicPartition> partitions,
         Topology topology,
         ProcessorContext context,
-        ILogger logger,
-        StreamsProducer? producer = null)
+        ILogger logger)
     {
         _taskId = taskId;
         _partitions = [.. partitions];
         _topology = topology;
         _context = context;
         _logger = logger;
-        _producer = producer;
         _lastCommitTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
         // Initialize rate limiters from config
@@ -62,8 +60,8 @@ internal sealed class StreamTask : IDisposable
             _byteRateLimiter = new RateLimiter(context.Config.MaxBytesPerSecond);
 
         // Initialize DLQ writer if configured
-        if (context.Config.DeadLetterQueue.Enabled && producer != null)
-            _dlqWriter = new DeadLetterQueueWriter(producer, context.Config);
+        if (context.Config.DeadLetterQueue.Enabled && context.Producer is not null)
+            _dlqWriter = new DeadLetterQueueWriter(context.Producer, context.Config);
 
         // Initialize retry policy if configured
         if (context.Config.Retry.Enabled)
@@ -127,42 +125,6 @@ internal sealed class StreamTask : IDisposable
         State = StreamTaskState.Running;
     }
 
-    /// <summary>
-    /// Initializes the task with changelog restoration.
-    /// </summary>
-    public async Task InitializeWithRestoreAsync(
-        StreamsConsumer? restoreConsumer = null,
-        CancellationToken cancellationToken = default)
-    {
-        Initialize();
-
-        // Find all changelog-backed stores that need restoration
-        var changelogStores = _localStores.Values
-            .OfType<Changelog.IChangelogBacked>()
-            .ToList();
-
-        if (changelogStores.Count == 0)
-        {
-            _logger.LogDebug("No changelog-backed stores to restore for task {TaskId}", _taskId);
-            return;
-        }
-
-        var restorer = new Changelog.ChangelogRestorer(
-            restoreConsumer,
-            _context.Config.StateRestoreListener,
-            _logger);
-
-        _logger.LogInformation("Restoring {Count} changelog-backed store(s) for task {TaskId}",
-            changelogStores.Count, _taskId);
-
-        foreach (var store in changelogStores)
-        {
-            await restorer.RestoreStoreAsync(store, cancellationToken);
-        }
-
-        _logger.LogInformation("Changelog restoration complete for task {TaskId}", _taskId);
-    }
-
     /// <summary>Has the task read more partitions, of a topic that came into being after the task say.</summary>
     public void AddPartitions(IEnumerable<TopicPartition> partitions) => _partitions.UnionWith(partitions);
 
@@ -182,13 +144,6 @@ internal sealed class StreamTask : IDisposable
     {
         if (State != StreamTaskState.Running)
             return;
-
-        // Begin transaction on first record if EOS is enabled
-        if (IsEosEnabled && !_transactionInProgress && _producer != null)
-        {
-            _producer.BeginTransaction();
-            _transactionInProgress = true;
-        }
 
         // Fast cached lookup (no reflection)
         if (!_sourceByTopic.TryGetValue(topic, out var sourceNode))
@@ -252,7 +207,6 @@ internal sealed class StreamTask : IDisposable
 
             _commitNeeded = true;
 
-            // Track offset for EOS commit (reuse struct, no separate allocation)
             _currentOffsets[new TopicPartition(topic, partition)] = offset + 1;
 
             _context.Metrics.RecordProcessed(key.Length + value.Length);
@@ -266,11 +220,6 @@ internal sealed class StreamTask : IDisposable
 
             if (response == ProcessingHandlerResponse.Fail)
             {
-                if (IsEosEnabled && _transactionInProgress && _producer != null)
-                {
-                    _producer.AbortTransaction();
-                    _transactionInProgress = false;
-                }
                 throw new ProcessingException(topic, partition, offset, "Processing failed", ex);
             }
 
@@ -342,36 +291,8 @@ internal sealed class StreamTask : IDisposable
             store.Flush();
         }
 
-        if (IsEosEnabled && _transactionInProgress && _producer != null)
-        {
-            try
-            {
-                // Send consumer offsets as part of the transaction
-                if (_currentOffsets.Count > 0)
-                {
-                    _producer.SendOffsetsToTransaction(
-                        _currentOffsets,
-                        _context.Config.ApplicationId);
-                }
-
-                // Commit the transaction atomically
-                _producer.CommitTransaction();
-                _transactionInProgress = false;
-
-                _logger.LogDebug("EOS transaction committed for task {TaskId}", _taskId);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to commit EOS transaction for task {TaskId}", _taskId);
-                _producer.AbortTransaction();
-                _transactionInProgress = false;
-                throw;
-            }
-        }
-        else
-        {
-            _context.Commit();
-        }
+        // The offsets are committed by the consumer, once what the stores and sinks have written is with the broker.
+        _context.Commit();
 
         _currentOffsets.Clear();
         _commitNeeded = false;
@@ -415,20 +336,6 @@ internal sealed class StreamTask : IDisposable
             return;
 
         _logger.LogDebug("Closing stream task {TaskId}", _taskId);
-
-        // Abort any in-progress transaction before closing
-        if (IsEosEnabled && _transactionInProgress && _producer != null)
-        {
-            try
-            {
-                _producer.AbortTransaction();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to abort transaction during close");
-            }
-            _transactionInProgress = false;
-        }
 
         Commit();
 

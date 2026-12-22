@@ -128,10 +128,22 @@ public sealed class TransactionBuilder
     /// <param name="offsets">Dictionary of topic to partition offsets.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Dictionary of results per topic/partition.</returns>
-    public async Task<Dictionary<string, List<PartitionTxnResult>>> SendOffsetsToTransactionAsync(
+    public Task<Dictionary<string, List<PartitionTxnResult>>> SendOffsetsToTransactionAsync(
         string groupId,
         Dictionary<string, List<(int Partition, long Offset, string? Metadata)>> offsets,
         CancellationToken cancellationToken = default)
+        => SendOffsetsToTransactionAsync(groupId, offsets, memberId: null, generation: -1, cancellationToken);
+
+    /// <summary>
+    /// Sends the offsets as a member of the group: the broker refuses them once the group has given the member's
+    /// partitions to another.
+    /// </summary>
+    internal async Task<Dictionary<string, List<PartitionTxnResult>>> SendOffsetsToTransactionAsync(
+        string groupId,
+        Dictionary<string, List<(int Partition, long Offset, string? Metadata)>> offsets,
+        string? memberId,
+        int generation,
+        CancellationToken cancellationToken)
     {
         // First, add the consumer group to the transaction
         _started = true;
@@ -140,7 +152,8 @@ public sealed class TransactionBuilder
 
         if (addResult != SurgewaveErrorCode.None)
         {
-            throw new InvalidOperationException($"Failed to add offsets to transaction: {addResult}");
+            throw new InvalidOperationException(
+                $"Failed to add offsets to transaction: {addResult}", new ProtocolException(SurgewaveOpCode.AddOffsetsToTxn, addResult));
         }
 
         // Convert to TxnOffsetCommit format
@@ -162,7 +175,7 @@ public sealed class TransactionBuilder
 
         // Commit the offsets within the transaction
         return await _client.Transactions.TxnOffsetCommitAsync(
-            _transactionalId, groupId, _producerId, _producerEpoch, commitTopics, cancellationToken);
+            _transactionalId, groupId, _producerId, _producerEpoch, commitTopics, memberId, generation, cancellationToken);
     }
 
     /// <summary>

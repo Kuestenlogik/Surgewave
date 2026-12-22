@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Kuestenlogik.Surgewave.Streams.EventTime;
 using Kuestenlogik.Surgewave.Streams.Processors;
+using Kuestenlogik.Surgewave.Streams.Runtime;
 
 namespace Kuestenlogik.Surgewave.Streams;
 
@@ -28,6 +29,9 @@ public sealed class ProcessorContext
     public StreamsMetrics Metrics { get; }
     public ILogger Logger { get; }
     public Activity? CurrentActivity { get; internal set; }
+
+    /// <summary>Writes to the broker; null where the topology runs without one, such as in the test driver.</summary>
+    internal StreamsProducer? Producer { get; set; }
 
     public ProcessorContext(StreamsConfig config, StreamsMetrics metrics, ILogger logger)
     {

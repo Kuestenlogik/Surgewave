@@ -65,13 +65,13 @@ These are set in `StreamsConfig` code, not in `appsettings.json`:
 | Property | Default | What It Enables |
 |----------|---------|-----------------|
 | `StreamsConfig.EnableIdempotence` | `true` | Idempotent production in Streams (prevents duplicates). |
-| `StreamsConfig.ProcessingGuarantee` | `AtLeastOnce` | Set to `ExactlyOnce` for transactional exactly-once semantics. |
+| `StreamsConfig.ProcessingGuarantee` | `AtLeastOnce` | Set to `ExactlyOnce` to write output, changelogs and dead letters in one transaction with the offsets of the input. |
 | `StreamsConfig.OptimizeTopology` | `false` | Merge repartition nodes to reduce intermediate topics. |
 | `StreamsRetryConfig.Enabled` | `false` | Retry processing on transient failures with backoff. |
 | `BackpressureConfig.PauseConsumerOnHighWatermark` | `true` | Pause polling when buffer > 80% capacity. |
 | `CachingConfig.Enabled` | `false` | Record caching for aggregations (reduces downstream updates). |
 | `InteractiveQueryConfig.Enabled` | `false` | Embedded TCP query server for remote state store queries. |
-| `ChangelogConfig.Enabled` | `true` | State store changelog replication to internal topics. |
+| `ChangelogConfig.Enabled` | `true` | Changes of a store whose supplier has a `ChangelogConfig` go to a topic, and are restored from it. |
 
 ---
 

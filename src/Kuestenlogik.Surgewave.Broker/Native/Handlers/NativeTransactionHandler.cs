@@ -11,7 +11,7 @@ public sealed class NativeTransactionHandler : NativeHandlerBase
 {
     private readonly TransactionCoordinator? _transactionCoordinator;
 
-    public NativeTransactionHandler(TransactionCoordinator? transactionCoordinator)
+    public NativeTransactionHandler(TransactionCoordinator? transactionCoordinator, NativeGroupCoordinator groupCoordinator)
     {
         _transactionCoordinator = transactionCoordinator;
 
@@ -23,7 +23,7 @@ public sealed class NativeTransactionHandler : NativeHandlerBase
         Register<AddOffsetsToTxnRequest, AddOffsetsToTxnResult>(
             SurgewaveOpCode.AddOffsetsToTxn, ctx => new AddOffsetsToTxnOperation(transactionCoordinator!, ctx.Header.RequestId));
         Register<TxnOffsetCommitRequestPayload, TxnOffsetCommitResult>(
-            SurgewaveOpCode.TxnOffsetCommit, ctx => new TxnOffsetCommitOperation(transactionCoordinator!, ctx.Header.RequestId));
+            SurgewaveOpCode.TxnOffsetCommit, ctx => new TxnOffsetCommitOperation(transactionCoordinator!, groupCoordinator, ctx.Header.RequestId));
         Register<EndTxnRequestPayload, EndTxnResult>(
             SurgewaveOpCode.EndTxn, ctx => new EndTxnOperation(transactionCoordinator!, ctx.Header.RequestId));
         RegisterNoRequest<ListTransactionsResult>(SurgewaveOpCode.ListTransactions, _ => new ListTransactionsOperation());

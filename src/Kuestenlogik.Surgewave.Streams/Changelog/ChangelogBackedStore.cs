@@ -14,11 +14,10 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
     private readonly IKeyValueStore<TKey, TValue> _innerStore;
     private readonly ISerde<TKey> _keySerde;
     private readonly ISerde<TValue> _valueSerde;
-    private readonly string _applicationId;
+    private readonly string? _applicationId;
     private readonly ILogger _logger;
     private ChangelogWriter<TKey, TValue>? _changelogWriter;
     private ProcessorContext? _context;
-    private int _partition;
     private long _currentChangelogOffset;
 
     public string Name => _innerStore.Name;
@@ -29,7 +28,7 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         IKeyValueStore<TKey, TValue> innerStore,
         ISerde<TKey> keySerde,
         ISerde<TValue> valueSerde,
-        string applicationId,
+        string? applicationId = null,
         ILogger? logger = null)
     {
         _innerStore = innerStore;
@@ -42,21 +41,16 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
     public void Init(ProcessorContext context)
     {
         _context = context;
-        _partition = context.Partition;
-
         _innerStore.Init(context);
 
         _changelogWriter = new ChangelogWriter<TKey, TValue>(
             _applicationId,
             _innerStore.Name,
-            _partition,
             _keySerde,
             _valueSerde,
-            null,
-            _logger);
+            context);
 
-        _logger.LogDebug("Initialized changelog-backed store {StoreName} for partition {Partition}",
-            Name, _partition);
+        _logger.LogDebug("Initialized changelog-backed store {StoreName}", Name);
     }
 
     public TValue? Get(TKey key)
@@ -66,8 +60,7 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
 
     public void Put(TKey key, TValue value)
     {
-        var timestamp = _context?.Timestamp ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        _changelogWriter?.Write(key, value, timestamp);
+        _changelogWriter?.Write(key, value);
         _innerStore.Put(key, value);
         Interlocked.Increment(ref _currentChangelogOffset);
     }
@@ -96,8 +89,7 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         if (existing == null)
             return default;
 
-        var timestamp = _context?.Timestamp ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        _changelogWriter?.Delete(key, timestamp);
+        _changelogWriter?.Delete(key);
         _innerStore.Delete(key);
         Interlocked.Increment(ref _currentChangelogOffset);
 
@@ -116,7 +108,6 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
 
     public void Flush()
     {
-        _changelogWriter?.Flush();
         _innerStore.Flush();
     }
 
@@ -174,8 +165,9 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
     }
 
     // IChangelogBacked implementation
-    public string ChangelogTopicName => _changelogWriter?.TopicName ?? $"{_applicationId}-{Name}-changelog";
-    public int ChangelogPartition => _partition;
+    public string ChangelogTopicName => _changelogWriter?.TopicName ?? ChangelogWriter<TKey, TValue>.TopicNameFor(_applicationId, Name);
+    public int ChangelogPartition => _context?.Partition ?? 0;
+    public ChangelogConfig ChangelogConfig { get; init; } = ChangelogConfig.Default;
 
     public void RestoreRecord(byte[] key, byte[] value)
     {
@@ -193,7 +185,6 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
 
     public void Close()
     {
-        _changelogWriter?.Dispose();
         _innerStore.Close();
     }
 
@@ -206,17 +197,16 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
 /// <summary>
 /// A window store wrapper that writes all changes to a changelog topic.
 /// </summary>
-public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey, TValue>
+public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey, TValue>, IChangelogBacked
     where TKey : notnull
 {
     private readonly IWindowStore<TKey, TValue> _innerStore;
     private readonly ISerde<TKey> _keySerde;
     private readonly ISerde<TValue> _valueSerde;
-    private readonly string _applicationId;
+    private readonly string? _applicationId;
     private readonly ILogger _logger;
     private ChangelogWriter<WindowedKey<TKey>, TValue>? _changelogWriter;
     private ProcessorContext? _context;
-    private int _partition;
 
     public string Name => _innerStore.Name;
     public bool Persistent => true;
@@ -225,7 +215,7 @@ public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey
         IWindowStore<TKey, TValue> innerStore,
         ISerde<TKey> keySerde,
         ISerde<TValue> valueSerde,
-        string applicationId,
+        string? applicationId = null,
         ILogger? logger = null)
     {
         _innerStore = innerStore;
@@ -238,30 +228,23 @@ public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey
     public void Init(ProcessorContext context)
     {
         _context = context;
-        _partition = context.Partition;
-
         _innerStore.Init(context);
 
-        var windowedKeySerde = new WindowedKeySerde<TKey>(_keySerde);
         _changelogWriter = new ChangelogWriter<WindowedKey<TKey>, TValue>(
             _applicationId,
             _innerStore.Name,
-            _partition,
-            windowedKeySerde,
+            new WindowedKeySerde<TKey>(_keySerde),
             _valueSerde,
-            null,
-            _logger);
+            context);
 
-        _logger.LogDebug("Initialized changelog-backed window store {StoreName} for partition {Partition}",
-            Name, _partition);
+        _logger.LogDebug("Initialized changelog-backed window store {StoreName}", Name);
     }
 
     public void Put(TKey key, TValue value, long windowStartMs)
     {
-        var timestamp = _context?.Timestamp ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var windowedKey = new WindowedKey<TKey>(key, windowStartMs);
 
-        _changelogWriter?.Write(windowedKey, value, timestamp);
+        _changelogWriter?.Write(windowedKey, value);
         _innerStore.Put(key, value, windowStartMs);
     }
 
@@ -282,13 +265,26 @@ public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey
 
     public void Flush()
     {
-        _changelogWriter?.Flush();
         _innerStore.Flush();
+    }
+
+    // IChangelogBacked implementation
+    public string ChangelogTopicName =>
+        _changelogWriter?.TopicName ?? ChangelogWriter<WindowedKey<TKey>, TValue>.TopicNameFor(_applicationId, Name);
+    public int ChangelogPartition => _context?.Partition ?? 0;
+    public ChangelogConfig ChangelogConfig { get; init; } = ChangelogConfig.Default;
+
+    public void RestoreRecord(byte[] key, byte[] value)
+    {
+        // Nothing is deleted from a window store but what its retention period ends, and that is not written.
+        if (value.Length == 0)
+            return;
+        var windowedKey = new WindowedKeySerde<TKey>(_keySerde).Deserialize(key);
+        _innerStore.Put(windowedKey.Key, _valueSerde.Deserialize(value), windowedKey.WindowStart);
     }
 
     public void Close()
     {
-        _changelogWriter?.Dispose();
         _innerStore.Close();
     }
 

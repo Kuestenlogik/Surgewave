@@ -11,12 +11,14 @@ public sealed class FetchOffsetCommand : ISurgewaveCommand<long>
     private readonly string _groupId;
     private readonly string _topic;
     private readonly int _partition;
+    private readonly bool _requireStable;
 
-    public FetchOffsetCommand(string groupId, string topic, int partition)
+    public FetchOffsetCommand(string groupId, string topic, int partition, bool requireStable = false)
     {
         _groupId = groupId;
         _topic = topic;
         _partition = partition;
+        _requireStable = requireStable;
     }
 
     public SurgewaveOpCode OpCode => SurgewaveOpCode.FetchOffset;
@@ -26,12 +28,14 @@ public sealed class FetchOffsetCommand : ISurgewaveCommand<long>
         writer.WriteString(_groupId);
         writer.WriteString(_topic);
         writer.WriteInt32(_partition);
+        if (_requireStable)
+            writer.WriteUInt8(1);
     }
 
     public int EstimateRequestSize() =>
         2 + Encoding.UTF8.GetByteCount(_groupId ?? "") +
         2 + Encoding.UTF8.GetByteCount(_topic ?? "") +
-        4;
+        4 + 1;
 
     public long ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {

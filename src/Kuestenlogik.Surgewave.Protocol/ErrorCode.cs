@@ -118,6 +118,9 @@ public enum ErrorCode : short
     /// </remarks>
     InvalidRecord = 87,
 
+    /// <summary>A transaction has offsets of the group that are not decided yet, and the client asked for stable ones.</summary>
+    UnstableOffsetCommit = 88,
+
     // KRaft errors
     SnapshotNotFound = 98,
 

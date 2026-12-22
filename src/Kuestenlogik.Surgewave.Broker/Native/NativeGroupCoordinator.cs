@@ -306,8 +306,18 @@ public sealed class NativeGroupCoordinator
         _ => 21, // CoordinatorNotAvailable
     };
 
-    public FetchOffsetResult FetchOffset(string groupId, string topic, int partition)
+    /// <param name="requireStable">
+    /// Refuse while a transaction holds an offset for the partition that is neither committed nor aborted yet, rather
+    /// than answer the one before it.
+    /// </param>
+    public FetchOffsetResult FetchOffset(string groupId, string topic, int partition, bool requireStable = false)
     {
+        if (requireStable && _offsetStore.OwnershipOf(groupId) == CoordinatorOwnership.Owned
+            && _offsetStore.HasPendingOffset(groupId, topic, partition))
+        {
+            return new FetchOffsetResult { ErrorCode = 34, Offset = -1 }; // ConcurrentTransactions
+        }
+
         return _offsetStore.OwnershipOf(groupId) switch
         {
             CoordinatorOwnership.Owned => new FetchOffsetResult { ErrorCode = 0, Offset = _offsetStore.GetCommittedOffset(groupId, topic, partition) },

@@ -1,335 +1,431 @@
 using System.Collections.Concurrent;
+using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Native;
+using Kuestenlogik.Surgewave.Client.Native.Operations.Transactions;
+using Kuestenlogik.Surgewave.Protocol.Native;
+using Kuestenlogik.Surgewave.Streams.ExceptionHandling;
 using Kuestenlogik.Surgewave.Transport;
 using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Streams.Runtime;
 
 /// <summary>
-/// Kafka producer wrapper for Streams processing.
-/// Handles output records from sink nodes, changelog writers, and DLQ writers.
+/// Writes what an application produces: the records of its sinks, its changelogs and its dead letters. One producer
+/// serves all threads of the application.
 ///
-/// Connects lazily to the broker configured in <see cref="StreamsConfig.BootstrapServers"/>
-/// via the Surgewave native protocol on the first produce. While no broker is reachable
-/// (e.g. unit tests without a running broker) records are tracked in-memory like before,
-/// so the framework keeps functioning offline.
+/// <see cref="Send"/> takes a record and returns at once; <see cref="FlushAsync"/> writes what has been taken, in
+/// batches by partition and in order. With <see cref="ProcessingGuarantee.ExactlyOnce"/> everything written between two
+/// commits belongs to one transaction, and so do the offsets of the input it came from (#44).
 ///
-/// Transactions are currently local no-ops (broker-side EOS wiring is a follow-up);
-/// the native Produce path assigns broker-side timestamps.
+/// The broker assigns the timestamps of the records.
 /// </summary>
-internal sealed class StreamsProducer : IDisposable
+internal sealed class StreamsProducer : IStreamsOutput, IDisposable
 {
-    private static readonly TimeSpan InitialReconnectBackoff = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan MaxReconnectBackoff = TimeSpan.FromSeconds(30);
+    /// <summary>Name of the header with a record's number, see <see cref="OutputRecord.Sequence"/>.</summary>
+    internal const string SequenceHeader = "surgewave-sequence";
+
+    // From here on the processing loop writes before it takes more.
+    private const int MaxBufferedRecords = 10_000;
+    private const int MaxBatchRecords = 1_000;
+    private const int MaxBatchBytes = 1024 * 1024;
+
+    private static readonly TimeSpan InitialBackoff = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(5);
 
     private readonly StreamsConfig _config;
     private readonly ILogger _logger;
-    private readonly ConcurrentQueue<ProducerRecord> _pendingRecords = new();
-    private readonly ConcurrentDictionary<string, long> _producedOffsets = new();
-    private readonly SemaphoreSlim _connectSemaphore = new(1, 1);
-    private readonly object _clientLock = new();
+    private readonly Lock _bufferLock = new();
+    private readonly SemaphoreSlim _writing = new(1, 1);
+    private readonly ConcurrentDictionary<string, int> _partitionCounts = new();
 
+    private List<OutputRecord> _buffer = [];
     private SurgewaveNativeClient? _client;
-    private long _nextConnectAttemptTick;
-    private TimeSpan _reconnectBackoff = InitialReconnectBackoff;
-    private bool _connectFailureLogged;
-    private bool _transactionInProgress;
+    private TransactionBuilder? _transaction;
+    private long _lastSequence;
+    private volatile bool _discarding;
     private volatile bool _disposed;
 
     public StreamsProducer(StreamsConfig config, ILogger logger)
     {
         _config = config;
         _logger = logger;
+
+        // One id per instance. Its predecessor's transaction, if a crash left one open, times out.
+        TransactionalId = $"{config.TransactionalIdPrefix ?? config.ApplicationId}-{Guid.NewGuid():N}";
     }
 
-    /// <summary>
-    /// Initializes transactions (for exactly-once semantics).
-    /// </summary>
-    public void InitTransactions()
+    internal string TransactionalId { get; }
+
+    public bool IsTransactional => _config.ProcessingGuarantee == ProcessingGuarantee.ExactlyOnce;
+
+    /// <summary>Whether so much has been taken that it should be written before more is.</summary>
+    public bool IsFull
     {
-        _logger.LogDebug("Initializing transactions");
-    }
-
-    /// <summary>
-    /// Begins a new transaction.
-    /// </summary>
-    public void BeginTransaction()
-    {
-        if (_transactionInProgress)
-            throw new InvalidOperationException("Transaction already in progress");
-
-        _transactionInProgress = true;
-        _logger.LogDebug("Beginning transaction");
-    }
-
-    /// <summary>
-    /// Sends offsets to the transaction for exactly-once semantics.
-    /// </summary>
-    public void SendOffsetsToTransaction(
-        IDictionary<TopicPartition, long> offsets,
-        string consumerGroupId)
-    {
-        if (!_transactionInProgress)
-            throw new InvalidOperationException("No transaction in progress");
-
-        foreach (var (partition, offset) in offsets)
+        get
         {
-            _logger.LogDebug("Adding offset to transaction: {Topic}-{Partition}:{Offset}",
-                partition.Topic, partition.Partition, offset);
+            lock (_bufferLock)
+                return _buffer.Count >= MaxBufferedRecords;
         }
     }
 
     /// <summary>
-    /// Commits the current transaction.
+    /// Takes nothing from now on: the application is driven by hand, without a broker.
     /// </summary>
-    public void CommitTransaction()
+    public void Discard()
     {
-        if (!_transactionInProgress)
-            throw new InvalidOperationException("No transaction in progress");
-
-        // Flush all pending records
-        Flush();
-
-        _transactionInProgress = false;
-        _logger.LogDebug("Committed transaction");
+        _discarding = true;
+        lock (_bufferLock)
+            _buffer.Clear();
     }
 
     /// <summary>
-    /// Aborts the current transaction.
+    /// Takes a record. Without a partition, it goes to the one of its key.
     /// </summary>
-    public void AbortTransaction()
+    public void Send(OutputRecord record)
     {
-        if (!_transactionInProgress)
-            throw new InvalidOperationException("No transaction in progress");
-
-        // Discard pending records
-        while (_pendingRecords.TryDequeue(out _)) { }
-
-        _transactionInProgress = false;
-        _logger.LogDebug("Aborted transaction");
+        if (_discarding)
+            return;
+        lock (_bufferLock)
+            _buffer.Add(record);
     }
 
     /// <summary>
-    /// Produces a record to a topic. Sends via the native client when connected;
-    /// otherwise falls back to in-memory tracking (offline/test mode).
+    /// Takes a change of a state store. The changes of one key can be in several partitions, as many as the records
+    /// they come from, so each carries a number that tells which is the last. The numbers go on after a restart.
     /// </summary>
-    public async Task<RecordMetadata> ProduceAsync(ProducerRecord record)
+    public void SendChange(string topic, int partition, byte[] key, byte[] value)
     {
-        var client = await EnsureClientAsync().ConfigureAwait(false);
-
-        if (client == null)
+        if (_discarding)
+            return;
+        lock (_bufferLock)
         {
-            // Offline/test fallback: previous in-memory behavior.
-            _pendingRecords.Enqueue(record);
-            var simulatedOffset = _producedOffsets.AddOrUpdate(
-                $"{record.Topic}-{record.Partition}",
-                0,
-                (_, existing) => existing + 1);
-            return new RecordMetadata(record.Topic, record.Partition, simulatedOffset);
+            _lastSequence = Math.Max(_lastSequence + 1, DateTime.UtcNow.Ticks);
+            _buffer.Add(new OutputRecord(topic, partition, key, value, _lastSequence));
         }
+    }
 
+    /// <summary>
+    /// Writes what has been taken. A broker that cannot be reached is tried again until it can, except in a
+    /// transaction, which does not survive the connection.
+    /// </summary>
+    /// <exception cref="ProductionException">
+    /// The broker does not take a record, and <see cref="StreamsConfig.ProductionExceptionHandler"/> wants to fail.
+    /// </exception>
+    public async Task FlushAsync(CancellationToken cancellationToken)
+    {
+        await _writing.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var key = record.Key is { Length: > 0 } ? record.Key : null;
-            var offset = await client.Messaging.SendAsync(
-                record.Topic, record.Partition, key, record.Value).ConfigureAwait(false);
-            return new RecordMetadata(record.Topic, record.Partition, offset);
+            List<OutputRecord> records;
+            lock (_bufferLock)
+            {
+                if (_buffer.Count == 0)
+                    return;
+                records = _buffer;
+                _buffer = [];
+            }
+
+            var written = new HashSet<int>();
+            try
+            {
+                await WriteAsync(records, written, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                // What was not written comes before what has been taken meanwhile.
+                if (written.Count < records.Count)
+                {
+                    lock (_bufferLock)
+                        _buffer.InsertRange(0, records.Where((_, i) => !written.Contains(i)));
+                }
+            }
+        }
+        finally
+        {
+            _writing.Release();
+        }
+    }
+
+    public async Task CommitTransactionAsync(
+        IReadOnlyDictionary<TopicPartition, long> offsets, string? memberId, int generation, CancellationToken cancellationToken)
+    {
+        await _writing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_transaction is null && offsets.Count == 0)
+                return;
+
+            var client = await ConnectAsync(cancellationToken).ConfigureAwait(false);
+            var transaction = await EnsureTransactionAsync(client, cancellationToken).ConfigureAwait(false);
+            if (offsets.Count > 0)
+            {
+                await UnlessConcurrentAsync(async () =>
+                {
+                    var results = await transaction.SendOffsetsToTransactionAsync(
+                        _config.ApplicationId,
+                        offsets.GroupBy(o => o.Key.Topic).ToDictionary(
+                            t => t.Key,
+                            t => t.Select(o => (o.Key.Partition, o.Value, (string?)null)).ToList()),
+                        memberId, generation, cancellationToken).ConfigureAwait(false);
+                    ThrowIfRefused(SurgewaveOpCode.TxnOffsetCommit,
+                        results.Values.SelectMany(p => p).Select(p => p.ErrorCode).FirstOrDefault(e => e != SurgewaveErrorCode.None));
+                    return true;
+                }, cancellationToken).ConfigureAwait(false);
+            }
+
+            ThrowIfRefused(SurgewaveOpCode.EndTxn, await transaction.CommitAsync(cancellationToken).ConfigureAwait(false));
+            _logger.LogDebug("Committed a transaction with the offsets of {Count} partition(s)", offsets.Count);
+        }
+        finally
+        {
+            _writing.Release();
+        }
+    }
+
+    public async Task AbortAsync(CancellationToken cancellationToken)
+    {
+        await _writing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            lock (_bufferLock)
+                _buffer.Clear();
+
+            var transaction = _transaction;
+            _transaction = null; // the next one starts with an epoch of its own, whatever became of this one
+            if (transaction is not null && _client is not null)
+                ThrowIfRefused(SurgewaveOpCode.EndTxn, await transaction.AbortAsync(cancellationToken).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Failed to produce record to {Topic}-{Partition}",
-                record.Topic, record.Partition);
-            HandleClientFailure(ex);
+            // Initializing the next transaction aborts it, or its timeout does.
+            _logger.LogWarning(ex, "Could not abort the transaction of {TransactionalId}", TransactionalId);
+        }
+        finally
+        {
+            _writing.Release();
+        }
+    }
+
+    private async Task WriteAsync(List<OutputRecord> records, HashSet<int> written, CancellationToken cancellationToken)
+    {
+        var backoff = InitialBackoff;
+        while (written.Count < records.Count)
+        {
+            OutputRecord? current = null;
+            try
+            {
+                var client = await ConnectAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var batch in await ToBatchesAsync(client, records, written, cancellationToken).ConfigureAwait(false))
+                {
+                    current = records[batch.Records[0]];
+                    await WriteAsync(client, batch, records, cancellationToken).ConfigureAwait(false);
+                    written.UnionWith(batch.Records);
+                }
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                if (ex.BrokerError is not { } refusal)
+                {
+                    await DisconnectAsync(ex).ConfigureAwait(false);
+                }
+                else if (!Passes(refusal) && _config.ProductionExceptionHandler.Handle(
+                             current?.Topic ?? "", current?.Key, current?.Value, ex) == ProductionHandlerResponse.Fail)
+                {
+                    throw new ProductionException(
+                        current?.Topic ?? "", $"The broker refused a record for topic {current?.Topic}: {ex.Message}", ex);
+                }
+
+                // A transaction is over with the first record it does not get. Its input is processed again.
+                if (IsTransactional)
+                    throw;
+
+                _logger.LogWarning(ex, "Could not write {Count} record(s) to {BootstrapServers}; trying again",
+                    records.Count - written.Count, _config.BootstrapServers);
+                await Task.Delay(backoff, cancellationToken).ConfigureAwait(false);
+                backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, MaxBackoff.Ticks));
+            }
+        }
+    }
+
+    // What says nothing about the records: a leader that moves, a coordinator that starts, a transaction that is over.
+    private static bool Passes(SurgewaveErrorCode error) => error
+        is SurgewaveErrorCode.NotLeader or SurgewaveErrorCode.NotCoordinator or SurgewaveErrorCode.CoordinatorNotAvailable
+        or SurgewaveErrorCode.InvalidProducerEpoch or SurgewaveErrorCode.UnknownProducerId or SurgewaveErrorCode.InvalidTxnState
+        or SurgewaveErrorCode.TransactionAborted or SurgewaveErrorCode.ConcurrentTransactions or SurgewaveErrorCode.TransactionTimeout;
+
+    private sealed record Batch(string Topic, int Partition, List<int> Records);
+
+    private async Task<List<Batch>> ToBatchesAsync(
+        SurgewaveNativeClient client, List<OutputRecord> records, HashSet<int> written, CancellationToken cancellationToken)
+    {
+        var batches = new List<Batch>();
+        var open = new Dictionary<(string Topic, int Partition), (Batch Batch, int Bytes)>();
+        for (var i = 0; i < records.Count; i++)
+        {
+            if (written.Contains(i))
+                continue;
+
+            var record = records[i];
+            var partition = record.Partition
+                ?? Client.Native.Partitioner.ByKey.SelectPartition(
+                    record.Key, await PartitionCountAsync(client, record.Topic, cancellationToken).ConfigureAwait(false));
+
+            var size = record.Key.Length + record.Value.Length;
+            if (!open.TryGetValue((record.Topic, partition), out var current)
+                || current.Batch.Records.Count >= MaxBatchRecords || current.Bytes + size > MaxBatchBytes)
+            {
+                current = (new Batch(record.Topic, partition, []), 0);
+                batches.Add(current.Batch);
+            }
+
+            current.Batch.Records.Add(i);
+            open[(record.Topic, partition)] = (current.Batch, current.Bytes + size);
+        }
+
+        return batches;
+    }
+
+    private async Task WriteAsync(SurgewaveNativeClient client, Batch batch, List<OutputRecord> records, CancellationToken cancellationToken)
+    {
+        var messages = batch.Records.ConvertAll(i =>
+        {
+            var record = records[i];
+            return (record.Key is { Length: > 0 } key ? key : null, record.Value, HeadersOf(record));
+        });
+
+        if (!IsTransactional)
+        {
+            await client.Messaging.SendBatchAsync(batch.Topic, batch.Partition, messages, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var transaction = await EnsureTransactionAsync(client, cancellationToken).ConfigureAwait(false);
+        await UnlessConcurrentAsync(
+            () => transaction.SendBatchAsync(batch.Topic, batch.Partition, messages, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static IReadOnlyDictionary<string, byte[]>? HeadersOf(OutputRecord record) =>
+        record.Sequence is { } sequence
+            ? new Dictionary<string, byte[]> { [SequenceHeader] = BitConverter.GetBytes(sequence) }
+            : null;
+
+    private async Task<int> PartitionCountAsync(SurgewaveNativeClient client, string topic, CancellationToken cancellationToken)
+    {
+        if (_partitionCounts.TryGetValue(topic, out var known))
+            return known;
+
+        // Asking for an offset creates the topic, if the broker creates topics by itself.
+        await client.Messaging.GetEarliestOffsetAsync(topic, 0, cancellationToken).ConfigureAwait(false);
+        var description = await client.Topics.DescribeAsync(topic, cancellationToken).ConfigureAwait(false);
+        return _partitionCounts[topic] = description.PartitionCount;
+    }
+
+    private async Task<TransactionBuilder> EnsureTransactionAsync(SurgewaveNativeClient client, CancellationToken cancellationToken)
+    {
+        if (_transaction is not null)
+            return _transaction;
+
+        // Longer than the time between two commits, or every transaction would time out before its commit.
+        var timeout = TimeSpan.FromMilliseconds(Math.Max(_config.TransactionTimeoutMs, Math.Min(int.MaxValue, 2 * _config.CommitIntervalMs)));
+        return _transaction = await UnlessConcurrentAsync(
+            () => client.Transactions.BeginTransaction(TransactionalId).WithTimeout(timeout).InitAsync(cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    // The broker answers a commit when the outcome is decided, and refuses the next transaction until it is written
+    // everywhere.
+    private static async Task<T> UnlessConcurrentAsync<T>(Func<Task<T>> request, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await request().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (attempt < 100 && ex.BrokerError == SurgewaveErrorCode.ConcurrentTransactions)
+            {
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static void ThrowIfRefused(SurgewaveOpCode request, SurgewaveErrorCode answer)
+    {
+        if (answer != SurgewaveErrorCode.None)
+            throw new ProtocolException(request, answer);
+    }
+
+    private async Task<SurgewaveNativeClient> ConnectAsync(CancellationToken cancellationToken)
+    {
+        if (_client is { } connected)
+            return connected;
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var candidate = new SurgewaveNativeClient(_config.BootstrapServers, SurgewaveTransportType.Auto);
+        try
+        {
+            await candidate.ConnectAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await candidate.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+
+        _logger.LogInformation("StreamsProducer connected to {BootstrapServers} (native protocol)", _config.BootstrapServers);
+        return _client = candidate;
     }
 
-    /// <summary>
-    /// Produces a record synchronously.
-    /// </summary>
-    public RecordMetadata Produce(ProducerRecord record)
+    private async Task DisconnectAsync(Exception why)
     {
-        return ProduceAsync(record).GetAwaiter().GetResult();
-    }
+        if (_client is not { } client)
+            return;
 
-    /// <summary>
-    /// Produces a record to a topic with key and value.
-    /// </summary>
-    public Task<RecordMetadata> ProduceAsync(
-        string topic,
-        byte[] key,
-        byte[] value,
-        long timestamp = 0,
-        int? partition = null)
-    {
-        var record = new ProducerRecord(topic, partition ?? 0, key, value, timestamp);
-        return ProduceAsync(record);
-    }
-
-    /// <summary>
-    /// Flushes all pending records. In connected mode sends are awaited per produce,
-    /// so this only drains records buffered while offline.
-    /// </summary>
-    public void Flush()
-    {
-        var flushed = 0;
-        while (_pendingRecords.TryDequeue(out _))
+        _logger.LogWarning(why, "StreamsProducer lost the connection to {BootstrapServers}", _config.BootstrapServers);
+        _client = null;
+        _transaction = null;
+        _partitionCounts.Clear();
+        try
         {
-            // Records buffered in offline/test mode are dropped on flush
-            // (no broker was reachable when they were produced).
-            flushed++;
+            await client.DisposeAsync().ConfigureAwait(false);
         }
-
-        if (flushed > 0)
+        catch (Exception ex)
         {
-            _logger.LogDebug("Flushed {Count} records", flushed);
+            _logger.LogDebug(ex, "Error disposing StreamsProducer native client");
         }
-    }
-
-    /// <summary>
-    /// Flushes pending records with timeout.
-    /// </summary>
-    public void Flush(TimeSpan timeout)
-    {
-        Flush();
     }
 
     public void Dispose()
     {
-        SurgewaveNativeClient? client;
-        lock (_clientLock)
-        {
-            if (_disposed)
-                return;
+        if (_disposed)
+            return;
+        _disposed = true;
 
-            _disposed = true;
-            client = _client;
-            _client = null;
-        }
+        var left = _buffer.Count;
+        if (left > 0)
+            _logger.LogWarning("{Count} record(s) were not written; what they came from is processed again", left);
 
-        Flush();
-
-        if (client != null)
-        {
-            try
-            {
-                client.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Error disposing StreamsProducer native client");
-            }
-        }
-
-        _connectSemaphore.Dispose();
-    }
-
-    /// <summary>
-    /// Lazily establishes the native client connection (serialized across producer threads).
-    /// Failures are logged and retried with exponential backoff; while disconnected the
-    /// producer falls back to in-memory tracking.
-    /// </summary>
-    private async Task<SurgewaveNativeClient?> EnsureClientAsync()
-    {
-        var existing = _client;
-        if (existing != null)
-            return existing;
-
-        if (_disposed || Environment.TickCount64 < Interlocked.Read(ref _nextConnectAttemptTick))
-            return null;
-
-        await _connectSemaphore.WaitAsync().ConfigureAwait(false);
         try
         {
-            existing = _client;
-            if (existing != null)
-                return existing;
-
-            if (_disposed || Environment.TickCount64 < Interlocked.Read(ref _nextConnectAttemptTick))
-                return null;
-
-            var candidate = new SurgewaveNativeClient(_config.BootstrapServers, SurgewaveTransportType.Auto);
-            try
-            {
-                await candidate.ConnectAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                await candidate.DisposeAsync().ConfigureAwait(false);
-                Interlocked.Exchange(ref _nextConnectAttemptTick,
-                    Environment.TickCount64 + (long)_reconnectBackoff.TotalMilliseconds);
-
-                if (!_connectFailureLogged)
-                {
-                    _connectFailureLogged = true;
-                    _logger.LogWarning(ex,
-                        "StreamsProducer failed to connect to {BootstrapServers}; producing in-memory and retrying with backoff (up to {MaxBackoff})",
-                        _config.BootstrapServers, MaxReconnectBackoff);
-                }
-                else
-                {
-                    _logger.LogDebug(ex, "StreamsProducer reconnect to {BootstrapServers} failed",
-                        _config.BootstrapServers);
-                }
-
-                _reconnectBackoff = TimeSpan.FromMilliseconds(Math.Min(
-                    _reconnectBackoff.TotalMilliseconds * 2, MaxReconnectBackoff.TotalMilliseconds));
-                return null;
-            }
-
-            lock (_clientLock)
-            {
-                if (_disposed)
-                {
-                    candidate.DisposeAsync().AsTask().GetAwaiter().GetResult();
-                    return null;
-                }
-                _client = candidate;
-            }
-
-            _connectFailureLogged = false;
-            _reconnectBackoff = InitialReconnectBackoff;
-            _logger.LogInformation("StreamsProducer connected to {BootstrapServers} (native protocol)",
-                _config.BootstrapServers);
-            return candidate;
+            _client?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
-        finally
+        catch (Exception ex)
         {
-            _connectSemaphore.Release();
-        }
-    }
-
-    /// <summary>
-    /// Drops the current client after a connection-level failure so the next produce
-    /// reconnects with backoff.
-    /// </summary>
-    private void HandleClientFailure(Exception ex)
-    {
-        SurgewaveNativeClient? client;
-        lock (_clientLock)
-        {
-            client = _client;
-            _client = null;
+            _logger.LogDebug(ex, "Error disposing StreamsProducer native client");
         }
 
-        Interlocked.Exchange(ref _nextConnectAttemptTick,
-            Environment.TickCount64 + (long)_reconnectBackoff.TotalMilliseconds);
-
-        if (client != null)
-        {
-            _logger.LogWarning(ex, "StreamsProducer lost connection to {BootstrapServers}; reconnecting with backoff",
-                _config.BootstrapServers);
-            try
-            {
-                client.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            }
-            catch
-            {
-                // Best effort — connection is already broken.
-            }
-        }
+        _writing.Dispose();
     }
 }
+
+/// <summary>A record on its way to the broker.</summary>
+/// <param name="Topic">The topic to write to.</param>
+/// <param name="Partition">The partition; null for the one of the key.</param>
+/// <param name="Key">The key; empty for none.</param>
+/// <param name="Value">The value; empty for a tombstone.</param>
+/// <param name="Sequence">The number of a change, see <see cref="StreamsProducer.SendChange"/>.</param>
+internal readonly record struct OutputRecord(string Topic, int? Partition, byte[] Key, byte[] Value, long? Sequence = null);
 
 /// <summary>
 /// Represents a record to be produced.

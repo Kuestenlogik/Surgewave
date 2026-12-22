@@ -39,7 +39,7 @@ internal sealed class DeadLetterQueueWriter
 
         var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(record);
 
-        // Preserve original key for partitioning
-        _producer.Produce(new ProducerRecord(dlqTopic, partition, key, jsonBytes, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        // By the original key: the topic need not have as many partitions as the one the record comes from.
+        _producer.Send(new OutputRecord(dlqTopic, null, key, jsonBytes));
     }
 }

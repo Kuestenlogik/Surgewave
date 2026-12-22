@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Streams.Runtime;
+
 namespace Kuestenlogik.Surgewave.Streams.Processors;
 
 /// <summary>
@@ -30,7 +32,10 @@ internal sealed class DynamicSinkNode<TKey, TValue> : ProcessorNode
         var k = _keySerde.Deserialize(key);
         var v = _valueSerde.Deserialize(value);
         var topic = _topicExtractor(k, v);
-        OutputHandler?.Invoke(topic, key, value, timestamp);
+        if (OutputHandler is not null)
+            OutputHandler(topic, key, value, timestamp);
+        else
+            Context?.Producer?.Send(new OutputRecord(topic, null, key, value));
     }
 
     public override void Close() { }

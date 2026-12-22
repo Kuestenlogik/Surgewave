@@ -242,7 +242,7 @@ echo, e.g. malformed header).
 | `0x0205` | NackAck                       |                                        |
 | `0x0206` | StreamAck                     | Ack of a streamed record               |
 | `0x0300` | CommitOffset                  |                                        |
-| `0x0301` | FetchOffset                   |                                        |
+| `0x0301` | FetchOffset                   | An optional last byte of 1 asks for a stable offset: `ConcurrentTransactions` while a transaction holds another one |
 | `0x0302` | ListOffsets                   |                                        |
 | `0x0400` | JoinGroup                     | Consumer groups v1                     |
 | `0x0401` | SyncGroup                     |                                        |
@@ -272,7 +272,7 @@ echo, e.g. malformed header).
 | `0x0600` | InitProducerId                |                                        |
 | `0x0601` | AddPartitionsToTxn            |                                        |
 | `0x0602` | AddOffsetsToTxn               |                                        |
-| `0x0603` | TxnOffsetCommit               |                                        |
+| `0x0603` | TxnOffsetCommit               | Optionally ends with member id and generation (int32); a member the group has replaced is refused |
 | `0x0604` | EndTxn                        |                                        |
 | `0x0605` | ListTransactions              |                                        |
 | `0x0606` | DescribeTransactions          |                                        |

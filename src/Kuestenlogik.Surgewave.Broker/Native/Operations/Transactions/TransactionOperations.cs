@@ -241,10 +241,12 @@ public readonly record struct TxnOffsetCommitResult
 public sealed class TxnOffsetCommitOperation : IOperationHandler<TxnOffsetCommitRequestPayload, TxnOffsetCommitResult>
 {
     private readonly TransactionCoordinator _coordinator;
+    private readonly NativeGroupCoordinator _groups;
     private readonly uint _requestId;
 
-    public TxnOffsetCommitOperation(TransactionCoordinator coordinator, uint requestId)
+    public TxnOffsetCommitOperation(TransactionCoordinator coordinator, NativeGroupCoordinator groups, uint requestId)
     {
+        _groups = groups;
         _coordinator = coordinator;
         _requestId = requestId;
     }
@@ -258,6 +260,22 @@ public sealed class TxnOffsetCommitOperation : IOperationHandler<TxnOffsetCommit
 
     public async Task<TxnOffsetCommitResult> ExecuteAsync(TxnOffsetCommitRequestPayload request, CancellationToken cancellationToken)
     {
+        // A member the group has replaced must not commit: its successor has processed the same records (KIP-447).
+        if (request.MemberId is not null
+            && (SurgewaveErrorCode)_groups.Heartbeat(request.GroupId, request.MemberId, request.Generation).ErrorCode
+                is var membership and not (SurgewaveErrorCode.None or SurgewaveErrorCode.RebalanceInProgress))
+        {
+            return new TxnOffsetCommitResult
+            {
+                Response = new TxnOffsetCommitResponsePayload
+                {
+                    Topics = request.Topics.ToDictionary(
+                        t => t.Key,
+                        t => t.Value.ConvertAll(p => new PartitionResult { Partition = p.Partition, ErrorCode = (ushort)membership })),
+                },
+            };
+        }
+
         // The Surgewave native protocol's TxnOffsetCommit payload still
         // identifies topics by name. We build the neutral command with Name set
         // and TopicId left empty — the v6 (TopicId) path only kicks in for

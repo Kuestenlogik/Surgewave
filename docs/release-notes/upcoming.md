@@ -149,6 +149,21 @@ the transaction.
 `IsolationLevel.ReadCommitted` of the native consumer had no effect. It now leaves out the messages of aborted
 transactions, and waits for the outcome of running ones. `ReceiveResult.NextOffset` says where to go on.
 
+### Streams applications write to the broker, exactly once if asked to (#44)
+
+A `StreamsApplication` did not write anything: `To(topic)` reached the test driver only, changelogs and dead letters
+were dropped, and the transactions of `ProcessingGuarantee.ExactlyOnce` were counters in memory. Now sinks, changelogs
+and dead letters go to the broker. By default the offsets of the input are committed after its output has been
+written; with `ExactlyOnce` they are committed in one transaction with it, and only committed input is read. When a
+record or a transaction fails, nothing of it is visible, and the application goes on from the last commit.
+
+A key-value store whose supplier has a `ChangelogConfig` writes its changes to a compacted topic, which the application
+creates, and an instance that takes a partition over restores the store from there. `ApplicationId` is no longer needed
+on the supplier. **Check before upgrading**: a topology with a `To` that ran without effect now writes to that topic,
+and stops when the broker refuses, unless `ProductionExceptionHandler` says otherwise. Readers of committed records see
+exactly-once output with each commit, so `CommitIntervalMs` (30 seconds by default) is the delay. See
+`docs/features/streams.md`.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -551,6 +566,14 @@ returned. A short timeout is honoured as well; every partition was waited for ha
 `SurgewaveStreamingConsumer` received nothing from a broker: each push carried its high watermark and message count
 twice, and the client did not read the headers. Both sides now agree, and pushed messages have their headers. Update the
 broker and the client together if you use subscriptions.
+
+### A consumer of committed records waits for offsets that a transaction still holds (#44)
+
+OffsetFetch ignored `RequireStable` (KIP-447), which Kafka clients set when they read committed records. A consumer that
+took a partition over while a transaction had offsets for it got the offset before, and processed again what that
+transaction then committed. It is now answered `UNSTABLE_OFFSET_COMMIT`, on which the client asks again. Over the native
+protocol FetchOffset can ask for the same, and TxnOffsetCommit can carry the member and its generation, so that the
+offsets of a member the group has replaced are refused.
 
 ### <Grouped fix headline> (#issue, #issue)
 

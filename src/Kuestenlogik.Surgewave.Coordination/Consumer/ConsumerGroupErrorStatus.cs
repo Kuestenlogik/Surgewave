@@ -48,4 +48,7 @@ public enum ConsumerGroupErrorStatus
 
     /// <summary>The group's state could not be written durably now; the client retries (#205).</summary>
     CoordinatorNotAvailable,
+
+    /// <summary>A transaction holds an offset for the partition that is neither committed nor aborted yet (#44).</summary>
+    UnstableOffset,
 }
