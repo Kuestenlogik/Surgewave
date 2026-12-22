@@ -206,6 +206,11 @@ using var registry = new SchemaRegistryClient(new Uri("http://localhost:8081"));
 
 `new SchemaRegistryClient(httpClient)` takes an `HttpClient` of yours, with its credentials and headers.
 
+A client that is connected over the native protocol reaches the same registry with `client.Schema`, on the broker's
+port. That works where the broker runs the registry itself. With `Surgewave:SchemaRegistry:Enabled=false` or with an
+`ExternalUrl` the answer is `SchemaRegistryDisabled`. With `Surgewave:Security:RestApiAuth:Enabled=true` it is
+`AuthorizationFailed`: the registry then takes a bearer token, which the native protocol does not carry.
+
 ### .NET Producer
 
 ```csharp

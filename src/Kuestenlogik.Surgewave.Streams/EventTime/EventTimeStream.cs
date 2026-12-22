@@ -213,6 +213,8 @@ internal sealed class EventTimeStreamImpl<TKey, TValue> : IEventTimeStream<TKey,
 
     public void To(string topic) => _source.To(topic);
     public void To(Func<TKey, TValue, string> topicExtractor) => _source.To(topicExtractor);
+    public void To(string topic, Produced<TKey, TValue> produced) => _source.To(topic, produced);
+    public void To(Func<TKey, TValue, string> topicExtractor, Produced<TKey, TValue> produced) => _source.To(topicExtractor, produced);
     public void ForEach(Action<TKey, TValue> action) => _source.ForEach(action);
     public void Print() => _source.Print();
 

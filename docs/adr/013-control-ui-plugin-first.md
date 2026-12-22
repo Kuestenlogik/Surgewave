@@ -79,5 +79,5 @@ Every page tied to an Apache-2.0 module that ships in the core repository:
 
 - ADR-011 — Community/Enterprise split (the broader repository-level decision this ADR implements at the UI layer)
 - `Kuestenlogik.Surgewave.Plugins.IControlPlugin` — plugin contract
-- `Kuestenlogik.Surgewave.Control.Services.ControlPluginRegistry` — discovery implementation
+- `Kuestenlogik.Surgewave.Control.Services.ControlPluginRegistry` — discovery implementation; a plugin's own assemblies come from its directory, those Control has come from Control
 - `Kuestenlogik.Surgewave.Plugins.Licensing.ILicenseProvider` — optional licence gate consulted via `IBrokerPlugin.RequiresLicense`
