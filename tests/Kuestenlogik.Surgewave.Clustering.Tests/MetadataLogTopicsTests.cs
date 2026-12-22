@@ -113,7 +113,7 @@ public sealed class MetadataLogTopicsTests : IDisposable
         JoinTheCluster();
         Apply("orders", 1, replicas: [2]);
 
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(
+        var refused = await Assert.ThrowsAsync<TopicExistsException>(
             () => _logManager.CreateTopicAsync("orders", 1, cancellationToken: _ct));
         Assert.Contains("already exists", refused.Message, StringComparison.Ordinal);
         Assert.Empty(_controller.Asked);

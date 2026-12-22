@@ -117,7 +117,7 @@ public sealed class CdcTopicSink : ICdcSink
 
                 _logger.LogInformation("CDC topic created: {Topic}", topic);
             }
-            catch (InvalidOperationException ex) when (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+            catch (TopicExistsException)
             {
                 // Survived a previous broker run — the normal restart path.
             }

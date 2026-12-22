@@ -104,7 +104,7 @@ public sealed class NativeKvStoreHandler : INativeRequestHandler
             await context.SendResponseAsync(context.Header.RequestId, SurgewaveOpCode.KvCreateBucket,
                 SurgewaveErrorCode.None, buffer.AsMemory(0, writer.Position), cancellationToken);
         }
-        catch (InvalidOperationException ex)
+        catch (KvBucketExistsException ex)
         {
             await context.SendErrorAsync(context.Header.RequestId, SurgewaveOpCode.KvCreateBucket,
                 SurgewaveErrorCode.KvBucketAlreadyExists, ex.Message, cancellationToken);

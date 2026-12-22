@@ -463,7 +463,7 @@ public sealed class SurgewaveNativeHandler
                         SurgewaveErrorCode.InvalidRequest, ex.Message, cancellationToken);
                     continue;
                 }
-                catch (TopicNotCreatedException ex)
+                catch (Exception ex) when (ex is TopicNotCreatedException or TopicConfigNotChangedException)
                 {
                     _logger.LogInformation("Native request {RequestId} ({OpCode}) was answered {ErrorCode}: {Reason}",
                         request.Header.RequestId, request.Header.OpCode, SurgewaveErrorCode.NotController, ex.Message);

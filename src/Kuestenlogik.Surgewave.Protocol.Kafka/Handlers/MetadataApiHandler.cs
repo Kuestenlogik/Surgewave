@@ -281,7 +281,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
                         config: null,
                         cancellationToken);
                 }
-                catch (InvalidOperationException)
+                catch (TopicExistsException)
                 {
                     // Created meanwhile — by another client, or it reached this broker on the way.
                     metadata = TopicOf(topic);

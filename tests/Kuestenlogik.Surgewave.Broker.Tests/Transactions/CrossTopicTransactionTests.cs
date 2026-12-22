@@ -113,9 +113,10 @@ public class CrossTopicTransactionTests : IAsyncDisposable
             cancellationToken: TestContext.Current.CancellationToken);
         var txn = _manager.Begin();
 
-        var refused = Assert.Throws<InvalidOperationException>(() =>
+        var refused = Assert.Throws<CrossTopicWriteRefusedException>(() =>
             _manager.AddWrite(txn.TransactionId, "latest-by-key", 0, null, "value"u8.ToArray()));
 
+        Assert.Equal(CrossTopicWriteRefusal.RecordWithoutKey, refused.Refusal);
         Assert.Contains(CompactedTopicKeys.Refusal, refused.Message, StringComparison.Ordinal);
         Assert.Empty(txn.PendingWrites);
 
@@ -274,7 +275,7 @@ public class CrossTopicTransactionTests : IAsyncDisposable
         limitedManager.AddWrite(txn.TransactionId, "t", 0, null, "v2"u8.ToArray());
         limitedManager.AddWrite(txn.TransactionId, "t", 0, null, "v3"u8.ToArray());
 
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<CrossTopicWriteRefusedException>(() =>
             limitedManager.AddWrite(txn.TransactionId, "t", 0, null, "v4"u8.ToArray()));
     }
 
@@ -299,7 +300,7 @@ public class CrossTopicTransactionTests : IAsyncDisposable
         var txn = _manager.Begin();
         txn.State = CrossTopicTransactionState.Committing;
 
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<CrossTopicWriteRefusedException>(() =>
             txn.AddWrite("topic", 0, null, "data"u8.ToArray()));
     }
 

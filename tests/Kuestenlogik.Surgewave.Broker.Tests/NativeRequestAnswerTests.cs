@@ -32,6 +32,7 @@ public sealed class NativeRequestAnswerTests
         "io",
         "custom",
         "format",
+        "invalid-operation",
         "cancelled-by-the-handler",
         "thrown-before-the-first-await",
     };
@@ -40,6 +41,7 @@ public sealed class NativeRequestAnswerTests
     {
         "io" => Task.FromException(new IOException(SecretDetail)),
         "custom" => Task.FromException(new RefusedByTheTest(SecretDetail)),
+        "invalid-operation" => Task.FromException(new InvalidOperationException(SecretDetail)),
         "format" => Task.FromException(new FormatException(SecretDetail)),
         // A handler's own timeout, not the broker stopping: the connection's token is not cancelled.
         "cancelled-by-the-handler" => Task.FromException(new OperationCanceledException(SecretDetail)),
@@ -170,6 +172,51 @@ public sealed class NativeRequestAnswerTests
         Assert.Equal(SurgewaveOpCode.Error, header.OpCode);
         Assert.Equal(SurgewaveErrorCode.InternalError, header.ErrorCode);
         Assert.DoesNotContain("segment-", ReadErrorMessage(payload), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An InvalidOperationException an operation did not expect is the broker's failure like any other (#300). It was
+    /// taken for a refusal: the client was told its request was invalid, with the exception's own words, and nothing
+    /// was logged.
+    /// </summary>
+    [Fact]
+    public async Task AnInvalidOperationNobodyExpectedIsTheBrokersFailure()
+    {
+        var log = new RecordingLogger();
+        await using var broker = new NativeLoopbackBroker([new ThrowingOperations()], log);
+        await using var client = await ConnectAsync(broker.Port);
+
+        var (header, payload) = await client.SendRequestAsync(SurgewaveOpCode.AlterConfig, ReadOnlyMemory<byte>.Empty)
+            .AsTask().WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SurgewaveErrorCode.InternalError, header.ErrorCode);
+        Assert.DoesNotContain("segment-", ReadErrorMessage(payload), StringComparison.Ordinal);
+        Assert.IsType<InvalidOperationException>(Assert.Single(log.Entries, e => e.Level == LogLevel.Error).Exception);
+    }
+
+    /// <summary>What the layer below an operation refuses is told as the client's error, in words it can use (#300).</summary>
+    [Fact]
+    public async Task ATopicThatExistsAndOneThatDoesNotAreRefusals()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var runtime = await Kuestenlogik.Surgewave.Runtime.SurgewaveRuntime.CreateBuilder()
+            .WithPort(0)
+            .WithStorageEngine(Kuestenlogik.Surgewave.Core.Storage.StorageEngines.Memory)
+            .Build()
+            .StartAsync(ct);
+        await using var client = new Kuestenlogik.Surgewave.Client.Native.SurgewaveNativeClient("127.0.0.1", runtime.Port);
+        await client.ConnectAsync(ct);
+        await client.Topics.CreateAsync("orders", 1, cancellationToken: ct);
+
+        var exists = await Assert.ThrowsAsync<Kuestenlogik.Surgewave.Client.Native.Commands.SurgewaveProtocolException>(
+            () => client.Topics.CreateAsync("orders", 1, cancellationToken: ct));
+        var unknown = await Assert.ThrowsAsync<Kuestenlogik.Surgewave.Client.Native.Commands.SurgewaveProtocolException>(
+            () => client.Topics.DeleteAsync("invoices", ct));
+
+        Assert.Equal(SurgewaveErrorCode.InvalidRequest, exists.ErrorCode);
+        Assert.Contains("'orders' already exists", exists.Message, StringComparison.Ordinal);
+        Assert.Equal(SurgewaveErrorCode.TopicNotFound, unknown.ErrorCode);
+        Assert.Contains("'invoices' does not exist", unknown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>What an operation refuses on purpose keeps its own code and its own words.</summary>
@@ -376,11 +423,13 @@ public sealed class NativeRequestAnswerTests
             RegisterNoRequest<Empty>(SurgewaveOpCode.ListTopics, _ => new Operation(SurgewaveOpCode.ListTopics, failsReading: false));
             RegisterVoid<Empty>(SurgewaveOpCode.DeleteTopic, _ => new Operation(SurgewaveOpCode.DeleteTopic, failsReading: true));
             Register<Empty, Empty>(SurgewaveOpCode.DescribeConfig, _ => new Operation(SurgewaveOpCode.DescribeConfig, failsReading: false, refuses: true));
+            RegisterVoid<Empty>(SurgewaveOpCode.AlterConfig, _ => new Operation(
+                SurgewaveOpCode.AlterConfig, failsReading: false, fails: new InvalidOperationException(SecretDetail)));
         }
 
         private readonly struct Empty;
 
-        private sealed class Operation(SurgewaveOpCode opCode, bool failsReading, bool refuses = false) :
+        private sealed class Operation(SurgewaveOpCode opCode, bool failsReading, bool refuses = false, Exception? fails = null) :
             IOperationHandler<Empty, Empty>, IVoidOperationHandler<Empty>, INoRequestOperationHandler<Empty>
         {
             public SurgewaveOpCode OpCode => opCode;
@@ -404,7 +453,7 @@ public sealed class NativeRequestAnswerTests
 
             private Task<T> Fail<T>() => refuses
                 ? Task.FromException<T>(new SurgewaveOperationException(SurgewaveErrorCode.TopicNotFound, "no such topic"))
-                : Task.FromException<T>(new RefusedByTheTest(SecretDetail));
+                : Task.FromException<T>(fails ?? new RefusedByTheTest(SecretDetail));
         }
     }
 

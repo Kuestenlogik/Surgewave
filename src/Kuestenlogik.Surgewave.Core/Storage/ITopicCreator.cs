@@ -17,7 +17,7 @@ public interface ITopicCreator
     /// <see langword="null"/> to have the controller place them. When given, it has
     /// <paramref name="partitionCount"/> entries of <paramref name="replicationFactor"/> distinct broker ids each.
     /// </param>
-    /// <exception cref="InvalidOperationException">The topic exists already.</exception>
+    /// <exception cref="TopicExistsException">The topic exists already.</exception>
     /// <exception cref="TopicNotCreatedException">No controller took the topic now; asking again may.</exception>
     /// <exception cref="InvalidReplicaAssignmentException">The assignment names a broker the cluster does not have.</exception>
     Task<TopicMetadata> CreateTopicAsync(
@@ -25,6 +25,26 @@ public interface ITopicCreator
         int partitionCount,
         short replicationFactor,
         Dictionary<string, string>? config,
+        IReadOnlyList<IReadOnlyList<int>>? replicaAssignment,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Refuses a topic as <see cref="CreateTopicAsync"/> would, and creates none (#246): for a client that asks for
+    /// the checks alone. What only the controller can say, that it took the topic, is not asked.
+    /// </summary>
+    /// <exception cref="TopicExistsException">The topic exists already.</exception>
+    /// <exception cref="InvalidReplicationFactorException">The cluster has fewer brokers than the replication factor.</exception>
+    /// <exception cref="InvalidReplicaAssignmentException">The assignment names a broker the cluster does not have, or a partition on fenced brokers alone.</exception>
+    Task ValidateNewTopicAsync(
+        string topicName,
+        short replicationFactor,
+        IReadOnlyList<IReadOnlyList<int>>? replicaAssignment,
+        CancellationToken cancellationToken);
+
+    /// <summary>Refuses more partitions as <see cref="AddPartitionsAsync"/> would, and adds none (#246).</summary>
+    Task ValidateNewPartitionsAsync(
+        string topicName,
+        int totalPartitions,
         IReadOnlyList<IReadOnlyList<int>>? replicaAssignment,
         CancellationToken cancellationToken);
 
@@ -100,6 +120,23 @@ public sealed class InvalidReplicationFactorException(short replicationFactor, i
 
     /// <summary>The brokers the cluster knows.</summary>
     public int Brokers { get; } = brokers;
+}
+
+/// <summary>
+/// A topic was to be created under a name that is taken (#300). An <see cref="InvalidOperationException"/>, as which it
+/// was thrown before it had a type of its own.
+/// </summary>
+public sealed class TopicExistsException(string topicName) : InvalidOperationException($"Topic '{topicName}' already exists")
+{
+    /// <summary>The name asked for.</summary>
+    public string TopicName { get; } = topicName;
+}
+
+/// <summary>A topic was to be deleted that is not there (#300).</summary>
+public sealed class UnknownTopicException(string topicName) : InvalidOperationException($"Topic '{topicName}' does not exist")
+{
+    /// <summary>The name asked for.</summary>
+    public string TopicName { get; } = topicName;
 }
 
 /// <summary>No controller took the topic now — it was changing hands or not reachable; asking again may.</summary>

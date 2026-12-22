@@ -38,7 +38,7 @@ public sealed class CrossTopicTransaction
         lock (_lock)
         {
             if (State != CrossTopicTransactionState.Open)
-                throw new InvalidOperationException($"Cannot add writes to transaction in state {State}");
+                throw new CrossTopicWriteRefusedException(CrossTopicWriteRefusal.NotOpen, $"Cannot add writes to transaction in state {State}");
 
             PendingWrites.Add(new PendingWrite
             {

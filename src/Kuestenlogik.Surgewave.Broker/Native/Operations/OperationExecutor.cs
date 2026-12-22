@@ -7,6 +7,11 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Operations;
 /// Executes broker operations with a unified template method pattern.
 /// Handles parsing, validation, execution, response writing, and error handling.
 /// </summary>
+/// <remarks>
+/// What an operation refuses it says with a <see cref="SurgewaveOperationException"/>. Every other exception is left to
+/// the connection's loop, which knows the few a layer below refuses a request with and answers the rest as the broker's
+/// failure. An <see cref="InvalidOperationException"/> was taken for a refusal here, whoever threw it (#300).
+/// </remarks>
 public sealed class OperationExecutor
 {
     /// <summary>
@@ -55,15 +60,6 @@ public sealed class OperationExecutor
                 ex.Message,
                 cancellationToken);
         }
-        catch (InvalidOperationException ex)
-        {
-            await context.SendErrorAsync(
-                context.Header.RequestId,
-                handler.OpCode,
-                SurgewaveErrorCode.InvalidRequest,
-                ex.Message,
-                cancellationToken);
-        }
     }
 
     private static SurgewaveErrorCode GetErrorCode<T>(T response) where T : struct
@@ -108,15 +104,6 @@ public sealed class OperationExecutor
                 ex.Message,
                 cancellationToken);
         }
-        catch (InvalidOperationException ex)
-        {
-            await context.SendErrorAsync(
-                context.Header.RequestId,
-                handler.OpCode,
-                SurgewaveErrorCode.InvalidRequest,
-                ex.Message,
-                cancellationToken);
-        }
     }
 
     /// <summary>
@@ -153,15 +140,6 @@ public sealed class OperationExecutor
                 context.Header.RequestId,
                 handler.OpCode,
                 ex.ErrorCode,
-                ex.Message,
-                cancellationToken);
-        }
-        catch (InvalidOperationException ex)
-        {
-            await context.SendErrorAsync(
-                context.Header.RequestId,
-                handler.OpCode,
-                SurgewaveErrorCode.InvalidRequest,
                 ex.Message,
                 cancellationToken);
         }

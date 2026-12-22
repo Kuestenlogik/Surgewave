@@ -417,6 +417,23 @@ versions have, or wrote no header at all (`ApiVersions`, `SaslHandshake`, `SaslA
 now serves all of them, and every advertised version of every request is written, read by the broker's own reader and
 held against Kafka's schema. A Fetch from version 15 on names a follower in the `ReplicaState` field.
 
+### An unexpected exception is the broker's failure, a refusal is the client's (#300)
+
+The native protocol answered every `InvalidOperationException` with `InvalidRequest` and the exception's own words,
+whatever threw it, and logged nothing. What a request is refused for now has types of its own (`TopicExistsException`,
+`UnknownTopicException` and others, all still `InvalidOperationException`s) and its own codes: deleting an unknown topic
+is `TopicNotFound`, a config change no controller took is `NotController`, a write to a cross-topic transaction that
+ended is `CrossTopicTxnInvalidState`, one without a key for a compacted topic is `InvalidRecord`. Everything else is
+`InternalError` and in the broker's log. A request between brokers whose handling throws is answered; it used to end the
+connection.
+
+### `ValidateOnly` answers what the request itself would (#246)
+
+CreateTopics and CreatePartitions with `ValidateOnly` make every check the request itself makes: brokers that are not
+registered or are fenced, more replicas than brokers, a topic the cluster has and this broker hosts no replica of. The
+answer names the partition count and replication factor the topic would get. A broker in controlled shutdown is given no
+new partition to lead, and an assignment that names it alone is refused by the controller, as Kafka's does.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

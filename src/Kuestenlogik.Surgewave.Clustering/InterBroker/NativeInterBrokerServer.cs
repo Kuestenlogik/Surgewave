@@ -47,7 +47,24 @@ public sealed partial class NativeInterBrokerServer
     /// frame (<c>[size][opcode][payload]</c>). Pure over the injected service — no I/O — so it is
     /// directly unit-testable.
     /// </summary>
+    /// <remarks>
+    /// What the service throws is logged here and answered <see cref="ClusterRpcStatus.Unknown"/> (#300): it ended the
+    /// peer's connection, and with it whatever else the peer had to say on it.
+    /// </remarks>
     public async ValueTask<byte[]> ProcessAsync(SurgewaveOpCode opcode, ReadOnlyMemory<byte> payload, CancellationToken ct)
+    {
+        try
+        {
+            return await DispatchAsync(opcode, payload, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            LogServiceFailed(opcode, ex);
+            return ErrorFrame(ClusterRpcStatus.Unknown);
+        }
+    }
+
+    private async ValueTask<byte[]> DispatchAsync(SurgewaveOpCode opcode, ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         switch (opcode)
         {
@@ -352,4 +369,7 @@ public sealed partial class NativeInterBrokerServer
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to decode native inter-broker payload for {Opcode}")]
     private partial void LogDecodeError(SurgewaveOpCode opcode, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Native inter-broker request {Opcode} failed and was answered with Unknown")]
+    private partial void LogServiceFailed(SurgewaveOpCode opcode, Exception ex);
 }

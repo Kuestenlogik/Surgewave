@@ -116,7 +116,7 @@ public sealed class TelemetryTopicSink
                     "Telemetry topic created: {Topic} (retentionMs={RetentionMs})",
                     _config.TopicName, _config.RetentionMs);
             }
-            catch (InvalidOperationException ex) when (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+            catch (TopicExistsException)
             {
                 // Topic survived a broker restart — idempotent path.
             }
