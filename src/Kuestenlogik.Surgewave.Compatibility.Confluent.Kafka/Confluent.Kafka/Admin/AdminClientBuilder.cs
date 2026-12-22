@@ -1,5 +1,3 @@
-using Kuestenlogik.Surgewave.Client;
-using Kuestenlogik.Surgewave.Client.Abstractions;
 
 namespace Confluent.Kafka.Admin;
 
@@ -66,38 +64,11 @@ public sealed class AdminClientBuilder
     }
 
     /// <summary>
-    /// Build the admin client.
+    /// Build the admin client. It connects with its first operation.
     /// </summary>
     /// <returns>A new admin client instance.</returns>
     public IAdminClient Build()
     {
-        var bootstrapServers = _config.BootstrapServers
-            ?? throw new ArgumentException("BootstrapServers must be set");
-
-        // Determine protocol
-        var protocol = _config["surgewave.protocol"]?.ToLowerInvariant() switch
-        {
-            "surgewave" => ProtocolType.SurgewaveNative,
-            "kafka" => ProtocolType.Kafka,
-            _ => ProtocolType.Auto
-        };
-
-        // Build Surgewave client
-        var builder = SurgewaveClient.Create(bootstrapServers);
-
-        if (_config.ClientId is not null)
-            builder.WithClientId(_config.ClientId);
-
-        builder = protocol switch
-        {
-            ProtocolType.SurgewaveNative => builder.UseSurgewaveProtocol(),
-            ProtocolType.Kafka => builder.UseKafkaProtocol(),
-            _ => builder.UseAutoDetect()
-        };
-
-        // Confluent's Build() is synchronous, so the wrapper waits for the connection here; the Surgewave
-        // builder itself only builds asynchronously (#200).
-        var client = builder.BuildAsync().GetAwaiter().GetResult();
-        return new AdminClient(client);
+        return new AdminClient(_config);
     }
 }

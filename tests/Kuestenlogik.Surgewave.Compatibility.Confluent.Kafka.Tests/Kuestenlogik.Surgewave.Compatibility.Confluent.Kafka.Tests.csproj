@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka\Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Runtime\Kuestenlogik.Surgewave.Runtime.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,3 @@
-using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Abstractions;
 using SurgewaveAutoOffsetReset = Kuestenlogik.Surgewave.Client.Consumer.AutoOffsetReset;
 
@@ -117,41 +116,12 @@ public sealed class ConsumerBuilder<TKey, TValue>
     }
 
     /// <summary>
-    /// Build the consumer.
+    /// Build the consumer. It connects when it is first asked for a message.
     /// </summary>
     /// <returns>A new consumer instance.</returns>
     public IConsumer<TKey, TValue> Build()
     {
-        var bootstrapServers = _config.BootstrapServers
-            ?? throw new ArgumentException("BootstrapServers must be set");
-
-        // Determine protocol
-        var protocol = _config["surgewave.protocol"]?.ToLowerInvariant() switch
-        {
-            "surgewave" => ProtocolType.SurgewaveNative,
-            "kafka" => ProtocolType.Kafka,
-            _ => ProtocolType.Auto
-        };
-
-        // Build Surgewave client
-        var builder = SurgewaveClient.Create(bootstrapServers);
-
-        if (_config.ClientId is not null)
-            builder.WithClientId(_config.ClientId);
-
-        builder = protocol switch
-        {
-            ProtocolType.SurgewaveNative => builder.UseSurgewaveProtocol(),
-            ProtocolType.Kafka => builder.UseKafkaProtocol(),
-            _ => builder.UseAutoDetect()
-        };
-
-        // Confluent's Build() is synchronous, so the wrapper waits for the connection here; the Surgewave
-        // builder itself only builds asynchronously (#200).
-        var client = builder.BuildAsync().GetAwaiter().GetResult();
-
-        // Create Surgewave consumer
-        var surgewaveConsumer = client.CreateConsumer<byte[], byte[]>(options =>
+        void Configure(ConsumerOptions<byte[], byte[]> options)
         {
             if (_config.GroupId is not null)
                 options.GroupId = _config.GroupId;
@@ -187,7 +157,7 @@ public sealed class ConsumerBuilder<TKey, TValue>
                     _ => Kuestenlogik.Surgewave.Client.Consumer.IsolationLevel.ReadUncommitted
                 };
             }
-        });
+        }
 
         // Create wrapper with handlers that capture the consumer reference
         IConsumer<TKey, TValue>? consumer = null;
@@ -208,24 +178,22 @@ public sealed class ConsumerBuilder<TKey, TValue>
             ? p => _partitionsAssignedHandler(consumer!, p.ToList())
             : null;
 
-        Action<IEnumerable<TopicPartitionOffset>>? partitionsRevokedHandler = null;
-        if (_partitionsRevokedHandler is not null || _partitionsLostHandler is not null)
-        {
-            partitionsRevokedHandler = p =>
-            {
-                var list = p.ToList();
-                _partitionsRevokedHandler?.Invoke(consumer!, list);
-                _partitionsLostHandler?.Invoke(consumer!, list);
-            };
-        }
+        Action<IEnumerable<TopicPartitionOffset>>? partitionsRevokedHandler = _partitionsRevokedHandler is not null
+            ? p => _partitionsRevokedHandler(consumer!, p.ToList())
+            : null;
+
+        // Without a handler of its own a loss is a revocation, as in Confluent.Kafka.
+        Action<IEnumerable<TopicPartitionOffset>>? partitionsLostHandler = _partitionsLostHandler is not null
+            ? p => _partitionsLostHandler(consumer!, p.ToList())
+            : partitionsRevokedHandler;
 
         Action<CommittedOffsets>? offsetsCommittedHandler = _offsetsCommittedHandler is not null
             ? o => _offsetsCommittedHandler(consumer!, o)
             : null;
 
         consumer = new Consumer<TKey, TValue>(
-            client,
-            surgewaveConsumer,
+            _config,
+            Configure,
             _keyDeserializer,
             _valueDeserializer,
             _config.GroupId,
@@ -234,6 +202,7 @@ public sealed class ConsumerBuilder<TKey, TValue>
             statisticsHandler,
             partitionsAssignedHandler,
             partitionsRevokedHandler,
+            partitionsLostHandler,
             offsetsCommittedHandler);
 
         return consumer;

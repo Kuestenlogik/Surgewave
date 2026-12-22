@@ -143,6 +143,15 @@ public class ClientConfig : IEnumerable<KeyValuePair<string, string>>
     }
 
     /// <summary>
+    /// How long to try for a connection to one of the brokers, in milliseconds, before a call that needs one fails.
+    /// </summary>
+    public int? SocketConnectionSetupTimeoutMs
+    {
+        get => int.TryParse(GetOrDefault("socket.connection.setup.timeout.ms"), out var v) ? v : null;
+        set => Set("socket.connection.setup.timeout.ms", value?.ToString());
+    }
+
+    /// <summary>
     /// Connection idle timeout in milliseconds.
     /// </summary>
     public int? ConnectionsMaxIdleMs

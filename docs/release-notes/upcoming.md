@@ -509,6 +509,25 @@ return a Kafka client in that case. It still falls back to Kafka where something
   back into its group after a broker restart, and the group takes on partitions a topic is given later.
 - Disposing a consumer whose broker does not answer takes five seconds at most.
 
+### The Confluent.Kafka wrapper connects when it is used, and tells of the real partitions (#45, #242)
+
+- `Build()` of the producer, the consumer and the admin client returns without a broker, as Confluent.Kafka's does. It
+  used to wait for the connection, and failed where there was none.
+- A consumer's `Assignment` and its assigned, revoked and lost handlers have the partitions its group gave it. Until now
+  `Subscribe` reported partition 0 of each topic, whatever the consumer really read. The handlers are called from
+  `Consume()`, and offsets can be committed from the revoked handler.
+- `Subscribe` replaces the subscription, `Unsubscribe` and `Close` leave the group, `Pause` and `Resume` do what they say,
+  `Position` is the next offset to consume, and `Offset.Beginning` and `Offset.End` can be assigned and sought.
+- `Produce` sends and reports messages in the order they were given, and `Flush` waits for them. It returned before they
+  were sent.
+- A broker that cannot be reached is the non-fatal `Local_AllBrokersDown`; it was reported as fatal.
+
+### The Kafka wire consumer returns every record of a fetch
+
+`ConsumeAsync` of a client with `UseKafkaProtocol()` returned the first record of a fetch and dropped the others, so
+records that were fetched together were skipped. It now returns them one after the other, and commits only what it has
+returned. A short timeout is honoured as well; every partition was waited for half a second.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

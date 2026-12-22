@@ -1,4 +1,4 @@
-using Kuestenlogik.Surgewave.Client.Abstractions;
+using Confluent.Kafka.Internal;
 using Kuestenlogik.Surgewave.Client.Consumer;
 using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Client.Native.Commands;
@@ -15,12 +15,12 @@ namespace Confluent.Kafka.Admin;
 /// </summary>
 internal sealed class AdminClient : IAdminClient
 {
-    private readonly ISurgewaveClient _client;
+    private readonly Connection _connection;
     private bool _disposed;
 
-    internal AdminClient(ISurgewaveClient client)
+    internal AdminClient(ClientConfig config)
     {
-        _client = client;
+        _connection = new Connection(config);
         Name = $"surgewave-admin-{Guid.NewGuid():N}";
     }
 
@@ -32,24 +32,20 @@ internal sealed class AdminClient : IAdminClient
     /// client speaks the Kafka wire protocol (admin RPCs over the Kafka wire
     /// are not implemented by this compatibility layer).
     /// </summary>
-    private SurgewaveNativeClient Native
+    private async Task<SurgewaveNativeClient> NativeAsync(CancellationToken cancellationToken)
     {
-        get
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return _client.NativeClient
-                ?? throw new NotSupportedException(
-                    $"Admin operations require the Surgewave native protocol, but the underlying client uses '{_client.Protocol}'. " +
-                    "Kafka-wire admin RPCs (CreateTopics, DeleteTopics, ...) are not implemented by this compatibility layer. " +
-                    "Connect to a Surgewave broker or set 'surgewave.protocol' to 'surgewave'.");
-        }
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var client = await _connection.ClientAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+        return client.NativeClient
+            ?? throw new NotSupportedException(
+                $"Admin operations require the Surgewave native protocol, but the underlying client uses '{client.Protocol}'. " +
+                "Kafka-wire admin RPCs (CreateTopics, DeleteTopics, ...) are not implemented by this compatibility layer. " +
+                "Connect to a Surgewave broker or set 'surgewave.protocol' to 'surgewave'.");
     }
 
     /// <inheritdoc/>
     public async Task CreateTopicsAsync(IEnumerable<TopicSpecification> topics, CreateTopicsOptions? options = null)
     {
-        var native = Native;
-
         if (options?.ValidateOnly == true)
         {
             throw new NotSupportedException(
@@ -57,6 +53,7 @@ internal sealed class AdminClient : IAdminClient
         }
 
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         foreach (var spec in topics)
         {
             if (spec.ReplicasAssignments is { Count: > 0 })
@@ -93,9 +90,8 @@ internal sealed class AdminClient : IAdminClient
     /// <inheritdoc/>
     public async Task DeleteTopicsAsync(IEnumerable<string> topics, DeleteTopicsOptions? options = null)
     {
-        var native = Native;
-
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         foreach (var topic in topics)
         {
             await native.Topics.DeleteAsync(topic, cts.Token).ConfigureAwait(false);
@@ -107,8 +103,6 @@ internal sealed class AdminClient : IAdminClient
         IEnumerable<PartitionsSpecification> partitionsSpecifications,
         CreatePartitionsOptions? options = null)
     {
-        var native = Native;
-
         if (options?.ValidateOnly == true)
         {
             throw new NotSupportedException(
@@ -116,6 +110,7 @@ internal sealed class AdminClient : IAdminClient
         }
 
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         foreach (var spec in partitionsSpecifications)
         {
             if (spec.ReplicaAssignments is { Count: > 0 })
@@ -132,9 +127,8 @@ internal sealed class AdminClient : IAdminClient
     /// <inheritdoc/>
     public async Task<DescribeClusterResult> DescribeClusterAsync(DescribeClusterOptions? options = null)
     {
-        var native = Native;
-
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         var clusterInfo = await native.Cluster.GetClusterInfoAsync(cts.Token).ConfigureAwait(false);
         var brokers = await native.Cluster.ListBrokersAsync(cts.Token).ConfigureAwait(false);
 
@@ -156,9 +150,8 @@ internal sealed class AdminClient : IAdminClient
         TopicCollection topicCollection,
         DescribeTopicsOptions? options = null)
     {
-        var native = Native;
-
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         var brokersById = (await native.Cluster.ListBrokersAsync(cts.Token).ConfigureAwait(false))
             .ToDictionary(b => b.BrokerId, ToNode);
 
@@ -201,9 +194,8 @@ internal sealed class AdminClient : IAdminClient
     /// <inheritdoc/>
     public async Task<ListConsumerGroupsResult> ListConsumerGroupsAsync(ListConsumerGroupsOptions? options = null)
     {
-        var native = Native;
-
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         var groups = await native.Groups.ListAsync(cts.Token).ConfigureAwait(false);
 
         var listings = groups.Select(g => new ConsumerGroupListing
@@ -227,9 +219,8 @@ internal sealed class AdminClient : IAdminClient
         IEnumerable<string> groups,
         DescribeConsumerGroupsOptions? options = null)
     {
-        var native = Native;
-
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
 
         // With the native protocol the connected broker coordinates all groups.
         var clusterInfo = await native.Cluster.GetClusterInfoAsync(cts.Token).ConfigureAwait(false);
@@ -265,9 +256,8 @@ internal sealed class AdminClient : IAdminClient
     /// <inheritdoc/>
     public async Task DeleteGroupsAsync(IEnumerable<string> groups, DeleteGroupsOptions? options = null)
     {
-        var native = Native;
-
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         foreach (var groupId in groups)
         {
             await native.Groups.DeleteAsync(groupId, cts.Token).ConfigureAwait(false);
@@ -279,9 +269,8 @@ internal sealed class AdminClient : IAdminClient
         IEnumerable<ConsumerGroupTopicPartitions> groupPartitions,
         ListConsumerGroupOffsetsOptions? options = null)
     {
-        var native = Native;
-
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         var result = new ListConsumerGroupOffsetsResult();
 
         foreach (var group in groupPartitions)
@@ -329,9 +318,8 @@ internal sealed class AdminClient : IAdminClient
         IEnumerable<ConsumerGroupTopicPartitionOffsets> groupOffsets,
         AlterConsumerGroupOffsetsOptions? options = null)
     {
-        var native = Native;
-
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         foreach (var group in groupOffsets)
         {
             foreach (var tpo in group.Partitions)
@@ -355,9 +343,8 @@ internal sealed class AdminClient : IAdminClient
         IEnumerable<TopicPartitionOffset> topicPartitionOffsets,
         DeleteRecordsOptions? options = null)
     {
-        var native = Native;
-
         using var cts = CreateTimeoutSource(options?.RequestTimeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         var results = new List<DeleteRecordsResult>();
 
         foreach (var tpo in topicPartitionOffsets)
@@ -385,9 +372,8 @@ internal sealed class AdminClient : IAdminClient
 
     private async Task<Metadata> GetMetadataAsync(string? topic, TimeSpan timeout)
     {
-        var native = Native;
-
         using var cts = new CancellationTokenSource(timeout);
+        var native = await NativeAsync(cts.Token).ConfigureAwait(false);
         var clusterInfo = await native.Cluster.GetClusterInfoAsync(cts.Token).ConfigureAwait(false);
         var brokers = await native.Cluster.ListBrokersAsync(cts.Token).ConfigureAwait(false);
 
@@ -437,7 +423,7 @@ internal sealed class AdminClient : IAdminClient
     {
         if (_disposed) return;
         _disposed = true;
-        _client.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _connection.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 
     private static CancellationTokenSource CreateTimeoutSource(TimeSpan? requestTimeout)
