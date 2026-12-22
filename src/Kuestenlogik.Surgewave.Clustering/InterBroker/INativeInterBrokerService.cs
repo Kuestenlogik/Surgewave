@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 using Kuestenlogik.Surgewave.Clustering.Replication;
@@ -117,4 +119,7 @@ public interface INativeInterBrokerService
     /// answered once the in-sync replicas have them. NotLeaderForPartition when it does not lead the partition.
     /// </summary>
     ValueTask<ClusterRpcStatus> AppendDeadLettersAsync(DeadLettersPayload payload, CancellationToken ct = default);
+
+    /// <summary>The offsets of those of the partitions this broker leads (#299).</summary>
+    IReadOnlyList<KeyValuePair<TopicPartition, PartitionOffsets>> LeaderOffsets(LeaderOffsetsPayload payload);
 }

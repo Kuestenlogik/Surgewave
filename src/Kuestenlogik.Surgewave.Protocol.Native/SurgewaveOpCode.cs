@@ -240,6 +240,9 @@ public enum SurgewaveOpCode : ushort
     // #193 — a share partition's leader hands undeliverable records to the leader of the dead letter topic's partition.
     InterBrokerDeadLetters = 0x1513,
 
+    // #299 — a broker that describes a topic asks the leaders of its partitions for their offsets.
+    InterBrokerLeaderOffsets = 0x1514,
+
     // #60 — inter-broker Raft/KRaft consensus (0x16xx). The real consensus already rides a
     // hand-rolled framing on the ReplicationPort (Family B); these opcodes are for unifying it
     // onto the SRWV frame later (Inc8, optional).

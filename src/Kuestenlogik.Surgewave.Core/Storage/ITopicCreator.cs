@@ -80,6 +80,9 @@ public interface ITopicCreator
     /// </summary>
     TopicMetadata? KnownTopic(string topicName);
 
+    /// <summary>The topics of the cluster, and any this broker alone has.</summary>
+    IReadOnlyCollection<TopicMetadata> KnownTopics();
+
     /// <summary>The topic with this id as the cluster knows it, null when it does not.</summary>
     TopicMetadata? KnownTopic(Guid topicId);
 }

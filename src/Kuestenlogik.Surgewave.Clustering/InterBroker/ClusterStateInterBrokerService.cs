@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 using Kuestenlogik.Surgewave.Clustering.Replication;
@@ -140,6 +141,17 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             default:
                 return new ShareStateResponsePayload(Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareStateStatus.CoordinatorNotAvailable, -1, null);
         }
+    }
+
+    public IReadOnlyList<KeyValuePair<TopicPartition, PartitionOffsets>> LeaderOffsets(LeaderOffsetsPayload payload)
+    {
+        var offsets = new List<KeyValuePair<TopicPartition, PartitionOffsets>>();
+        foreach (var partition in payload.Partitions)
+        {
+            if (_clusterState.GetPartitionState(partition)?.LeaderBrokerId == _localBrokerId && _logManager.GetLog(partition) is { } log)
+                offsets.Add(new(partition, new PartitionOffsets(log.LogStartOffset, log.HighWatermark)));
+        }
+        return offsets;
     }
 
     public async ValueTask<TxnErrorStatus> VerifyTxnPartitionAsync(VerifyTxnPartitionPayload payload, CancellationToken ct = default)
