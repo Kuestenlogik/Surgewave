@@ -36,19 +36,11 @@ public sealed class BeginQuorumEpochRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is non-flexible, v1+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
+        WriteHeader(writer);
 
         if (ApiVersion >= 1)
         {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
             writer.WriteCompactString(ClusterId);
-        }
-        else
-        {
-            writer.WriteString(ClientId);
         }
 
         if (ApiVersion >= 1)

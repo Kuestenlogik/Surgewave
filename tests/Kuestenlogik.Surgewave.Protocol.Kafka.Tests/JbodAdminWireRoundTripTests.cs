@@ -29,7 +29,7 @@ public sealed class JbodAdminWireRoundTripTests
     {
         var reader = new KafkaProtocolReader(payload);
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         return reader;
     }
 

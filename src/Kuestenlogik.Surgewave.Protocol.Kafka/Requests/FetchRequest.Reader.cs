@@ -191,7 +191,7 @@ public sealed partial class FetchRequest
             // ReplicaDirectoryId (v17+, tag 0) and HighWatermark (v18+, tag 1) are tagged fields of the
             // partition, not fixed ones. Read as a fixed UUID, the next partition's bytes were taken for it
             // and a Java 4.x consumer's fetch failed to parse ("UUID requires 16 bytes").
-            var replicaDirectoryId = ReadPartitionTaggedFields(protocolReader);
+            var (replicaDirectoryId, highWatermark) = ReadPartitionTaggedFields(protocolReader);
 
             partitions.Add(new FetchPartition
             {
@@ -201,7 +201,8 @@ public sealed partial class FetchRequest
                 LastFetchedEpoch = lastFetchedEpoch,
                 LogStartOffset = logStartOffset,
                 MaxBytes = maxBytesPerPartition,
-                ReplicaDirectoryId = replicaDirectoryId
+                ReplicaDirectoryId = replicaDirectoryId,
+                HighWatermark = highWatermark
             });
         }
 
@@ -321,9 +322,10 @@ public sealed partial class FetchRequest
     /// A fetch partition's tagged fields: ReplicaDirectoryId (tag 0, a follower's log directory) is kept, the
     /// rest — HighWatermark (tag 1, the leader's view of a follower) and unknown tags — skipped.
     /// </summary>
-    private static Guid ReadPartitionTaggedFields(KafkaProtocolReader protocolReader)
+    private static (Guid ReplicaDirectoryId, long HighWatermark) ReadPartitionTaggedFields(KafkaProtocolReader protocolReader)
     {
         var replicaDirectoryId = Guid.Empty;
+        var highWatermark = long.MaxValue;
         var taggedFieldCount = protocolReader.ReadVarInt();
         for (int i = 0; i < taggedFieldCount; i++)
         {
@@ -331,10 +333,12 @@ public sealed partial class FetchRequest
             var size = protocolReader.ReadVarInt();
             if (tag == 0 && size == 16)
                 replicaDirectoryId = protocolReader.ReadUuid();
+            else if (tag == 1 && size == sizeof(long))
+                highWatermark = protocolReader.ReadInt64();
             else
                 protocolReader.Skip(size);
         }
-        return replicaDirectoryId;
+        return (replicaDirectoryId, highWatermark);
     }
 
     private static void SkipTaggedFields(KafkaProtocolReader protocolReader)

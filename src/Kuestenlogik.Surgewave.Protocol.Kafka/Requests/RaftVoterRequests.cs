@@ -43,11 +43,7 @@ public sealed class AddRaftVoterRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(ClusterId);
         writer.WriteInt32(TimeoutMs);
@@ -188,11 +184,7 @@ public sealed class RemoveRaftVoterRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(ClusterId);
         writer.WriteInt32(VoterId);
@@ -321,11 +313,7 @@ public sealed class UpdateRaftVoterRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(ClusterId);
         writer.WriteInt32(CurrentLeaderEpoch);

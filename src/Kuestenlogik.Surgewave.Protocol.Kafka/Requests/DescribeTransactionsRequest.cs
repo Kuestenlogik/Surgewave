@@ -13,11 +13,7 @@ public sealed class DescribeTransactionsRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions are flexible (v0+)
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         // TransactionalIds array (compact)
         writer.WriteVarInt(TransactionalIds.Count + 1);

@@ -27,59 +27,37 @@ public sealed class CreateTopicsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteInt32(Topics.Count);
-        foreach (var topic in Topics)
+        WriteHeader(writer);
+        writer.WriteArray(Topics, flexible, topic =>
         {
-            writer.WriteString(topic.Name);
+            writer.WriteString(topic.Name, flexible);
             writer.WriteInt32(topic.NumPartitions);
             writer.WriteInt16(topic.ReplicationFactor);
-
-            // Assignments
-            if (topic.Assignments == null)
+            writer.WriteArray(topic.Assignments ?? [], flexible, assignment =>
             {
-                writer.WriteInt32(0);
-            }
-            else
+                writer.WriteInt32(assignment.Partition);
+                writer.WriteArray(assignment.BrokerIds, flexible, writer.WriteInt32);
+                writer.WriteNoTaggedFields(flexible);
+            });
+            writer.WriteArray(topic.Configs ?? [], flexible, config =>
             {
-                writer.WriteInt32(topic.Assignments.Count);
-                foreach (var assignment in topic.Assignments)
-                {
-                    writer.WriteInt32(assignment.Partition);
-                    writer.WriteInt32(assignment.BrokerIds.Count);
-                    foreach (var brokerId in assignment.BrokerIds)
-                    {
-                        writer.WriteInt32(brokerId);
-                    }
-                }
-            }
-
-            // Configs
-            if (topic.Configs == null)
-            {
-                writer.WriteInt32(0);
-            }
-            else
-            {
-                writer.WriteInt32(topic.Configs.Count);
-                foreach (var (key, value) in topic.Configs)
-                {
-                    writer.WriteString(key);
-                    writer.WriteString(value);
-                }
-            }
-        }
+                writer.WriteString(config.Key, flexible);
+                writer.WriteString(config.Value, flexible);
+                writer.WriteNoTaggedFields(flexible);
+            });
+            writer.WriteNoTaggedFields(flexible);
+        });
 
         writer.WriteInt32(TimeoutMs);
 
         if (ApiVersion >= 1)
         {
-            writer.WriteInt8(ValidateOnly ? (sbyte)1 : (sbyte)0);
+            writer.WriteBoolean(ValidateOnly);
         }
+
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static CreateTopicsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)

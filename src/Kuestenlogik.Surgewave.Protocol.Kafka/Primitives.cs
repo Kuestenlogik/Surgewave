@@ -485,6 +485,43 @@ public sealed class KafkaProtocolWriter : IDisposable
         }
     }
 
+    /// <summary>Writes a string the way a request or response version needs it: compact in a flexible version, classic otherwise.</summary>
+    internal void WriteString(string? value, bool flexible)
+    {
+        if (flexible)
+            WriteCompactString(value);
+        else
+            WriteString(value);
+    }
+
+    /// <summary>Writes a byte array: compact in a flexible version, classic otherwise.</summary>
+    internal void WriteBytes(byte[]? value, bool flexible)
+    {
+        if (flexible)
+            WriteCompactBytes(value);
+        else
+            WriteBytes(value);
+    }
+
+    /// <summary>Writes an array: its length as count + 1 in a flexible version, as an int32 otherwise.</summary>
+    internal void WriteArray<T>(IReadOnlyCollection<T>? items, bool flexible, Action<T> writeElement)
+    {
+        if (flexible)
+            WriteVarInt(items is null ? 0 : items.Count + 1);
+        else
+            WriteInt32(items?.Count ?? -1);
+
+        foreach (var item in items ?? [])
+            writeElement(item);
+    }
+
+    /// <summary>Closes a structure: a flexible version ends every one with its tagged fields, here none.</summary>
+    internal void WriteNoTaggedFields(bool flexible)
+    {
+        if (flexible)
+            WriteVarInt(0);
+    }
+
     public void WriteCompactArray<T>(T[]? array, Action<T> writeElement)
     {
         if (array == null)

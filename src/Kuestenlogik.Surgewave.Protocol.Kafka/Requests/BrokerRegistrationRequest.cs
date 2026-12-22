@@ -67,11 +67,7 @@ public sealed class BrokerRegistrationRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions of BrokerRegistration are flexible (v0+)
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteInt32(BrokerId);
         writer.WriteCompactString(ClusterId);

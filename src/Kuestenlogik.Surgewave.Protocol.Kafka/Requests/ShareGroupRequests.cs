@@ -28,11 +28,7 @@ public sealed class ShareGroupHeartbeatRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
         writer.WriteCompactString(MemberId);
@@ -242,11 +238,7 @@ public sealed class ShareGroupDescribeRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteVarInt(GroupIds.Count + 1);
         foreach (var groupId in GroupIds)
@@ -631,11 +623,7 @@ public sealed class ShareFetchRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
         writer.WriteCompactString(MemberId);
@@ -1145,11 +1133,7 @@ public sealed class ShareAcknowledgeRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
         writer.WriteCompactString(MemberId);
@@ -1510,11 +1494,7 @@ public sealed class DescribeShareGroupOffsetsRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteVarInt(Groups.Count + 1);
         foreach (var group in Groups)
@@ -1823,11 +1803,7 @@ public sealed class AlterShareGroupOffsetsRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
 
@@ -2044,11 +2020,7 @@ public sealed class DeleteShareGroupOffsetsRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
 
