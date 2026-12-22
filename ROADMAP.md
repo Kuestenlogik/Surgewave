@@ -33,7 +33,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#173](https://github.com/Kuestenlogik/Surgewave/issues/173) **deps: the same package is pinned at different versions across the repos** `area:multi`
 - [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
 - [#178](https://github.com/Kuestenlogik/Surgewave/issues/178) **Keep the licence assignment per project and check it in CI** `area:multi`
-- [#132](https://github.com/Kuestenlogik/Surgewave/issues/132) **feat(groups): rack-aware partition assignment** 
 - [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
 - [#192](https://github.com/Kuestenlogik/Surgewave/issues/192) **feat(streams): Streams groups v1 — StreamsGroupHeartbeat/Describe v1, API 93, AssignorName, MISSING_CLIENT_TAGS (KIP-1331, KIP-1357)** 
 - [#193](https://github.com/Kuestenlogik/Surgewave/issues/193) **feat(share-groups): share.version 2 dead-letter queue and the AlterOffsets epoch bump (KIP-1191, KAFKA-20910)** 
@@ -54,7 +53,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#296](https://github.com/Kuestenlogik/Surgewave/issues/296) **feat(clustering): a starting broker knows its controller before startup returns, and the cluster fixture waits for every broker to know it** 
 - [#298](https://github.com/Kuestenlogik/Surgewave/issues/298) **feat(clustering): leftovers of the leaderless partition (#253)** 
 - [#299](https://github.com/Kuestenlogik/Surgewave/issues/299) **bug(admin): other answers that describe only the broker asked, left by #272** 
-- [#301](https://github.com/Kuestenlogik/Surgewave/issues/301) **feat(client): a response timeout for a broker that is there and does not answer, and what #289 did not exercise** 
 
 ### v0.9 — Protocol plugins & transport
 
@@ -103,7 +101,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [Kuestenlogik/Surgewave.Bootcamp#8](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/8) **Lesson code: clear the analyzer warnings and fix unit-11/lesson-6 (SurgewaveAdminClient no longer exists)** 
 - [#233](https://github.com/Kuestenlogik/Surgewave/issues/233) **Internal sinks write to their topic's partition leader in a cluster** 
 - [#235](https://github.com/Kuestenlogik/Surgewave/issues/235) **Flaky cluster tests: the admin client finds no controller ("Failed while waiting for controller") under load** 
-- [#303](https://github.com/Kuestenlogik/Surgewave/issues/303) **bug(broker): a record's size is bounded nowhere on produce, and a batch larger than the fetch is not delivered on the memory-mapped read path** 
 - [Kuestenlogik/Surgewave.Ai#44](https://github.com/Kuestenlogik/Surgewave.Ai/issues/44) **MCP tools call the broker's gRPC API with the caller's token, not the server's own identity** 
 - [Kuestenlogik/Surgewave.Bootcamp#1](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/1) **Lessons need an API-currency pass against Surgewave 0.3.x** 
 - [Kuestenlogik/Surgewave.Bootcamp#2](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/2) **unit-11 lesson-6 has never compiled: SurgewaveAdminClient does not exist** 
