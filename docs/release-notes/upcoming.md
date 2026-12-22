@@ -1127,6 +1127,13 @@ keeps your changes to it.
 - The Control UI's probes ask `/health/live` and `/health/ready` instead of a page that asks the broker.
 - The ServiceMonitor scrapes each broker once; it selected every service of the release.
 
+### The licence of every project is written down and checked (#178)
+
+[MODULE_LICENSES.md](https://github.com/Kuestenlogik/Surgewave/blob/main/MODULE_LICENSES.md) names the licence of every
+project and why. CI fails for a project without a row, for one with another licence than its row, for a client library, contract
+or SDK that is not under Apache-2.0, and for an Apache-2.0 project that references one under another licence. No licence changed:
+everything in this repository is under Apache-2.0, as ADR-011 says.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
