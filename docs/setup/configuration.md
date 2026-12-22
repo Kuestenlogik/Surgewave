@@ -35,6 +35,7 @@ Surgewave uses `appsettings.json` for configuration:
 | `SocketSendBufferBytes` | int | 102400 | Socket send buffer (bytes) |
 | `SocketReceiveBufferBytes` | int | 102400 | Socket receive buffer (bytes) |
 | `MaxRequestSize` | int | 104857600 | Max request size (100MB) |
+| `MessageMaxBytes` | int | 1048588 | Max size of a produced message, unless the topic has its own `max.message.bytes` |
 
 ### IPv4/IPv6 Binding
 

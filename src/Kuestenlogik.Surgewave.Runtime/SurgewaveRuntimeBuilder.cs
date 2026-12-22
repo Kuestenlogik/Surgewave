@@ -25,6 +25,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     private bool _enableDualMode = false;
     private int _brokerId = 0;
     private string? _rack;
+    private int _messageMaxBytes = MessageSizeLimit.Default;
     private string? _dataDirectory;
     private string _storageEngine = StorageEngines.File;
     private Func<Core.Storage.ILogSegmentFactory>? _customLogSegmentFactory;
@@ -125,6 +126,16 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     public SurgewaveRuntimeBuilder WithBrokerId(int brokerId)
     {
         _brokerId = brokerId;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets how large a produced message may be, in a topic without a <c>max.message.bytes</c> of its own.
+    /// </summary>
+    public SurgewaveRuntimeBuilder WithMessageMaxBytes(int bytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(bytes);
+        _messageMaxBytes = bytes;
         return this;
     }
 
@@ -494,6 +505,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
         _port = config.Port;
         _brokerId = config.BrokerId;
         _rack = config.Rack;
+        _messageMaxBytes = config.MessageMaxBytes;
         _dataDirectory = config.DataDirectory;
         _storageEngine = config.StorageEngine;
         _autoCreateTopics = config.AutoCreateTopics;
@@ -522,6 +534,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
         EnableDualMode = _enableDualMode,
         BrokerId = _brokerId,
         Rack = _rack,
+        MessageMaxBytes = _messageMaxBytes,
         DataDirectory = _dataDirectory,
         StorageEngine = _storageEngine,
         CustomLogSegmentFactory = _customLogSegmentFactory,

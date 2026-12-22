@@ -200,7 +200,7 @@ public sealed class NativeAdminHandler : INativeRequestHandler
             ["min.insync.replicas"] = (_config.MinInSyncReplicas.ToString(), false, false, false),
 
             // Message settings
-            ["message.max.bytes"] = (_config.MaxRequestSize.ToString(), false, false, false),
+            ["message.max.bytes"] = (_config.MessageMaxBytes.ToString(), false, false, false),
             ["replica.fetch.max.bytes"] = (_config.ReplicaFetchMaxBytes.ToString(), false, false, false),
 
             // Replication settings

@@ -21,6 +21,9 @@ public interface IBrokerConfigView
     int SocketReceiveBufferBytes { get; }
     int MaxRequestSize { get; }
 
+    /// <summary>How large a produced message may be, where the topic has no <c>max.message.bytes</c>.</summary>
+    int MessageMaxBytes { get; }
+
     // Log / storage settings
     string DataDirectory { get; }
     long LogSegmentBytes { get; }

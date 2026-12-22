@@ -40,7 +40,8 @@ Section: `Surgewave`
 | `LogMessageTimestampAfterMaxMs` | long | `9223372036854775807` | How far in the future it may be, for a topic without `message.timestamp.after.max.ms`. Kafka's default is one hour since 4.0 |
 | `LogSegmentBytes` | long | `1073741824` | Max segment size (1 GB) |
 | `MaxConnectionsPerIp` | int | `100` | Max concurrent connections per IP |
-| `MaxRequestSize` | int | `1048576` | Max message size (1 MB) |
+| `MaxRequestSize` | int | `104857600` | Max size of one request (100 MB) |
+| `MessageMaxBytes` | int | `1048588` | How large a produced message may be, for a topic without `max.message.bytes`: a Kafka client's batch as it is sent, or one record of the other protocols (`message.max.bytes`) |
 | `SocketSendBufferBytes` | int | `102400` | Socket send buffer, applied to accepted data-port sockets (new connections) |
 | `SocketReceiveBufferBytes` | int | `102400` | Socket receive buffer, applied to accepted data-port sockets (new connections) |
 | `EnableDualMode` | bool | `true` | IPv4+IPv6 dual-stack binding |

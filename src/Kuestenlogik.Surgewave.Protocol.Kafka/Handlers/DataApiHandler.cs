@@ -56,11 +56,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
     /// delayed delivery enabled — an ordinary produce never decompresses at all.
     /// </remarks>
     private long MaxDecompressedBytes(TopicMetadata? topicMetadata)
-        => topicMetadata is null
-            ? DefaultMaxDecompressedBytes
-            : ConfigParser.GetMaxMessageBytes(topicMetadata.Config, DefaultMaxDecompressedBytes);
-
-    private const long DefaultMaxDecompressedBytes = 1024 * 1024;
+        => _logManager.MaxMessageBytesOf(topicMetadata);
 
     private IPartitionCommitGate? _commitGate;
 
@@ -480,6 +476,23 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                             ErrorCode = ErrorCode.NotEnoughReplicas,
                             BaseOffset = -1,
                             LogAppendTimeMs = -1
+                        });
+                        continue;
+                    }
+
+                    // The size, before the records are looked at (#303). A Java producer splits the batch on this answer
+                    // where it holds more than one record.
+                    var maxMessageBytes = _logManager.MaxMessageBytesOf(topicMetadata);
+                    if (producerRecords.Length > maxMessageBytes)
+                    {
+                        _metrics?.RecordProduceError(topic, partitionData.Index, nameof(ErrorCode.MessageTooLarge));
+                        partitionResponses.Add(new ProduceResponse.PartitionProduceResponse
+                        {
+                            Index = partitionData.Index,
+                            ErrorCode = ErrorCode.MessageTooLarge,
+                            BaseOffset = -1,
+                            LogAppendTimeMs = -1,
+                            ErrorMessage = MessageSizeLimit.Refusal(topic, producerRecords.Length, maxMessageBytes),
                         });
                         continue;
                     }

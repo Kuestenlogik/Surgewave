@@ -76,6 +76,9 @@ public sealed class PayloadProducer : IPayloadProducer
         if (CompactedTopicKeys.Refuses(metadata, key))
             return new PayloadProduceResult(PayloadProduceStatus.InvalidRecord, 0, -1);
 
+        if (_logManager.RefusalForSize(topic, (long)key.Length + value.Length) is not null)
+            return new PayloadProduceResult(PayloadProduceStatus.TooLarge, 0, -1);
+
         var batch = _serializer.SerializeMessages(
         [
             new Message

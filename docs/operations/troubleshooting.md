@@ -126,18 +126,26 @@ options.ResponseTimeoutMs = 30000; // producer and consumer
 
 **Solutions:**
 
-1. **Check message size against broker limit:**
+1. **Check the message size against the limit.** The topic's `max.message.bytes` decides, and the broker's
+   `message.max.bytes` (`MessageMaxBytes`, about 1 MB) where the topic has none. A Kafka client's batch is measured
+   as it is sent, so compression counts. Of the other protocols each record is measured, uncompressed.
    ```bash
    surgewave config get message.max.bytes
    ```
 
-2. **Enable compression:**
+2. **Let the topic take larger messages:**
+   ```bash
+   surgewave topics alter-config my-topic --set max.message.bytes=10485760
+   ```
+   A consumer needs no larger fetch for it: a fetch returns the first batch whatever its size.
+
+3. **Enable compression** (Kafka clients)**:**
    ```csharp
    // Use compression for large messages
    .UsePreset(SendPreset.HighCompression)
    ```
 
-3. **Split large messages:**
+4. **Split large messages:**
    ```csharp
    // Chunk large payloads
    var chunks = SplitIntoChunks(largePayload, maxSize: 900_000);

@@ -666,6 +666,12 @@ A segment that an earlier version compacted is not repaired: its headers are gon
 The MQTT listener opened an IPv6 socket on every host. Where IPv6 is switched off, as in many containers, that failed
 and took the whole broker down with it. Such a host now gets the IPv4 listener alone.
 
+### A batch larger than a consumer's fetch is delivered
+
+With file or object storage, a batch that was larger than what a consumer asked for came back as nothing, every time:
+the consumer stood still without an error. The first batch of a fetch is now returned whatever its size, on every read
+path, as Kafka does (#303). A read over several segments no longer ends in the middle of a batch.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
@@ -682,6 +688,24 @@ On a broker with `Surgewave:Security:AclEnabled`, `DescribeQuorum` needs `DESCRI
 `kafka-metadata-quorum.sh` or `surgewave cluster raft` the ACL, or make them super users.
 
 `IAuditLogger` has a new member, `LogClusterEvent`; an implementation outside the repository has to add it.
+
+### A produced message has a size limit
+
+`max.message.bytes` was reported and not enforced: only the size of a whole request, 100 MB, bounded what a producer
+could write. A message above the limit is now refused with `MessageTooLarge`. The limit is the topic's
+`max.message.bytes`, or the new broker setting `MessageMaxBytes` (`message.max.bytes`), which defaults to 1048588 bytes
+as in Kafka (#303).
+
+**Who is affected:** producers of messages above 1 MB to a topic without `max.message.bytes`. Set it on the topic, or
+raise `MessageMaxBytes` on the brokers. A topic whose `max.message.bytes` was set lower than what is produced to it is
+affected too.
+
+A Kafka client's batch is measured as it is sent, compressed or not. The native protocol, gRPC, REST, GraphQL, MQTT,
+AMQP and WebSocket are measured record by record. The per-tenant `MaxMessageBytes` is still not enforced, as tenants are
+not connected to the produce path at all.
+
+The dynamic broker config `message.max.bytes` changed the request limit before. It changes the message limit now; the
+request limit is `MaxRequestSize`, which is read when the broker starts.
 
 ### <Title of the breaking change> (#issue)
 

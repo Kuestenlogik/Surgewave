@@ -344,6 +344,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             EnableDualMode = _options.EnableDualMode,
             BrokerId = _options.BrokerId,
             Rack = _options.Rack,
+            MessageMaxBytes = _options.MessageMaxBytes,
             DataDirectory = _dataDirectory,
             AutoCreateTopics = _options.AutoCreateTopics,
             DefaultNumPartitions = _options.DefaultNumPartitions,
@@ -406,7 +407,10 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
                 : FileLogSegmentFactory.Create(useMmap: true);
         }
 
-        _logManager = new LogManager(_dataDirectory, segmentFactory, retentionPolicy: retentionPolicy, persistTopicsToFile: persistTopicsToFile);
+        _logManager = new LogManager(_dataDirectory, segmentFactory, retentionPolicy: retentionPolicy, persistTopicsToFile: persistTopicsToFile)
+        {
+            MaxMessageBytes = () => config.MessageMaxBytes,
+        };
 
         var brokerLogger = _loggerFactory.CreateLogger<SurgewaveBroker>();
         var serializerLogger = _loggerFactory.CreateLogger<RecordBatchSerializer>();

@@ -152,8 +152,14 @@ public sealed class MemoryMappedLogReader : IDisposable
             return ([], []);
         }
 
-        // Calculate how much we can read
-        var availableBytes = (int)Math.Min(maxBytes, _fileSize - filePosition);
+        // Calculate how much we can read: the first batch at least, whatever maxBytes is (#303)
+        var first = new byte[12];
+        if (_accessor.ReadArray(filePosition, first, 0, first.Length) < first.Length)
+        {
+            return ([], []);
+        }
+
+        var availableBytes = (int)Math.Min(Math.Max(maxBytes, RecordBatchSpan.SizeOf(first)), _fileSize - filePosition);
         if (availableBytes < 12)
         {
             return ([], []);

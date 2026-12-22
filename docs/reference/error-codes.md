@@ -21,7 +21,7 @@ Enum: `Kuestenlogik.Surgewave.Protocol.Native.SurgewaveErrorCode` (type: `ushort
 | `6` | `AuthenticationFailed` | SASL/TLS authentication failure |
 | `7` | `AuthorizationFailed` | ACL denied the operation |
 | `8` | `InvalidOffset` | Offset is out of range for the partition |
-| `9` | `MessageTooLarge` | Message exceeds `MaxRequestSize` |
+| `9` | `MessageTooLarge` | The record is larger than the topic's `max.message.bytes`, or the broker's `MessageMaxBytes` |
 | `10` | `GroupNotFound` | Consumer group does not exist |
 | `11` | `RebalanceInProgress` | Consumer group is currently rebalancing |
 | `12` | `InvalidSession` | Session token is invalid or expired |
@@ -146,7 +146,7 @@ Used by Confluent.Kafka, librdkafka, and all Kafka-compatible clients.
 | `7` | `RequestTimedOut` | Request deadline exceeded |
 | `8` | `BrokerNotAvailable` | Broker unavailable |
 | `9` | `ReplicaNotAvailable` | Replica not yet available |
-| `10` | `MessageTooLarge` | Message too large for broker |
+| `10` | `MessageTooLarge` | The batch is larger than the topic's `max.message.bytes`, or the broker's `MessageMaxBytes` |
 | `11` | `StaleControllerEpoch` | Controller epoch is stale |
 | `12` | `OffsetMetadataTooLarge` | Offset commit metadata too large |
 | `13` | `NetworkException` | Network-level error |

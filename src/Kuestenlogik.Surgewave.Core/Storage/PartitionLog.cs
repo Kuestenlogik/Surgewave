@@ -563,7 +563,7 @@ public sealed partial class PartitionLog : IPartitionLog
 
         foreach (var (currentSegment, segmentStartOffset, isActive) in segmentsToRead)
         {
-            if (totalBytes >= maxBytes) break;
+            if (batches.Count > 0 && totalBytes >= maxBytes) break;
             if (!isActive && HoldsNothingFrom(currentSegment, segmentStartOffset)) continue;
 
             List<byte[]> segmentBatches;
@@ -585,6 +585,9 @@ public sealed partial class PartitionLog : IPartitionLog
                 // rolled data is silently lost (#99).
                 segmentBatches = await currentSegment.ReadBatchesAsync(segmentStartOffset, maxBytes - totalBytes, cancellationToken);
             }
+
+            // A segment returns its first batch whatever its size: that is for the first batch of the read alone.
+            if (totalBytes > 0 && segmentBatches.Count > 0 && segmentBatches[0].Length > maxBytes - totalBytes) break;
 
             // Validate CRC if enabled
             if (_validateCrcOnRead)

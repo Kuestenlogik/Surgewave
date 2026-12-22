@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Kuestenlogik.Surgewave.Core.Storage;
 
 namespace Kuestenlogik.Surgewave.Storage.Engine.ObjectStore;
 
@@ -187,8 +188,7 @@ internal sealed class WriteBuffer : IDisposable
             if (batchOffset == null || !_offsetIndex.TryGetValue(batchOffset.Value, out var startPosition))
                 return ReadOnlyMemory<byte>.Empty;
 
-            var endPosition = Math.Min(startPosition + maxBytes, _writePosition);
-            var length = endPosition - startPosition;
+            var length = RecordBatchSpan.WholeBatchesIn(_data.AsSpan(startPosition, _writePosition - startPosition), maxBytes);
 
             if (length <= 0)
                 return ReadOnlyMemory<byte>.Empty;

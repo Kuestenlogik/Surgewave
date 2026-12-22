@@ -12,6 +12,9 @@ public enum CrossTopicWriteRefusal
     /// <summary>A record without a key for a compacted topic (#329).</summary>
     RecordWithoutKey,
 
+    /// <summary>A record that is larger than its topic takes (#303).</summary>
+    RecordTooLarge,
+
     /// <summary>The transaction is being committed or has ended.</summary>
     NotOpen,
 }

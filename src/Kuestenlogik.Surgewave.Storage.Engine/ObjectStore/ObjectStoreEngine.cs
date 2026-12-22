@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage;
 
 namespace Kuestenlogik.Surgewave.Storage.Engine.ObjectStore;
@@ -134,8 +135,7 @@ public sealed class ObjectStoreEngine : ISurgewaveStorageEngine
             return EmptyStorageReadLease.Instance;
         }
 
-        // Trim to maxBytes
-        var length = Math.Min(remoteData.Length, maxBytes);
+        var length = RecordBatchSpan.WholeBatchesIn(remoteData, maxBytes);
         return CreateLease(remoteData.AsMemory(0, length));
     }
 

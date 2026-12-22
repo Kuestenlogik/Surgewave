@@ -54,6 +54,11 @@ public sealed record SurgewaveRuntimeOptions
     /// </summary>
     public string? Rack { get; init; }
 
+    /// <summary>
+    /// How large a produced message may be, in a topic without a <c>max.message.bytes</c> of its own.
+    /// </summary>
+    public int MessageMaxBytes { get; init; } = MessageSizeLimit.Default;
+
     // ==================== Storage Options ====================
 
     /// <summary>

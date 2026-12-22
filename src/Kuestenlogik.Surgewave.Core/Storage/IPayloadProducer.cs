@@ -35,6 +35,7 @@ public readonly record struct PayloadProduceResult(PayloadProduceStatus Status, 
         PayloadProduceStatus.UnknownTopic => $"Topic not found: {topic}",
         PayloadProduceStatus.NotLeader => $"This broker does not lead {topic}-{Partition}",
         PayloadProduceStatus.InvalidRecord => $"{CompactedTopicKeys.Refusal}: {topic}",
+        PayloadProduceStatus.TooLarge => $"The message is larger than the max.message.bytes of {topic}",
         _ => Status.ToString(),
     };
 }
@@ -53,4 +54,7 @@ public enum PayloadProduceStatus
 
     /// <summary>The topic is compacted and the record has no key (#329).</summary>
     InvalidRecord = 3,
+
+    /// <summary>The record is larger than the topic takes (#303).</summary>
+    TooLarge = 4,
 }
