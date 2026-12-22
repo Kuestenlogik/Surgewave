@@ -172,6 +172,11 @@ var consumerTask = Task.Run(async () =>
 await Task.WhenAll(producerTask, consumerTask);
 ```
 
+### Without gRPC
+
+Every call has a REST form. The three that take a stream from the client are there over a
+[WebSocket](websocket.md#streams-of-the-grpc-api), which is JSON in both directions.
+
 ## Flow Control
 
 gRPC streaming includes flow control:

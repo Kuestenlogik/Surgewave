@@ -1,14 +1,18 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.WebSockets;
 using System.Security.Claims;
 using System.Text;
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Server.Calls;
 using Kuestenlogik.Surgewave.Api.Mcp;
 using Kuestenlogik.Surgewave.Broker.Security;
+using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Testing;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -22,12 +26,13 @@ using Xunit;
 namespace Kuestenlogik.Surgewave.Broker.Tests;
 
 /// <summary>
-/// The rights of the caller of an MCP tool while the REST API asks for a token (#355): without a token nothing is
-/// answered, with one a reading tool is, and a changing one takes the role that its REST form takes. The call sees
-/// the user of the token.
+/// The rights of a caller whose request does not say with its verb what it does, while the REST API asks for a token:
+/// a tool of the MCP server is called with a POST (#355), a WebSocket opened with a GET (#352). Without a token nothing
+/// is answered, with one what reads is, and what changes something takes the role that its REST form takes. The call
+/// sees the user of the token.
 /// </summary>
 [Trait("Category", TestCategories.Unit)]
-public sealed class McpRightsTests : IAsyncLifetime
+public sealed class RightsBesideTheVerbTests : IAsyncLifetime
 {
     private const string Issuer = "https://idp.test/realms/surgewave";
 
@@ -36,7 +41,7 @@ public sealed class McpRightsTests : IAsyncLifetime
     private readonly RestApiAuthConfig _config = new() { Enabled = true, Issuer = Issuer };
     private readonly WebApplication _app;
 
-    public McpRightsTests()
+    public RightsBesideTheVerbTests()
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Configuration.Sources.Clear();
@@ -55,8 +60,14 @@ public sealed class McpRightsTests : IAsyncLifetime
 
         _app = builder.Build();
         _app.UseSurgewaveRestApiAuth(_config, new OAuth2Config(), NullLogger.Instance);
+        _app.UseWebSockets();
         _app.MapGrpcService<Topics>();
+        _app.MapGrpcService<Records>();
+        _app.MapGrpcOverWebSocket([]);
         _app.MapSurgewaveMcp(new McpConfig());
+        // As the WebSocket adapter maps the one it writes with.
+        _app.MapGet("/ws/produce", () => "written").WithMetadata(new ActsAs(HttpMethods.Post));
+        _app.MapGet("/ws/consume", () => "read");
     }
 
     public async ValueTask InitializeAsync() => await _app.StartAsync(TestContext.Current.CancellationToken);
@@ -96,6 +107,47 @@ public sealed class McpRightsTests : IAsyncLifetime
             Assert.StartsWith("PermissionDenied", Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(changed.Content[0]).Text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false, "/v3/streams/producer/produce-batch", 4007)]
+    [InlineData(true, "/v3/streams/producer/produce-batch", 1000)]
+    [InlineData(false, "/v3/streams/consumer/consume-stream", 1000)]
+    public async Task AStreamThatWritesTakesTheRole(bool hasRole, string path, int closed)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = _app.GetTestServer().CreateWebSocketClient();
+        client.ConfigureRequest = request => request.Headers.Authorization = $"Bearer {Token(hasRole)}";
+
+        using var socket = await client.ConnectAsync(new Uri($"ws://localhost{path}"), ct);
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, ct);
+        while ((await socket.ReceiveAsync(new byte[4096], ct)).MessageType != WebSocketMessageType.Close)
+        {
+        }
+
+        Assert.Equal(closed, (int?)socket.CloseStatus);
+    }
+
+    [Fact]
+    public async Task WithoutATokenNoStreamIsOpened()
+    {
+        var client = _app.GetTestServer().CreateWebSocketClient();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.ConnectAsync(
+            new Uri("ws://localhost/v3/streams/consumer/consume-stream"), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(false, "/ws/produce", HttpStatusCode.Forbidden)]
+    [InlineData(true, "/ws/produce", HttpStatusCode.OK)]
+    [InlineData(false, "/ws/consume", HttpStatusCode.OK)]
+    public async Task AnEndpointThatWritesWithAGetTakesTheRole(bool hasRole, string path, HttpStatusCode expected)
+    {
+        using var http = _app.GetTestClient();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(hasRole));
+        using var answer = await http.GetAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, answer.StatusCode);
+    }
+
     private string Token(bool withRole) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = Issuer,
@@ -115,5 +167,12 @@ public sealed class McpRightsTests : IAsyncLifetime
 
         public override Task<DeleteTopicResponse> DeleteTopic(DeleteTopicRequest request, ServerCallContext context) =>
             Task.FromResult(new DeleteTopicResponse { Status = new ResponseStatus() });
+    }
+
+    private sealed class Records : ProducerService.ProducerServiceBase
+    {
+        public override Task<ProduceBatchResponse> ProduceBatch(
+            IAsyncStreamReader<ProduceRequest> requestStream, ServerCallContext context) =>
+            Task.FromResult(new ProduceBatchResponse());
     }
 }

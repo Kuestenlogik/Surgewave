@@ -162,6 +162,7 @@ Section: `Surgewave`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `WebSocketOrigins` | string[] | `[]` | Web origins, beside the broker's own, whose pages may open a [stream of the gRPC API over a WebSocket](../transport/websocket.md) |
 | `SaslEnabled` | bool | `false` | Enable SASL authentication |
 | `SaslMechanisms` | string[] | `["PLAIN"]` | Enabled mechanisms: `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` |
 | `CredentialsFile` | string | `null` | Path to credentials file |

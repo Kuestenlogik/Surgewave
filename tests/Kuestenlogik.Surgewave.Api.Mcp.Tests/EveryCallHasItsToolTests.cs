@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Google.Protobuf.Reflection;
-using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Server.Calls;
 using Xunit;
 
 namespace Kuestenlogik.Surgewave.Api.Mcp.Tests;
@@ -16,7 +16,7 @@ public sealed partial class EveryCallHasItsToolTests
     public void TheCallsOfEveryServiceAreFound()
     {
         // The reading itself is held: a test over no calls would hold nothing.
-        var services = McpToolCatalog.Calls.Select(call => call.Service.Name).Distinct().ToList();
+        var services = GrpcApi.Calls.Select(call => call.Service.Name).Distinct().ToList();
 
         Assert.Contains("ClusterService", services);
         Assert.True(services.Count >= 11, $"found {string.Join(", ", services)}");
@@ -28,7 +28,7 @@ public sealed partial class EveryCallHasItsToolTests
         var withTool = McpToolCatalog.Tools.Select(tool => tool.Call.FullName);
 
         Assert.Equal(
-            McpToolCatalog.Calls.Select(call => call.FullName).Order(StringComparer.Ordinal),
+            GrpcApi.Calls.Select(call => call.FullName).Order(StringComparer.Ordinal),
             withTool.Concat(McpToolCatalog.WithoutTool).Order(StringComparer.Ordinal));
     }
 
@@ -37,7 +37,7 @@ public sealed partial class EveryCallHasItsToolTests
     {
         // The reason of the exceptions: no call that only takes or only sends a stream is one, and no name that is no
         // such call any more.
-        var conversations = McpToolCatalog.Calls.Where(call => call is { IsClientStreaming: true, IsServerStreaming: true });
+        var conversations = GrpcApi.Calls.Where(call => call is { IsClientStreaming: true, IsServerStreaming: true });
 
         Assert.Equal(
             conversations.Select(call => call.FullName).Order(StringComparer.Ordinal),
@@ -70,7 +70,7 @@ public sealed partial class EveryCallHasItsToolTests
     public void ACallSaysWhatItDoes()
     {
         // What an agent chooses a tool by is the comment of the call in its .proto file.
-        var without = McpToolCatalog.Calls.Select(call => call.FullName).Where(call => ProtoComments.Of(call) is null);
+        var without = GrpcApi.Calls.Select(call => call.FullName).Where(call => ProtoComments.Of(call) is null);
 
         Assert.Empty(without);
     }

@@ -1,6 +1,7 @@
 using System.Reflection;
+using Kuestenlogik.Surgewave.Api.Grpc.Server.Calls;
+using Kuestenlogik.Surgewave.Plugins;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,8 +21,7 @@ public static class McpServiceExtensions
     public static IServiceCollection AddSurgewaveMcp(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
-        services.AddSingleton<BrokerCalls>();
-        services.AddSingleton<IStartupFilter>(provider => provider.GetRequiredService<BrokerCalls>());
+        services.AddInnerGrpcCalls();
         services.AddSingleton<McpToolHandler>();
 
         services.AddMcpServer(options =>
@@ -54,7 +54,8 @@ public static class McpServiceExtensions
         var mapped = endpoints.MapMcp(config.Path);
         mapped.Add(builder =>
         {
-            builder.Metadata.Add(new McpEndpoint());
+            // Every request is a POST, whatever tool it calls. What the caller may do is judged on the call of the tool.
+            builder.Metadata.Add(new ActsAs(HttpMethods.Get));
             if (builder.RequestDelegate is { } answer)
                 builder.RequestDelegate = context => IsAllowed(context.Request, allowed) ? answer(context) : Refuse(context);
         });

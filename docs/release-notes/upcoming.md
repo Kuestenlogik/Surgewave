@@ -356,6 +356,14 @@ messages or a time. See `docs/ai/mcp-server.md`.
 
 The calls of the gRPC API now say in their `.proto` files what they do.
 
+### The streaming calls of the gRPC API over a WebSocket (#352)
+
+`ProduceBatch`, `ProduceStream` and `ConsumeStream` take a stream of messages from the client, and were the only calls
+of the gRPC API without an HTTP form. They have one now: a WebSocket at `/v3/streams/producer/produce-batch`,
+`/v3/streams/producer/produce-stream` and `/v3/streams/consumer/consume-stream`, with one JSON message of the call in
+each text message. It is the same call, with its rights and its errors, and needs no plugin. A web page of another
+origin is refused unless `Surgewave:Security:WebSocketOrigins` names it. See `docs/transport/websocket.md`.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1317,6 +1325,13 @@ request limit is `MaxRequestSize`, which is read when the broker starts.
 - `Kuestenlogik.Surgewave.Api.GraphQL` no longer brings the client library with it, and `Kuestenlogik.Surgewave.Control.Sdk`
   no longer the plugin contracts, only the core. A project that uses either through them references it itself. The marketplace
   is published without the Connect runtime.
+
+### Producing over the WebSocket plugin takes the role that producing over REST takes (#352)
+
+With `Surgewave:Security:RestApiAuth:Enabled` a token without the required role was refused `POST` on the REST API and
+could write to any topic over `/ws/produce/{topic}`, since a WebSocket is opened with a `GET`. It is refused with `403`
+now. A client that writes there needs a token with the role `RequiredRole` names; reading over `/ws/consume` and
+`/ws/subscribe` still takes any valid token.
 
 ### <Title of the breaking change> (#issue)
 

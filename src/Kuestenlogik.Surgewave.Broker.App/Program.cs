@@ -30,6 +30,7 @@ using Kuestenlogik.Surgewave.Storage.Engine.Memory;
 using Kuestenlogik.Surgewave.Storage.Engine.ObjectStore;
 using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Api.Grpc.Server;
+using Kuestenlogik.Surgewave.Api.Grpc.Server.Calls;
 using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Protocol;
 using Kuestenlogik.Surgewave.Schema.Registry;
@@ -235,6 +236,7 @@ builder.Services.AddSingleton(sp =>
 
 builder.Services.AddGrpc().AddJsonTranscoding();
 builder.Services.AddGrpcReflection();
+builder.Services.AddInnerGrpcCalls();
 
 // gRPC services are registered with late-bound dependencies via holders
 builder.Services.AddSingleton(_ => ProducerServiceImplHolder.Instance
@@ -2021,6 +2023,9 @@ app.MapGrpcService<TransactionServiceImpl>();
 app.MapGrpcService<QuotaServiceImpl>();
 app.MapGrpcService<SecurityServiceImpl>();
 app.MapGrpcReflectionService();
+// The calls that take a stream from the client, which JSON transcoding does not carry (#352).
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
+app.MapGrpcOverWebSocket(config.Security.WebSocketOrigins);
 // The Bowire workbench is deliberately NOT mapped here. It ships as the
 // Surgewave.Diagnostics.Bowire plugin, which brings Bowire itself plus the
 // surgewave:// protocol adapter and maps /bowire from its own Configure().

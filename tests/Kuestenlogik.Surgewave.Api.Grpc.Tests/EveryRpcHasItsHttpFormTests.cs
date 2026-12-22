@@ -1,38 +1,21 @@
-using System.Reflection;
 using Google.Api;
 using Google.Protobuf.Reflection;
-using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Server.Calls;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Xunit;
 
 namespace Kuestenlogik.Surgewave.Api.Grpc.Tests;
 
 /// <summary>
 /// Every call of the gRPC API has its HTTP form (#347): a unary or server-streaming call through JSON transcoding
-/// (<c>google.api.http</c>), a call that takes a stream from the client a hand-written form or a stated exception.
+/// (<c>google.api.http</c>), a call that takes a stream from the client through a WebSocket around it (#352).
 /// The calls are read from the descriptors of the assembly, so a new service or call is held without being named
 /// here.
 /// </summary>
 public sealed class EveryRpcHasItsHttpFormTests
 {
-    // The calls that take a stream of messages from the client, which transcoding does not carry: their HTTP form is
-    // a WebSocket around the same rpc, which they do not have yet (#352).
-    private static readonly HashSet<string> WithoutHttpForm =
-    [
-        "klsurgewave.ProducerService.ProduceBatch",
-        "klsurgewave.ProducerService.ProduceStream",
-        "klsurgewave.ConsumerService.ConsumeStream",
-    ];
-
-    private static readonly IReadOnlyList<MethodDescriptor> Calls =
-    [
-        .. typeof(ClusterService).Assembly.GetTypes()
-            .Select(type => type.GetProperty("Descriptor", BindingFlags.Public | BindingFlags.Static))
-            .Where(property => property?.PropertyType == typeof(FileDescriptor))
-            .Select(property => (FileDescriptor)property!.GetValue(null)!)
-            .SelectMany(file => file.Services)
-            .SelectMany(service => service.Methods)
-            .OrderBy(call => call.FullName, StringComparer.Ordinal),
-    ];
+    private static readonly IReadOnlyList<MethodDescriptor> Calls = GrpcApi.Calls;
 
     [Fact]
     public void TheCallsOfEveryServiceAreFound()
@@ -56,12 +39,27 @@ public sealed class EveryRpcHasItsHttpFormTests
     }
 
     [Fact]
-    public void ACallThatTakesAStreamFromTheClientIsAStatedException()
+    public async Task ACallThatTakesAStreamFromTheClientHasItsWebSocket()
     {
-        var takingAStream = Calls.Where(call => call.IsClientStreaming).Select(call => call.FullName).ToHashSet();
+        // The paths as the broker maps them, not only the list they are mapped from.
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddInnerGrpcCalls();
+        await using var app = builder.Build();
+        app.MapGrpcOverWebSocket([]);
+        var mapped = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Select(endpoint => endpoint.RoutePattern.RawText);
 
-        // Neither a call that is not named, nor a name that is no such call any more.
-        Assert.Equal(WithoutHttpForm.Order(StringComparer.Ordinal), takingAStream.Order(StringComparer.Ordinal));
+        string[] expected =
+        [
+            "/v3/streams/consumer/consume-stream",
+            "/v3/streams/producer/produce-batch",
+            "/v3/streams/producer/produce-stream",
+        ];
+        Assert.Equal(expected, mapped.Order(StringComparer.Ordinal));
+        // A new one has its path here without being mapped by hand.
+        Assert.Equal(Calls.Where(call => call.IsClientStreaming).Select(GrpcOverWebSocket.PathOf).Order(StringComparer.Ordinal), expected);
     }
 
     [Fact]

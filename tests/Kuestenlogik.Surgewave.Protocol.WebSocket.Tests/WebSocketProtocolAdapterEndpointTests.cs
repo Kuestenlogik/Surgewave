@@ -1,4 +1,5 @@
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Plugins;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
@@ -29,6 +30,16 @@ public sealed class WebSocketProtocolAdapterEndpointTests : IDisposable
         Assert.Contains("/stream/produce/{topic}", patterns);
         Assert.Contains("/stream/consume/{topic}", patterns);
         Assert.Contains("/stream/subscribe", patterns);
+    }
+
+    [Fact]
+    public void TheOneThatWritesIsJudgedAsAPost()
+    {
+        // A broker whose REST API asks for a token would take the GET a WebSocket is opened with for a read.
+        var endpoints = WebSocketAdapterTestHost.MapEndpoints(WebSocketAdapterTestHost.CreateAdapter(_logManager));
+
+        var judged = endpoints.Where(e => e.Metadata.GetMetadata<ActsAs>() is { Verb: "POST" }).Select(e => e.RoutePattern.RawText);
+        Assert.Equal(["/ws/produce/{topic}"], judged);
     }
 
     [Fact]
