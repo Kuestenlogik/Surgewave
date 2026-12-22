@@ -41,11 +41,6 @@ public sealed class TransactionIndex : ITransactionOutcomes
         _abortedTransactions = new();
 
     /// <summary>
-    /// Last Stable Offset per partition - the highest offset where all prior transactions are complete
-    /// </summary>
-    private readonly ConcurrentDictionary<TopicPartition, long> _lastStableOffsets = new();
-
-    /// <summary>
     /// Records that a transactional batch was written to a partition.
     /// Called when a Produce with transactional flag is processed.
     /// </summary>
@@ -69,9 +64,6 @@ public sealed class TransactionIndex : ITransactionOutcomes
             {
                 partitionTxns.TryRemove(producerId, out _);
             }
-
-            // Recalculate LSO for this partition
-            RecalculateLso(partition, commitOffset);
         }
         _ended.Notify();
     }
@@ -99,9 +91,6 @@ public sealed class TransactionIndex : ITransactionOutcomes
                 // Only now: a reader that finds no open transaction takes the records for committed ones.
                 partitionTxns.TryRemove(producerId, out _);
             }
-
-            // Recalculate LSO for this partition
-            RecalculateLso(partition, abortOffset);
         }
         _ended.Notify();
     }
@@ -112,17 +101,17 @@ public sealed class TransactionIndex : ITransactionOutcomes
     /// </summary>
     public long GetLastStableOffset(TopicPartition partition, long highWatermark)
     {
-        // If no in-flight transactions, LSO = HW
-        if (!_inFlightTransactions.TryGetValue(partition, out var partitionTxns) || partitionTxns.IsEmpty)
+        // The start of the earliest open transaction, or the high watermark without one. Read as it is, one entry after
+        // the other: the last transaction can end between a question whether there are any and one for the first, and
+        // the fetch that asked was answered with an internal error.
+        var stable = highWatermark;
+        if (_inFlightTransactions.TryGetValue(partition, out var partitionTxns))
         {
-            return highWatermark;
+            foreach (var (_, firstOffset) in partitionTxns)
+                stable = Math.Min(stable, firstOffset);
         }
 
-        // LSO is the minimum of all in-flight transaction first offsets
-        var minInFlightOffset = partitionTxns.Values.Min();
-
-        // LSO is the offset just before the first in-flight transaction
-        return Math.Min(minInFlightOffset, highWatermark);
+        return stable;
     }
 
     /// <summary>
@@ -220,20 +209,6 @@ public sealed class TransactionIndex : ITransactionOutcomes
         }
 
         return result;
-    }
-
-    private void RecalculateLso(TopicPartition partition, long currentOffset)
-    {
-        // LSO advances when a transaction completes
-        if (!_inFlightTransactions.TryGetValue(partition, out var partitionTxns) || partitionTxns.IsEmpty)
-        {
-            _lastStableOffsets[partition] = currentOffset;
-        }
-        else
-        {
-            var minInFlightOffset = partitionTxns.Values.Min();
-            _lastStableOffsets[partition] = minInFlightOffset;
-        }
     }
 
     private static long GetBatchBaseOffset(byte[] batch)
