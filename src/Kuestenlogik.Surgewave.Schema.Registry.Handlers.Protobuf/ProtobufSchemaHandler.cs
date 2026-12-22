@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Kuestenlogik.Surgewave.Schema.Registry;
 using Kuestenlogik.Surgewave.Schema.Registry.Vectors;
@@ -6,7 +7,8 @@ namespace Kuestenlogik.Surgewave.Schema.Registry.Handlers;
 
 /// <summary>
 /// Schema type handler for Protocol Buffers schemas.
-/// Uses regex-based parsing for field definitions and wire type compatibility.
+/// Uses regex-based parsing for field definitions and wire type compatibility. A schema is the text of a .proto file or its
+/// compiled descriptor in Base64; the two can follow each other as versions of one subject.
 /// </summary>
 public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
 {
@@ -24,7 +26,12 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
     {
         try
         {
-            var parsed = ParseProtobufSchema(schemaString);
+            var parsed = ParseProtobufSchema(SerializedDescriptor.ToText(schemaString));
+
+            if (!parsed.Balanced)
+            {
+                return (false, "Invalid protobuf schema: a block is not closed");
+            }
 
             // Check for syntax declaration (proto3 is recommended)
             if (string.IsNullOrEmpty(parsed.Syntax))
@@ -39,7 +46,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
             // Validate field numbers (1-536870911, excluding 19000-19999 reserved range)
             foreach (var (msgName, message) in parsed.Messages)
             {
-                foreach (var (fieldNum, field) in message.Fields)
+                foreach (var fieldNum in message.Fields.Select(f => f.Number))
                 {
                     if (fieldNum < 1 || fieldNum > 536870911)
                     {
@@ -52,7 +59,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
                 }
 
                 // Check for duplicate field numbers
-                var fieldNumbers = message.Fields.Keys.ToList();
+                var fieldNumbers = message.Fields.Select(f => f.Number).ToList();
                 var duplicates = fieldNumbers.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key);
                 if (duplicates.Any())
                 {
@@ -60,7 +67,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
                 }
 
                 // Check for duplicate field names
-                var fieldNames = message.Fields.Values.Select(f => f.Name).ToList();
+                var fieldNames = message.Fields.Select(f => f.Name).ToList();
                 var duplicateNames = fieldNames.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key);
                 if (duplicateNames.Any())
                 {
@@ -74,7 +81,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
                 // In proto3, first enum value must be 0
                 if (parsed.Syntax == "proto3" && pbEnum.Values.Count > 0)
                 {
-                    var firstValue = pbEnum.Values.Values.Min();
+                    var firstValue = pbEnum.Values.Values.First();
                     if (firstValue != 0)
                     {
                         return (false, $"In proto3, first enum value in '{enumName}' must be 0");
@@ -85,7 +92,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
             // Validate field types are valid
             foreach (var (msgName, message) in parsed.Messages)
             {
-                foreach (var (_, field) in message.Fields)
+                foreach (var field in message.Fields)
                 {
                     // Type could be scalar, message reference, enum, or map
                     var fieldType = field.Type;
@@ -116,7 +123,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
             // Vector fields (#14): [(surgewave.vector).dim = N] only on repeated float/double.
             foreach (var (msgName, message) in parsed.Messages)
             {
-                foreach (var (_, field) in message.Fields)
+                foreach (var field in message.Fields)
                 {
                     if (field.VectorError is { } vectorError)
                     {
@@ -200,63 +207,112 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
             schema.Package = packageMatch.Groups[1].Value;
         }
 
-        // Parse messages
-        foreach (Match match in MessageRegex().Matches(content))
-        {
-            var messageName = match.Groups[1].Value;
-            var fieldsContent = match.Groups[2].Value;
-            var message = new ProtobufMessage { Name = messageName };
-
-            foreach (Match fieldMatch in FieldPatternRegex().Matches(fieldsContent))
-            {
-                var modifier = fieldMatch.Groups[1].Value.ToLowerInvariant();
-                var type = fieldMatch.Groups[2].Value;
-                var name = fieldMatch.Groups[3].Value;
-                var number = int.Parse(fieldMatch.Groups[4].Value);
-
-                var (vector, vectorError) = ReadVectorOption(
-                    fieldMatch.Groups[5].Value, type, isRepeated: modifier == "repeated");
-
-                message.Fields[number] = new ProtobufField
-                {
-                    Name = name,
-                    Type = type,
-                    Number = number,
-                    IsRequired = modifier == "required",
-                    IsRepeated = modifier == "repeated",
-                    Vector = vector,
-                    VectorError = vectorError
-                };
-            }
-
-            schema.Messages[messageName] = message;
-        }
-
-        // Parse enums
-        foreach (Match match in EnumRegex().Matches(content))
-        {
-            var enumName = match.Groups[1].Value;
-            var valuesContent = match.Groups[2].Value;
-            var pbEnum = new ProtobufEnum { Name = enumName };
-
-            foreach (Match valueMatch in EnumValueRegex().Matches(valuesContent))
-            {
-                var valueName = valueMatch.Groups[1].Value;
-                var valueNumber = int.Parse(valueMatch.Groups[2].Value);
-                pbEnum.Values[valueName] = valueNumber;
-            }
-
-            schema.Enums[enumName] = pbEnum;
-        }
-
-        // Parse services
-        foreach (Match match in ServiceRegex().Matches(content))
-        {
-            var serviceName = match.Groups[1].Value;
-            schema.Services.Add(serviceName);
-        }
-
+        // What is quoted is text and no structure.
+        ParseBlock(QuotedRegex().Replace(content, "\"\""), scope: "", schema, message: null);
         return schema;
+    }
+
+    /// <summary>
+    /// Reads what lies between two braces, or the whole file: the blocks in it by what they are, each with what lies in it,
+    /// and then the fields that are left.
+    /// </summary>
+    private static void ParseBlock(string content, string scope, ProtobufSchema schema, ProtobufMessage? message)
+    {
+        var own = new System.Text.StringBuilder();
+        var statement = 0;
+        for (var i = 0; i < content.Length; i++)
+        {
+            if (content[i] is ';' or '}')
+            {
+                own.Append(content, statement, i + 1 - statement);
+                statement = i + 1;
+            }
+            else if (content[i] == '{')
+            {
+                var end = EndOfBlock(content, i);
+                if (end < 0)
+                {
+                    schema.Balanced = false;
+                    end = content.Length;
+                }
+
+                var header = content[statement..i].Trim();
+                var body = content[(i + 1)..end];
+                var match = BlockHeaderRegex().Match(header);
+                var name = scope + match.Groups[2].Value;
+                switch (match.Groups[1].Value)
+                {
+                    case "message":
+                        var nested = new ProtobufMessage { Name = name };
+                        schema.Messages[name] = nested;
+                        ParseBlock(body, name + ".", schema, nested);
+                        break;
+                    case "enum":
+                        schema.Enums[name] = ParseEnum(name, body);
+                        break;
+                    case "service":
+                        schema.Services.Add(name);
+                        break;
+                    case "oneof":
+                        // Its fields are the message's.
+                        own.Append(body);
+                        break;
+                    default:
+                        // A group is a field with a block; the block of an option or an extension says nothing here.
+                        own.Append(header).Append(';');
+                        break;
+                }
+
+                i = end;
+                statement = Math.Min(end + 1, content.Length);
+            }
+        }
+
+        own.Append(content, statement, content.Length - statement);
+        message?.Fields.AddRange(ParseFields(own.ToString()));
+    }
+
+    private static int EndOfBlock(string content, int open)
+    {
+        var depth = 0;
+        for (var i = open; i < content.Length; i++)
+        {
+            if (content[i] == '{')
+                depth++;
+            else if (content[i] == '}' && --depth == 0)
+                return i;
+        }
+        return -1;
+    }
+
+    private static ProtobufEnum ParseEnum(string name, string content)
+    {
+        var pbEnum = new ProtobufEnum { Name = name };
+        foreach (Match value in EnumValueRegex().Matches(content))
+        {
+            pbEnum.Values[value.Groups[1].Value] = int.Parse(value.Groups[2].Value, CultureInfo.InvariantCulture);
+        }
+        return pbEnum;
+    }
+
+    private static IEnumerable<ProtobufField> ParseFields(string content)
+    {
+        foreach (Match match in FieldPatternRegex().Matches(content))
+        {
+            var modifier = match.Groups[1].Value.ToLowerInvariant();
+            var type = WhitespaceRegex().Replace(match.Groups[2].Value, "");
+            var (vector, vectorError) = ReadVectorOption(match.Groups[5].Value, type, isRepeated: modifier == "repeated");
+            yield return new ProtobufField
+            {
+                Name = match.Groups[3].Value,
+                Type = type,
+                Number = int.Parse(match.Groups[4].Value, CultureInfo.InvariantCulture),
+                IsRequired = modifier == "required",
+                IsRepeated = modifier == "repeated",
+                Vector = vector,
+                VectorError = vectorError
+            };
+        }
     }
 
     private static string RemoveComments(string input)
@@ -279,11 +335,11 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
         }
 
         var errors = new List<string>();
-        var newFields = ParseProtobufFields(newSchemaString);
+        var newMessages = ParseProtobufSchema(SerializedDescriptor.ToText(newSchemaString)).Messages;
 
         foreach (var existing in existingSchemas)
         {
-            var existingFields = ParseProtobufFields(existing.SchemaString);
+            var existingMessages = ParseProtobufSchema(SerializedDescriptor.ToText(existing.SchemaString)).Messages;
 
             var (backward, forward) = mode switch
             {
@@ -293,76 +349,51 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
                 _ => (false, false)
             };
 
-            if (backward)
+            // Field numbers are those of one message: 1 in one and 1 in another have nothing to do with each other.
+            foreach (var (name, existingMessage) in existingMessages)
             {
-                // Check that existing field numbers haven't changed type
-                foreach (var (number, existingField) in existingFields)
+                if (!newMessages.TryGetValue(name, out var newMessage))
                 {
-                    if (newFields.TryGetValue(number, out var newField))
+                    if (backward)
                     {
-                        if (!AreProtobufTypesCompatible(newField.Type, existingField.Type))
-                        {
-                            errors.Add($"Backward compatibility error with version {existing.Version}: Field {number} type changed from {existingField.Type} to {newField.Type}");
-                        }
+                        errors.Add($"Backward compatibility error with version {existing.Version}: Message '{name}' was removed");
+                    }
+                    continue;
+                }
+
+                var existingFields = existingMessage.Fields.DistinctBy(f => f.Number).ToDictionary(f => f.Number);
+                foreach (var newField in newMessage.Fields)
+                {
+                    if (!existingFields.TryGetValue(newField.Number, out var existingField))
+                    {
+                        continue;
+                    }
+
+                    // The same whoever reads: the wire types are compatible in both directions or in none.
+                    if ((backward || forward) && !AreProtobufTypesCompatible(newField.Type, existingField.Type))
+                    {
+                        errors.Add($"{(backward ? "Backward" : "Forward")} compatibility error with version {existing.Version}: " +
+                            $"Field {newField.Number} of '{name}' type changed from {existingField.Type} to {newField.Type}");
+                    }
+
+                    // Vector rule (#14): being a vector, dim and dtype must not change — breaking in both directions.
+                    if (VectorType.CheckCompatible(newField.Vector, existingField.Vector) is { } vectorError)
+                    {
+                        errors.Add($"Vector compatibility error with version {existing.Version}: Field {newField.Number} ('{newField.Name}'): {vectorError}");
                     }
                 }
             }
 
             if (forward)
             {
-                // Check that new field numbers haven't changed type
-                foreach (var (number, newField) in newFields)
+                foreach (var name in newMessages.Keys.Where(name => !existingMessages.ContainsKey(name)))
                 {
-                    if (existingFields.TryGetValue(number, out var existingField))
-                    {
-                        if (!AreProtobufTypesCompatible(existingField.Type, newField.Type))
-                        {
-                            errors.Add($"Forward compatibility error with version {existing.Version}: Field {number} type changed from {newField.Type} to {existingField.Type}");
-                        }
-                    }
-                }
-            }
-
-            // Vector rule (#14): on a field number that both sides know, being a vector,
-            // dim and dtype must not change — breaking in both directions,
-            // therefore independent of the (backward, forward) tuple.
-            foreach (var (number, newField) in newFields)
-            {
-                if (!existingFields.TryGetValue(number, out var existingField))
-                {
-                    continue;
-                }
-
-                if (VectorType.CheckCompatible(newField.Vector, existingField.Vector) is { } vectorError)
-                {
-                    errors.Add($"Vector compatibility error with version {existing.Version}: Field {number} ('{newField.Name}'): {vectorError}");
+                    errors.Add($"Forward compatibility error with version {existing.Version}: Message '{name}' was added");
                 }
             }
         }
 
         return new CompatibilityResult(errors.Count == 0, errors.Count > 0 ? errors : null);
-    }
-
-    private static Dictionary<int, (string Name, string Type, bool Required, VectorType? Vector)> ParseProtobufFields(string protoString)
-    {
-        var fields = new Dictionary<int, (string Name, string Type, bool Required, VectorType? Vector)>();
-
-        // Simple regex-based parsing for protobuf field definitions
-        // Format: [optional|required|repeated] type name = number [(options)];
-        var fieldPattern = FieldPatternRegex();
-
-        foreach (Match match in fieldPattern.Matches(protoString))
-        {
-            var modifier = match.Groups[1].Value.ToLowerInvariant();
-            var type = match.Groups[2].Value;
-            var name = match.Groups[3].Value;
-            var number = int.Parse(match.Groups[4].Value);
-            var (vector, _) = ReadVectorOption(match.Groups[5].Value, type, isRepeated: modifier == "repeated");
-
-            fields[number] = (name, type, modifier == "required", vector);
-        }
-
-        return fields;
     }
 
     private static bool AreProtobufTypesCompatible(string type1, string type2)
@@ -392,7 +423,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
         return false;
     }
 
-    [GeneratedRegex(@"(optional|required|repeated)?\s*(\w+)\s+(\w+)\s*=\s*(\d+)\s*(?:\[([^\]]*)\])?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:\b(optional|required|repeated)\s+)?(map\s*<[^>]*>|\w+)\s+(\w+)\s*=\s*(\d+)\s*(?:\[([^\]]*)\])?", RegexOptions.IgnoreCase)]
     private static partial Regex FieldPatternRegex();
 
     // Field option [(surgewave.vector).dim = 768] — the only accepted notation.
@@ -411,21 +442,22 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
     [GeneratedRegex(@"package\s+([\w.]+)\s*;")]
     private static partial Regex PackageRegex();
 
-    [GeneratedRegex(@"message\s+(\w+)\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}")]
-    private static partial Regex MessageRegex();
+    [GeneratedRegex(@"^(message|enum|service|oneof)\s+(\w+)$")]
+    private static partial Regex BlockHeaderRegex();
 
-    [GeneratedRegex(@"enum\s+(\w+)\s*\{([^}]*)\}")]
-    private static partial Regex EnumRegex();
+    [GeneratedRegex("""\"[^\"\n]*\"|'[^'\n]*'""")]
+    private static partial Regex QuotedRegex();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
 
     [GeneratedRegex(@"(\w+)\s*=\s*(-?\d+)")]
     private static partial Regex EnumValueRegex();
 
-    [GeneratedRegex(@"service\s+(\w+)\s*\{")]
-    private static partial Regex ServiceRegex();
-
     private sealed class ProtobufSchema
     {
         public string? Syntax { get; set; }
+        public bool Balanced { get; set; } = true;
         public string? Package { get; set; }
         public Dictionary<string, ProtobufMessage> Messages { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, ProtobufEnum> Enums { get; } = new(StringComparer.Ordinal);
@@ -435,7 +467,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
     private sealed class ProtobufMessage
     {
         public required string Name { get; init; }
-        public Dictionary<int, ProtobufField> Fields { get; } = new();
+        public List<ProtobufField> Fields { get; } = [];
     }
 
     private sealed class ProtobufField

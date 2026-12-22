@@ -1443,6 +1443,20 @@ A plugin for Control that came with an assembly Control does not have was passed
 directory was not looked in. It is now. What Control has itself still comes from Control, so a copy of it next to the
 plugin does no harm, and a plugin that cannot be loaded is named in a warning.
 
+### Protobuf schemas are read as their compiler reads them
+
+The Schema Registry refused a `PROTOBUF` schema that comes as a compiled descriptor in Base64, "no message, enum, or
+service definitions found". It is the form a client registers that has only the generated type. It is accepted now, and
+follows the same rules as the text of a `.proto` file, also as a version after one. The registry gives a schema back in
+the form it was registered in.
+
+The compatibility check took the fields of all messages of a file for the fields of one. With two messages, or one in
+another, it compared the number 1 of one with the number 1 of the other: a change could pass, and a schema with the
+same field name in both was refused as invalid. Each message is now compared with its own earlier version. **A message
+that is removed is no longer backward compatible, and one that is added is no longer forward compatible**, as in
+Confluent's registry; `BACKWARD` is the default. Also read now: comments, map fields, and fields of a `oneof` in a
+version that is compared. A field number used twice and a block that is not closed are refused.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
