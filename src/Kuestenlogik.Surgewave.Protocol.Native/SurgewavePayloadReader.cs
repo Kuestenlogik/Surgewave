@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Kuestenlogik.Surgewave.Protocol.Native.Serialization;
 
 namespace Kuestenlogik.Surgewave.Protocol.Native;
 
@@ -68,6 +69,16 @@ public ref struct SurgewavePayloadReader
     {
         var hasValue = ReadBoolean();
         return hasValue ? ReadString() : null;
+    }
+
+    /// <summary>
+    /// Read a message's header block (<see cref="NativeMessageHeaderCodec"/>); null if it has no headers.
+    /// </summary>
+    public Dictionary<string, byte[]>? ReadHeaders()
+    {
+        var headers = NativeMessageHeaderCodec.Decode(_buffer[_position..], out var length);
+        Skip(length);
+        return headers;
     }
 
     // The next count bytes, and the position behind them. One comparison covers a negative count and one past the end.

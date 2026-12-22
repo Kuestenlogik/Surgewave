@@ -122,7 +122,7 @@ public class SurgewaveConsumerBufferTests
     }
 
     [Fact]
-    public async Task RetentionGap_JumpsToLatest_WithoutServingStaleData()
+    public async Task RetentionGap_GoesOnWhereTheLogBegins_WithoutServingStaleData()
     {
         var fake = new FakeSurgewaveTransport();
         Seed(fake, "orders", 0, 10);
@@ -137,18 +137,15 @@ public class SurgewaveConsumerBufferTests
         fake.SetEarliestOffset("orders", 0, 20);
         Seed(fake, "orders", 0, 3, startIndex: 20); // offsets 20..22
 
-        // The fetch at offset 10 hits the gap → the facade jumps to latest (23)
-        // rather than serving anything stale. The jump consumes this call.
+        // The fetch at offset 10 hits the gap → the facade goes on at the first record there is (20)
+        // rather than serving anything stale, or leaving out what is there. The jump consumes this call.
         var gapResult = await consumer.ConsumeAsync(ConsumeTimeout);
         Assert.Null(gapResult);
-        Assert.Equal(23, consumer.Position("orders", 0));
+        Assert.Equal(20, consumer.Position("orders", 0));
 
-        // New data after the jump is consumed normally.
         fake.Append("orders", 0, key: null, Encoding.UTF8.GetBytes("fresh"));
-        var fresh = await consumer.ConsumeAsync(ConsumeTimeout);
-        Assert.NotNull(fresh);
-        Assert.Equal(23, fresh!.Offset);
-        Assert.Equal("fresh", fresh.Value);
+        for (var offset = 20; offset <= 23; offset++)
+            Assert.Equal(offset, (await consumer.ConsumeAsync(ConsumeTimeout))?.Offset);
     }
 
     [Theory]

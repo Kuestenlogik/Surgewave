@@ -233,8 +233,9 @@ echo, e.g. malformed header).
 | `0x0100` | Produce                       | Single record                          |
 | `0x0101` | ProduceBatch                  | Multiple records in one request        |
 | `0x0102` | ProduceAck                    | Response to Produce/ProduceBatch       |
-| `0x0200` | Fetch                         | Single pull                            |
-| `0x0201` | FetchResponse                 |                                        |
+| `0x0103` | ProduceTransactional          | Transactional id (string), producer id (int64) and epoch (int16), then the payload of Produce |
+| `0x0200` | Fetch                         | Single pull; an optional last byte `1` asks for committed records only |
+| `0x0201` | FetchResponse                 | Ends with the offset to fetch from next (int64) |
 | `0x0202` | Subscribe                     | Initiates push-streaming               |
 | `0x0203` | Unsubscribe                   |                                        |
 | `0x0204` | Nack                          | Negative ack (Share-Group DLQ flow)    |

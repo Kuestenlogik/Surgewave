@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Consumer;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
@@ -146,11 +147,20 @@ public sealed class SurgewaveMessagingOperations
     /// <summary>
     /// Send a batch of messages with per-message headers.
     /// </summary>
-    public async Task<long> SendBatchAsync(string topic, int partition, IReadOnlyList<(byte[]? Key, byte[] Value, IReadOnlyDictionary<string, byte[]>? Headers)> messages, CancellationToken cancellationToken = default)
+    public Task<long> SendBatchAsync(string topic, int partition, IReadOnlyList<(byte[]? Key, byte[] Value, IReadOnlyDictionary<string, byte[]>? Headers)> messages, CancellationToken cancellationToken = default)
+        => SendBatchAsync(topic, partition, messages, transaction: null, cancellationToken);
+
+    /// <summary>
+    /// Send a batch of messages, in a transaction if one is given (#44). The partition must have been added to it.
+    /// </summary>
+    internal async Task<long> SendBatchAsync(
+        string topic, int partition, IReadOnlyList<(byte[]? Key, byte[] Value, IReadOnlyDictionary<string, byte[]>? Headers)> messages,
+        (string TransactionalId, long ProducerId, short ProducerEpoch)? transaction, CancellationToken cancellationToken)
     {
         if (messages.Count == 0) return -1;
 
-        var totalSize = 256;
+        var opCode = transaction is null ? SurgewaveOpCode.Produce : SurgewaveOpCode.ProduceTransactional;
+        var totalSize = 256 + Encoding.UTF8.GetMaxByteCount(topic.Length + (transaction?.TransactionalId.Length ?? 0));
         foreach (var (key, value, headers) in messages)
             totalSize += 4 + (key?.Length ?? 0)
                        + 4 + value.Length
@@ -160,6 +170,12 @@ public sealed class SurgewaveMessagingOperations
         try
         {
             var writer = new SurgewavePayloadWriter(payloadBuffer);
+            if (transaction is { } txn)
+            {
+                writer.WriteString(txn.TransactionalId);
+                writer.WriteInt64(txn.ProducerId);
+                writer.WriteInt16(txn.ProducerEpoch);
+            }
             writer.WriteString(topic);
             writer.WriteInt32(partition);
             writer.WriteInt32(messages.Count);
@@ -181,12 +197,12 @@ public sealed class SurgewaveMessagingOperations
             }
 
             var (header, responsePayload) = await _client.SendRequestAsync(
-                SurgewaveOpCode.Produce,
+                opCode,
                 payloadBuffer.AsMemory(0, writer.Position),
                 cancellationToken);
 
             if (header.ErrorCode != SurgewaveErrorCode.None)
-                throw new ProtocolException(SurgewaveOpCode.Produce, header.ErrorCode);
+                throw new ProtocolException(opCode, header.ErrorCode);
 
             return BinaryPrimitives.ReadInt64BigEndian(responsePayload.Span);
         }
@@ -220,7 +236,24 @@ public sealed class SurgewaveMessagingOperations
     /// <param name="maxBytes">Maximum bytes to fetch</param>
     /// <param name="maxWaitMs">Maximum time to wait for new data (long-polling). Use 0 for no wait.</param>
     /// <param name="cancellationToken">Cancellation token</param>
-    public async Task<ReceiveResult> ReceiveAsync(string topic, int partition, long offset, int maxBytes = 1024 * 1024, int maxWaitMs = 5000, CancellationToken cancellationToken = default)
+    public Task<ReceiveResult> ReceiveAsync(string topic, int partition, long offset, int maxBytes = 1024 * 1024, int maxWaitMs = 5000, CancellationToken cancellationToken = default)
+        => ReceiveAsync(topic, partition, offset, maxBytes, maxWaitMs, IsolationLevel.ReadUncommitted, cancellationToken);
+
+    /// <summary>
+    /// Receive messages from a topic partition, with <see cref="IsolationLevel.ReadCommitted"/> only those written
+    /// outside of transactions or in committed ones. A transaction that is still running holds back what was written
+    /// after it began.
+    /// </summary>
+    /// <param name="topic">The topic name</param>
+    /// <param name="partition">The partition number</param>
+    /// <param name="offset">The starting offset</param>
+    /// <param name="maxBytes">Maximum bytes to fetch</param>
+    /// <param name="maxWaitMs">Maximum time to wait for new data (long-polling). Use 0 for no wait.</param>
+    /// <param name="isolationLevel">Which messages of transactions to receive</param>
+    /// <param name="cancellationToken">Cancellation token</param>
+    public async Task<ReceiveResult> ReceiveAsync(
+        string topic, int partition, long offset, int maxBytes, int maxWaitMs, IsolationLevel isolationLevel,
+        CancellationToken cancellationToken = default)
     {
         var payloadBuffer = ArrayPool<byte>.Shared.Rent(256);
         try
@@ -231,6 +264,8 @@ public sealed class SurgewaveMessagingOperations
             writer.WriteInt64(offset);
             writer.WriteInt32(maxBytes);
             writer.WriteInt32(maxWaitMs);  // Long-polling wait time
+            if (isolationLevel == IsolationLevel.ReadCommitted)
+                writer.WriteUInt8(1);
 
             // Borrowed response: a fetch payload is the largest thing this client reads, and
             // materializing it would cost one array per fetch. Every message is copied out while
@@ -275,7 +310,10 @@ public sealed class SurgewaveMessagingOperations
                 messages.Add(new ReceivedMessage(msgOffset, timestamp, msgKey, valueBytes, headers));
             }
 
-            return new ReceiveResult(highWatermark, messages);
+            return new ReceiveResult(highWatermark, messages)
+            {
+                NextOffset = reader.Remaining >= 8 ? reader.ReadInt64() : -1,
+            };
         }
         finally
         {

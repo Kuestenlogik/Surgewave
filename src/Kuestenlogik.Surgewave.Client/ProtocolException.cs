@@ -39,7 +39,7 @@ public class ProtocolException : SurgewaveClientException
 
     private static string GetOperationName(SurgewaveOpCode opCode) => opCode switch
     {
-        SurgewaveOpCode.Produce => "Send",
+        SurgewaveOpCode.Produce or SurgewaveOpCode.ProduceTransactional => "Send",
         SurgewaveOpCode.Fetch => "Receive",
         SurgewaveOpCode.ListOffsets => "ListOffsets",
         SurgewaveOpCode.CreateTopic => "CreateTopic",

@@ -1,4 +1,6 @@
 using Kuestenlogik.Surgewave.Broker.Abstractions.Routing;
+using Kuestenlogik.Surgewave.Broker.Native.Operations.Transactions;
+using Kuestenlogik.Surgewave.Coordination.Transactions;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
@@ -12,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace Kuestenlogik.Surgewave.Broker.Native.Handlers;
 
 /// <summary>
-/// Handler for native protocol data operations: Produce, ProduceBatch, Fetch, ListOffsets, CommitOffset, FetchOffset, Nack.
+/// Handler for native protocol data operations: Produce, ProduceBatch, ProduceTransactional, Fetch, ListOffsets, CommitOffset, FetchOffset, Nack.
 /// </summary>
 public sealed class NativeDataHandler : INativeRequestHandler
 {
@@ -21,6 +23,7 @@ public sealed class NativeDataHandler : INativeRequestHandler
     private readonly RecordBatchSerializer _recordBatchSerializer;
     private readonly NativeGroupCoordinator _groupCoordinator;
     private readonly DlqManager? _dlqManager;
+    private readonly TransactionCoordinator? _transactions;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<NativeDataHandler> _logger;
 
@@ -28,6 +31,7 @@ public sealed class NativeDataHandler : INativeRequestHandler
     [
         SurgewaveOpCode.Produce,
         SurgewaveOpCode.ProduceBatch,
+        SurgewaveOpCode.ProduceTransactional,
         SurgewaveOpCode.Fetch,
         SurgewaveOpCode.ListOffsets,
         SurgewaveOpCode.CommitOffset,
@@ -51,13 +55,15 @@ public sealed class NativeDataHandler : INativeRequestHandler
         NativeGroupCoordinator groupCoordinator,
         ILogger<NativeDataHandler> logger,
         TimeProvider? timeProvider = null,
-        DlqManager? dlqManager = null)
+        DlqManager? dlqManager = null,
+        TransactionCoordinator? transactions = null)
     {
         _config = config;
         _logManager = logManager;
         _recordBatchSerializer = recordBatchSerializer;
         _groupCoordinator = groupCoordinator;
         _dlqManager = dlqManager;
+        _transactions = transactions;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger;
     }
@@ -80,8 +86,9 @@ public sealed class NativeDataHandler : INativeRequestHandler
     {
         return context.Header.OpCode switch
         {
-            SurgewaveOpCode.Produce => HandleProduceAsync(context, payload, cancellationToken),
+            SurgewaveOpCode.Produce => HandleProduceAsync(context, payload, transaction: null, cancellationToken),
             SurgewaveOpCode.ProduceBatch => HandleProduceBatchAsync(context, payload, cancellationToken),
+            SurgewaveOpCode.ProduceTransactional => HandleProduceTransactionalAsync(context, payload, cancellationToken),
             SurgewaveOpCode.Fetch => HandleFetchAsync(context, payload, cancellationToken),
             SurgewaveOpCode.ListOffsets => HandleListOffsetsAsync(context, payload, cancellationToken),
             SurgewaveOpCode.CommitOffset => HandleCommitOffsetAsync(context, payload, cancellationToken),
@@ -91,7 +98,34 @@ public sealed class NativeDataHandler : INativeRequestHandler
         };
     }
 
-    private async Task HandleProduceAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
+    /// <summary>The transaction a produce belongs to (#44).</summary>
+    private sealed record ProducerTransaction(string TransactionalId, long ProducerId, short ProducerEpoch);
+
+    private Task HandleProduceTransactionalAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
+    {
+        var reader = new SurgewavePayloadReader(payload.Span);
+        var transactionalId = reader.ReadString();
+        var producerId = reader.ReadInt64();
+        var producerEpoch = reader.ReadInt16();
+
+        if (string.IsNullOrEmpty(transactionalId))
+        {
+            return context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                SurgewaveErrorCode.InvalidRequest, "Transactional id required", cancellationToken);
+        }
+
+        if (_transactions == null)
+        {
+            return context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                SurgewaveErrorCode.NotCoordinator, "Transaction coordinator not available", cancellationToken);
+        }
+
+        return HandleProduceAsync(
+            context, payload[reader.Position..], new ProducerTransaction(transactionalId, producerId, producerEpoch), cancellationToken);
+    }
+
+    private async Task HandleProduceAsync(
+        NativeRequestContext context, ReadOnlyMemory<byte> payload, ProducerTransaction? transaction, CancellationToken cancellationToken)
     {
         var span = payload.Span;
         var position = 0;
@@ -173,6 +207,21 @@ public sealed class NativeDataHandler : INativeRequestHandler
         }
         var log = _logManager.GetOrCreateLog(topicPartition);
 
+        // As for a Kafka producer's batch (KIP-890): its transaction must be running, and have the partition.
+        if (transaction != null)
+        {
+            var status = await _transactions!.VerifyTransactionalBatchAsync(
+                transaction.TransactionalId, transaction.ProducerId, transaction.ProducerEpoch, topicPartition,
+                TransactionVersion.Tv0, cancellationToken);
+            if (status != TxnErrorStatus.None)
+            {
+                await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                    TxnStatusMapper.ToSurgewave(status),
+                    $"Transaction {transaction.TransactionalId} does not take the records of {topicPartition}: {status}", cancellationToken);
+                return;
+            }
+        }
+
         // Re-obtain span after potential await (spans can't be held across await boundaries)
         span = payload.Span;
 
@@ -243,6 +292,16 @@ public sealed class NativeDataHandler : INativeRequestHandler
             var (recordBatch, recordBatchLength) = _recordBatchSerializer.SerializeMessagesPooled(messages);
             try
             {
+                if (transaction != null)
+                {
+                    TransactionalBatches.MarkTransactional(
+                        recordBatch.AsSpan(0, recordBatchLength), transaction.ProducerId, transaction.ProducerEpoch);
+
+                    // Before the append, with an offset the batch cannot be below: a read_committed fetch that comes
+                    // between the two would otherwise take the batch for one of a committed transaction.
+                    _transactions!.RecordTransactionalBatch(topicPartition, transaction.ProducerId, log.NextOffset);
+                }
+
                 // Trusted: the serializer just wrote this batch's CRC, so the append does not need
                 // a second pass over every byte (#85).
                 var actualBaseOffset = await _logManager.AppendBatchAsync(
@@ -493,6 +552,9 @@ public sealed class NativeDataHandler : INativeRequestHandler
         // Read optional maxWaitMs parameter for long-polling (default 5000ms if not provided)
         var maxWaitMs = reader.Remaining >= 4 ? reader.ReadInt32() : 5000;
 
+        // Optional too: whether records of transactions that are not committed are held back (#44).
+        var readCommitted = reader.Remaining >= 1 && reader.ReadUInt8() == 1;
+
         if (string.IsNullOrEmpty(topic))
         {
             await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
@@ -549,25 +611,69 @@ public sealed class NativeDataHandler : INativeRequestHandler
 
         var log = _logManager.GetOrCreateLog(topicPartition);
 
-        // The read borrows the storage lease instead of copying the payload into a fresh array
-        // (#78). The lease is released as soon as the re-framing below has copied everything into
-        // the pooled writer — deliberately NOT held across the socket write: with the File engine
-        // that lease can own a memory-mapped view, and a mapped view pins its segment file on
-        // Windows, where retention then cannot delete it (File.Delete fails with
-        // ERROR_USER_MAPPED_FILE). Holding it across a backpressured write to a slow consumer would
-        // stretch that window over the whole response.
-        BigEndianWriter writer;
-        using (var read = await FetchWithLongPollAsync(context, topicPartition, log, offset, maxBytes, maxWaitMs, cancellationToken))
+        // A read whose records are all kept from the consumer, transaction markers say, is gone on from: answered with
+        // nothing, the consumer would ask for the same offset again and never get past them.
+        var deadline = DateTime.UtcNow.AddMilliseconds(maxWaitMs);
+        var position = offset;
+        while (true)
         {
-            writer = ReframeFetchResponse(read, log.HighWatermark);
-        }
+            var remainingMs = Math.Max(0, (int)(deadline - DateTime.UtcNow).TotalMilliseconds);
 
-        using (writer)
-        {
-            await context.SendResponseAsync(context.Header.RequestId, SurgewaveOpCode.FetchResponse,
-                SurgewaveErrorCode.None, writer.AsMemory(), cancellationToken);
+            // The read borrows the storage lease instead of copying the payload into a fresh array
+            // (#78). The lease is released as soon as the re-framing below has copied everything into
+            // the pooled writer — deliberately NOT held across the socket write: with the File engine
+            // that lease can own a memory-mapped view, and a mapped view pins its segment file on
+            // Windows, where retention then cannot delete it (File.Delete fails with
+            // ERROR_USER_MAPPED_FILE). Holding it across a backpressured write to a slow consumer would
+            // stretch that window over the whole response.
+            BigEndianWriter writer;
+            FetchProgress progress;
+            using (var read = await FetchWithLongPollAsync(context, topicPartition, log, position, maxBytes, remainingMs, cancellationToken))
+            {
+                writer = ReframeFetchResponse(read, topicPartition, log.HighWatermark, position, readCommitted, out progress);
+            }
+
+            using (writer)
+            {
+                var goOn = progress.NextOffset > position
+                    || (progress.AwaitsOutcome && remainingMs > 0 && !context.WaitsOver.IsCancellationRequested);
+                if (progress.MessageCount > 0 || !goOn)
+                {
+                    await context.SendResponseAsync(context.Header.RequestId, SurgewaveOpCode.FetchResponse,
+                        SurgewaveErrorCode.None, writer.AsMemory(), cancellationToken);
+                    return;
+                }
+            }
+
+            if (progress.NextOffset == position)
+                await WaitForOutcomeAsync(context, log, remainingMs, cancellationToken);
+            position = progress.NextOffset;
         }
     }
+
+    /// <summary>
+    /// Waits for the transaction that holds a read_committed fetch back. Its marker is a record of this partition; the
+    /// wait is short because the outcome is noted only after the marker has been written.
+    /// </summary>
+    private static async Task WaitForOutcomeAsync(
+        NativeRequestContext context, IPartitionLog log, int remainingMs, CancellationToken cancellationToken)
+    {
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.WaitsOver);
+        try
+        {
+            await log.WaitForDataAsync(log.HighWatermark, TimeSpan.FromMilliseconds(Math.Min(remainingMs, 50)), waiting.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Answered with what there is.
+        }
+    }
+
+    /// <summary>
+    /// How far a fetch response got. The consumer goes on after the last batch read, whether or not its records were
+    /// for it. <c>AwaitsOutcome</c> says that a transaction still running holds back what comes next.
+    /// </summary>
+    private readonly record struct FetchProgress(int MessageCount, long NextOffset, bool AwaitsOutcome);
 
     /// <summary>
     /// Re-frames the borrowed batches into a pooled writer: the native wire writes fixed-width
@@ -578,7 +684,9 @@ public sealed class NativeDataHandler : INativeRequestHandler
     /// this returns, everything the response needs lives in the writer, and the caller may release
     /// the lease before touching the socket.</para>
     /// </summary>
-    private BigEndianWriter ReframeFetchResponse(in ContiguousBatchRead read, long highWatermark)
+    private BigEndianWriter ReframeFetchResponse(
+        in ContiguousBatchRead read, TopicPartition topicPartition, long highWatermark, long offset, bool readCommitted,
+        out FetchProgress progress)
     {
         var data = read.Data;
         var batchOffsets = read.BatchOffsets;
@@ -597,13 +705,17 @@ public sealed class NativeDataHandler : INativeRequestHandler
         }
 
         // Use pooled writer for zero-allocation fetch path (Dispose returns to pool)
-        var writer = BigEndianWriter.Rent(12 + data.Length + estimatedRecords * 24);
+        var writer = BigEndianWriter.Rent(20 + data.Length + estimatedRecords * 24);
         try
         {
             writer.Write(highWatermark);
             var countPosition = writer.Length;
             writer.Write(0); // Placeholder for message count
 
+            var transactions = readCommitted ? _transactions?.TransactionIndex : null;
+            var lastStableOffset = transactions?.GetLastStableOffset(topicPartition, highWatermark) ?? long.MaxValue;
+            var nextOffset = offset;
+            var awaitsOutcome = false;
             var totalMessageCount = 0;
             for (int i = 0; i < batchOffsets.Count; i++)
             {
@@ -613,7 +725,20 @@ public sealed class NativeDataHandler : INativeRequestHandler
 
                 try
                 {
-                    totalMessageCount += RecordBatchStreamer.StreamBatchRawToWriter(batchSpan, writer);
+                    var baseOffset = BinaryPrimitives.ReadInt64BigEndian(batchSpan);
+                    if (baseOffset >= lastStableOffset)
+                    {
+                        awaitsOutcome = true;
+                        break;
+                    }
+
+                    // A transaction's marker is no record of the topic, and the records of an aborted transaction are
+                    // none for a consumer that reads committed ones only.
+                    var hidden = CompressionCodec.IsControlBatch(batchSpan)
+                        || transactions?.IsBatchAborted(topicPartition, TransactionalBatches.TransactionalProducerOf(batchSpan), baseOffset) == true;
+                    if (!hidden)
+                        totalMessageCount += RecordBatchStreamer.StreamBatchRawToWriter(batchSpan, writer);
+                    nextOffset = Math.Max(nextOffset, RecordBatchStreamer.NextOffset(batchSpan));
                 }
                 catch (Exception ex)
                 {
@@ -626,6 +751,10 @@ public sealed class NativeDataHandler : INativeRequestHandler
             }
 
             writer.PatchInt32(countPosition, totalMessageCount);
+
+            // After the messages, where a client that does not know it does not look.
+            writer.Write(nextOffset);
+            progress = new FetchProgress(totalMessageCount, nextOffset, awaitsOutcome);
             return writer;
         }
         catch

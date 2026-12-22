@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Microsoft.Extensions.Logging;
 
@@ -185,12 +186,10 @@ public sealed class StreamSubscription : IAsyncDisposable
                 }
 
                 // Deserialize and stream to client
-                using var writer = BigEndianWriter.Rent(12 + data.Length + estimatedRecords * 24);
-                writer.Write(log.HighWatermark);
-                var countPos = writer.Length;
-                writer.Write(0); // message count placeholder
+                using var writer = BigEndianWriter.Rent(data.Length + estimatedRecords * 24);
 
                 var totalMessages = 0;
+                var nextOffset = currentOffset;
                 for (var i = 0; i < batchOffsets.Count; i++)
                 {
                     var batchStart = batchOffsets[i];
@@ -199,7 +198,10 @@ public sealed class StreamSubscription : IAsyncDisposable
 
                     try
                     {
-                        totalMessages += RecordBatchStreamer.StreamBatchRawToWriter(batchSpan, writer);
+                        // A transaction's marker is no record of the topic, and is passed like one.
+                        if (!CompressionCodec.IsControlBatch(batchSpan))
+                            totalMessages += RecordBatchStreamer.StreamBatchRawToWriter(batchSpan, writer);
+                        nextOffset = Math.Max(nextOffset, RecordBatchStreamer.NextOffset(batchSpan));
                     }
                     catch (Exception ex)
                     {
@@ -208,13 +210,15 @@ public sealed class StreamSubscription : IAsyncDisposable
                     }
                 }
 
-                writer.PatchInt32(countPos, totalMessages);
-
-                // Advance offset: last batch offset + messages in it
-                if (batchOffsets.Count > 0 && totalMessages > 0)
+                // After the last batch. Counting the messages sent is not enough: the first batch may begin before the
+                // offset asked for, and a compacted batch has fewer records than offsets.
+                Volatile.Write(ref _currentOffsets[partitionIndex], nextOffset);
+                if (totalMessages == 0)
                 {
-                    // Advance by the number of messages sent
-                    Interlocked.Add(ref _currentOffsets[partitionIndex], totalMessages);
+                    Interlocked.Add(ref _creditBytes, data.Length);
+                    if (nextOffset == currentOffset)
+                        await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken); // unreadable, and logged
+                    continue;
                 }
 
                 await sendDelegate(_subscriptionId, partition, log.HighWatermark, totalMessages, writer.AsMemory(), cancellationToken);

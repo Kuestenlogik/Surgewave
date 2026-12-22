@@ -139,6 +139,16 @@ An application now also commits its offsets every `CommitIntervalMs` and when it
 Close every instance of an earlier version before starting one of this version: the earlier ones know nothing of the
 group and read every partition.
 
+### Transactions over the native protocol (#44)
+
+`client.Transactions.BeginTransaction(id)` could begin and end a transaction, but no message could be written in it: the
+native protocol had no way to say that a message belongs to one. `SendAsync` and `SendBatchAsync` of the transaction now
+do. They use a new opcode, `ProduceTransactional`, which an older broker refuses instead of taking the message outside
+the transaction.
+
+`IsolationLevel.ReadCommitted` of the native consumer had no effect. It now leaves out the messages of aborted
+transactions, and waits for the outcome of running ones. `ReceiveResult.NextOffset` says where to go on.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -527,6 +537,20 @@ return a Kafka client in that case. It still falls back to Kafka where something
 `ConsumeAsync` of a client with `UseKafkaProtocol()` returned the first record of a fetch and dropped the others, so
 records that were fetched together were skipped. It now returns them one after the other, and commits only what it has
 returned. A short timeout is honoured as well; every partition was waited for half a second.
+
+### Native consumers got transaction markers, and lost the headers of compressed batches
+
+- The markers that end a transaction were delivered to native consumers as messages with a 4-byte key. They are skipped.
+- A compressed batch, from a Kafka producer say, was answered without the headers of its messages. The client then
+  misread everything after the first message.
+- `SurgewaveConsumer` jumped to the end of the partition when retention had deleted the offset it was at, and left out
+  the messages that were still there. It goes on at the first of them.
+
+### Push subscriptions deliver messages
+
+`SurgewaveStreamingConsumer` received nothing from a broker: each push carried its high watermark and message count
+twice, and the client did not read the headers. Both sides now agree, and pushed messages have their headers. Update the
+broker and the client together if you use subscriptions.
 
 ### <Grouped fix headline> (#issue, #issue)
 

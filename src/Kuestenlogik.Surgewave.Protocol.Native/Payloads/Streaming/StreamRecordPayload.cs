@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Protocol.Native.Serialization;
+
 namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Streaming;
 
 /// <summary>
@@ -16,6 +18,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Streaming;
 ///     key           bytes   (keyLength bytes, only if keyLength >= 0)
 ///     valueLength   int32
 ///     value         bytes   (valueLength bytes)
+///     headers       header block (NativeMessageHeaderCodec)
 /// </summary>
 public readonly record struct StreamRecordPayload
 {
@@ -59,9 +62,10 @@ public readonly record struct StreamRecordPayload
             byte[]? key = keyLength >= 0 ? reader.ReadRaw(keyLength).ToArray() : null;
 
             var valueLength = reader.ReadInt32();
-            var value = reader.ReadRaw(valueLength).ToArray();
+            var value = valueLength > 0 ? reader.ReadRaw(valueLength).ToArray() : [];
+            var headers = reader.ReadHeaders();
 
-            messages[i] = new StreamMessage(offset, timestamp, key, value);
+            messages[i] = new StreamMessage(offset, timestamp, key, value, headers);
         }
 
         return new StreamRecordPayload
@@ -97,6 +101,7 @@ public readonly record struct StreamRecordPayload
             }
             writer.WriteInt32(msg.Value.Length);
             writer.WriteRaw(msg.Value);
+            writer.WriteHeaders(msg.Headers);
         }
     }
 
@@ -124,6 +129,9 @@ public readonly record struct StreamRecordPayload
             }
             writer.WriteInt32(msg.Value.Length);
             writer.WriteBytes(msg.Value);
+            var headers = new byte[NativeMessageHeaderCodec.EncodedSize(msg.Headers)];
+            NativeMessageHeaderCodec.Encode(msg.Headers, headers);
+            writer.WriteBytes(headers);
         }
     }
 
@@ -144,7 +152,8 @@ public readonly record struct StreamRecordPayload
                 8 + // Offset
                 8 + // Timestamp
                 4 + (msg.Key?.Length ?? 0) + // Key length prefix + key bytes
-                4 + msg.Value.Length;         // Value length prefix + value bytes
+                4 + msg.Value.Length +        // Value length prefix + value bytes
+                NativeMessageHeaderCodec.EncodedSize(msg.Headers);
         }
 
         return size;
@@ -154,4 +163,5 @@ public readonly record struct StreamRecordPayload
 /// <summary>
 /// A single message within a streamed record batch.
 /// </summary>
-public readonly record struct StreamMessage(long Offset, long Timestamp, byte[]? Key, byte[] Value);
+public readonly record struct StreamMessage(
+    long Offset, long Timestamp, byte[]? Key, byte[] Value, IReadOnlyDictionary<string, byte[]>? Headers = null);

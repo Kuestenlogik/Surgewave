@@ -18,9 +18,11 @@ internal static class TxnStatusMapper
         return status switch
         {
             TxnErrorStatus.None => SurgewaveErrorCode.None,
-            TxnErrorStatus.InvalidProducerEpoch => SurgewaveErrorCode.InvalidProducerEpoch,
-            TxnErrorStatus.UnknownProducerId => SurgewaveErrorCode.UnknownProducerId,
-            TxnErrorStatus.InvalidTxnState => SurgewaveErrorCode.InvalidTxnState,
+            TxnErrorStatus.InvalidProducerEpoch or TxnErrorStatus.ProducerFenced => SurgewaveErrorCode.InvalidProducerEpoch,
+            TxnErrorStatus.UnknownProducerId or TxnErrorStatus.InvalidProducerIdMapping => SurgewaveErrorCode.UnknownProducerId,
+            TxnErrorStatus.InvalidTxnState or TxnErrorStatus.TransactionAbortable => SurgewaveErrorCode.InvalidTxnState,
+            TxnErrorStatus.ConcurrentTransactions => SurgewaveErrorCode.ConcurrentTransactions,
+            TxnErrorStatus.InvalidRequest => SurgewaveErrorCode.InvalidRequest,
             TxnErrorStatus.NotCoordinator => SurgewaveErrorCode.NotCoordinator,
             // The native protocol has no load-in-progress code; a coordinator still loading is not available yet.
             TxnErrorStatus.CoordinatorLoadInProgress or TxnErrorStatus.CoordinatorNotAvailable => SurgewaveErrorCode.CoordinatorNotAvailable,
