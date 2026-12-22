@@ -6,7 +6,13 @@ namespace Kuestenlogik.Surgewave.Client.Native;
 /// <summary>
 /// Message in a send batch.
 /// </summary>
-public record Message(byte[]? Key, byte[] Value, Dictionary<string, byte[]>? Headers = null);
+public record Message(byte[]? Key, byte[] Value, Dictionary<string, byte[]>? Headers = null)
+{
+    /// <summary>
+    /// The message's own timestamp in Unix milliseconds; without one, the broker's time when it takes the message.
+    /// </summary>
+    public long? Timestamp { get; init; }
+}
 
 /// <summary>
 /// Fluent builder for send operations.
@@ -89,7 +95,7 @@ public sealed class SendBuilder
         if (_value != null)
         {
             _batchMessages ??= new List<Message>();
-            _batchMessages.Add(new Message(_key, _value, _headers));
+            _batchMessages.Add(Current(_value));
         }
         _value = value;
         return this;
@@ -214,7 +220,9 @@ public sealed class SendBuilder
     {
         if (_value == null) throw new InvalidConfigurationException("Value", null, "Use WithValue() to set the message content");
         var partition = ResolvePartition();
-        return _client.Messaging.SendAsync(_topic, partition, _key, _value, _headers, cancellationToken);
+        return _timestamp is null
+            ? _client.Messaging.SendAsync(_topic, partition, _key, _value, _headers, cancellationToken)
+            : _client.Messaging.SendMessagesAsync(_topic, partition, [Current(_value)], cancellationToken);
     }
 
     /// <summary>
@@ -226,18 +234,17 @@ public sealed class SendBuilder
         if (_value != null)
         {
             _batchMessages ??= new List<Message>();
-            _batchMessages.Add(new Message(_key, _value, _headers));
+            _batchMessages.Add(Current(_value));
         }
 
         if (_batchMessages == null || _batchMessages.Count == 0)
             throw new InvalidConfigurationException("Messages", null, "Use WithValue() or And() to add messages");
 
         var partition = ResolvePartition();
-        var messages = _batchMessages
-            .Select(m => (m.Key, m.Value, (IReadOnlyDictionary<string, byte[]>?)m.Headers))
-            .ToList();
-        return _client.Messaging.SendBatchAsync(_topic, partition, messages, cancellationToken);
+        return _client.Messaging.SendMessagesAsync(_topic, partition, _batchMessages, cancellationToken);
     }
+
+    private Message Current(byte[] value) => new(_key, value, _headers) { Timestamp = _timestamp };
 
     /// <summary>
     /// Get the topic name.

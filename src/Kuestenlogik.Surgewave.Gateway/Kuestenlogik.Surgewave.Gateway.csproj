@@ -33,8 +33,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Api.Grpc\Kuestenlogik.Surgewave.Api.Grpc.csproj" />
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Api.Grpc.Mapping\Kuestenlogik.Surgewave.Api.Grpc.Mapping.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Client\Kuestenlogik.Surgewave.Client.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Core\Kuestenlogik.Surgewave.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kuestenlogik.Surgewave.Gateway.Tests" />
   </ItemGroup>
 
   <!-- Publish-specific settings for optimized/trimmed builds -->

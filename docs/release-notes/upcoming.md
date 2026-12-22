@@ -1374,6 +1374,26 @@ The page *Alerts* wrote its whole list of rules or channels when it was saved, a
 or changed since the page was opened. That is kept now. A list that could not be stored is reported instead of
 *Alert rules saved*. (#67)
 
+### The gateway passes on headers, timestamps and errors
+
+The gateway dropped the headers and the timestamp of every record, sent over gRPC, REST or WebSocket, and the headers of every record it
+read. It keeps them now. Errors of the brokers carried the number of another one, `UNKNOWN_MEMBER_ID` arriving as
+`INVALID_REPLICATION_FACTOR`, or were all `UNKNOWN`; they have the codes the broker's own gRPC API gives. A stream of
+`Consume` takes `-1` and `-2` for the end and the beginning, holds to `max_records`, and goes on behind the end of a transaction.
+When the topics of a cluster cannot be listed, the call fails instead of answering that there are none. (#145)
+
+### The native client sends the timestamp it is given
+
+`At(...)` on a message builder of the native client was taken and never sent, and the builder with types dropped the headers as well. Both
+arrive now, and `SendMessagesAsync` sends several messages with a timestamp each. A broker of an earlier version ignores
+the timestamps and writes its own time. (#145)
+
+### gRPC: a record without a partition, and a rebalance under way
+
+`GrpcProducer` sends partition `-1` where the caller names none, and the broker refused the record. The key decides now, and without one it is
+partition 0; the answer names the partition. A member of a group that has to join again is told
+`REBALANCE_IN_PROGRESS`, which was `UNKNOWN`. (#145)
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
@@ -1453,6 +1473,15 @@ broker's settings has their own names.
 The interface moved to a package that does not know the native client. `client.NativeClient` still works, as an extension
 property of `Kuestenlogik.Surgewave.Client`, and takes `using Kuestenlogik.Surgewave.Client.Native;`. Code that calls it has to be compiled again. An own
 implementation of `ISurgewaveClient` drops the property, or implements `INativeClientSource` if it has a native client. (#115)
+
+### Clients in dependency injection have a package without the broker
+
+`AddSurgewaveProducer`, `AddSurgewaveConsumer` and `AddSurgewaveProducerFactory` are in `Kuestenlogik.Surgewave.Client.Hosting`, which brings
+the client alone. They were in `Kuestenlogik.Surgewave.Hosting`, and with them an application that only sends and reads got the
+whole broker. The namespace stays `Kuestenlogik.Surgewave.Hosting`, and that package still leads to them, so nothing has to change;
+an application without a broker replaces the package reference. The two methods for the broker in the same host,
+`AddSurgewaveProducerForEmbeddedBroker` and `AddSurgewaveConsumerForEmbeddedBroker`, moved to the class `EmbeddedBrokerClientExtensions`:
+called as extension methods they compile as before, and an assembly compiled against the last version has to be compiled again. (#146)
 
 ### <Title of the breaking change> (#issue)
 

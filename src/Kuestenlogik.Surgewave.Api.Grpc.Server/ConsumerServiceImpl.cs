@@ -1,5 +1,6 @@
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Mapping;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Google.Protobuf;
@@ -119,19 +120,8 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
                     {
                         if (recordsSent >= maxRecords) break;
 
-                        var record = new Record
-                        {
-                            Key = ByteString.CopyFrom(message.Key.Span),
-                            Value = ByteString.CopyFrom(message.Value.Span),
-                            Timestamp = message.Timestamp,
-                            Offset = message.Offset
-                        };
-
-                        var headers = HeaderSerializer.Deserialize(message.Headers.Span);
-                        foreach (var (key, value) in headers)
-                        {
-                            record.Headers[key] = value;
-                        }
+                        var record = GrpcRecords.Create(
+                            message.Offset, message.Timestamp, message.Key.Span, message.Value.Span, message.Headers.Span);
 
                         response.Records.Add(record);
                         currentOffset = message.Offset + 1;
@@ -190,19 +180,8 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
                 var messages = _parseRecordBatch(batch);
                 foreach (var message in messages)
                 {
-                    var record = new Record
-                    {
-                        Key = ByteString.CopyFrom(message.Key.Span),
-                        Value = ByteString.CopyFrom(message.Value.Span),
-                        Timestamp = message.Timestamp,
-                        Offset = message.Offset
-                    };
-
-                    var headers = HeaderSerializer.Deserialize(message.Headers.Span);
-                    foreach (var (key, value) in headers)
-                    {
-                        record.Headers[key] = value;
-                    }
+                    var record = GrpcRecords.Create(
+                            message.Offset, message.Timestamp, message.Key.Span, message.Value.Span, message.Headers.Span);
 
                     result.Records.Add(record);
                 }
@@ -477,19 +456,8 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
                     {
                         if (recordsSent >= maxRecords) break;
 
-                        var record = new Record
-                        {
-                            Key = ByteString.CopyFrom(message.Key.Span),
-                            Value = ByteString.CopyFrom(message.Value.Span),
-                            Timestamp = message.Timestamp,
-                            Offset = message.Offset
-                        };
-
-                        var headers = HeaderSerializer.Deserialize(message.Headers.Span);
-                        foreach (var (key, value) in headers)
-                        {
-                            record.Headers[key] = value;
-                        }
+                        var record = GrpcRecords.Create(
+                            message.Offset, message.Timestamp, message.Key.Span, message.Value.Span, message.Headers.Span);
 
                         response.Records.Add(record);
                         currentOffset = message.Offset + 1;

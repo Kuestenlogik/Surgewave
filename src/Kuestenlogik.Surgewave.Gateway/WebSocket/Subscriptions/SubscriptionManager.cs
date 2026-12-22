@@ -210,7 +210,8 @@ public sealed class SubscriptionManager : IAsyncDisposable
                 msg.Offset,
                 msg.Timestamp,
                 msg.KeyString,
-                msg.ValueString);
+                msg.ValueString,
+                HeadersOf(msg));
 
             await _session.SendAsync(message);
         }
@@ -232,7 +233,8 @@ public sealed class SubscriptionManager : IAsyncDisposable
                 Offset = msg.Offset,
                 Timestamp = msg.Timestamp,
                 Key = msg.KeyString,
-                Value = msg.ValueString
+                Value = msg.ValueString,
+                Headers = HeadersOf(msg)
             });
 
             highWatermark = msg.Offset;
@@ -253,6 +255,11 @@ public sealed class SubscriptionManager : IAsyncDisposable
             await SendBatchAsync(subscription, batch, highWatermark);
         }
     }
+
+    private static Dictionary<string, string>? HeadersOf(ReceivedMessage message)
+        => message.Headers is { Count: > 0 } headers
+            ? headers.ToDictionary(h => h.Key, h => System.Text.Encoding.UTF8.GetString(h.Value))
+            : null;
 
     private async Task SendBatchAsync(Subscription subscription, List<MessageBatchRecord> records, long highWatermark)
     {

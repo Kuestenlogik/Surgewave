@@ -1,5 +1,7 @@
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Kuestenlogik.Surgewave.Api.Grpc.Mapping;
+using Kuestenlogik.Surgewave.Api.Grpc.Server;
 using Kuestenlogik.Surgewave.Protocol.Native;
 
 namespace Kuestenlogik.Surgewave.Gateway.Services;
@@ -33,10 +35,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
             {
                 ProducerId = result.ProducerId,
                 ProducerEpoch = result.ProducerEpoch,
-                Status = new ResponseStatus
-                {
-                    ErrorCode = (ErrorCode)result.ErrorCode
-                }
+                Status = ((SurgewaveErrorCode)result.ErrorCode).ToStatus()
             };
         }
         catch (Exception ex)
@@ -44,11 +43,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
             _logger.LogError(ex, "Failed to initialize producer ID for {TransactionalId}", request.TransactionalId);
             return new InitProducerIdResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -88,10 +83,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
                     {
                         Topic = topic,
                         Partition = partitionResult.Partition,
-                        Status = new ResponseStatus
-                        {
-                            ErrorCode = (ErrorCode)partitionResult.ErrorCode
-                        }
+                        Status = ((SurgewaveErrorCode)partitionResult.ErrorCode).ToStatus()
                     });
                 }
             }
@@ -110,11 +102,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
                 {
                     Topic = partition.Topic,
                     Partition = partition.Partition,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = ErrorCode.Unknown,
-                        ErrorMessage = ex.Message
-                    }
+                    Status = GatewayStatus.Of(ex)
                 });
             }
             return response;
@@ -172,10 +160,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
 
             return new EndTxnResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = (ErrorCode)errorCode
-                }
+                Status = ((SurgewaveErrorCode)errorCode).ToStatus()
             };
         }
         catch (Exception ex)
@@ -183,11 +168,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
             _logger.LogError(ex, "Failed to end transaction {TransactionalId}", request.TransactionalId);
             return new EndTxnResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -201,7 +182,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
 
             var response = new ListTransactionsResponse
             {
-                Status = new ResponseStatus { ErrorCode = ErrorCode.None }
+                Status = ResponseStatusFactory.Success
             };
 
             foreach (var txn in transactions)
@@ -230,11 +211,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
             _logger.LogError(ex, "Failed to list transactions");
             return new ListTransactionsResponse
             {
-                Status = new ResponseStatus
-                {
-                    ErrorCode = ErrorCode.Unknown,
-                    ErrorMessage = ex.Message
-                }
+                Status = GatewayStatus.Of(ex)
             };
         }
     }
@@ -258,10 +235,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
                     State = desc.State,
                     ProducerId = desc.ProducerId,
                     ProducerEpoch = desc.ProducerEpoch,
-                    Status = new ResponseStatus
-                    {
-                        ErrorCode = (ErrorCode)desc.ErrorCode
-                    }
+                    Status = ((SurgewaveErrorCode)desc.ErrorCode).ToStatus()
                 };
 
                 foreach (var (topic, partition) in desc.Partitions)

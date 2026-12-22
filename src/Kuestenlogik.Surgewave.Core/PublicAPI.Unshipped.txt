@@ -264,6 +264,7 @@ Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Deconstruct(out bool IsAppend
 Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Equals(Kuestenlogik.Surgewave.Core.Storage.TimestampRules other) -> bool
 Kuestenlogik.Surgewave.Core.Storage.TimestampRules.IsAppendTime.get -> bool
 Kuestenlogik.Surgewave.Core.Storage.TimestampRules.IsAppendTime.init -> void
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Takes(long timestamp, long now) -> bool
 Kuestenlogik.Surgewave.Core.Storage.TimestampRules.TimestampRules() -> void
 Kuestenlogik.Surgewave.Core.Storage.TimestampRules.TimestampRules(bool IsAppendTime, long BeforeMaxMs, long AfterMaxMs) -> void
 Kuestenlogik.Surgewave.Core.Storage.TopicExistsException

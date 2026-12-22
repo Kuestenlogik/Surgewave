@@ -8,10 +8,12 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Client\Kuestenlogik.Surgewave.Client.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Client.Hosting\Kuestenlogik.Surgewave.Client.Hosting.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Client\Kuestenlogik.Surgewave.Schema.Registry.Client.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Serdes.Avro\Kuestenlogik.Surgewave.Schema.Registry.Serdes.Avro.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Schema.Registry.Serdes.Protobuf\Kuestenlogik.Surgewave.Schema.Registry.Serdes.Protobuf.csproj" />
