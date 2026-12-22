@@ -122,8 +122,10 @@ The `benchmark-regression.yml` GitHub Actions workflow runs automatically on pul
 1. Builds the benchmark project in Release mode
 2. Runs benchmarks with `--job short` for CI-friendly execution time
 3. Compares results against the committed baseline
-4. Uploads the regression report as a build artifact
-5. Fails the check if regressions exceed thresholds (via `--fail-on-regression`)
+4. Measures a benchmark class that regressed once more on the same runner, built from the pull request's base commit,
+   and compares with that: the baseline comes from one processor, and the hosted runners have several
+5. Fails the check if a class is slower than the baseline and slower than its base commit by more than the thresholds
+6. Uploads the regression reports as a build artifact
 
 ```yaml
 # .github/workflows/benchmark-regression.yml
@@ -135,7 +137,7 @@ on:
       - 'benchmarks/**'
 ```
 
-The workflow uses the `--fail-on-regression` flag, so the PR check fails if any benchmark regresses beyond the configured thresholds.
+A change that is meant to cost time or memory comes with an updated baseline; the check then has nothing to measure again.
 
 ## Regression Severity
 
