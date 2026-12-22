@@ -8,6 +8,7 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service ConsumerGroupService {
+  // Joins a consumer group as a member, the first step of a rebalance.
   rpc JoinGroup(JoinGroupRequest) returns (JoinGroupResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/consumer-groups/{group_id}/join"
@@ -18,6 +19,7 @@ service ConsumerGroupService {
       }
     };
   }
+  // Hands in or fetches the assignment of the partitions, the second step of a rebalance.
   rpc SyncGroup(SyncGroupRequest) returns (SyncGroupResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/consumer-groups/{group_id}/sync"
@@ -28,6 +30,7 @@ service ConsumerGroupService {
       }
     };
   }
+  // Leaves a consumer group, whose partitions go to the other members.
   rpc LeaveGroup(LeaveGroupRequest) returns (LeaveGroupResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/consumer-groups/{group_id}/leave"
@@ -38,6 +41,7 @@ service ConsumerGroupService {
       }
     };
   }
+  // Tells the coordinator that a member of a consumer group is alive.
   rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/consumer-groups/{group_id}/heartbeat"
@@ -48,6 +52,7 @@ service ConsumerGroupService {
       }
     };
   }
+  // The consumer groups with their state: all, or those in the states named.
   rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/consumer-groups"
@@ -56,6 +61,7 @@ service ConsumerGroupService {
       }
     };
   }
+  // Consumer groups with their state, members and what is assigned to them.
   rpc DescribeGroup(DescribeGroupRequest) returns (DescribeGroupResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/consumer-groups/{group_id}"
@@ -64,6 +70,7 @@ service ConsumerGroupService {
       }
     };
   }
+  // Deletes consumer groups with their committed offsets; a group with members is refused.
   rpc DeleteGroup(DeleteGroupRequest) returns (DeleteGroupResponse) {
     option (google.api.http) = {
       delete: "/v3/clusters/{cluster_id}/consumer-groups/{group_id}"
@@ -72,6 +79,7 @@ service ConsumerGroupService {
       }
     };
   }
+  // The broker that coordinates a consumer group or a transactional id.
   rpc FindCoordinator(FindCoordinatorRequest) returns (FindCoordinatorResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/coordinators/{key}"

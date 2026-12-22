@@ -37,6 +37,7 @@ their own. For the same reason a project under Apache-2.0 must not reference one
 | `src/Kuestenlogik.Surgewave.Api.Grpc.Client/Kuestenlogik.Surgewave.Api.Grpc.Client.csproj` | client | Apache-2.0 | Runs in the applications that produce and consume |
 | `src/Kuestenlogik.Surgewave.Api.Grpc.Server/Kuestenlogik.Surgewave.Api.Grpc.Server.csproj` | product | Apache-2.0 | An API of the running broker |
 | `src/Kuestenlogik.Surgewave.Api.Grpc/Kuestenlogik.Surgewave.Api.Grpc.csproj` | contract | Apache-2.0 | The proto definitions |
+| `src/Kuestenlogik.Surgewave.Api.Mcp/Kuestenlogik.Surgewave.Api.Mcp.csproj` | product | Apache-2.0 | An API of the running broker |
 | `src/Kuestenlogik.Surgewave.Broker.Abstractions/Kuestenlogik.Surgewave.Broker.Abstractions.csproj` | contract | Apache-2.0 | What plugins implement and are given |
 | `src/Kuestenlogik.Surgewave.Broker.App/Kuestenlogik.Surgewave.Broker.App.csproj` | product | Apache-2.0 | The broker as a process |
 | `src/Kuestenlogik.Surgewave.Broker/Kuestenlogik.Surgewave.Broker.csproj` | product | Apache-2.0 | The broker |

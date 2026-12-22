@@ -8,17 +8,20 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service SecurityService {
+  // The access rules (ACLs) that match a filter, or all of them.
   rpc DescribeAcls(DescribeAclsRequest) returns (DescribeAclsResponse) {
     option (google.api.http) = {
       get: "/v3/acls"
     };
   }
+  // Creates access rules (ACLs).
   rpc CreateAcls(CreateAclsRequest) returns (CreateAclsResponse) {
     option (google.api.http) = {
       post: "/v3/acls"
       body: "*"
     };
   }
+  // Deletes the access rules (ACLs) that match the filters.
   rpc DeleteAcls(DeleteAclsRequest) returns (DeleteAclsResponse) {
     option (google.api.http) = {
       post: "/v3/acls/delete"

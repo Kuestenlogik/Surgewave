@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Api.Mcp;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -112,11 +113,16 @@ public static class BrokerRestApiAuthExtensions
             var endpointIsGrpc = context.GetEndpoint()?.Metadata
                 .Any(m => m.GetType().Name == "GrpcMethodMetadata") == true;
             var isGrpc = contentTypeGrpc && endpointIsGrpc;
+            var isMcp = context.GetEndpoint()?.Metadata.GetMetadata<McpEndpoint>() is not null;
+
+            // The call of an MCP tool comes through here twice (#355): as the request to the MCP server, which takes a
+            // caller, and as the gRPC call of the tool, which takes the rights of that call's REST form.
+            var mcpCall = context.Features.Get<McpCall>();
 
             var decision = policy.Evaluate(
                 context.Request.Path.Value ?? "/",
-                context.Request.Method,
-                isGrpc,
+                mcpCall?.Verb ?? context.Request.Method,
+                (isGrpc || isMcp) && mcpCall is null,
                 context.User.Identity?.IsAuthenticated == true,
                 context.User.IsInRole(config.RequiredRole));
 

@@ -8,6 +8,7 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service ProducerService {
+  // Writes one record to a partition of a topic.
   rpc Produce(ProduceRequest) returns (ProduceResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/topics/{topic}/records"
@@ -18,7 +19,9 @@ service ProducerService {
       }
     };
   }
+  // Writes the records sent and answers once with the outcome of each.
   rpc ProduceBatch(stream ProduceRequest) returns (ProduceBatchResponse);
+  // Writes records as they are sent and answers each with its offset.
   rpc ProduceStream(stream ProduceRequest) returns (stream ProduceResponse);
 }
 

@@ -129,6 +129,8 @@
       href: ai/ollama.md
     - name: Qdrant
       href: ai/qdrant.md
+    - name: MCP Server
+      href: ai/mcp-server.md
     - name: Guardrails
       href: ai/guardrails.md
     - name: Agent Memory

@@ -136,6 +136,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Broker\Kuestenlogik.Surgewave.Broker.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Api.Grpc.Server\Kuestenlogik.Surgewave.Api.Grpc.Server.csproj" />
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Api.Mcp\Kuestenlogik.Surgewave.Api.Mcp.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Cdc.Hosting\Kuestenlogik.Surgewave.Cdc.Hosting.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Connect.Hosting\Kuestenlogik.Surgewave.Connect.Hosting.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Plugins.Packaging.Hosting\Kuestenlogik.Surgewave.Plugins.Packaging.Hosting.csproj" />

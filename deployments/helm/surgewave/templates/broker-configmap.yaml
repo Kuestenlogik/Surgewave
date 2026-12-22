@@ -84,6 +84,7 @@ data:
   Surgewave__Mqtt__Port: {{ .Values.broker.ports.mqtt | quote }}
   {{- end }}
   Surgewave__GraphQL__Enabled: {{ .Values.features.graphql.enabled | quote }}
+  Surgewave__Mcp__Enabled: {{ .Values.features.mcp.enabled | quote }}
   Surgewave__DataMesh__Enabled: {{ .Values.features.dataMesh.enabled | quote }}
   Surgewave__Privacy__Enabled: {{ .Values.features.privacy.enabled | quote }}
   Surgewave__MultiTenancy__Enabled: {{ .Values.features.multiTenancy.enabled | quote }}

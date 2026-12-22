@@ -8,6 +8,7 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service ConnectService {
+  // The names of the connectors.
   rpc ListConnectors(ListConnectorsRequest) returns (ListConnectorsResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/connectors"
@@ -16,6 +17,7 @@ service ConnectService {
       }
     };
   }
+  // A connector with its configuration and tasks.
   rpc GetConnector(GetConnectorRequest) returns (GetConnectorResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/connectors/{name}"
@@ -24,6 +26,7 @@ service ConnectService {
       }
     };
   }
+  // Creates a connector from its name and configuration, and starts it.
   rpc CreateConnector(CreateConnectorRequest) returns (CreateConnectorResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/connectors"
@@ -34,6 +37,7 @@ service ConnectService {
       }
     };
   }
+  // Stops a connector and deletes it with its configuration.
   rpc DeleteConnector(DeleteConnectorRequest) returns (DeleteConnectorResponse) {
     option (google.api.http) = {
       delete: "/v3/clusters/{cluster_id}/connectors/{name}"
@@ -42,6 +46,7 @@ service ConnectService {
       }
     };
   }
+  // The configuration of a connector.
   rpc GetConnectorConfig(GetConnectorConfigRequest) returns (GetConnectorConfigResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/connectors/{name}/config"
@@ -50,6 +55,7 @@ service ConnectService {
       }
     };
   }
+  // Replaces the configuration of a connector, which restarts with it.
   rpc UpdateConnectorConfig(UpdateConnectorConfigRequest) returns (UpdateConnectorConfigResponse) {
     option (google.api.http) = {
       put: "/v3/clusters/{cluster_id}/connectors/{name}/config"
@@ -60,6 +66,7 @@ service ConnectService {
       }
     };
   }
+  // The state of a connector and of each of its tasks, with the error of one that failed.
   rpc GetConnectorStatus(GetConnectorStatusRequest) returns (GetConnectorStatusResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/connectors/{name}/status"
@@ -68,6 +75,7 @@ service ConnectService {
       }
     };
   }
+  // Restarts a connector, on request with its tasks or only what failed.
   rpc RestartConnector(RestartConnectorRequest) returns (RestartConnectorResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/connectors/{name}/restart"
@@ -78,6 +86,7 @@ service ConnectService {
       }
     };
   }
+  // Pauses a connector and its tasks; they stay paused until they are resumed.
   rpc PauseConnector(PauseConnectorRequest) returns (PauseConnectorResponse) {
     option (google.api.http) = {
       put: "/v3/clusters/{cluster_id}/connectors/{name}/pause"
@@ -86,6 +95,7 @@ service ConnectService {
       }
     };
   }
+  // Resumes a paused connector and its tasks.
   rpc ResumeConnector(ResumeConnectorRequest) returns (ResumeConnectorResponse) {
     option (google.api.http) = {
       put: "/v3/clusters/{cluster_id}/connectors/{name}/resume"
@@ -94,6 +104,7 @@ service ConnectService {
       }
     };
   }
+  // The tasks of a connector, each with its configuration.
   rpc GetConnectorTasks(GetConnectorTasksRequest) returns (GetConnectorTasksResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/connectors/{name}/tasks"
@@ -102,6 +113,7 @@ service ConnectService {
       }
     };
   }
+  // Restarts one task of a connector.
   rpc RestartConnectorTask(RestartConnectorTaskRequest) returns (RestartConnectorTaskResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/connectors/{connector}/tasks/{task_id}/restart"
@@ -110,6 +122,7 @@ service ConnectService {
       }
     };
   }
+  // The connector types that are installed and can be created.
   rpc ListConnectorPlugins(ListConnectorPluginsRequest) returns (ListConnectorPluginsResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/connector-plugins"
