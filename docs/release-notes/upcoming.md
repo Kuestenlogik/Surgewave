@@ -1070,6 +1070,23 @@ who is in sync with nobody for `BrokerSessionTimeoutMs`, where the brokers it sh
 with others, gets no new leaderships and replicas while there is another broker for them. It keeps what it has. A
 restarted broker that takes longer than that to catch up is passed over until its first replica is in sync.
 
+### The installed broker reads its configuration (#279)
+
+The `.deb`, `.rpm` and MSI packages installed a configuration file that the broker did not read, or one without its REST
+endpoint: health and REST were on `http://localhost:5000`. Now the documented file is the one in use,
+`/etc/surgewave/appsettings.json` on Linux and `C:\Program Files\Surgewave\broker\appsettings.json` on Windows, and an upgrade
+keeps your changes to it.
+
+- **The packages listen on the machine itself only.** Set `BindAddress`, `Host` and the `Kestrel` URLs to open the broker
+  to others; [Running as a Service](https://github.com/Kuestenlogik/Surgewave/blob/main/docs/setup/standalone.md#running-as-a-service)
+  names them.
+- The Windows service answers the service control manager. Before, Windows ended it as not started.
+- The systemd units give broker and Control UI a `/tmp` of their own; with a read-only one the broker stopped at its start.
+- The packages name OpenSSL and ICU as dependencies.
+- A broker with the default listener starts on a host without IPv6.
+- The Control UI has `/health/live` and `/health/ready`, which the Helm chart's probes now ask.
+- CI installs all three packages and checks the running broker.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

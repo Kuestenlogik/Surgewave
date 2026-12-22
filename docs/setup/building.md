@@ -142,38 +142,12 @@ Output: `artifacts/pub/<Service>/<Runtime>/`
 ./artifacts/pub/Gateway/linux-x64/surgewave-gateway
 ```
 
-**Run as a systemd service (Linux):**
+**Run as a service:**
 
-```ini
-# /etc/systemd/system/surgewave-broker.service
-[Unit]
-Description=Surgewave Broker
-After=network.target
-
-[Service]
-Type=simple
-WorkingDirectory=/opt/surgewave/broker
-ExecStart=/opt/surgewave/broker/surgewave-broker
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl enable --now surgewave-broker
-sudo systemctl status surgewave-broker
-```
-
-**Run as a Windows Service:**
-
-```powershell
-sc.exe create SurgewaveBroker `
-    binPath= "C:\surgewave\broker\surgewave-broker.exe" `
-    start= auto
-sc.exe start SurgewaveBroker
-```
+The packages of a release (`.deb`, `.rpm`, `.msi`) register the broker as a service and are built with
+`deployments/installer/linux/build-packages.sh` and `deployments/installer/build-installer.ps1`; see
+[Running as a Service](standalone.md#running-as-a-service) for what they install, and for a unit and a Windows service of
+your own.
 
 ---
 

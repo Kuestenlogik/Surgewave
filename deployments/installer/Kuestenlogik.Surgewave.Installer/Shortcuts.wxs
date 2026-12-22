@@ -9,7 +9,7 @@
         Name="Surgewave Broker (Console)"
         Description="Start Surgewave Broker in console mode"
         Target="[BrokerDir]surgewave-broker.exe"
-        WorkingDirectory="INSTALLFOLDER"
+        WorkingDirectory="BrokerDir"
         Icon="SurgewaveIcon" />
 
       <RegistryValue
@@ -30,7 +30,7 @@
         Description="Open Surgewave Control web dashboard"
         Target="[ControlDir]surgewave-control.exe"
         Arguments="--urls http://localhost:5050"
-        WorkingDirectory="INSTALLFOLDER"
+        WorkingDirectory="ControlDir"
         Icon="SurgewaveIcon" />
 
       <Shortcut
