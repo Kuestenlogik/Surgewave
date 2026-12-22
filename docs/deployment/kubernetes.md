@@ -129,7 +129,7 @@ readinessProbe:
 |-------|----------|---------|
 | startup | `/health/live` | The HTTP endpoint is bound. Holds the other two back until then. |
 | liveness | `/health/live` | The process answers. Never fails for want of a quorum, so a broker that waits for its peers is not restarted. |
-| readiness | `/health/ready` | The broker has caught up with the metadata log, is registered with the controller and unfenced. A broker without a quorum is taken out of the client service. |
+| readiness | `/health/ready` | The broker has caught up with the metadata log, is registered with the controller and unfenced. A broker that is fenced, or has not heard from the metadata leader for `BrokerSessionTimeoutMs`, is taken out of the client service until it has. |
 
 A broker binds the HTTP endpoint a few seconds after its process starts, whether or not another
 broker runs: it does not wait for a peer first. The startup probe's `periodSeconds × failureThreshold`

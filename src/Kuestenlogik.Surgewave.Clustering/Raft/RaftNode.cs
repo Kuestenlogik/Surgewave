@@ -71,6 +71,11 @@ public sealed partial class RaftNode : IAsyncDisposable
     // Timing
     private DateTimeOffset _lastHeartbeat = DateTimeOffset.UtcNow;
 
+    // Under _lock. The Stopwatch timestamp of the last AppendEntries of a leader this node follows, or of the end of its
+    // own office: how old what it knows of the metadata log may be (#263). _lastHeartbeat is no answer to that; a
+    // vote and a campaign set it too.
+    private long _leaderContact = Stopwatch.GetTimestamp();
+
     // The election timer: when it was last restarted (a Stopwatch timestamp) and the timeout drawn for it then, both
     // under _lock. Restarted by a leader's AppendEntries, by a vote granted and by each campaign this node starts,
     // with a newly drawn timeout every time: the draw is what keeps two voters from campaigning in step.
@@ -186,6 +191,22 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// <see cref="WaitForCaughtUpAsync"/>.
     /// </summary>
     public bool IsCaughtUp => _caughtUp.Task.IsCompletedSuccessfully;
+
+    /// <summary>
+    /// How long ago this node last heard from the leader of the metadata log; nothing for the leader itself, which
+    /// steps down when it no longer reaches a majority. What a node knows of the log is at most this old, give or
+    /// take what the leader has still to send.
+    /// </summary>
+    public TimeSpan SinceLeaderContact
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _state == RaftState.Leader ? TimeSpan.Zero : Stopwatch.GetElapsedTime(_leaderContact);
+            }
+        }
+    }
 
     /// <summary>
     /// Whether this node is its whole quorum and expects no peer: it elects itself and applies its own log without
@@ -678,6 +699,7 @@ public sealed partial class RaftNode : IAsyncDisposable
 
             // Reset election timeout (we heard from the leader)
             _lastHeartbeat = DateTimeOffset.UtcNow;
+            _leaderContact = Stopwatch.GetTimestamp();
             RestartElectionTimer();
 
             stateChanged = false;
@@ -1574,6 +1596,9 @@ public sealed partial class RaftNode : IAsyncDisposable
 
     private void BecomeFollower(int term)
     {
+        if (_state == RaftState.Leader)
+            _leaderContact = Stopwatch.GetTimestamp();
+
         _state = RaftState.Follower;
 
         // The vote is per term: only a newer term frees it (#213). A candidate that hears from the leader of its own
