@@ -173,6 +173,7 @@ public static class MessageBrowserRestApi
             PayloadProduceStatus.UnknownPartition => (StatusCodes.Status404NotFound, "Partition not found"),
             PayloadProduceStatus.InvalidRecord => (StatusCodes.Status400BadRequest, "Invalid record"),
             PayloadProduceStatus.TooLarge => (StatusCodes.Status413PayloadTooLarge, "Message too large"),
+            PayloadProduceStatus.ReadOnlyTopic => (StatusCodes.Status409Conflict, "Mirror topic is read-only"),
             // The leader may be back, or another one elected, by the next request.
             _ => (StatusCodes.Status503ServiceUnavailable, "Partition leader not available"),
         };

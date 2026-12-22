@@ -18,12 +18,11 @@ public class PauseLinkCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var linkId = parseResult.GetValue(_linkIdOption)!;
 
         try
         {
-            using var http = BrokerAdminHttp.Create(host);
+            using var http = LinkApi.Open(parseResult, TimeSpan.FromSeconds(30));
             var response = await http.PostAsync($"/api/cluster-links/{Uri.EscapeDataString(linkId)}/pause", null, ct);
 
             if (!response.IsSuccessStatusCode)

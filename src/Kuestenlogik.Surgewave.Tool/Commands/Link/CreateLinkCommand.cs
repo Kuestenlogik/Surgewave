@@ -16,6 +16,13 @@ public class CreateLinkCommand : CommandBase
     private readonly Option<bool> _syncOffsetsOption = new("--sync-offsets") { Description = "Sync consumer group offsets", DefaultValueFactory = _ => true };
     private readonly Option<bool> _syncConfigsOption = new("--sync-configs") { Description = "Sync topic configurations", DefaultValueFactory = _ => true };
 
+    private readonly Option<bool> _syncAclsOption = new("--sync-acls") { Description = "Sync the remote cluster's ACLs into this one" };
+    private readonly Option<string[]> _excludesOption = new("--exclude") { Description = "Topic not to replicate (repeatable)", AllowMultipleArgumentsPerToken = true };
+    private readonly Option<string?> _prefixOption = new("--topic-prefix") { Description = "Prefix of the mirror topics' names, for clusters that mirror each other" };
+    private readonly Option<string?> _groupFilterOption = new("--group-filter") { Description = "Regex filter for the consumer groups whose offsets are synced (default: all)" };
+    private readonly Option<string?> _securityProtocolOption = new("--security-protocol") { Description = "PLAINTEXT or SSL. A link that signs in is configured at the brokers (Surgewave:ClusterLinks)" };
+    private readonly Option<string?> _caOption = new("--ssl-ca-location") { Description = "PEM file, at the brokers, of the CA that signed the remote brokers' certificates" };
+
     public CreateLinkCommand() : base("create", "Create a new cluster link")
     {
         Options.Add(_linkIdOption);
@@ -23,12 +30,17 @@ public class CreateLinkCommand : CommandBase
         Options.Add(_topicFilterOption);
         Options.Add(_syncOffsetsOption);
         Options.Add(_syncConfigsOption);
+        Options.Add(_syncAclsOption);
+        Options.Add(_excludesOption);
+        Options.Add(_prefixOption);
+        Options.Add(_groupFilterOption);
+        Options.Add(_securityProtocolOption);
+        Options.Add(_caOption);
         this.SetAction(ExecuteAsync);
     }
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var linkId = parseResult.GetValue(_linkIdOption)!;
         var remote = parseResult.GetValue(_remoteOption)!;
         var topicFilter = parseResult.GetValue(_topicFilterOption);
@@ -40,7 +52,7 @@ public class CreateLinkCommand : CommandBase
 
         try
         {
-            using var http = BrokerAdminHttp.Create(host);
+            using var http = LinkApi.Open(parseResult, TimeSpan.FromSeconds(30));
 
             var request = new
             {
@@ -48,7 +60,13 @@ public class CreateLinkCommand : CommandBase
                 remoteBootstrapServers = remote,
                 topicFilter,
                 syncConsumerOffsets = syncOffsets,
-                syncTopicConfigs = syncConfigs
+                syncTopicConfigs = syncConfigs,
+                syncAcls = parseResult.GetValue(_syncAclsOption),
+                topicExcludes = parseResult.GetValue(_excludesOption) ?? [],
+                topicPrefix = parseResult.GetValue(_prefixOption),
+                consumerGroupFilter = parseResult.GetValue(_groupFilterOption),
+                securityProtocol = parseResult.GetValue(_securityProtocolOption),
+                sslCaLocation = parseResult.GetValue(_caOption),
             };
 
             var response = await http.PostAsJsonAsync("/api/cluster-links", request, ct);

@@ -1,97 +1,123 @@
+using Kuestenlogik.Surgewave.Coordination.Consumer;
+using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Core.Util;
 using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Clustering.GeoReplication;
 
 /// <summary>
-/// Periodically synchronizes consumer group offsets from the remote cluster.
-/// Ensures that on promote/failover, consumers can resume from the correct position.
+/// Commits the offsets of the remote cluster's consumer groups here, for the topics a link mirrors, so a group that is
+/// moved to this cluster goes on where it was. A record has the same offset in both, so there is nothing to translate.
 /// </summary>
-public sealed partial class ConsumerOffsetSyncService : IAsyncDisposable
+public sealed partial class ConsumerOffsetSyncService(
+    ClusterLink link, LogManager logManager, MirrorTopicManager mirrors, ClusterLinkBroker broker, ILogger logger)
 {
-    private readonly ClusterLink _link;
-    private readonly LogManager _logManager;
-    private readonly MirrorTopicManager _mirrorTopicManager;
-    private readonly ILogger _logger;
-    private readonly int _syncIntervalMs;
+    private readonly ILogger _logger = logger;
 
-    private CancellationTokenSource? _cts;
-    private Task? _syncTask;
+    // What was committed here last. A group whose offset is another one now has been here itself.
+    private readonly Dictionary<(string Group, TopicPartition Partition), long> _committed = [];
 
-    public ConsumerOffsetSyncService(
-        ClusterLink link,
-        LogManager logManager,
-        MirrorTopicManager mirrorTopicManager,
-        ILogger logger,
-        int syncIntervalMs = 10_000)
+    /// <summary>
+    /// Takes over the offsets of the groups that this broker coordinates. The number of offsets committed.
+    /// </summary>
+    public async Task<int> SyncAsync(CancellationToken cancellationToken)
     {
-        _link = link;
-        _logManager = logManager;
-        _mirrorTopicManager = mirrorTopicManager;
-        _logger = logger;
-        _syncIntervalMs = syncIntervalMs;
-    }
+        if (broker.Groups is not { } groups)
+            return 0;
+        var topics = mirrors.GetMirrorTopicsForLink(link.LinkId);
+        if (topics.Count == 0)
+            return 0;
 
-    public Task StartAsync(CancellationToken ct)
-    {
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        _syncTask = Task.Run(() => SyncLoopAsync(_cts.Token), _cts.Token);
-        return Task.CompletedTask;
-    }
+        var filter = TopicFilterPattern.Compile(link.Config.ConsumerGroupFilter);
+        var mine = (await link.Remote.GroupsAsync(cancellationToken).ConfigureAwait(false))
+            .Where(g => broker.Coordinates(g) && TopicFilterPattern.Matches(filter, g)).ToList();
+        if (mine.Count == 0)
+            return 0;
 
-    private async Task SyncLoopAsync(CancellationToken ct)
-    {
-        while (!ct.IsCancellationRequested)
+        var mirrorsOf = topics.ToLookup(t => t.SourceTopic, StringComparer.Ordinal);
+        var known = topics.Select(t => logManager.KnownTopic(t.Topic)).OfType<TopicMetadata>().ToList();
+        var ends = await broker.EndsAsync(logManager, known, cancellationToken).ConfigureAwait(false);
+        var committed = 0;
+        foreach (var group in mine)
         {
-            try
+            var theirs = await link.Remote.GroupOffsetsAsync(group, cancellationToken).ConfigureAwait(false);
+            var wanted = new Dictionary<TopicPartition, long>();
+            foreach (var ((source, partition), offset) in theirs)
             {
-                await Task.Delay(_syncIntervalMs, ct);
-
-                if (_link.State != ClusterLinkState.Active)
-                    continue;
-
-                // Get mirror topics for this link
-                var mirrorTopics = _mirrorTopicManager.GetMirrorTopicsForLink(_link.LinkId);
-                if (mirrorTopics.Count == 0)
-                    continue;
-
-                // In a full implementation, this would:
-                // 1. Fetch consumer group offsets from remote via __consumer_offsets topic
-                // 2. Translate offsets for mirror topics
-                // 3. Write translated offsets to local __consumer_offsets
-                // For now, we log the sync attempt
-                LogOffsetSyncCompleted(_link.LinkId, mirrorTopics.Count);
+                foreach (var mirror in mirrorsOf[source])
+                {
+                    // Not past what is here: after a failover the consumer would be told that there is no such offset,
+                    // and go on at the end or the beginning.
+                    var here = new TopicPartition { Topic = mirror.Topic, Partition = partition };
+                    if (ends.TryGetValue(here, out var end))
+                        wanted[here] = Math.Min(offset, end);
+                }
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            committed += await CommitAsync(groups, group, wanted, cancellationToken).ConfigureAwait(false);
+        }
+        return committed;
+    }
+
+    private async Task<int> CommitAsync(
+        IConsumerGroupCoordinator groups, string group, Dictionary<TopicPartition, long> wanted, CancellationToken cancellationToken)
+    {
+        if (wanted.Count == 0)
+            return 0;
+
+        var ours = groups.FetchOffsets(new OffsetFetchCommand
+        {
+            UseTopicId = false,
+            Groups = [new OffsetFetchGroupRequest { GroupId = group, Topics = null }],
+        }).Groups[0];
+        if (ours.Status is not (ConsumerGroupErrorStatus.None or ConsumerGroupErrorStatus.GroupIdNotFound))
+            return 0;
+        var current = ours.Topics.SelectMany(t => t.Partitions.Select(p => (t.Topic, p)))
+            .Where(o => o.p.CommittedOffset >= 0)
+            .ToDictionary(o => new TopicPartition { Topic = o.Topic, Partition = o.p.PartitionIndex }, o => o.p.CommittedOffset);
+
+        var due = wanted.Where(w =>
+        {
+            if (!current.TryGetValue(w.Key, out var now))
+                return true;
+            // Forward always; back only where the group was not here itself meanwhile, but was set back over there.
+            return w.Value > now || w.Value < now && _committed.TryGetValue((group, w.Key), out var last) && last == now;
+        }).ToList();
+        if (due.Count == 0)
+            return 0;
+
+        // As a consumer outside any generation, which the coordinator refuses for a group that has members here.
+        var result = await groups.CommitOffsetsAsync(new OffsetCommitCommand
+        {
+            GroupId = group,
+            MemberId = "",
+            GenerationIdOrMemberEpoch = -1,
+            UseTopicId = false,
+            Topics =
+            [
+                .. due.GroupBy(d => d.Key.Topic, StringComparer.Ordinal).Select(t => new OffsetCommitTopic
+                {
+                    Topic = t.Key,
+                    TopicId = Guid.Empty,
+                    Partitions = [.. t.Select(d => new OffsetCommitPartition(d.Key.Partition, d.Value))],
+                }),
+            ],
+        }, cancellationToken).ConfigureAwait(false);
+
+        var taken = 0;
+        foreach (var topic in result.Topics)
+        {
+            foreach (var partition in topic.Partitions.Where(p => p.Status == ConsumerGroupErrorStatus.None))
             {
-                break;
-            }
-            catch (Exception ex)
-            {
-                LogOffsetSyncError(_link.LinkId, ex);
-                await Task.Delay(5000, ct);
+                var here = new TopicPartition { Topic = topic.Topic, Partition = partition.PartitionIndex };
+                _committed[(group, here)] = wanted[here];
+                taken++;
             }
         }
+        LogOffsetsTaken(LogSanitizer.Sanitize(group), taken, due.Count, LogSanitizer.Sanitize(link.LinkId));
+        return taken;
     }
 
-    private int _disposedOnce;
-
-    public async ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
-            return;
-
-        _cts?.Cancel();
-        if (_syncTask != null)
-        {
-            try { await _syncTask; } catch (OperationCanceledException) { }
-        }
-        _cts?.Dispose();
-    }
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Consumer offset sync completed for link {LinkId}, {TopicCount} topics")]
-    private partial void LogOffsetSyncCompleted(string linkId, int topicCount);
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Error syncing consumer offsets for link {LinkId}")]
-    private partial void LogOffsetSyncError(string linkId, Exception ex);
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Consumer group {Group}: {Taken} of {Due} offsets taken over from link {LinkId}")]
+    private partial void LogOffsetsTaken(string group, int taken, int due, string linkId);
 }

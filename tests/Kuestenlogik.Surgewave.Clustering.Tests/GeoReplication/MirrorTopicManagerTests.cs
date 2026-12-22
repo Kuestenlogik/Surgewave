@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Clustering.GeoReplication;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage.Engine.Memory;
@@ -77,16 +78,6 @@ public sealed class MirrorTopicManagerTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
-    public async Task IsReadOnly_ReturnsTrueForMirror()
-    {
-        // Arrange
-        await _manager.CreateMirrorTopicAsync("link-1", "metrics", 1);
-
-        // Act & Assert
-        Assert.True(_manager.IsReadOnly("metrics"));
-    }
-
-    [Fact]
     public async Task GetMirrorTopics_ReturnsAll()
     {
         // Arrange
@@ -115,7 +106,6 @@ public sealed class MirrorTopicManagerTests : IAsyncLifetime, IDisposable
         Assert.Equal("link-1", state.LinkId);
         Assert.Equal("orders", state.SourceTopic);
         Assert.Equal(4, state.PartitionCount);
-        Assert.True(state.IsReadOnly);
     }
 
     [Fact]
@@ -151,12 +141,11 @@ public sealed class MirrorTopicManagerTests : IAsyncLifetime, IDisposable
         await _manager.CreateMirrorTopicAsync("link-1", "orders", 3);
 
         // Act
-        var result = await _manager.FailoverMirrorTopicAsync("orders", fetcher: null);
+        var result = await _manager.FailoverMirrorTopicAsync("orders");
 
         // Assert
         Assert.True(result);
         Assert.False(_manager.IsMirrorTopic("orders"));
-        Assert.False(_manager.IsReadOnly("orders"));
 
         var metadata = _logManager.GetTopicMetadata("orders");
         Assert.NotNull(metadata);
@@ -169,24 +158,84 @@ public sealed class MirrorTopicManagerTests : IAsyncLifetime, IDisposable
     public async Task FailoverMirrorTopic_NotMirror_ReturnsFalse()
     {
         // Act
-        var result = await _manager.FailoverMirrorTopicAsync("unknown-topic", fetcher: null);
+        var result = await _manager.FailoverMirrorTopicAsync("unknown-topic");
 
         // Assert
         Assert.False(result);
     }
 
     [Fact]
-    public async Task PromoteMirrorTopic_WithZeroLag_SetsWritable()
+    public async Task PromoteMirrorTopic_WaitsForTheLag()
     {
-        // Arrange
+        await _manager.CreateMirrorTopicAsync("link-1", "orders", 2);
+        var lag = 10L;
+        var changed = new Kuestenlogik.Surgewave.Core.Util.ChangeSignal();
+
+        var promotion = _manager.PromoteMirrorTopicAsync(
+            "orders", _ => Task.FromResult(Interlocked.Read(ref lag)), TimeSpan.FromMinutes(10), () => changed.Next);
+        changed.Notify();
+        changed.Notify();
+        Assert.False(promotion.IsCompleted);
+        Assert.True(_manager.IsMirrorTopic("orders"));
+
+        Interlocked.Exchange(ref lag, 0);
+        changed.Notify();
+
+        Assert.Equal(0, await promotion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        Assert.False(_manager.IsMirrorTopic("orders"));
+    }
+
+    /// <summary>It was promoted when the time was up, and what was missing then was missing for good (#7).</summary>
+    [Fact]
+    public async Task PromoteMirrorTopic_WithRecordsMissing_LeavesItAMirror()
+    {
         await _manager.CreateMirrorTopicAsync("link-1", "orders", 2);
 
-        // Act - null fetcher means lag is always 0
-        var result = await _manager.PromoteMirrorTopicAsync("orders", fetcher: null, TimeSpan.FromSeconds(5));
+        var left = await _manager.PromoteMirrorTopicAsync("orders", _ => Task.FromResult(3L), TimeSpan.FromMilliseconds(20));
 
-        // Assert
-        Assert.True(result);
-        Assert.False(_manager.IsMirrorTopic("orders"));
-        Assert.False(_manager.IsReadOnly("orders"));
+        Assert.Equal(3, left);
+        Assert.True(_manager.IsMirrorTopic("orders"));
     }
+
+    [Fact]
+    public async Task AMirror_TakesNoRecordsAndNoPartitionsOfAClient_UntilItIsFailedOver()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _manager.CreateMirrorTopicAsync("link-1", "orders", 1, topic: "west.orders", cancellationToken: ct);
+        var partition = new TopicPartition { Topic = "west.orders", Partition = 0 };
+
+        await Assert.ThrowsAsync<TopicReadOnlyException>(async () => await _logManager.AppendBatchAsync(partition, Batch(), ct));
+        await Assert.ThrowsAsync<TopicReadOnlyException>(async () => await _logManager.AppendBatchAsync(partition, Batch().AsMemory(0), ct));
+        await Assert.ThrowsAsync<TopicReadOnlyException>(async () => await _logManager.AppendBatchDirectAsync(partition, Batch(), ct));
+        await Assert.ThrowsAsync<InvalidPartitionsException>(() => _logManager.AddPartitionsAsync("west.orders", 2, cancellationToken: ct));
+        await _logManager.AddMirrorPartitionsAsync("west.orders", 2, ct);
+        Assert.Equal(new MirrorTopicState("west.orders", "link-1", "orders", 2), _manager.GetMirrorTopicState("west.orders"));
+
+        Assert.True(await _manager.FailoverMirrorTopicAsync("west.orders", ct));
+
+        Assert.Equal(0, await _logManager.AppendBatchAsync(partition, Batch(), ct));
+    }
+
+    [Fact]
+    public async Task WhatMakesATopicAMirror_IsNotAClientsToSet()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var mirror = new Dictionary<string, string> { [MirrorTopicConfig.Link] = "link-1" };
+        await _logManager.CreateTopicAsync("own", 1, cancellationToken: ct);
+        await _manager.CreateMirrorTopicAsync("link-1", "orders", 1, cancellationToken: ct);
+
+        await Assert.ThrowsAsync<ReservedTopicConfigException>(() => _logManager.CreateTopicAsync("other", 1, config: mirror, cancellationToken: ct));
+        await Assert.ThrowsAsync<ReservedTopicConfigException>(() => _logManager.UpdateTopicConfigAsync("own", mirror, cancellationToken: ct));
+        await Assert.ThrowsAsync<ReservedTopicConfigException>(() => _logManager.UpdateTopicConfigAsync("orders", [], [MirrorTopicConfig.Link], ct));
+
+        // An admin tool that writes back what it was told of the topic, with one entry of its own.
+        Assert.True(await _logManager.UpdateTopicConfigAsync(
+            "orders", new Dictionary<string, string>(mirror) { ["retention.ms"] = "1000" }, cancellationToken: ct));
+        Assert.Equal("1000", _logManager.GetTopicConfig("orders")!["retention.ms"]);
+        Assert.True(_manager.IsMirrorTopic("orders"));
+    }
+
+    private static byte[] Batch() => new Kuestenlogik.Surgewave.Core.Storage.RecordBatchSerializer(
+            NullLogger<Kuestenlogik.Surgewave.Core.Storage.RecordBatchSerializer>.Instance)
+        .SerializeMessages([new Message { Offset = 0, Timestamp = 1, Key = default, Value = "v"u8.ToArray(), Headers = default }]);
 }

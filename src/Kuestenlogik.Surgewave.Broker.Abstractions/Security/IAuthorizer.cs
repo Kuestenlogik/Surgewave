@@ -25,6 +25,6 @@ public interface IAuthorizer
     /// <summary>Remove ACL entries matching the filter, returning the removed count. Used by DeleteAcls.</summary>
     int RemoveAcls(Func<AclEntry, bool> filter);
 
-    /// <summary>Persist the current ACL set to the given path (or the configured default). Used by Create/DeleteAcls.</summary>
+    /// <summary>Persist the current ACL set to the given path (or the configured default; without either they stay in memory). Used by Create/DeleteAcls.</summary>
     void SaveToFile(string? path = null);
 }

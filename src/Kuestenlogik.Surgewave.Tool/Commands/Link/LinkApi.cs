@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Text.Json;
 using Spectre.Console;
 
@@ -9,6 +10,22 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Link;
 /// </summary>
 internal static class LinkApi
 {
+    /// <summary>
+    /// The broker's REST interface: at <c>--broker-url</c> or SURGEWAVE_BROKER_URL where one is given, at its default
+    /// port of the bootstrap server's host otherwise.
+    /// </summary>
+    public static HttpClient Open(ParseResult parseResult, TimeSpan timeout)
+    {
+        if (parseResult.GetResult(GlobalOptions.BrokerUrl) is { Implicit: false }
+            || Environment.GetEnvironmentVariable("SURGEWAVE_BROKER_URL") is { Length: > 0 })
+        {
+            return Cluster.QuorumClient.Create(parseResult, timeout);
+        }
+
+        var (host, _) = CommandBase.ParseBootstrapServer(CommandBase.GetBootstrapServers(parseResult));
+        return BrokerAdminHttp.Create(BrokerAdminHttp.Endpoint(host), timeout);
+    }
+
     /// <summary>
     /// Extracts a human-readable error message from an error response body
     /// ({"message": "..."} or {"error": "..."}), falling back to the raw body.
@@ -64,7 +81,7 @@ internal static class LinkApi
 
     /// <summary>
     /// Renders a link status DTO ({linkId, state, remoteClusterId,
-    /// mirroredTopicCount, totalLag, lastFetch}) as a property grid.
+    /// mirroredTopicCount, totalLagMessages, lastFetchTimestamp, errorMessage}) as a property grid.
     /// </summary>
     public static void WriteStatusGrid(JsonElement status)
     {
@@ -77,8 +94,20 @@ internal static class LinkApi
         grid.AddRow("[bold]State:[/]", $"[{StateColor(state)}]{Markup.Escape(state)}[/]");
         grid.AddRow("[bold]Remote Cluster:[/]", Markup.Escape(GetString(status, "remoteClusterId") ?? "unknown"));
         grid.AddRow("[bold]Mirrored Topics:[/]", GetInt64(status, "mirroredTopicCount").ToString());
-        grid.AddRow("[bold]Total Lag:[/]", $"{GetInt64(status, "totalLag")} messages");
-        grid.AddRow("[bold]Last Fetch:[/]", Markup.Escape(GetString(status, "lastFetch") ?? "never"));
+        grid.AddRow("[bold]Total Lag:[/]", $"{GetInt64(status, "totalLagMessages")} messages");
+        grid.AddRow("[bold]Last Fetch:[/]", Markup.Escape(GetString(status, "lastFetchTimestamp") ?? "never"));
+        if (GetString(status, "errorMessage") is { } error)
+            grid.AddRow("[bold]Error:[/]", $"[red]{Markup.Escape(error)}[/]");
         AnsiConsole.Write(grid);
     }
+
+    /// <summary>What a mirror topic lacks of its source, or what is not known of it.</summary>
+    public static string LagOf(JsonElement mirror)
+        => mirror.TryGetProperty("lagMessages", out var lag) && lag.ValueKind == JsonValueKind.Number ? lag.GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture) : "unknown";
+
+    /// <summary>What holds the partitions of a mirror topic up, one line each.</summary>
+    public static IEnumerable<string> ProblemsOf(JsonElement mirror)
+        => mirror.GetProperty("partitions").EnumerateArray()
+            .Where(p => GetString(p, "problem") is not null)
+            .Select(p => $"{GetInt64(p, "partition")}: {GetString(p, "problem")}");
 }

@@ -47,6 +47,7 @@ internal sealed class BrokerProcess : IAsyncDisposable
     private readonly TaskCompletionSource _outputRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _openStreams = 2; // standard output and standard error
     private ProcessGuard? _guard;
+    private int _disposed;
 
     private BrokerProcess(Process process, BrokerPorts ports)
     {
@@ -333,6 +334,9 @@ internal sealed class BrokerProcess : IAsyncDisposable
     /// <summary>Stops the broker: SIGTERM where there is one, the process tree killed on Windows.</summary>
     public async ValueTask DisposeAsync()
     {
+        // A test that ends a broker and starts it anew disposes both.
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
         try
         {
             if (_process.HasExited) return;

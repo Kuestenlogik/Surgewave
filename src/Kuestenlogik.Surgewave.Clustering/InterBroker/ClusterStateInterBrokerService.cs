@@ -307,6 +307,10 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         // the marker sink's LSO recalculation is idempotent per producer/partition.
         foreach (var tp in payload.Partitions)
         {
+            // No records of the transaction are in a mirror topic, and the marker would take an offset of its own (#7).
+            if (_logManager.KnownTopic(tp.Topic) is { IsReadOnly: true })
+                continue;
+
             try
             {
                 var markerBatch = ControlBatchBuilder.BuildTransactionMarker(payload.ProducerId, payload.ProducerEpoch, controlType, coordinatorEpoch: payload.CoordinatorEpoch);

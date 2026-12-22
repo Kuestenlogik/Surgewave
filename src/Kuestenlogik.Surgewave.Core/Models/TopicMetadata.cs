@@ -21,17 +21,22 @@ public sealed record TopicMetadata
     /// <summary>
     /// Whether this topic is a mirror topic (replicated from a remote cluster via geo-replication).
     /// </summary>
-    public bool IsMirror { get; set; }
+    public bool IsMirror => SourceLinkId is not null;
 
     /// <summary>
     /// Whether this topic is read-only (mirror topics are read-only until promoted).
     /// </summary>
-    public bool IsReadOnly { get; set; }
+    public bool IsReadOnly => IsMirror;
 
     /// <summary>
     /// The cluster link ID that this mirror topic is sourced from.
     /// </summary>
-    public string? SourceLinkId { get; set; }
+    public string? SourceLinkId => Config.GetValueOrDefault(MirrorTopicConfig.Link);
+
+    /// <summary>
+    /// The name of the mirrored topic in the remote cluster, <c>null</c> for a topic that is no mirror.
+    /// </summary>
+    public string? SourceTopic => IsMirror ? Config.GetValueOrDefault(MirrorTopicConfig.Source, Name) : null;
 
     /// <summary>
     /// Cleanup policy for this topic (delete, compact, or both)

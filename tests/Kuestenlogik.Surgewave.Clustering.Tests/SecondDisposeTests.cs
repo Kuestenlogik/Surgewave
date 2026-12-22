@@ -28,19 +28,14 @@ public sealed class SecondDisposeTests
         var transport = new TcpPeerTransport();
         var link = new ClusterLink(
             new ClusterLinkConfig { LinkId = "link-1", RemoteBootstrapServers = "127.0.0.1:1" }, transport, NullLogger.Instance);
-        var mirrors = new MirrorTopicManager(logs, NullLogger.Instance);
         await using var replicas = new ReplicaManager(NullLogger<ReplicaManager>.Instance, state, logs, config, transport);
 
         var fetcher = new ReplicaFetcher(NullLogger.Instance, state, logs, replicas, config, transport);
         await fetcher.StartAsync(ct);
         var geoFetcher = new GeoReplicaFetcher(link, logs, metrics: null, NullLogger.Instance);
-        await geoFetcher.StartAsync(ct);
-        var configSync = new ConfigSyncService(link, logs, mirrors, NullLogger.Instance);
-        await configSync.StartAsync(ct);
-        var offsetSync = new ConsumerOffsetSyncService(link, logs, mirrors, NullLogger.Instance);
-        await offsetSync.StartAsync(ct);
+        geoFetcher.Start();
         var links = new ClusterLinkManager(logs, transport, metrics: null, NullLogger.Instance);
-        await links.StartAsync([], ct);
+        await links.StartAsync([new ClusterLinkConfig { LinkId = "link-2", RemoteBootstrapServers = "127.0.0.1:1" }], ct);
         var sweeper = new BrokerSessionSweeper(
             new ClusterMembershipService(
                 new ClusterIdManager(config, NullLogger<ClusterIdManager>.Instance), state,
@@ -48,7 +43,7 @@ public sealed class SecondDisposeTests
             TimeSpan.FromSeconds(1), NullLogger<BrokerSessionSweeper>.Instance);
         sweeper.Start();
 
-        foreach (var service in (IAsyncDisposable[])[fetcher, geoFetcher, configSync, offsetSync, links, sweeper])
+        foreach (var service in (IAsyncDisposable[])[fetcher, geoFetcher, links, sweeper])
         {
             await service.DisposeAsync();
             Assert.Null(await Record.ExceptionAsync(async () => await service.DisposeAsync()));
