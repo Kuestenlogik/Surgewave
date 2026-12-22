@@ -18,6 +18,7 @@ public sealed class TransactionBuilder
     // it never heard of has nothing to end — the broker refuses EndTxn for it with INVALID_TXN_STATE, as Kafka does —
     // so it completes here, as the Java producer completes it without a request (#218).
     private bool _started;
+    private readonly HashSet<(string Topic, int Partition)> _partitions = [];
 
     internal TransactionBuilder(SurgewaveNativeClient client, string transactionalId)
     {
@@ -61,6 +62,41 @@ public sealed class TransactionBuilder
     }
 
     /// <summary>
+    /// Send messages to a partition as part of the transaction: a consumer with
+    /// <see cref="Consumer.IsolationLevel.ReadCommitted"/> receives them once the transaction is committed, and never if
+    /// it is aborted. The partition is added to the transaction if it is not in it yet. One call at a time.
+    /// </summary>
+    /// <returns>The offset of the first message.</returns>
+    public async Task<long> SendBatchAsync(
+        string topic, int partition,
+        IReadOnlyList<(byte[]? Key, byte[] Value, IReadOnlyDictionary<string, byte[]>? Headers)> messages,
+        CancellationToken cancellationToken = default)
+    {
+        if (messages.Count == 0)
+            return -1;
+
+        if (!_partitions.Contains((topic, partition)))
+        {
+            var added = await AddPartitionsAsync(new() { [topic] = [partition] }, cancellationToken);
+            var refused = added.Values.SelectMany(p => p).FirstOrDefault(p => p.ErrorCode != SurgewaveErrorCode.None);
+            if (refused is not null)
+                throw new ProtocolException(SurgewaveOpCode.AddPartitionsToTxn, refused.ErrorCode);
+            _partitions.Add((topic, partition));
+        }
+
+        return await _client.Messaging.SendBatchAsync(
+            topic, partition, messages, (_transactionalId, _producerId, _producerEpoch), cancellationToken);
+    }
+
+    /// <summary>
+    /// Send one message as part of the transaction, see <see cref="SendBatchAsync"/>.
+    /// </summary>
+    public Task<long> SendAsync(
+        string topic, int partition, byte[]? key, byte[] value, IReadOnlyDictionary<string, byte[]>? headers = null,
+        CancellationToken cancellationToken = default)
+        => SendBatchAsync(topic, partition, [(key, value, headers)], cancellationToken);
+
+    /// <summary>
     /// Commit the transaction. One that added nothing completes without a request.
     /// </summary>
     public Task<SurgewaveErrorCode> CommitAsync(CancellationToken cancellationToken = default) => EndAsync(commit: true, cancellationToken);
@@ -77,7 +113,10 @@ public sealed class TransactionBuilder
 
         var result = await _client.Transactions.EndTxnAsync(_transactionalId, _producerId, _producerEpoch, commit, cancellationToken);
         if (result == SurgewaveErrorCode.None)
+        {
             _started = false; // the next transaction starts with its first partition or group
+            _partitions.Clear();
+        }
         return result;
     }
 

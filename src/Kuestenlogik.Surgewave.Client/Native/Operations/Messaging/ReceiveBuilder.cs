@@ -220,6 +220,7 @@ public sealed class ReceiveBuilder
                     yield break;
             }
 
+            currentOffset = Math.Max(currentOffset, result.NextOffset);
             if (currentOffset >= result.HighWatermark)
                 break;
         }
@@ -254,6 +255,7 @@ public sealed class ReceiveBuilder
                             await channel.Writer.WriteAsync(msg, cancellationToken);
                     }
 
+                    offset = Math.Max(offset, result.NextOffset);
                     if (offset >= result.HighWatermark) break;
                 }
             }

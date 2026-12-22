@@ -32,9 +32,9 @@ await tx.InitAsync();
 
 try
 {
-    await client.Messaging.Send("orders").WithValue(orderJson).ExecuteAsync();
-    await client.Messaging.Send("inventory").WithValue(inventoryUpdate).ExecuteAsync();
-    await client.Messaging.Send("notifications").WithValue(notification).ExecuteAsync();
+    await tx.SendAsync("orders", partition: 0, key, orderJson);
+    await tx.SendAsync("inventory", partition: 0, key, inventoryUpdate);
+    await tx.SendBatchAsync("notifications", partition: 0, notifications);
 
     await tx.CommitAsync();
 }
@@ -44,6 +44,17 @@ catch
     throw;
 }
 ```
+
+Only what is sent through the transaction (`tx.SendAsync`, `tx.SendBatchAsync`) belongs to it. A message sent with
+`client.Messaging` is visible at once and stays when the transaction is aborted. The partition is added to the
+transaction with the first message for it. After a commit or an abort the same object is used for the next transaction.
+
+If another producer calls `InitAsync` with the same transactional id, the earlier one is fenced: its next message is
+refused with `InvalidProducerEpoch`.
+
+The transaction coordinator of the id, and the leader of the partitions written to, must be the broker the client is
+connected to. The native client does not look them up in a cluster; a request to another broker is refused with
+`NotCoordinator` or `NotLeader`.
 
 ## Consume-Transform-Produce
 
@@ -74,10 +85,11 @@ while (!cancellationToken.IsCancellationRequested)
     try
     {
         var result = Transform(record.Value);
-        await client.Messaging.Send("output-topic")
-            .WithKey(record.Key)
-            .WithValue(result)
-            .ExecuteAsync();
+        await tx.SendAsync("output-topic", record.Partition, key, result);
+        await tx.SendOffsetsToTransactionAsync("processor-group", new Dictionary<string, List<(int, long, string?)>>
+        {
+            [record.Topic] = [(record.Partition, record.Offset + 1, null)],
+        });
 
         await tx.CommitAsync();
     }
@@ -100,11 +112,19 @@ options.IsolationLevel = IsolationLevel.ReadUncommitted;
 
 ### Read Committed
 
-Only see committed messages:
+Only see messages of committed transactions, and messages written outside of transactions:
 
 ```csharp
 options.IsolationLevel = IsolationLevel.ReadCommitted;
 ```
+
+A transaction that is still running holds back everything written to the partition after its first message, until it is
+committed, aborted or timed out. The low-level client takes the level as an argument of
+`client.Messaging.ReceiveAsync(...)`; the `NextOffset` of its result is where to receive from next, which lies behind
+messages that were left out.
+
+Push subscriptions (`SurgewaveStreamingConsumer`) read uncommitted messages. The markers that end a transaction are
+never delivered, at either level.
 
 ## Transaction APIs
 

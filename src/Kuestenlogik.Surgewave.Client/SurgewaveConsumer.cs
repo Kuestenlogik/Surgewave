@@ -658,7 +658,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
                     // sit in a 5s long-poll per partition — N partitions × 5s on a
                     // drained topic blows past any test expectation.
                     var perPartitionWaitMs = Math.Max(1, (int)Math.Min(timeout.TotalMilliseconds, 5000));
-                    result = await _client.Messaging.ReceiveAsync(topic, partition, offset, _options.FetchMaxBytes, maxWaitMs: perPartitionWaitMs, cancellationToken);
+                    result = await _client.Messaging.ReceiveAsync(topic, partition, offset, _options.FetchMaxBytes, perPartitionWaitMs, _options.IsolationLevel, cancellationToken);
                 }
                 _isConnected = true;
                 _reconnectAttempts = 0;
@@ -673,17 +673,23 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
                 if (!_offsets.TryGetValue((topic, partition), out var currentOffset) || currentOffset != offset)
                     continue;
 
-                // Handle case where requested offset has no data but newer data exists
-                // This can happen when old segments were deleted (retention policy)
+                // Nothing for this consumer up to there: transaction markers, or records of aborted transactions.
+                if (result.Messages.Count == 0 && result.NextOffset > offset)
+                {
+                    _offsets[(topic, partition)] = result.NextOffset;
+                    continue;
+                }
+
+                // Nothing at the offset although the log goes on: retention deleted it, and reading goes on where the
+                // log begins now. Or a running transaction holds back what follows, and the position stays.
                 if (result.Messages.Count == 0 && result.HighWatermark > offset)
                 {
-                    // Jump to latest available data
-                    var latestOffset = await _client.Messaging.GetLatestOffsetAsync(topic, partition, cancellationToken);
+                    var logStart = await _client.Messaging.GetEarliestOffsetAsync(topic, partition, cancellationToken);
                     // Same guard: the jump itself awaited — only relocate if nothing
                     // else moved the position meanwhile.
-                    if (_offsets.TryGetValue((topic, partition), out currentOffset) && currentOffset == offset)
+                    if (logStart > offset && _offsets.TryGetValue((topic, partition), out currentOffset) && currentOffset == offset)
                     {
-                        _offsets[(topic, partition)] = latestOffset;
+                        _offsets[(topic, partition)] = logStart;
                         _decodedBuffers.Remove((topic, partition)); // offset relocated — drop stale buffer
                     }
                     continue;
@@ -696,7 +702,9 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
                     var firstIndex = result.Messages.FindIndex(m => m.Offset >= offset);
                     if (firstIndex < 0)
                     {
-                        // All messages are below requested offset - shouldn't happen but handle gracefully
+                        // Compaction removed the records from the requested offset to the end of their batch.
+                        if (result.NextOffset > offset)
+                            _offsets[(topic, partition)] = result.NextOffset;
                         continue;
                     }
                     var msg = result.Messages[firstIndex];
@@ -742,7 +750,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         if (_prefetches.ContainsKey((topic, partition))) return;
 
         _prefetches[(topic, partition)] = new PrefetchState(
-            PrefetchAsync(_client, topic, partition, nextOffset, _options.FetchMaxBytes, _prefetchCts.Token),
+            PrefetchAsync(_client, topic, partition, nextOffset, _options.FetchMaxBytes, _options.IsolationLevel, _prefetchCts.Token),
             nextOffset,
             _prefetchGeneration);
     }
@@ -756,13 +764,13 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     /// result.
     /// </summary>
     private static async Task<ReceiveResult?> PrefetchAsync(
-        SurgewaveNativeClient client, string topic, int partition, long offset, int maxBytes,
+        SurgewaveNativeClient client, string topic, int partition, long offset, int maxBytes, IsolationLevel isolationLevel,
         CancellationToken cancellationToken)
     {
         try
         {
             return await client.Messaging.ReceiveAsync(
-                topic, partition, offset, maxBytes, maxWaitMs: 0, cancellationToken).ConfigureAwait(false);
+                topic, partition, offset, maxBytes, maxWaitMs: 0, isolationLevel, cancellationToken).ConfigureAwait(false);
         }
         catch
         {

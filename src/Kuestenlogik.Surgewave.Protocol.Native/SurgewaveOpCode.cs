@@ -19,6 +19,13 @@ public enum SurgewaveOpCode : ushort
     ProduceBatch = 0x0101,
     ProduceAck = 0x0102,
 
+    /// <summary>
+    /// A produce in a producer's transaction (#44): the transactional id, producer id and epoch, then the payload of
+    /// <see cref="Produce"/>. An opcode of its own, so that a broker that does not know it refuses the records
+    /// instead of appending them outside the transaction.
+    /// </summary>
+    ProduceTransactional = 0x0103,
+
     // Consume operations (0x02xx)
     Fetch = 0x0200,
     FetchResponse = 0x0201,
