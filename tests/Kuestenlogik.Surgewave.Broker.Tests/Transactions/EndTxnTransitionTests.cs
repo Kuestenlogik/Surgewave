@@ -104,15 +104,17 @@ public sealed class EndTxnTransitionTests
         => Assert.Equal(EndTxnDecision.Refuse(TxnErrorStatus.InvalidTxnState),
             V2(Txn(TransactionState.CompleteCommit, epoch: Epoch + 1), commit: false));
 
-    [Fact]
-    public void V2_ARetryWhileTheMarkersAreWritten_IsConcurrentTransactions()
+    // Whatever the request asks for: a commit that meets the abort of a timeout is told to come again, and is fenced
+    // once the abort is complete. INVALID_TXN_STATE ended a Kafka Streams application for good.
+    [Theory]
+    [InlineData(TransactionState.PrepareCommit, true, 1)]
+    [InlineData(TransactionState.PrepareCommit, false, 1)]
+    [InlineData(TransactionState.PrepareAbort, true, 1)]
+    [InlineData(TransactionState.PrepareAbort, false, 1)]
+    [InlineData(TransactionState.PrepareCommit, true, 0)]
+    public void V2_WhileTheMarkersAreWritten_IsConcurrentTransactions(TransactionState state, bool commit, int bumped)
         => Assert.Equal(EndTxnDecision.Refuse(TxnErrorStatus.ConcurrentTransactions),
-            V2(Txn(TransactionState.PrepareCommit, epoch: Epoch + 1), commit: true));
-
-    [Fact]
-    public void V2_ThePreparedEpochItself_IsProducerFenced()
-        => Assert.Equal(EndTxnDecision.Refuse(TxnErrorStatus.ProducerFenced),
-            V2(Txn(TransactionState.PrepareCommit), commit: true));
+            V2(Txn(state, epoch: (short)(Epoch + bumped)), commit));
 
     [Fact]
     public void V2_TwoEpochsBelow_IsProducerFenced()
