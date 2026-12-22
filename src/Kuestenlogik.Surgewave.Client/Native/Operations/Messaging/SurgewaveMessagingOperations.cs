@@ -51,10 +51,12 @@ public sealed class SurgewaveMessagingOperations
             var headerWritten = NativeMessageHeaderCodec.Encode(headers, payloadBuffer.AsSpan(writer.Position));
             writer.Advance(headerWritten);
 
-            var (header, responsePayload) = await _client.SendRequestAsync(
+            using var response = await _client.SendToLeaderAsync(
+                topic, partition,
                 SurgewaveOpCode.Produce,
                 payloadBuffer.AsMemory(0, writer.Position),
                 cancellationToken);
+            var (header, responsePayload) = (response.Header, response.Payload);
 
             if (header.ErrorCode != SurgewaveErrorCode.None)
                 throw new ProtocolException(SurgewaveOpCode.Produce, header.ErrorCode);
@@ -108,10 +110,12 @@ public sealed class SurgewaveMessagingOperations
             // and the producer hangs waiting for the ack).
             writer.WriteInt32(0);
 
-            var (header, responsePayload) = await _client.SendRequestAsync(
+            using var response = await _client.SendToLeaderAsync(
+                topic, partition,
                 SurgewaveOpCode.Produce,
                 payloadBuffer.AsMemory(0, writer.Position),
                 cancellationToken);
+            var (header, responsePayload) = (response.Header, response.Payload);
 
             if (header.ErrorCode != SurgewaveErrorCode.None)
                 throw new ProtocolException(SurgewaveOpCode.Produce, header.ErrorCode);
@@ -196,10 +200,11 @@ public sealed class SurgewaveMessagingOperations
                 writer.Advance(headerBytes);
             }
 
-            var (header, responsePayload) = await _client.SendRequestAsync(
-                opCode,
-                payloadBuffer.AsMemory(0, writer.Position),
-                cancellationToken);
+            var request = payloadBuffer.AsMemory(0, writer.Position);
+            using var response = transaction is null
+                ? await _client.SendToLeaderAsync(topic, partition, opCode, request, cancellationToken)
+                : await _client.SendRequestLeasedAsync(opCode, request, cancellationToken);
+            var (header, responsePayload) = (response.Header, response.Payload);
 
             if (header.ErrorCode != SurgewaveErrorCode.None)
                 throw new ProtocolException(opCode, header.ErrorCode);
@@ -270,7 +275,8 @@ public sealed class SurgewaveMessagingOperations
             // Borrowed response: a fetch payload is the largest thing this client reads, and
             // materializing it would cost one array per fetch. Every message is copied out while
             // decoding below, so nothing survives this scope and the buffer goes straight back (#80).
-            using var response = await _client.SendRequestLeasedAsync(
+            using var response = await _client.SendToLeaderAsync(
+                topic, partition,
                 SurgewaveOpCode.Fetch,
                 payloadBuffer.AsMemory(0, writer.Position),
                 cancellationToken);
@@ -360,10 +366,12 @@ public sealed class SurgewaveMessagingOperations
             writer.WriteInt32(partition);
             writer.WriteInt64(timestamp);
 
-            var (header, responsePayload) = await _client.SendRequestAsync(
+            using var response = await _client.SendToLeaderAsync(
+                topic, partition,
                 SurgewaveOpCode.ListOffsets,
                 payloadBuffer.AsMemory(0, writer.Position),
                 cancellationToken);
+            var (header, responsePayload) = (response.Header, response.Payload);
 
             if (header.ErrorCode != SurgewaveErrorCode.None)
                 throw new ProtocolException(SurgewaveOpCode.ListOffsets, header.ErrorCode);
@@ -432,10 +440,12 @@ public sealed class SurgewaveMessagingOperations
             writer.WriteInt32(partition);
             writer.WriteInt64(offset);
 
-            var (header, responsePayload) = await _client.SendRequestAsync(
+            using var response = await _client.SendToLeaderAsync(
+                topic, partition,
                 SurgewaveOpCode.Nack,
                 payloadBuffer.AsMemory(0, writer.Position),
                 cancellationToken);
+            var (header, responsePayload) = (response.Header, response.Payload);
 
             if (header.ErrorCode != SurgewaveErrorCode.None)
                 throw new ProtocolException(SurgewaveOpCode.Nack, header.ErrorCode);

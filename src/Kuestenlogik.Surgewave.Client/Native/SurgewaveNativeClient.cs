@@ -51,6 +51,7 @@ namespace Kuestenlogik.Surgewave.Client.Native;
 public sealed class SurgewaveNativeClient : IAsyncDisposable
 {
     private readonly SurgewaveConnectionManager _connectionManager;
+    private readonly ClusterRoutes _routes;
 
     // Lazy-initialized operation handlers (composition pattern)
     private SurgewaveTopicOperations? _topics;
@@ -150,6 +151,7 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
     internal SurgewaveNativeClient(SurgewaveConnectionManager connectionManager)
     {
         _connectionManager = connectionManager;
+        _routes = new ClusterRoutes(connectionManager);
     }
 
     /// <inheritdoc cref="SurgewaveConnectionManager.ConnectTimeout"/>
@@ -230,6 +232,19 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
         CancellationToken cancellationToken)
         => _connectionManager.SendRequestLeasedAsync(opCode, payload, cancellationToken);
 
+    /// <summary>
+    /// Sends a request to the leader of a partition: to the broker this client is connected to, or, where another one
+    /// leads it, there (#282). The response is borrowed, as with <see cref="SendRequestLeasedAsync"/>.
+    /// </summary>
+    internal Task<Transport.SurgewaveResponseLease> SendToLeaderAsync(
+        string topic, int partition, SurgewaveOpCode opCode, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
+        => _routes.SendAsync(new(topic, partition), opCode, payload, cancellationToken);
+
+    /// <summary>As <see cref="SendToLeaderAsync"/>, to the coordinator of a consumer group.</summary>
+    internal Task<Transport.SurgewaveResponseLease> SendToCoordinatorAsync(
+        string groupId, SurgewaveOpCode opCode, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
+        => _routes.SendAsync(ClusterRoutes.Destination.Group(groupId), opCode, payload, cancellationToken);
+
     /// <inheritdoc cref="Streaming.StreamSubscriptions.Add"/>
     internal void AddSubscription(string subscriptionId, Action<StreamRecordPayload, int> onBatch)
         => _connectionManager.AddSubscription(subscriptionId, onBatch);
@@ -244,5 +259,9 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
     /// </summary>
     internal Task<Exception> ConnectionEnded => _connectionManager.ConnectionEnded;
 
-    public ValueTask DisposeAsync() => _connectionManager.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await _routes.DisposeAsync().ConfigureAwait(false);
+        await _connectionManager.DisposeAsync().ConfigureAwait(false);
+    }
 }
