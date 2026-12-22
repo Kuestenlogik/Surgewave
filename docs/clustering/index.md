@@ -85,6 +85,14 @@ majority of the voters. Of three brokers
 the first one alone is not ready; as soon as a second one runs, both are; the third starts or rejoins
 at any time. Whatever starts the brokers must not wait for one to be ready before it starts the next.
 
+A broker without a quorum waits for as long as it takes, and logs every 30 seconds that it does.
+`InitialBrokerRegistrationTimeoutMs` gives it a deadline, after which it exits with code 1, as a Kafka broker does
+after `initial.broker.registration.timeout.ms`. Mind that a broker that exits is one voter less for the others.
+
+`/health/ready` answers 503 again when the broker is fenced, and when it has not heard from the leader of the
+metadata log for `BrokerSessionTimeoutMs`: the controller fences it by then, and what the broker still knows may be
+out of date. It is ready again as soon as it follows a leader and is unfenced.
+
 ## Cluster Settings
 
 | Setting | Default | Description |

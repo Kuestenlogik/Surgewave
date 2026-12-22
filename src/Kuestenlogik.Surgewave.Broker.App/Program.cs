@@ -1963,11 +1963,14 @@ logger.LogInformation("Replication components started (Controller: {IsController
 // once — and its connections are accepted only once the broker has caught up: a client that comes earlier waits in
 // the listen backlog and is answered when the broker can answer, and the ready line below waits for the same. The
 // replication port has been listening since before the Raft node's start: the node catches up over it. As a Kafka broker in
-// KRaft mode, a broker that reaches no quorum stays not ready for as long as that lasts; its Raft node logs every
-// election it loses.
+// KRaft mode, a broker that reaches no quorum stays not ready for as long as that lasts, or for as long as
+// Surgewave:InitialBrokerRegistrationTimeoutMs gives it (#263); its Raft node logs every election it loses.
 var metadataCaughtUp = clusterController.WaitForMetadataCaughtUpAsync(app.Lifetime.ApplicationStopping);
 if (!metadataCaughtUp.IsCompleted)
+{
     logger.LogInformation("Catching up with the metadata log; clients on {Host}:{Port} are answered once that is done", config.Host, config.Port);
+    _ = new CatchUpDeadline(TimeSpan.FromMilliseconds(config.InitialBrokerRegistrationTimeoutMs), app.Lifetime, logger).WatchAsync(metadataCaughtUp);
+}
 
 var brokerTask = Task.Run(() => surgewaveBroker.StartAsync(metadataCaughtUp, CancellationToken.None));
 
@@ -2293,7 +2296,10 @@ async Task AnnounceReadyAsync()
     }
     catch (Exception ex)
     {
-        logger.LogCritical(ex, "The client listener on {Host}:{Port} did not start", config.Host, config.Port);
+        // A broker no client reaches is of no use to anyone, and nothing here tries the port again (#263).
+        logger.LogCritical(ex, "The client listener on {Host}:{Port} did not start; stopping the broker", config.Host, config.Port);
+        Environment.ExitCode = 1;
+        app.Lifetime.StopApplication();
         return;
     }
 

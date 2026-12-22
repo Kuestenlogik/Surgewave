@@ -169,6 +169,54 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ABrokerKnowsItWhenItsMetadataMayBeOutOfDate()
+    {
+        // Catching up is said once. A broker cut off from the leader afterwards kept saying it was ready, with the
+        // leaders and configs it last knew (#263).
+        var ct = TestContext.Current.CancellationToken;
+        var config = NewConfig(brokerId: 2, quorum: "1@localhost:19091,2@localhost:19092,3@localhost:19093");
+        config.NativeSessionTimeoutMs = 60_000;
+        var broker = NewBroker(config, new UnreachablePeersTransport(), withMembership: true);
+        var thisProcess = Guid.NewGuid();
+        broker.Controller.SetLifecycleIncarnation(thisProcess);
+        await broker.Controller.StartAsync(ct);
+        Assert.Equal(MetadataStanding.CatchingUp, broker.Controller.MetadataStanding);
+
+        // Node 1 leads, registers this process and unfences it.
+        RaftLogEntry[] log =
+        [
+            Noop(index: 1, term: 2),
+            BrokerRegistered(index: 2, term: 2, brokerId: 2, incarnation: thisProcess),
+            BrokerFenceChanged(index: 3, term: 2, brokerId: 2, brokerEpoch: 2, fenced: false),
+        ];
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(2, 1, 0, 0, log, LeaderCommit: 3), ct)).Success);
+        await broker.Controller.WaitForMetadataCaughtUpAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
+        Assert.Equal(MetadataStanding.Current, broker.Controller.MetadataStanding);
+
+        // The leader falls silent, for longer than a session. The elections this node loses meanwhile are no contact.
+        config.NativeSessionTimeoutMs = 500;
+        Assert.True(ClientDrive.Until(
+            () => broker.Controller.MetadataStanding == MetadataStanding.CutOff, TimeSpan.FromSeconds(30), ct));
+
+        // It is back, and has nothing new to say.
+        config.NativeSessionTimeoutMs = 60_000;
+        var silence = broker.Node.SinceLeaderContact;
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(
+            broker.Node.CurrentTerm, 1, 3, 2, [], LeaderCommit: 3), ct)).Success);
+        Assert.True(broker.Node.SinceLeaderContact < silence);
+        Assert.Equal(MetadataStanding.Current, broker.Controller.MetadataStanding);
+
+        // The controller fences it, and unfences it.
+        var term = broker.Node.CurrentTerm;
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(
+            term, 1, 3, 2, [BrokerFenceChanged(index: 4, term, brokerId: 2, brokerEpoch: 2, fenced: true)], LeaderCommit: 4), ct)).Success);
+        Assert.Equal(MetadataStanding.Fenced, broker.Controller.MetadataStanding);
+        Assert.True((await broker.Node.HandleAppendEntriesAsync(new AppendEntriesRequest(
+            term, 1, 4, term, [BrokerFenceChanged(index: 5, term, brokerId: 2, brokerEpoch: 2, fenced: false)], LeaderCommit: 5), ct)).Success);
+        Assert.Equal(MetadataStanding.Current, broker.Controller.MetadataStanding);
+    }
+
+    [Fact]
     public async Task TheHeartbeatThatUnfencesIsAskedForWhenTheRegistrationOfThisProcessIsApplied()
     {
         // The controller unfences a broker by the heartbeat that says it has applied its registration. The loop sent
@@ -229,6 +277,23 @@ public sealed class MetadataCatchUpTests : IAsyncDisposable
 
         Assert.True(broker.Controller.IsController);
         Assert.NotNull(broker.State.GetBroker(5));
+        Assert.Equal(MetadataStanding.Current, broker.Controller.MetadataStanding);
+    }
+
+    [Fact]
+    public async Task TheFirstControllerOfAClusterIsCaughtUpWithTheClusterIdItWrote()
+    {
+        // The id precedes the controller's own registration in the log, and that is what a broker waits for (#263).
+        var ct = TestContext.Current.CancellationToken;
+        var config = NewConfig(brokerId: 5);
+        var broker = NewBroker(config, new SingleNodeRaftTransport(), withMembership: true);
+        var identity = new ClusterIdManager(null, Path.Combine(_root, "id-" + Guid.NewGuid().ToString("N")), NullLogger<ClusterIdManager>.Instance);
+        broker.Controller.SetClusterIdentity(identity);
+
+        await broker.Controller.StartAsync(ct);
+        await broker.Controller.WaitForMetadataCaughtUpAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        Assert.NotNull(broker.State.ClusterId);
     }
 
     [Fact]

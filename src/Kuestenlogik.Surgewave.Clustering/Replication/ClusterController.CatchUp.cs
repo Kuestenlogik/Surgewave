@@ -53,6 +53,28 @@ public sealed partial class ClusterController
     public bool IsMetadataCaughtUp => _metadataCaughtUp.Task.IsCompletedSuccessfully;
 
     /// <summary>
+    /// Where this broker stands with the cluster's metadata now, where <see cref="IsMetadataCaughtUp"/> says once
+    /// that it got there after its start (#263).
+    /// </summary>
+    /// <remarks>
+    /// A broker cut off from the leader of the metadata log goes on with what it knew: it answers with leaders and
+    /// configs that have changed since. The controller fences it when it has not heard from it for
+    /// <see cref="ClusteringConfig.NativeSessionTimeoutMs"/>, which the other brokers learn and this one cannot. So it
+    /// draws the same conclusion from its own side after the same time.
+    /// </remarks>
+    public MetadataStanding MetadataStanding
+    {
+        get
+        {
+            if (!IsMetadataCaughtUp)
+                return MetadataStanding.CatchingUp;
+            if (_raftNode is { } raftNode && raftNode.SinceLeaderContact > TimeSpan.FromMilliseconds(_config.NativeSessionTimeoutMs))
+                return MetadataStanding.CutOff;
+            return _membership?.IsKnownFenced(_config.BrokerId) == true ? MetadataStanding.Fenced : MetadataStanding.Current;
+        }
+    }
+
+    /// <summary>
     /// The startup handshake: completes when this broker has caught up with the metadata log, at once if it already
     /// has. Cancelled with <paramref name="ct"/>, and when the controller stops before the broker got there.
     /// </summary>

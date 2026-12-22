@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
@@ -154,6 +155,56 @@ public sealed class ClusterReadinessTests
             $"broker {leaving}, back and ready, describes retention.ms of {topic} as '{described}'; it was changed to 987654321 while the broker was down\n{back.Dump()}");
     }
 
+    [Fact(Timeout = 240_000)]
+    public async Task ABrokerThatLosesTheQuorumIsNotReadyUntilItIsBack()
+    {
+        // Ready was said once and for good: the broker left over went on saying so with the metadata it last knew,
+        // and a load balancer sent it clients (#263).
+        var ct = TestContext.Current.CancellationToken;
+        await using var cluster = new Cluster("--Surgewave:HeartbeatIntervalMs=500", "--Surgewave:BrokerSessionTimeoutMs=11000");
+        using var http = new HttpClient();
+
+        var first = cluster.Launch(1);
+        var second = cluster.Launch(2);
+        await cluster.ReadyAsync(first, ct);
+        await cluster.ReadyAsync(second, ct);
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(http, first, "/health/ready", ct));
+
+        await cluster.StopAsync(2);
+        await StatusIsAsync(http, first, HttpStatusCode.ServiceUnavailable, ct);
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(http, first, "/health/live", ct));
+
+        await cluster.ReadyAsync(cluster.Launch(2), ct);
+        await StatusIsAsync(http, first, HttpStatusCode.OK, ct);
+    }
+
+    [Fact(Timeout = 240_000)]
+    public async Task ABrokerWithADeadlineForItsRegistrationExitsWithoutAQuorum()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var cluster = new Cluster("--Surgewave:InitialBrokerRegistrationTimeoutMs=3000");
+
+        var alone = cluster.Launch(1);
+        var exitCode = await alone.WaitForExitAsync(ct);
+
+        Assert.True(exitCode == 1, $"a broker alone of three voters, given 3 s, exited with code {exitCode}\n{alone.Dump()}");
+        Assert.False(alone.HasReportedReady, alone.Dump());
+        Assert.Contains("InitialBrokerRegistrationTimeoutMs", alone.Log, StringComparison.Ordinal);
+    }
+
+    // Polls /health/ready of the broker until it answers with the status.
+    private static async Task StatusIsAsync(HttpClient http, BrokerProcess broker, HttpStatusCode expected, CancellationToken ct)
+    {
+        var deadline = Stopwatch.StartNew();
+        HttpStatusCode answered;
+        while ((answered = await StatusAsync(http, broker, "/health/ready", ct)) != expected)
+        {
+            Assert.True(deadline.Elapsed < TimeSpan.FromSeconds(60),
+                $"/health/ready still answers {(int)answered}, not {(int)expected}\n{broker.Dump()}");
+            await Task.Delay(200, ct);
+        }
+    }
+
     private static async Task<HttpStatusCode> StatusAsync(HttpClient http, BrokerProcess broker, string path, CancellationToken ct)
     {
         using var response = await http.GetAsync(new Uri($"http://127.0.0.1:{broker.RestPort}{path}"), ct);
@@ -176,9 +227,11 @@ public sealed class ClusterReadinessTests
         private readonly BrokerProcess?[] _running = new BrokerProcess?[Size];
         private readonly string _nodes;
         private readonly string _voters;
+        private readonly string[] _settings;
 
-        public Cluster()
+        public Cluster(params string[] settings)
         {
+            _settings = settings;
             _nodes = string.Join(",", _ports.Select((p, i) => $"{i + 1}:127.0.0.1:{p.Kafka}:{p.Replication}"));
             _voters = string.Join(",", _ports.Select((p, i) => $"{i + 1}@127.0.0.1:{p.Replication}"));
         }
@@ -188,12 +241,15 @@ public sealed class ClusterReadinessTests
         {
             Assert.Null(_running[brokerId - 1]);
             var broker = BrokerProcess.Launch(_dataDirs[brokerId - 1], _ports[brokerId - 1],
+            [
                 $"--Surgewave:BrokerId={brokerId}",
                 $"--Surgewave:ClusterNodes={_nodes}",
                 $"--Surgewave:ControllerQuorumVoters={_voters}",
                 // A topic a broker knows is one from the metadata log, never one it made up for the question.
                 "--Surgewave:AutoCreateTopics=false",
-                "--Surgewave:Connect:Enabled=false");
+                "--Surgewave:Connect:Enabled=false",
+                .. _settings,
+            ]);
             _running[brokerId - 1] = broker;
             return broker;
         }

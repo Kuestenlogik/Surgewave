@@ -366,6 +366,15 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     [Range(0, int.MaxValue)]
     public int BrokerMinFencedDwellMs { get; set; } = 6000;
 
+    /// <summary>
+    /// How long a broker that starts may take to catch up with the metadata log and be registered by the controller
+    /// before it gives up and exits with code 1 — Kafka's <c>initial.broker.registration.timeout.ms</c>, which is a
+    /// minute there. 0, the default, waits for as long as it takes: every broker that waits for a quorum here may be
+    /// one of its voters, and one that exits is missing from it.
+    /// </summary>
+    [Range(0, int.MaxValue)]
+    public int InitialBrokerRegistrationTimeoutMs { get; set; }
+
     // Raft consensus settings (Phase 2: Controller Election)
     /// <summary>
     /// The directory of the Raft metadata log. Unset, it is <c>&lt;DataDirectory&gt;/raft</c>: a broker started
