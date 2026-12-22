@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Control\Kuestenlogik.Surgewave.Control.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Control.Sdk\Kuestenlogik.Surgewave.Control.Sdk.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Runtime\Kuestenlogik.Surgewave.Runtime.csproj" />
   </ItemGroup>
 
   <!-- The page whose links AppStaticAssetTests holds against the app's static web assets. -->

@@ -1,17 +1,18 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kuestenlogik.Surgewave.Control.Models;
+using Kuestenlogik.Surgewave.Control.Services.State;
 
 namespace Kuestenlogik.Surgewave.Control.Services.Security;
 
 /// <summary>
 /// File-backed persistence for RBAC state (role definitions + user→role
-/// assignments). Mirrors the alerting store: atomic temp-file+move writes,
+/// assignments) of one Control instance. Mirrors the alerting store: atomic temp-file+move writes,
 /// tolerant loads that degrade to an empty document, owner-only permissions on
 /// Unix. This is what turns the RoleManagement page from browser-local preview
 /// into server-enforced roles.
 /// </summary>
-public sealed class RoleStore
+public sealed class RoleStore : IStateStore<RoleManagementState>
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -27,6 +28,17 @@ public sealed class RoleStore
         _path = path;
         _logger = logger;
     }
+
+    bool IStateStore<RoleManagementState>.IsShared => false;
+
+    // The file is this instance's own.
+    event Action? IStateStore<RoleManagementState>.Changed
+    {
+        add { }
+        remove { }
+    }
+
+    bool IStateStore<RoleManagementState>.Save(RoleManagementState before, RoleManagementState after) => Save(after);
 
     /// <summary>Load persisted RBAC state; returns an empty document when the file is missing or unreadable.</summary>
     public RoleManagementState Load()

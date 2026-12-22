@@ -99,6 +99,7 @@ jobs:
           for provider in s3 azure gcp; do
             helm template surgewave deployments/helm/surgewave --namespace surgewave \
               --set control.ingress.enabled=true \
+              --set control.replicaCount=2 --set control.sharedState.enabled=true --set control.sharedState.existingSecret=control-state \
               --set service.external.enabled=true --set service.external.type=NodePort \
               --set monitoring.serviceMonitor.enabled=true \
               --set connect.enabled=true \

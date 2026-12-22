@@ -1,59 +1,45 @@
 using System.Text.Json;
 using Kuestenlogik.Surgewave.Control.Models;
+using Kuestenlogik.Surgewave.Control.Services.State;
 
 namespace Kuestenlogik.Surgewave.Control.Services.Security;
 
 /// <summary>
 /// Default <see cref="IRoleService"/>. Singleton: the RoleManagement page and
-/// the claims transformation share one state instance, persisted through
-/// <see cref="RoleStore"/> on every mutation. Built-in roles are guaranteed to
-/// exist. All reads return deep clones so callers cannot mutate shared state.
-/// Blocking file I/O runs outside the lock the auth hot path contends on.
+/// the claims transformation share one state, stored on every mutation in the
+/// file of this instance or where all instances see it (#67). Built-in roles
+/// are guaranteed to exist. All reads return deep clones so callers cannot
+/// mutate shared state, and none waits for a change that is being stored.
 /// </summary>
 public sealed class RoleService : IRoleService
 {
-    private readonly Lock _gate = new();       // guards _state (auth hot path contends on this)
-    private readonly Lock _writeGate = new();  // serializes disk writes without blocking the hot path
-    private readonly RoleStore _store;
+    private readonly StateHolder<RoleManagementState> _state;
     private readonly ILogger<RoleService>? _logger;
-    private RoleManagementState _state;
-    private long _writeSequence;   // bumped under _gate per mutation
-    private long _lastWrittenSeq;  // guarded by _writeGate
 
-    public RoleService(RoleStore store, ILogger<RoleService>? logger = null)
+    public RoleService(IStateStore<RoleManagementState> store, ILogger<RoleService>? logger = null)
     {
-        _store = store;
+        ArgumentNullException.ThrowIfNull(store);
         _logger = logger;
-        _state = store.Load();
-        EnsureBuiltInRoles();
-        _store.Save(_state); // persist any newly added built-ins at startup
+        _state = new StateHolder<RoleManagementState>(store, Clone, EnsureBuiltInRoles);
+        _state.Changed += () => Changed?.Invoke();
     }
 
     public event Action? Changed;
 
-    public IReadOnlyList<RoleDefinition> GetRoles()
-    {
-        lock (_gate) return DeepClone(_state.Roles);
-    }
+    public IReadOnlyList<RoleDefinition> GetRoles() => Clone(_state.Current).Roles;
 
-    public IReadOnlyDictionary<string, IReadOnlyList<string>> GetUserRoles()
-    {
-        lock (_gate)
-        {
-            return _state.UserRoles.ToDictionary(
-                kvp => kvp.Key,
-                kvp => (IReadOnlyList<string>)[.. kvp.Value],
-                StringComparer.OrdinalIgnoreCase);
-        }
-    }
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> GetUserRoles() =>
+        _state.Current.UserRoles.ToDictionary(
+            kvp => kvp.Key,
+            kvp => (IReadOnlyList<string>)[.. kvp.Value],
+            StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<string> GetRolesForUser(string user)
     {
         if (string.IsNullOrWhiteSpace(user))
             return [];
 
-        lock (_gate)
-            return _state.UserRoles.TryGetValue(user, out var roles) ? [.. roles] : [];
+        return _state.Current.UserRoles.TryGetValue(user, out var roles) ? [.. roles] : [];
     }
 
     public IReadOnlyCollection<string> GetPermissionsForUser(string user)
@@ -61,16 +47,14 @@ public sealed class RoleService : IRoleService
         if (string.IsNullOrWhiteSpace(user))
             return [];
 
-        lock (_gate)
-        {
-            if (!_state.UserRoles.TryGetValue(user, out var roleNames) || roleNames.Count == 0)
-                return [];
+        var state = _state.Current;
+        if (!state.UserRoles.TryGetValue(user, out var roleNames) || roleNames.Count == 0)
+            return [];
 
-            var permissions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var role in _state.Roles.Where(r => roleNames.Contains(r.Name)))
-                permissions.UnionWith(role.Permissions ?? []); // defense in depth against a null list
-            return permissions;
-        }
+        var permissions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var role in state.Roles.Where(r => roleNames.Contains(r.Name)))
+            permissions.UnionWith(role.Permissions ?? []); // defense in depth against a null list
+        return permissions;
     }
 
     public bool SaveRole(RoleDefinition role)
@@ -79,11 +63,9 @@ public sealed class RoleService : IRoleService
         if (string.IsNullOrWhiteSpace(role.Name))
             throw new ArgumentException("Role name is required", nameof(role));
 
-        string json;
-        long seq;
-        lock (_gate)
+        return Stored(_state.Update(state =>
         {
-            var existing = _state.Roles.FirstOrDefault(r => r.Name == role.Name);
+            var existing = state.Roles.FirstOrDefault(r => r.Name == role.Name);
             if (existing is not null)
             {
                 // Built-in roles keep their identity; only description/permissions change.
@@ -92,7 +74,7 @@ public sealed class RoleService : IRoleService
             }
             else
             {
-                _state.Roles.Add(new RoleDefinition
+                state.Roles.Add(new RoleDefinition
                 {
                     Name = role.Name,
                     Description = role.Description,
@@ -101,10 +83,8 @@ public sealed class RoleService : IRoleService
                     IsBuiltIn = false,
                 });
             }
-            seq = ++_writeSequence;
-            json = _store.Serialize(_state);
-        }
-        return Persist(json, seq);
+            return true;
+        }));
     }
 
     public bool DeleteRole(string roleName)
@@ -112,21 +92,16 @@ public sealed class RoleService : IRoleService
         if (string.IsNullOrWhiteSpace(roleName) || RolePermissions.IsBuiltInName(roleName))
             return false;
 
-        string json;
-        long seq;
-        lock (_gate)
+        var update = _state.Update(state =>
         {
-            if (_state.Roles.RemoveAll(r => r.Name == roleName) == 0)
+            if (state.Roles.RemoveAll(r => r.Name == roleName) == 0)
                 return false;
 
-            foreach (var assigned in _state.UserRoles.Values)
-                assigned.Remove(roleName);
-            foreach (var user in _state.UserRoles.Where(kvp => kvp.Value.Count == 0).Select(kvp => kvp.Key).ToList())
-                _state.UserRoles.Remove(user);
-            seq = ++_writeSequence;
-            json = _store.Serialize(_state);
-        }
-        return Persist(json, seq);
+            foreach (var user in state.UserRoles.Keys.ToList())
+                Unassign(state, user, roleName);
+            return true;
+        });
+        return update.Changed && Stored(update);
     }
 
     public bool AssignRole(string user, string roleName)
@@ -134,27 +109,23 @@ public sealed class RoleService : IRoleService
         if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(roleName))
             return false;
 
-        string json;
-        long seq;
-        lock (_gate)
+        var exists = true;
+        var update = _state.Update(state =>
         {
-            if (_state.Roles.All(r => r.Name != roleName))
+            exists = state.Roles.Any(r => r.Name == roleName);
+            if (!exists)
                 return false; // never assign a role that does not exist
 
-            if (!_state.UserRoles.TryGetValue(user, out var roles))
-            {
-                roles = [];
-                _state.UserRoles[user] = roles;
-            }
+            if (!state.UserRoles.TryGetValue(user, out var roles))
+                state.UserRoles[user] = roles = [];
             if (roles.Contains(roleName))
-                return true; // already assigned, nothing to persist
+                return false; // already assigned, nothing to persist
 
             roles.Add(roleName);
-            SyncMembers();
-            seq = ++_writeSequence;
-            json = _store.Serialize(_state);
-        }
-        return Persist(json, seq);
+            SyncMembers(state);
+            return true;
+        });
+        return exists && Stored(update);
     }
 
     public bool RemoveRole(string user, string roleName)
@@ -162,72 +133,49 @@ public sealed class RoleService : IRoleService
         if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(roleName))
             return false;
 
-        string json;
-        long seq;
-        lock (_gate)
+        var update = _state.Update(state =>
         {
-            if (!_state.UserRoles.TryGetValue(user, out var roles) || !roles.Remove(roleName))
+            if (!Unassign(state, user, roleName))
                 return false;
-            if (roles.Count == 0)
-                _state.UserRoles.Remove(user);
-            SyncMembers();
-            seq = ++_writeSequence;
-            json = _store.Serialize(_state);
-        }
-        return Persist(json, seq);
+            SyncMembers(state);
+            return true;
+        });
+        return update.Changed && Stored(update);
     }
 
     public bool ReplaceAll(RoleManagementState state)
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        string json;
-        long seq;
-        lock (_gate)
+        var replacement = RoleStore.Normalize(state);
+        EnsureBuiltInRoles(replacement);
+        return Stored(_state.Update(current =>
         {
-            // Build the new state fully into a local (normalized, built-ins
-            // re-ensured, members synced) BEFORE swapping _state, so a throw
-            // cannot leave the shared singleton half-updated.
-            var normalized = RoleStore.Normalize(state);
-            EnsureBuiltInRolesInto(normalized);
-            SyncMembersOf(normalized);
-            _state = normalized;
-            seq = ++_writeSequence;
-            json = _store.Serialize(_state);
-        }
-        return Persist(json, seq);
+            current.Roles = replacement.Roles;
+            current.UserRoles = replacement.UserRoles;
+            return true;
+        }));
     }
 
-    private bool Persist(string json, long seq)
+    private bool Stored((bool Changed, bool Stored) update)
     {
-        bool ok;
-        // Serialize writes on a dedicated lock (not the hot-path _gate) so two
-        // concurrent mutations cannot collide on disk or reorder: an older
-        // snapshot is never written over a newer one.
-        lock (_writeGate)
-        {
-            if (seq <= _lastWrittenSeq)
-            {
-                // A newer state — which already includes this mutation — reached
-                // disk first; skip the stale write instead of reordering it.
-                ok = true;
-            }
-            else
-            {
-                ok = _store.WriteAtomic(json);
-                if (ok)
-                    _lastWrittenSeq = seq;
-                else
-                    _logger?.LogError("Role state mutation was not persisted to disk; it will be lost on restart");
-            }
-        }
-        Changed?.Invoke();
-        return ok;
+        if (!update.Stored && _state.IsShared)
+            _logger?.LogError("A change of the roles could not be shared with the other instances and was not made");
+        else if (!update.Stored)
+            _logger?.LogError("Role state mutation was not persisted to disk; it will be lost on restart");
+        return update.Stored;
     }
 
-    private void EnsureBuiltInRoles() => EnsureBuiltInRolesInto(_state);
+    private static bool Unassign(RoleManagementState state, string user, string roleName)
+    {
+        if (!state.UserRoles.TryGetValue(user, out var roles) || !roles.Remove(roleName))
+            return false;
+        if (roles.Count == 0)
+            state.UserRoles.Remove(user);
+        return true;
+    }
 
-    private static void EnsureBuiltInRolesInto(RoleManagementState state)
+    private static void EnsureBuiltInRoles(RoleManagementState state)
     {
         foreach (var name in new[] { RolePermissions.Admin, RolePermissions.Operator, RolePermissions.Developer, RolePermissions.Viewer })
         {
@@ -242,12 +190,11 @@ public sealed class RoleService : IRoleService
                 IsBuiltIn = true,
             });
         }
+        SyncMembers(state);
     }
 
-    private void SyncMembers() => SyncMembersOf(_state);
-
     /// <summary>Rebuild each role's Members list from the authoritative user→role map.</summary>
-    private static void SyncMembersOf(RoleManagementState state)
+    private static void SyncMembers(RoleManagementState state)
     {
         foreach (var role in state.Roles)
         {
@@ -258,6 +205,7 @@ public sealed class RoleService : IRoleService
         }
     }
 
-    private static List<RoleDefinition> DeepClone(List<RoleDefinition> roles)
-        => JsonSerializer.Deserialize<List<RoleDefinition>>(JsonSerializer.Serialize(roles))!;
+    // Normalized for the comparer of the users, which JSON does not carry.
+    private static RoleManagementState Clone(RoleManagementState state) =>
+        RoleStore.Normalize(JsonSerializer.Deserialize<RoleManagementState>(JsonSerializer.Serialize(state))!);
 }

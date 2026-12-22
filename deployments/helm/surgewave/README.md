@@ -133,6 +133,9 @@ All configuration is done via `values.yaml` or `--set` flags.
 | `control.image.repository` | Control UI image repository | `ghcr.io/kuestenlogik/surgewave-control` |
 | `control.image.tag` | Control UI image tag; empty is the chart's `appVersion` | `""` |
 | `control.replicaCount` | Control UI replicas | `1` |
+| `control.sharedState.enabled` | Keep roles and alert rules in a topic of the brokers, for several replicas | `false` |
+| `control.sharedState.existingSecret` | Secret with the entry `key`, at least 32 characters, that encrypts the topic | `""` |
+| `control.sharedState.topic` | The topic | `__surgewave_control` |
 | `control.port` | Control UI HTTP port | `5050` |
 | `control.ingress.enabled` | Create Ingress for Control UI | `false` |
 | `control.ingress.hostname` | Ingress hostname | `surgewave.local` |

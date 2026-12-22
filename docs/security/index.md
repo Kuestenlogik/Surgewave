@@ -97,6 +97,9 @@ var config = new ProducerConfig
 4. **Rotate credentials** regularly
 5. **Monitor auth failures**
 
+Control's own roles are encrypted when they are kept in a topic: see
+[Several instances of Control](../operations/control.md#what-the-key-protects).
+
 ## Next Steps
 
 - [SASL Authentication](sasl.md) - Authentication mechanisms

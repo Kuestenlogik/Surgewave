@@ -1,10 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kuestenlogik.Surgewave.Control.Services.State;
 
 namespace Kuestenlogik.Surgewave.Control.Services.Alerting;
 
 /// <summary>
-/// File-backed persistence for the alerting state. Writes are atomic
+/// File-backed persistence for the alerting state of one Control instance. Writes are atomic
 /// (temp file + move) so a crash mid-save never corrupts the store.
 /// </summary>
 /// <remarks>
@@ -14,7 +15,7 @@ namespace Kuestenlogik.Surgewave.Control.Services.Alerting;
 /// content-root ACLs. Encryption-at-rest (ASP.NET Data Protection) is tracked
 /// as a follow-up — keep the content root off world-readable locations.
 /// </remarks>
-public sealed class AlertingStore
+public sealed class AlertingStore : IStateStore<AlertingStateDocument>
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -30,6 +31,17 @@ public sealed class AlertingStore
         _path = path;
         _logger = logger;
     }
+
+    bool IStateStore<AlertingStateDocument>.IsShared => false;
+
+    // The file is this instance's own.
+    event Action? IStateStore<AlertingStateDocument>.Changed
+    {
+        add { }
+        remove { }
+    }
+
+    bool IStateStore<AlertingStateDocument>.Save(AlertingStateDocument before, AlertingStateDocument after) => Save(after);
 
     /// <summary>Load the persisted state; returns an empty document when the file is missing or unreadable.</summary>
     public AlertingStateDocument Load()
@@ -51,7 +63,8 @@ public sealed class AlertingStore
         }
     }
 
-    public void Save(AlertingStateDocument state)
+    /// <summary>Whether the state reached the disk.</summary>
+    public bool Save(AlertingStateDocument state)
     {
         try
         {
@@ -63,10 +76,12 @@ public sealed class AlertingStore
             File.WriteAllText(tempPath, JsonSerializer.Serialize(state, SerializerOptions));
             RestrictPermissions(tempPath);
             File.Move(tempPath, _path, overwrite: true);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger?.LogError(ex, "Could not persist alerting state to {Path}", _path);
+            return false;
         }
     }
 
