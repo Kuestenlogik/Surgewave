@@ -24,7 +24,7 @@ public class TransportStatusCommand : CommandBase
         try
         {
             // Test TCP connection
-            var tcpStatus = await TestTcpConnectionAsync(host, port, ct);
+            var tcpStatus = await TestTcpConnectionAsync(parseResult, ct);
 
             // Test Shared Memory connection (if available)
             var shmStatus = TestSharedMemoryConnection(host, port);
@@ -87,12 +87,12 @@ public class TransportStatusCommand : CommandBase
         }
     }
 
-    private static async Task<TcpConnectionStatus> TestTcpConnectionAsync(string host, int port, CancellationToken cancellationToken)
+    private static async Task<TcpConnectionStatus> TestTcpConnectionAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(cancellationToken);
             await client.Messaging.PingAsync(cancellationToken);
             sw.Stop();

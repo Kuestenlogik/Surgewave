@@ -31,14 +31,13 @@ public class LagCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var groupId = parseResult.GetValue(_groupArg);
         var summaryOnly = parseResult.GetValue(_summaryOption);
         var format = GetFormat(parseResult);
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             if (string.IsNullOrEmpty(groupId))

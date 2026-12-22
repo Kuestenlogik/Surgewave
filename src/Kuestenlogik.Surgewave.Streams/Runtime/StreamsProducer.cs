@@ -248,8 +248,7 @@ internal sealed class StreamsProducer : IDisposable
             if (_disposed || Environment.TickCount64 < Interlocked.Read(ref _nextConnectAttemptTick))
                 return null;
 
-            var (host, port) = ParseBootstrapServers(_config.BootstrapServers);
-            var candidate = new SurgewaveNativeClient(host, port, SurgewaveTransportType.Auto);
+            var candidate = new SurgewaveNativeClient(_config.BootstrapServers, SurgewaveTransportType.Auto);
             try
             {
                 await candidate.ConnectAsync().ConfigureAwait(false);
@@ -329,14 +328,6 @@ internal sealed class StreamsProducer : IDisposable
                 // Best effort — connection is already broken.
             }
         }
-    }
-
-    private static (string Host, int Port) ParseBootstrapServers(string servers)
-    {
-        // Use the first entry of a comma-separated list (single-broker native protocol).
-        var first = servers.Split(',')[0].Trim();
-        var parts = first.Split(':');
-        return (parts[0], parts.Length > 1 && int.TryParse(parts[1], out var port) ? port : 9092);
     }
 }
 

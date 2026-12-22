@@ -27,7 +27,6 @@ public class DeleteVersionCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var subject = parseResult.GetRequiredValue(_subjectArg);
         var version = parseResult.GetValue(_versionArg);
@@ -45,7 +44,7 @@ public class DeleteVersionCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var result = await client.Schema.DeleteSubjectAsync(subject, permanent, ct);

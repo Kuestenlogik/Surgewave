@@ -38,7 +38,7 @@ public class ListAclsCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var resourceType = ParseResourceType(resourceTypeStr);

@@ -28,7 +28,6 @@ public class AlterConfigCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetRequiredValue(_topicArg);
         var sets = parseResult.GetValue(_setOpt) ?? [];
 
@@ -54,7 +53,7 @@ public class AlterConfigCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
             await client.Topics.AlterConfigAsync(topic, config, ct);
 

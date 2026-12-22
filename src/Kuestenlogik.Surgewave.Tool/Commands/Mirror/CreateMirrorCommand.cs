@@ -68,7 +68,6 @@ public class CreateMirrorCommand : CommandBase
         var syncOffsets = parseResult.GetValue(_syncOffsetsOption);
         var emitHeartbeats = parseResult.GetValue(_emitHeartbeatsOption);
 
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
 
         WriteVerbose(parseResult, $"Creating replication flow '{name}'...");
@@ -125,7 +124,7 @@ public class CreateMirrorCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             foreach (var (connectorName, config) in deployments)

@@ -20,7 +20,6 @@ public class DeleteTopicCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetRequiredValue(_topicArg);
 
         if (!ConfirmDestructive(parseResult, $"Delete topic '[cyan]{topic}[/]'? This cannot be undone."))
@@ -33,7 +32,7 @@ public class DeleteTopicCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
             await client.Topics.DeleteAsync(topic, ct);
             WriteSuccess($"Deleted topic '{topic}'");

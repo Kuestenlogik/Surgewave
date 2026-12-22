@@ -38,12 +38,12 @@ public class ClusterStatusCommand : CommandBase
 
         if (wait)
         {
-            return await WaitForBrokerAsync(host, port, waitTimeout, format, ct);
+            return await WaitForBrokerAsync(parseResult, host, port, waitTimeout, format, ct);
         }
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var clusterInfo = await client.Cluster.GetClusterInfoAsync(ct);
@@ -150,7 +150,7 @@ public class ClusterStatusCommand : CommandBase
         }
     }
 
-    private async Task<int> WaitForBrokerAsync(string host, int port, int timeoutSeconds, OutputFormat format, CancellationToken ct)
+    private async Task<int> WaitForBrokerAsync(ParseResult parseResult, string host, int port, int timeoutSeconds, OutputFormat format, CancellationToken ct)
     {
         var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
         var attempt = 0;
@@ -162,7 +162,7 @@ public class ClusterStatusCommand : CommandBase
 
             try
             {
-                await using var client = new SurgewaveNativeClient(host, port);
+                await using var client = CreateClient(parseResult);
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(TimeSpan.FromSeconds(5));
                 await client.ConnectAsync(cts.Token);

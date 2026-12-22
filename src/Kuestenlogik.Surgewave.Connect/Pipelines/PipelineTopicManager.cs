@@ -26,13 +26,7 @@ public sealed class PipelineTopicManager : IAsyncDisposable
     /// </summary>
     private async Task EnsureConnectedAsync(CancellationToken cancellationToken = default)
     {
-        if (_client != null && _client.IsConnected)
-        {
-            return;
-        }
-
-        var (host, port) = ParseBootstrapServers(_config.BootstrapServers);
-        _client = new SurgewaveNativeClient(host, port);
+        _client ??= new SurgewaveNativeClient(_config.BootstrapServers) { AutoReconnect = true };
         await _client.ConnectAsync(cancellationToken);
     }
 
@@ -119,12 +113,6 @@ public sealed class PipelineTopicManager : IAsyncDisposable
         }
 
         _logger.LogInformation("Deleted {Count} internal topic(s) for pipeline {Id}", topicNames.Count, pipeline.Id);
-    }
-
-    private static (string host, int port) ParseBootstrapServers(string servers)
-    {
-        var parts = servers.Split(':');
-        return (parts[0], parts.Length > 1 ? int.Parse(parts[1]) : 9092);
     }
 
     public async ValueTask DisposeAsync()

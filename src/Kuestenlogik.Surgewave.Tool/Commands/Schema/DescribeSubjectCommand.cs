@@ -24,7 +24,6 @@ public class DescribeSubjectCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var subject = parseResult.GetRequiredValue(_subjectArg);
         var includeDeleted = parseResult.GetValue(_includeDeletedOpt);
@@ -33,7 +32,7 @@ public class DescribeSubjectCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var versions = await client.Schema.GetSubjectVersionsAsync(subject, ct);

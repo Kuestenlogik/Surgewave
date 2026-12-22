@@ -44,7 +44,6 @@ public class ProduceCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var topic = parseResult.GetRequiredValue(_topicArg);
         var key = parseResult.GetValue(_keyOpt);
         var value = parseResult.GetValue(_valueOpt);
@@ -55,7 +54,7 @@ public class ProduceCommand : CommandBase
         var inputFile = parseResult.GetValue(_inputOpt);
         var inputFormat = parseResult.GetValue(_inputFormatOpt) ?? "string";
 
-        await using var client = new SurgewaveNativeClient(host, port);
+        await using var client = CreateClient(parseResult);
         await client.ConnectAsync(ct);
 
         // File input mode

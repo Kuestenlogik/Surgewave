@@ -6,6 +6,7 @@ using Kuestenlogik.Surgewave.Client.Native.Operations.Plugins;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Schema;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Topics;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Transactions;
+using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Transport;
 using Microsoft.Extensions.Logging;
@@ -118,6 +119,21 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
 #pragma warning restore CA2000
 
     /// <summary>
+    /// Creates a client for a list of brokers, <c>host:port</c> separated by commas. It connects to the first of them
+    /// that can be connected to.
+    /// </summary>
+#pragma warning disable CA2000 // Connection manager is disposed in DisposeAsync
+    public SurgewaveNativeClient(
+        string bootstrapServers,
+        SurgewaveTransportType transportType = SurgewaveTransportType.Tcp,
+        bool enablePipelining = true,
+        ILogger? logger = null)
+        : this(new SurgewaveConnectionManager(BrokerAddress.ParseAll(bootstrapServers), transportType, enablePipelining, logger))
+    {
+    }
+#pragma warning restore CA2000
+
+    /// <summary>
     /// Creates a client with a custom transport.
     /// </summary>
 #pragma warning disable CA2000 // Connection manager is disposed in DisposeAsync
@@ -135,11 +151,41 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
         _connectionManager = connectionManager;
     }
 
+    /// <inheritdoc cref="SurgewaveConnectionManager.ConnectTimeout"/>
+    public TimeSpan ConnectTimeout
+    {
+        get => _connectionManager.ConnectTimeout;
+        set => _connectionManager.ConnectTimeout = value;
+    }
+
+    /// <inheritdoc cref="SurgewaveConnectionManager.AutoReconnect"/>
+    public bool AutoReconnect
+    {
+        get => _connectionManager.AutoReconnect;
+        set => _connectionManager.AutoReconnect = value;
+    }
+
     /// <summary>
-    /// Connect to the Surgewave broker using native protocol.
+    /// Connect to the Surgewave broker using native protocol. A client that has lost its connection connects again.
     /// </summary>
+    /// <exception cref="BrokerUnreachableException">No broker could be connected to within <see cref="ConnectTimeout"/>.</exception>
     public Task ConnectAsync(CancellationToken cancellationToken = default)
         => _connectionManager.ConnectAsync(cancellationToken);
+
+    /// <summary>
+    /// Connects if the broker speaks the native protocol, and gives up after <paramref name="patience"/> if something
+    /// answers that does not.
+    /// </summary>
+    internal async Task DetectAsync(TimeSpan patience, CancellationToken cancellationToken)
+    {
+        _connectionManager.DetectionTimeout = patience;
+        await _connectionManager.ConnectAsync(cancellationToken).ConfigureAwait(false);
+        _connectionManager.DetectionTimeout = null;
+    }
+
+    /// <inheritdoc cref="SurgewaveConnectionManager.ReconnectAsync"/>
+    internal Task ReconnectAsync(CancellationToken cancellationToken)
+        => _connectionManager.ReconnectAsync(cancellationToken);
 
     /// <summary>
     /// Whether the client is currently connected.

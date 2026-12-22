@@ -21,13 +21,12 @@ public class ResumeMirrorCommand : CommandBase
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
         var name = parseResult.GetValue(_nameArgument);
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
 
         try
         {
             WriteVerbose(parseResult, $"Resuming replication flow '{name}'...");
 
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             // Resume all mirror connectors (source, checkpoint, heartbeat)

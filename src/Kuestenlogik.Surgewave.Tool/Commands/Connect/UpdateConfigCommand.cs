@@ -24,7 +24,6 @@ public class UpdateConfigCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var name = parseResult.GetRequiredValue(_nameArg);
         var configJson = parseResult.GetValue(_configOpt);
@@ -63,7 +62,7 @@ public class UpdateConfigCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             await client.Connect.UpdateConnectorConfigAsync(name, config, ct);

@@ -60,7 +60,13 @@ Common issues and their solutions when running Surgewave.
    surgewave health --verbose
    ```
 
-3. **Increase timeouts:**
+3. **Name more than one broker, and how long to try for one:**
+   ```csharp
+   options.BootstrapServers = "broker1:9092,broker2:9092";
+   options.ConnectTimeoutMs = 30000;  // then a BrokerUnreachableException
+   ```
+
+4. **Increase timeouts:**
    ```csharp
    options.RequestTimeoutMs = 60000;
    options.SessionTimeoutMs = 30000;

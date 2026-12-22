@@ -72,7 +72,7 @@ public class ReplayDlqCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             // Check if DLQ topic exists

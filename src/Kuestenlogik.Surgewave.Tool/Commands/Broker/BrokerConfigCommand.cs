@@ -42,7 +42,6 @@ public class DescribeBrokerConfigCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var format = GetFormat(parseResult);
         var brokerId = parseResult.GetValue(_brokerIdArg);
         var showAll = parseResult.GetValue(_allOpt);
@@ -51,7 +50,7 @@ public class DescribeBrokerConfigCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             // Use -1 to query the connected broker
@@ -146,7 +145,6 @@ public class AlterBrokerConfigCommand : CommandBase
 
     private async Task<int> ExecuteAsync(ParseResult parseResult, CancellationToken ct)
     {
-        var (host, port) = ParseBootstrapServer(GetBootstrapServers(parseResult));
         var brokerId = parseResult.GetValue(_brokerIdOpt);
         var setConfigs = parseResult.GetValue(_setOpt) ?? [];
         var deleteConfigs = parseResult.GetValue(_deleteOpt) ?? [];
@@ -161,7 +159,7 @@ public class AlterBrokerConfigCommand : CommandBase
 
         try
         {
-            await using var client = new SurgewaveNativeClient(host, port);
+            await using var client = CreateClient(parseResult);
             await client.ConnectAsync(ct);
 
             var configUpdates = new Dictionary<string, string?>();

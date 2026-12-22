@@ -36,7 +36,10 @@ public sealed class ClusterRegistry : IAsyncDisposable
             var client = new SurgewaveNativeClient(
                 clusterConfig.BrokerHost,
                 clusterConfig.BrokerPort,
-                clusterConfig.EnablePipelining);
+                clusterConfig.EnablePipelining)
+            {
+                AutoReconnect = true
+            };
             _clients[clusterId] = client;
             _logger.LogDebug("Created client for cluster {ClusterId}: {Host}:{Port}",
                 clusterId, clusterConfig.BrokerHost, clusterConfig.BrokerPort);
