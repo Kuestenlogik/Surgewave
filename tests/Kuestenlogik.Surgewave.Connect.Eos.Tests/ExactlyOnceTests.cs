@@ -430,8 +430,7 @@ public sealed class ExactlyOnceTests : IAsyncLifetime, IDisposable
         Assert.Empty(await ReadAsync("orders", 0, IsolationLevel.ReadCommitted));
         Assert.Empty(task.Committed);
 
-        await _nativeClient.Topics.DeleteAsync("audit", cancellation);
-        await _nativeClient.Topics.CreateAsync("audit", 2, cancellationToken: cancellation);
+        await _nativeClient.Topics.CreatePartitionsAsync("audit", 2, cancellation);
         await WaitUntilAsync(() => Task.FromResult(task.Committed.Count == 2));
         await runner.StopAsync();
 
