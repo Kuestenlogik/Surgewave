@@ -843,6 +843,12 @@ The changes in Kafka's trunk that concern a compatible broker were checked and f
   the same millisecond the first one. It used to be the last one, so a consumer that started from a timestamp could miss
   records.
 
+### A consumer that disappears during a long rebalance gives its partitions back
+
+In the classic group protocol a member whose join was held for longer than its session timeout had no session timeout
+afterwards. If it then went away without leaving the group, it kept its partitions until the next rebalance, and nobody
+read them. A member's session now starts anew when its join is answered or given up, as in Kafka. (#337)
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

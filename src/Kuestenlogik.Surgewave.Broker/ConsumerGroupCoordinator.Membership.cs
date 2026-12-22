@@ -134,8 +134,16 @@ public sealed partial class ConsumerGroupCoordinator
                 if (group.PendingJoins.TryGetValue(memberId, out var pending) && ReferenceEquals(pending, joined))
                 {
                     group.PendingJoins.Remove(memberId);
-                    if (string.IsNullOrEmpty(request.MemberId) && RemoveMember(group, memberId))
-                        AfterMembersLeft(group, "a member went away while joining");
+                    if (string.IsNullOrEmpty(request.MemberId))
+                    {
+                        if (RemoveMember(group, memberId))
+                            AfterMembersLeft(group, "a member went away while joining");
+                    }
+                    else if (group.Members.TryGetValue(memberId, out var member))
+                    {
+                        // Its session may have run out while the join was held, when that did not count.
+                        ArmSession(group, member);
+                    }
                 }
             }
             throw;
@@ -402,7 +410,12 @@ public sealed partial class ConsumerGroupCoordinator
             group.LeaderId = group.Members.Keys.First();
 
         foreach (var member in group.Members.Values)
+        {
             member.Assignment = [];
+            // From here on the member is to be heard from again. Its session may have run out while its join was held,
+            // when that did not count: without a new one, a member that is gone by now would keep its partitions.
+            ArmSession(group, member);
+        }
 
         var everyone = group.Members.Values
             .Select(m => new JoinGroupMemberInfo(m.MemberId, m.GroupInstanceId, m.Metadata))
