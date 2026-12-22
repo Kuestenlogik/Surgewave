@@ -86,7 +86,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [Kuestenlogik/Surgewave.Bootcamp#6](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/6) **deps: SSH.NET and SQLitePCLRaw with known advisories in the lessons** 
 - [#185](https://github.com/Kuestenlogik/Surgewave/issues/185) **Document the public API of the src/ libraries and drop the CS1591/CS1573 suppression** 
 - [Kuestenlogik/Surgewave.Bootcamp#8](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/8) **Lesson code: clear the analyzer warnings and fix unit-11/lesson-6 (SurgewaveAdminClient no longer exists)** 
-- [#233](https://github.com/Kuestenlogik/Surgewave/issues/233) **Internal sinks write to their topic's partition leader in a cluster** 
 - [Kuestenlogik/Surgewave.Ai#44](https://github.com/Kuestenlogik/Surgewave.Ai/issues/44) **MCP tools call the broker's gRPC API with the caller's token, not the server's own identity** 
 - [Kuestenlogik/Surgewave.Bootcamp#1](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/1) **Lessons need an API-currency pass against Surgewave 0.3.x** 
 - [Kuestenlogik/Surgewave.Bootcamp#2](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/2) **unit-11 lesson-6 has never compiled: SurgewaveAdminClient does not exist** 
