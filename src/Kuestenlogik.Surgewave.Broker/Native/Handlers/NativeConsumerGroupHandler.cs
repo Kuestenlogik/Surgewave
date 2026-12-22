@@ -12,7 +12,8 @@ public sealed class NativeConsumerGroupHandler : NativeHandlerBase
 {
     public NativeConsumerGroupHandler(
         NativeGroupCoordinator groupCoordinator,
-        Kuestenlogik.Surgewave.Core.Monitoring.ILagCalculator? lagCalculator = null)
+        Kuestenlogik.Surgewave.Core.Monitoring.ILagCalculator? lagCalculator = null,
+        Func<Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView?>? cluster = null)
     {
         Register<JoinGroupRequestPayload, ConsumerGroupOps.JoinGroupResult>(
             SurgewaveOpCode.JoinGroup, _ => new ConsumerGroupOps.JoinGroupOperation(groupCoordinator));
@@ -29,7 +30,7 @@ public sealed class NativeConsumerGroupHandler : NativeHandlerBase
         Register<DeleteGroupRequestPayload, ConsumerGroupOps.DeleteGroupResult>(
             SurgewaveOpCode.DeleteGroup, _ => new ConsumerGroupOps.DeleteGroupOperation(groupCoordinator));
         Register<FindCoordinatorRequestPayload, ConsumerGroupOps.FindCoordinatorResult>(
-            SurgewaveOpCode.FindCoordinator, ctx => new ConsumerGroupOps.FindCoordinatorOperation(groupCoordinator, ctx));
+            SurgewaveOpCode.FindCoordinator, ctx => new ConsumerGroupOps.FindCoordinatorOperation(groupCoordinator, ctx, cluster?.Invoke()));
 
         // Register the lag ops only when a calculator exists — hosts without
         // lag infrastructure (tests, embedded) then answer with UnknownOpCode

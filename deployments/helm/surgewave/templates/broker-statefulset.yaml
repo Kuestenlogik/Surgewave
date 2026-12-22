@@ -66,6 +66,11 @@ spec:
             - name: kafka
               containerPort: {{ .Values.broker.ports.kafka }}
               protocol: TCP
+            {{- if include "surgewave.externalListener" . }}
+            - name: kafka-external
+              containerPort: {{ .Values.broker.ports.external }}
+              protocol: TCP
+            {{- end }}
             # REST, /health and /metrics; with TLS gRPC as well.
             - name: grpc
               containerPort: {{ .Values.broker.ports.grpc }}
@@ -102,6 +107,14 @@ spec:
             # The pod's stable DNS name: what clients and the other brokers are told.
             - name: Surgewave__Host
               value: "$(POD_NAME).{{ include "surgewave.podDomain" . }}"
+            {{- if and (include "surgewave.externalListener" .) (not .Values.service.external.advertisedHost) (not .Values.service.external.advertisedHosts) }}
+            # What clients outside the cluster are told: the node the pod runs on, which has the
+            # broker's node port as every node does.
+            - name: Surgewave__Listeners__0__AdvertisedHost
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            {{- end }}
             {{- with .Values.broker.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

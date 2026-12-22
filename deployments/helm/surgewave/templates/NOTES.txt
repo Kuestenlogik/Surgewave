@@ -53,8 +53,20 @@ Surgewave has been deployed successfully!
 
 == External Access ==
 
-  External LoadBalancer:
-    kubectl get svc {{ $fullname }}-external -n {{ .Release.Namespace }} -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+{{- if eq .Values.service.external.type "NodePort" }}
+  Broker <id> is on node port {{ .Values.service.external.nodePort }} + <id> of every node. Bootstrap from any of them:
+    kubectl get svc -n {{ .Release.Namespace }} | grep {{ $fullname }}-external
+{{- else }}
+  Bootstrap from the address of {{ $fullname }}-external; each broker has a load balancer of its own:
+    kubectl get svc -n {{ .Release.Namespace }} | grep {{ $fullname }}-external
+{{- if not (include "surgewave.externalListener" .) }}
+
+  The brokers do not know these addresses yet and tell clients the pod names. Set them, by
+  service.external.advertisedHost=broker-{id}.example.com or, in the order of the broker ids:
+    helm upgrade {{ .Release.Name }} <chart> -n {{ .Release.Namespace }} --reset-then-reuse-values \
+      --set 'service.external.advertisedHosts={<address 0>,<address 1>,...}'
+{{- end }}
+{{- end }}
 {{- end }}
 
 == Readiness ==

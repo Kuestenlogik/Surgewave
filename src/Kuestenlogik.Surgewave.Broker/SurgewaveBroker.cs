@@ -34,7 +34,8 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
     private readonly BrokerConfig _config;
     private readonly LogManager _logManager;
     private readonly ILogger<SurgewaveBroker> _logger;
-    private readonly TcpListener _listener;
+    // The broker's own client listener, and the further ones by name (#273).
+    private readonly (TcpListener Socket, string? Name)[] _listeners;
     private readonly CancellationTokenSource _shutdownCts = new();
 
     // Cancelled first when the broker stops: its connections take no further request and end once what they have
@@ -142,9 +143,12 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
 
         // On BindAddress where one is set, Host then being only what clients are told; otherwise on Host.
         var address = ListenerAddress.Resolve(_config.BindAddress, _config.Host, _config.EnableDualMode);
-        _listener = ListenerAddress.Listener(address.ToString(), _config.Port);
-        if (_listener.Server.AddressFamily == AddressFamily.InterNetworkV6 && address.Equals(IPAddress.IPv6Any))
-            _listener.Server.DualMode = _config.EnableDualMode;
+        _listeners =
+        [
+            (Bind(address, _config.Port), null),
+            .. _config.Listeners.Select(l =>
+                (Bind(string.IsNullOrEmpty(l.BindAddress) ? address : IPAddress.Parse(l.BindAddress), l.Port), (string?)l.Name)),
+        ];
         // IPv4 only: the address is told, so that clients (librdkafka) do not resolve "localhost" to ::1.
         if (string.IsNullOrEmpty(_config.BindAddress) && address.Equals(IPAddress.Loopback))
             _config.Host = "127.0.0.1";
@@ -247,12 +251,23 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
             // in the SYN/ACK (later dynamic-config increases only apply within that scale).
             // Linux does not inherit listener options — the per-accept set in HandleClientAsync
             // covers it there.
-            _listener.Server.SendBufferSize = _config.SocketSendBufferBytes;
-            _listener.Server.ReceiveBufferSize = _config.SocketReceiveBufferBytes;
-            _listener.Start();
+            foreach (var (socket, name) in _listeners)
+            {
+                socket.Server.SendBufferSize = _config.SocketSendBufferBytes;
+                socket.Server.ReceiveBufferSize = _config.SocketReceiveBufferBytes;
+                socket.Start();
+                if (name is not null)
+                {
+                    var (host, port) = _config.EndpointFor(name);
+                    Log.FurtherListenerStarted(_logger, name, socket.LocalEndpoint, host, port);
+                }
+            }
         }
         catch (Exception ex)
         {
+            // All of them or none: a client of a listener that is up would find a broker that is not.
+            foreach (var (socket, _) in _listeners)
+                socket.Stop();
             _listening.TrySetException(ex);
             _accepting.TrySetException(ex);
             throw;
@@ -281,14 +296,30 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
 
         _accepting.TrySetResult();
 
-        while (!linkedCts.Token.IsCancellationRequested)
+        await Task.WhenAll(_listeners.Select(l => AcceptClientsAsync(l.Socket, l.Name, linkedCts.Token)));
+    }
+
+    private TcpListener Bind(IPAddress address, int port)
+    {
+        var listener = ListenerAddress.Listener(address.ToString(), port);
+        if (listener.Server.AddressFamily == AddressFamily.InterNetworkV6 && address.Equals(IPAddress.IPv6Any))
+            listener.Server.DualMode = _config.EnableDualMode;
+        return listener;
+    }
+
+    private async Task AcceptClientsAsync(TcpListener socket, string? listener, CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
-                var client = await _listener.AcceptTcpClientAsync(linkedCts.Token);
-                var clientTask = HandleClientAsync(client, _shutdownCts.Token);
-                _clientTasks.Add(clientTask);
-                _clientTasks.RemoveAll(t => t.IsCompleted);
+                var client = await socket.AcceptTcpClientAsync(cancellationToken);
+                var clientTask = HandleClientAsync(client, listener, _shutdownCts.Token);
+                lock (_clientTasks)
+                {
+                    _clientTasks.Add(clientTask);
+                    _clientTasks.RemoveAll(t => t.IsCompleted);
+                }
             }
             catch (OperationCanceledException) { break; }
             catch (SocketException) { break; } // Listener was stopped
@@ -297,7 +328,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         }
     }
 
-    private async Task HandleClientAsync(TcpClient client, CancellationToken cancellationToken)
+    private async Task HandleClientAsync(TcpClient client, string? listener, CancellationToken cancellationToken)
     {
         using var _ = client;
         _clients.TryAdd(client, 0);
@@ -338,7 +369,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
             }
 
             await using var _stream = stream;
-            await HandleAsync(stream, clientHost, endpoint, cancellationToken);
+            await HandleAsync(stream, clientHost, endpoint, listener, cancellationToken);
         }
         catch (Exception) when (_drainCts.IsCancellationRequested)
         {
@@ -380,10 +411,18 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
     /// broker's own TCP accept loop and by alternative transports (QUIC, shared memory) that plug
     /// in via <see cref="SurgewaveStreamHandlerHolder"/>.
     /// </summary>
-    public async Task HandleAsync(
+    public Task HandleAsync(
         Stream stream,
         string clientHost,
         EndPoint? endpoint,
+        CancellationToken cancellationToken)
+        => HandleAsync(stream, clientHost, endpoint, listener: null, cancellationToken);
+
+    private async Task HandleAsync(
+        Stream stream,
+        string clientHost,
+        EndPoint? endpoint,
+        string? listener,
         CancellationToken cancellationToken)
     {
         // Read exactly 4 bytes for the magic-byte probe. Short reads happen on slow
@@ -425,7 +464,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
             if (handler.CanHandle(magicBuffer))
             {
                 await handler.HandleConnectionAsync(
-                    stream, magicBuffer, new ConnectionContext(clientHost, endpoint, _drainCts.Token), cancellationToken);
+                    stream, magicBuffer, new ConnectionContext(clientHost, endpoint, _drainCts.Token, listener), cancellationToken);
                 return;
             }
         }
@@ -439,7 +478,8 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
 
         Log.ShutdownStarting(_logger);
         _accepting.TrySetCanceled();
-        _listener.Stop();
+        foreach (var (socket, _) in _listeners)
+            socket.Stop();
         Log.ShutdownStoppedListener(_logger);
 
         // The connections end by themselves from here: none takes a further request, and each closes when what it
@@ -487,7 +527,8 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         _connectorRepositoryManager.Dispose();
         _shutdownCts.Dispose();
         _drainCts.Dispose();
-        _listener.Dispose();
+        foreach (var (socket, _) in _listeners)
+            socket.Dispose();
 
         _disposed = true;
         Log.ShutdownComplete(_logger);

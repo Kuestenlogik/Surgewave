@@ -44,6 +44,36 @@ public sealed record BrokerNode
     /// </summary>
     public bool HasExplicitReplicationPort => _replicationPort.HasValue;
 
+    /// <summary>
+    /// The further client listeners this broker registered with (#273), each with the address its clients are told.
+    /// The broker's own listener is <see cref="Host"/> and <see cref="Port"/> and is not in here.
+    /// </summary>
+    public IReadOnlyList<ListenerSpec> Listeners
+    {
+        // A snapshot written before there were any names none.
+        get => _listeners ?? [];
+        init => _listeners = value;
+    }
+    private readonly IReadOnlyList<ListenerSpec>? _listeners;
+
+    /// <summary>
+    /// The address a client that came in on <paramref name="listener"/> reaches this broker at: that of its listener
+    /// of the same name, or <see cref="Host"/> and <see cref="Port"/> for the broker's own listener (<c>null</c>) and
+    /// where this broker has no such listener.
+    /// </summary>
+    public (string Host, int Port) EndpointFor(string? listener)
+    {
+        if (listener is not null)
+        {
+            foreach (var known in Listeners)
+            {
+                if (string.Equals(known.Name, listener, StringComparison.OrdinalIgnoreCase))
+                    return (known.Host, known.Port);
+            }
+        }
+        return (Host, Port);
+    }
+
     public string Endpoint => $"{Host}:{Port}";
     public string ReplicationEndpoint => $"{Host}:{ReplicationPort}";
 

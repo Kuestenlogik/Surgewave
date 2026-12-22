@@ -378,8 +378,14 @@ public sealed class FindCoordinatorOperation : IOperationHandler<FindCoordinator
     private readonly NativeGroupCoordinator _groupCoordinator;
     private readonly NativeRequestContext _context;
 
-    public FindCoordinatorOperation(NativeGroupCoordinator groupCoordinator, NativeRequestContext context)
+    private readonly Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView? _cluster;
+
+    public FindCoordinatorOperation(
+        NativeGroupCoordinator groupCoordinator,
+        NativeRequestContext context,
+        Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView? cluster = null)
     {
+        _cluster = cluster;
         _groupCoordinator = groupCoordinator;
         _context = context;
     }
@@ -395,12 +401,18 @@ public sealed class FindCoordinatorOperation : IOperationHandler<FindCoordinator
     {
         var result = _groupCoordinator.FindCoordinator(request.Key, request.KeyType);
 
+        // Where the coordinator is, as the client reaches it from the listener it came in on (#273). It used to be this
+        // broker's own address next to the coordinator's id.
+        var (host, port) = result.CoordinatorId == _context.Config.BrokerId
+            ? _context.Config.EndpointFor(_context.Listener)
+            : _cluster?.Broker(result.CoordinatorId)?.EndpointFor(_context.Listener)
+                ?? (result.Host ?? string.Empty, result.Port);
         var response = new FindCoordinatorResponsePayload
         {
             ErrorCode = (ushort)result.ErrorCode,
             CoordinatorId = result.CoordinatorId,
-            Host = _context.Config.Host,
-            Port = _context.Config.Port
+            Host = host,
+            Port = port
         };
 
         return Task.FromResult(new FindCoordinatorResult

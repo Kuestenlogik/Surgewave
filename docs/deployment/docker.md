@@ -53,6 +53,18 @@ container. A broker that other containers use says its name:
 | `Surgewave__Host` | the container's DNS name, e.g. `surgewave-1` | The name clients and the other brokers are told to connect to. |
 | `Surgewave__BindAddress` | `0.0.0.0` | The address the client listener binds. Without it the listener binds `Host`, which then has to be an IP address or `localhost`. |
 
+A client on the Docker host does not know that name. It gets a listener of its own, on another port, which tells it
+`localhost`, as both Compose files have it:
+
+```yaml
+environment:
+  Surgewave__Listeners__0__Name: EXTERNAL
+  Surgewave__Listeners__0__Port: 19092
+  Surgewave__Listeners__0__AdvertisedHost: localhost
+```
+
+See [Listeners for clients of different networks](../setup/configuration.md#listeners-for-clients-of-different-networks).
+
 ## Single broker
 
 `deployments/docker/docker-compose.yml`:
@@ -63,7 +75,8 @@ docker compose -f deployments/docker/docker-compose.yml up -d --wait surgewave-b
 
 A single broker is its own quorum and is ready alone. The file publishes the image's ports as they
 are: 9092 for the Kafka wire protocol and the native protocol, 9093 for REST, `/health` and
-`/metrics`, 9094 for gRPC.
+`/metrics`, 9094 for gRPC. Clients on the Docker host use `localhost:19092`, clients in the Compose
+network `surgewave-broker:9092`.
 
 Without a service name the command starts the Control UI on port 5050 as well. The file holds three more
 services under the profile `local`, whose images no release publishes; its header says how to build
@@ -111,11 +124,11 @@ environment:
   Kestrel__Endpoints__GrpcHttp3__Url: http://*:9098
 ```
 
-| Broker | Kafka and native protocol | REST, `/health`, `/metrics` | gRPC | Replication |
-|--------|---------------------------|-----------------------------|------|-------------|
-| `surgewave-1` | 9092 | 9095 | 9098 | 10092 |
-| `surgewave-2` | 9093 | 9096 | 9099 | 10093 |
-| `surgewave-3` | 9094 | 9097 | 9100 | 10094 |
+| Broker | Kafka and native protocol, from the host | REST, `/health`, `/metrics` | gRPC | Replication | Kafka and native protocol, tells the service names |
+|--------|---------------------------|-----------------------------|------|-------------|------|
+| `surgewave-1` | 19092 | 9095 | 9098 | 10092 | 9092 |
+| `surgewave-2` | 19093 | 9096 | 9099 | 10093 | 9093 |
+| `surgewave-3` | 19094 | 9097 | 9100 | 10094 | 9094 |
 
 These are the ports on the Docker host. Inside the Compose network every broker is reached under
 its name on the ports it binds: `surgewave-2:9092`, `http://surgewave-2:9095`, and
@@ -144,8 +157,9 @@ included, is bound a few seconds after its process starts, whether or not anothe
 
 ### Clients
 
-The brokers tell clients their service names (`surgewave-1:9092`, …), which resolve inside the
-Compose network. Run clients in that network, or make the names resolvable where the client runs.
+Clients in the Compose network use `surgewave-1:9092` and are told the service names of the brokers.
+Clients on the Docker host use `localhost:19092` and are told `localhost:19092`, `19093` and `19094`:
+the brokers have a second listener for them, whose advertised port is 19091 plus the broker id.
 
 ### Embedded Connect
 

@@ -19,13 +19,21 @@ public sealed class NativeRequestContext
         NativeConnectionResponder responder,
         BrokerConfig config,
         StreamSubscriptionManager? subscriptionManager,
-        CancellationToken waitsOver = default)
+        CancellationToken waitsOver = default,
+        string? listener = null)
     {
         _responder = responder;
         Config = config;
         SubscriptionManager = subscriptionManager;
         WaitsOver = waitsOver;
+        Listener = listener;
     }
+
+    /// <summary>
+    /// The name of the further client listener the connection came in on (#273), which decides the addresses its
+    /// client is told for the brokers; <c>null</c> for the broker's own listener.
+    /// </summary>
+    public string? Listener { get; }
 
     /// <summary>
     /// Cancelled when a request that waits for something is to stop waiting: the client has sent its last request or

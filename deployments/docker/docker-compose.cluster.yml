@@ -12,7 +12,7 @@
 # This creates a 3-node cluster with:
 #   - Raft consensus for controller election and metadata replication
 #   - Automatic leader election and failover
-#   - Client ports on the Docker host: 9092 (surgewave-1), 9093 (surgewave-2), 9094 (surgewave-3)
+#   - Client ports on the Docker host: 19092 (surgewave-1), 19093 (surgewave-2), 19094 (surgewave-3)
 #   - REST, /health and /metrics on the Docker host: 9095, 9096, 9097
 #   - gRPC on the Docker host: 9098, 9099, 9100
 #
@@ -22,10 +22,11 @@
 # for a broker that cannot become healthy alone. A single broker can be stopped and started at
 # any time; the other two keep the quorum.
 #
-# Every broker tells clients its service name (surgewave-1:9092, ...), which resolves inside
-# this network. A client on the Docker host reaches the published ports, is then sent to those
-# names and needs them resolvable (hosts file) — or runs inside the network
-# (<project>_surgewave-cluster), as scripts/ci/compose-cluster-smoke.sh does with the CLI image.
+# Every broker has two client listeners and tells each side its own addresses. Clients inside this
+# network (<project>_surgewave-cluster) use port 9092 and are told the service names,
+# surgewave-1:9092 and so on. Clients on the Docker host use localhost:19092, 19093 and 19094 and
+# are told these. Ports 9092 to 9094 of the host reach the first listener, whose names do not
+# resolve on the host.
 
 x-surgewave-broker: &surgewave-broker
   image: ${SURGEWAVE_BROKER_IMAGE:-ghcr.io/kuestenlogik/surgewave-broker:0.6.0}
@@ -46,6 +47,12 @@ x-surgewave-broker-environment: &surgewave-broker-environment
   # Bind every interface; Host is the name clients and the other brokers are told.
   Surgewave__BindAddress: 0.0.0.0
   Surgewave__Port: 9092
+  # For clients on the Docker host: broker 1 is localhost:19092 there, broker 2 localhost:19093.
+  Surgewave__Listeners__0__Name: EXTERNAL
+  Surgewave__Listeners__0__Port: 19092
+  Surgewave__Listeners__0__AdvertisedHost: localhost
+  Surgewave__Listeners__0__AdvertisedPort: 19091
+  Surgewave__Listeners__0__AdvertisedPortPlusBrokerId: "true"
   Surgewave__GrpcPort: 9095
   Surgewave__ReplicationPort: 10092
   # The broker's two HTTP endpoints, in cleartext as the image serves them: REST, /health and
@@ -77,7 +84,8 @@ services:
     container_name: surgewave-1
     hostname: surgewave-1
     ports:
-      - "9092:9092"      # Client protocol
+      - "19092:19092"    # Client protocol, for clients on the Docker host
+      - "9092:9092"      # Client protocol, tells the name surgewave-1
       - "9095:9095"      # REST, health, metrics
       - "9098:9098"      # gRPC
       - "10092:10092"    # Replication port
@@ -95,7 +103,8 @@ services:
     container_name: surgewave-2
     hostname: surgewave-2
     ports:
-      - "9093:9092"      # Client protocol (external 9093)
+      - "19093:19092"    # Client protocol, for clients on the Docker host
+      - "9093:9092"      # Client protocol, tells the name surgewave-2
       - "9096:9095"      # REST, health, metrics
       - "9099:9098"      # gRPC
       - "10093:10092"    # Replication port
@@ -116,7 +125,8 @@ services:
     container_name: surgewave-3
     hostname: surgewave-3
     ports:
-      - "9094:9092"      # Client protocol (external 9094)
+      - "19094:19092"    # Client protocol, for clients on the Docker host
+      - "9094:9092"      # Client protocol, tells the name surgewave-3
       - "9097:9095"      # REST, health, metrics
       - "9100:9098"      # gRPC
       - "10094:10092"    # Replication port

@@ -37,6 +37,50 @@ Surgewave uses `appsettings.json` for configuration:
 | `MaxRequestSize` | int | 104857600 | Max request size (100MB) |
 | `MessageMaxBytes` | int | 1048588 | Max size of a produced message, unless the topic has its own `max.message.bytes` |
 
+### Listeners for clients of different networks
+
+A client bootstraps from one broker and is then told where every broker is. `Host` is one name, and clients inside
+a container network or a Kubernetes cluster and clients outside of it reach the same broker under different ones.
+`Listeners` gives the broker further client listeners, each with the address its own clients are told:
+
+```json
+{
+  "Surgewave": {
+    "Host": "surgewave-1",
+    "BindAddress": "0.0.0.0",
+    "Port": 9092,
+    "Listeners": [
+      { "Name": "EXTERNAL", "Port": 19092, "AdvertisedHost": "broker-1.example.com", "AdvertisedPort": 9092 }
+    ]
+  }
+}
+```
+
+A client that connects to port 9092 is told `surgewave-1:9092`, one that connects to port 19092 is told
+`broker-1.example.com:9092`, and each is told the addresses of its side for the other brokers as well. That is
+Kafka's `listeners` and `advertised.listeners` with a listener per name, and holds for the Kafka wire protocol and
+the native protocol.
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `Listeners:N:Name` | string | - | The listener's name, the same on every broker of the cluster. `PLAINTEXT` is the broker's own listener and `REPLICATION` the one for the other brokers |
+| `Listeners:N:Port` | int | - | The port it binds |
+| `Listeners:N:BindAddress` | string | the client listener's | The IP address it binds |
+| `Listeners:N:AdvertisedHost` | string | - | The name or address its clients are told; `{id}` in it is the broker id |
+| `Listeners:N:AdvertisedHosts:<id>` | string | - | The same for one broker id, where the addresses follow no pattern |
+| `Listeners:N:AdvertisedPort` | int | `Port` | The port its clients are told |
+| `Listeners:N:AdvertisedPortPlusBrokerId` | bool | false | Adds the broker id to the advertised port: one address with a port per broker |
+
+The last four let brokers share one configuration, as the pods of a StatefulSet do. As environment variables they
+are `Surgewave__Listeners__0__Name` and so on.
+
+- TLS, SASL and ACLs are the broker's and hold for all of its client listeners. A certificate has to name the
+  advertised addresses of each.
+- The brokers reach each other at `Host`, and forward there.
+- A broker without a listener of that name is told with its `Host` and `Port`. That is the case while the listener is
+  added to a running cluster, one broker after the other.
+- REST and gRPC name the brokers with `Host` and `Port`.
+
 ### IPv4/IPv6 Binding
 
 When `Host` is `"localhost"`, the binding behavior depends on `EnableDualMode`:

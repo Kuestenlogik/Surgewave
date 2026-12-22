@@ -40,6 +40,8 @@ broker:
     grpcHttp2: 9094
     mqtt: 1883
     replication: 10092
+    # The listener for clients outside the cluster, with service.external.enabled.
+    external: 19092
   config:
     autoTopicCreation: true
     defaultPartitions: 3
@@ -234,10 +236,28 @@ podDisruptionBudget:
 
 service:
   type: ClusterIP
+  # For clients outside the Kubernetes cluster: a service per broker, <release>-external-<id>, since
+  # a client connects to each broker itself, and <release>-external in front of all of them to
+  # bootstrap from. The brokers tell these clients the addresses below, and the clients inside the
+  # cluster the pod names, as before.
   external:
     enabled: false
+    # LoadBalancer or NodePort.
     type: LoadBalancer
+    # Of every one of these services; {id} is the broker's id, and "bootstrap" on the one in front.
     annotations: {}
+    # external-dns.alpha.kubernetes.io/hostname: broker-{id}.example.com
+    # The port of the services with a load balancer.
+    port: 9092
+    # The name of a broker outside, {id} being its id: broker-{id}.example.com. With NodePort it
+    # may stay empty: the address of the pod's node is told.
+    advertisedHost: ""
+    # Or one address per broker, in the order of their ids: those the load balancers were given.
+    # Without either of the two, load balancers are created and the brokers still tell the pod
+    # names: read the addresses, then set them.
+    advertisedHosts: []
+    # With NodePort, broker <id> is on this port plus its id.
+    nodePort: 31092
 
 # Extra volumes and volume mounts
 extraVolumes: []

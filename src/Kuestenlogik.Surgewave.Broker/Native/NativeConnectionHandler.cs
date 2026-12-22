@@ -26,5 +26,5 @@ internal sealed class NativeConnectionHandler : IConnectionHandler
         ReadOnlyMemory<byte> magic,
         ConnectionContext context,
         CancellationToken cancellationToken)
-        => _nativeHandler.HandleConnectionAsync(stream, context.Draining, cancellationToken);
+        => _nativeHandler.HandleConnectionAsync(stream, context.Draining, cancellationToken, context.Listener);
 }

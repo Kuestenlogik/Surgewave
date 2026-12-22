@@ -568,7 +568,8 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             ReplicationPort = existingLocal is { HasExplicitReplicationPort: true }
                 ? existingLocal.ReplicationPort
                 : _config.ReplicationPort > 0 ? _config.ReplicationPort : _config.Port + 1000,
-            InterBrokerProtocol = InterBrokerProtocolFeature.LocalMaxSupported
+            InterBrokerProtocol = InterBrokerProtocolFeature.LocalMaxSupported,
+            Listeners = _config.ClientListeners
         };
         _clusterState.AddBroker(localBroker);
         _clusterState.LocalBrokerId = _config.BrokerId;
@@ -1361,7 +1362,8 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// </summary>
     public async Task<bool> RegisterBrokerViaRaftAsync(
         int brokerId, string host, int port, string? rack,
-        Guid incarnationId, short interBrokerProtocol, int replicationPort, Guid directoryId, CancellationToken ct)
+        Guid incarnationId, short interBrokerProtocol, int replicationPort, Guid directoryId,
+        IReadOnlyList<ListenerSpec> listeners, CancellationToken ct)
     {
         if (_raftNode == null || !_raftNode.IsLeader)
         {
@@ -1372,7 +1374,8 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         // membership store faithfully on replay; the broker epoch is the committed log index (assigned
         // in MetadataStateMachine.ApplyBrokerRegistered), not carried in the command.
         var command = new BrokerRegisteredCommand(
-            brokerId, host, port, rack, incarnationId, interBrokerProtocol, replicationPort, directoryId);
+            brokerId, host, port, rack, incarnationId, interBrokerProtocol, replicationPort, directoryId,
+            listeners.Count > 0 ? listeners : null);
         var data = JsonSerializer.SerializeToUtf8Bytes(command, ClusteringJsonContext.Default.BrokerRegisteredCommand);
 
         var index = await ProposeAsync(MetadataCommandType.BrokerRegistered, data, ct);

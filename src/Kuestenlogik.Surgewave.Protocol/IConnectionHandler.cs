@@ -57,4 +57,12 @@ public interface IConnectionHandler
 /// long, and ends the connection where it stands. A stopping broker used to wait its whole shutdown timeout for
 /// connections that had nothing under way, since nothing told them to end before it gave up on them.
 /// </param>
-public sealed record ConnectionContext(string ClientHost, EndPoint? Endpoint, CancellationToken Draining = default);
+/// <param name="Listener">
+/// The name of the further client listener the connection came in on (#273), which decides the addresses its client is
+/// told for the brokers; <c>null</c> for the broker's own.
+/// </param>
+public sealed record ConnectionContext(
+    string ClientHost,
+    EndPoint? Endpoint,
+    CancellationToken Draining = default,
+    string? Listener = null);

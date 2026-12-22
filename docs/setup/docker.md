@@ -100,6 +100,7 @@ hold such an image.
 | `Surgewave__Host` | Name or address clients and brokers are told | localhost |
 | `Surgewave__BindAddress` | Address the client listener binds; `Host` when unset | - |
 | `Surgewave__Port` | Client port | 9092 |
+| `Surgewave__Listeners__0__Name`, `__Port`, `__AdvertisedHost` | A further listener with the address its clients are told, for clients on the Docker host; see [the settings](configuration.md#listeners-for-clients-of-different-networks) | - |
 | `Surgewave__GrpcPort` | REST port, and the gRPC port with TLS | 9093 |
 | `Surgewave__GrpcUseTls` | Serve gRPC and REST over HTTPS; see [TLS](../deployment/tls.md) | false |
 | `Surgewave__ReplicationPort` | Inter-broker port | 10092 |

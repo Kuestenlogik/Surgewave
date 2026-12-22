@@ -99,7 +99,7 @@ jobs:
           for provider in s3 azure gcp; do
             helm template surgewave deployments/helm/surgewave --namespace surgewave \
               --set control.ingress.enabled=true \
-              --set service.external.enabled=true \
+              --set service.external.enabled=true --set service.external.type=NodePort \
               --set monitoring.serviceMonitor.enabled=true \
               --set connect.enabled=true \
               --set features.mqtt.enabled=true \
@@ -111,6 +111,26 @@ jobs:
               --set security.tls.certSecret=surgewave-tls --set security.tls.caKey=ca.crt \
               > "$RUNNER_TEMP/chart-all-$provider.yaml"
           done
+
+      # Load balancers: before their addresses are known, with an address each, with a pattern.
+      - name: Render the chart, load balancers
+        run: |
+          external=(--set service.external.enabled=true)
+          helm template surgewave deployments/helm/surgewave --namespace surgewave "${external[@]}" > "$RUNNER_TEMP/chart-external-new.yaml"
+          helm template surgewave deployments/helm/surgewave --namespace surgewave "${external[@]}" \
+            --set 'service.external.advertisedHosts={203.0.113.10,203.0.113.11,203.0.113.12}' > "$RUNNER_TEMP/chart-external-hosts.yaml"
+          helm template surgewave deployments/helm/surgewave --namespace surgewave "${external[@]}" \
+            --set 'service.external.advertisedHost=broker-{id}.example.com' > "$RUNNER_TEMP/chart-external-pattern.yaml"
+          if grep -n "Surgewave__Listeners" "$RUNNER_TEMP/chart-external-new.yaml"; then
+            echo "::error::a listener without an address to tell is a broker that does not start"
+            exit 1
+          fi
+          grep -q 'AdvertisedHosts__2: "203.0.113.12"' "$RUNNER_TEMP/chart-external-hosts.yaml"
+          grep -q 'AdvertisedHost: "broker-{id}.example.com"' "$RUNNER_TEMP/chart-external-pattern.yaml"
+          if helm template surgewave deployments/helm/surgewave "${external[@]}" --set 'service.external.advertisedHosts={203.0.113.10}' > /dev/null 2>&1; then
+            echo "::error::two brokers without an address for clients outside were accepted"
+            exit 1
+          fi
 
       # A single broker is its own quorum. With ClusterNodes set, even to itself alone, it waits
       # for peers and never becomes ready.
@@ -134,7 +154,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD/deployments/kubernetes:/manifests:ro" "$KUBECONFORM" \
             -strict -summary -kubernetes-version "$KUBERNETES_VERSION" \
-            /manifests/surgewave-configmap.yaml /manifests/surgewave-service.yaml /manifests/surgewave-statefulset.yaml
+            /manifests/surgewave-configmap.yaml /manifests/surgewave-service.yaml /manifests/surgewave-statefulset.yaml \
+            /manifests/surgewave-external.yaml
 
       # The SurgewaveCluster resources and the kustomization have no published schema.
       - name: Validate the operator manifests
@@ -382,6 +403,7 @@ jobs:
         run: |
           helm install surgewave deployments/helm/surgewave --namespace surgewave-smoke \
             --set broker.image.repository=surgewave-broker --set broker.image.tag=ci \
+            --set service.external.enabled=true --set service.external.type=NodePort \
             --set control.enabled=false
           echo "STATEFULSET=surgewave" >> "$GITHUB_ENV"
           echo "HEADLESS_SERVICE=surgewave-headless" >> "$GITHUB_ENV"
@@ -389,7 +411,7 @@ jobs:
       - name: Apply the plain manifests
         if: matrix.manifests == 'plain'
         run: |
-          for manifest in surgewave-configmap.yaml surgewave-service.yaml surgewave-statefulset.yaml; do
+          for manifest in surgewave-configmap.yaml surgewave-service.yaml surgewave-external.yaml surgewave-statefulset.yaml; do
             sed "s#image: ghcr.io/kuestenlogik/surgewave-broker:.*#image: $BROKER_IMAGE#" "deployments/kubernetes/$manifest" \
               | kubectl apply --namespace surgewave-smoke -f -
           done
@@ -400,6 +422,7 @@ jobs:
         env:
           SURGEWAVE_CLI_IMAGE: ${{ env.CLI_IMAGE }}
         run: scripts/ci/kubernetes-cluster-smoke.sh surgewave-smoke "$STATEFULSET" "$HEADLESS_SERVICE"
+          ready outside delete-one delete-all rolling-restart
 
       - name: Add and remove brokers, switch to HTTPS
         if: matrix.manifests == 'helm'

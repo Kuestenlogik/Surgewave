@@ -299,7 +299,6 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
     private List<DescribeConfigsResponse.ConfigEntry> GetBrokerConfigs(List<string>? requestedConfigs)
     {
         var retentionMs = _config.LogRetentionHours == -1 ? -1 : _config.LogRetentionHours * 3600000L;
-        var listeners = $"PLAINTEXT://{_config.Host}:{_config.Port}";
 
         var allConfigs = new Dictionary<string, (string value, ConfigSource source, bool readOnly)>
         {
@@ -308,8 +307,8 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             ["node.id"] = (_config.BrokerId.ToString(), ConfigSource.StaticBrokerConfig, true),
 
             // Network settings
-            ["listeners"] = (listeners, ConfigSource.StaticBrokerConfig, true),
-            ["advertised.listeners"] = (listeners, ConfigSource.StaticBrokerConfig, true),
+            ["listeners"] = (_config.DescribeListeners(), ConfigSource.StaticBrokerConfig, true),
+            ["advertised.listeners"] = (_config.DescribeAdvertisedListeners(), ConfigSource.StaticBrokerConfig, true),
             ["listener.security.protocol.map"] = ("PLAINTEXT:PLAINTEXT,SSL:SSL,SASL_PLAINTEXT:SASL_PLAINTEXT,SASL_SSL:SASL_SSL", ConfigSource.DefaultConfig, false),
             ["socket.send.buffer.bytes"] = (_config.SocketSendBufferBytes.ToString(), ConfigSource.StaticBrokerConfig, false),
             ["socket.receive.buffer.bytes"] = (_config.SocketReceiveBufferBytes.ToString(), ConfigSource.StaticBrokerConfig, false),

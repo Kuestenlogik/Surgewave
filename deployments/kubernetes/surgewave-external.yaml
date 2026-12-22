@@ -1,0 +1,60 @@
+# For clients outside the Kubernetes cluster (optional): one service per broker, since a client
+# connects to each broker itself. Broker <id> is on port 31092 + <id> of every node, which is what
+# the StatefulSet has the brokers tell the clients that come in here. Bootstrap from any of them,
+# <node>:31092.
+#
+# With a load balancer per broker, change the type, and name the addresses to the brokers with
+# Surgewave__Listeners__0__AdvertisedHosts__<id> in the StatefulSet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: surgewave-external-0
+  labels:
+    app: surgewave
+    app.kubernetes.io/name: surgewave
+spec:
+  type: NodePort
+  selector:
+    app: surgewave
+    statefulset.kubernetes.io/pod-name: surgewave-0
+  ports:
+    - name: kafka
+      port: 9092
+      targetPort: kafka-external
+      nodePort: 31092
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: surgewave-external-1
+  labels:
+    app: surgewave
+    app.kubernetes.io/name: surgewave
+spec:
+  type: NodePort
+  selector:
+    app: surgewave
+    statefulset.kubernetes.io/pod-name: surgewave-1
+  ports:
+    - name: kafka
+      port: 9092
+      targetPort: kafka-external
+      nodePort: 31093
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: surgewave-external-2
+  labels:
+    app: surgewave
+    app.kubernetes.io/name: surgewave
+spec:
+  type: NodePort
+  selector:
+    app: surgewave
+    statefulset.kubernetes.io/pod-name: surgewave-2
+  ports:
+    - name: kafka
+      port: 9092
+      targetPort: kafka-external
+      nodePort: 31094

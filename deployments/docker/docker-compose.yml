@@ -19,7 +19,8 @@ services:
     image: ${SURGEWAVE_BROKER_IMAGE:-ghcr.io/kuestenlogik/surgewave-broker:0.6.0}
     container_name: surgewave-broker
     ports:
-      - "9092:9092"   # Kafka protocol
+      - "19092:19092" # Kafka protocol, for clients on the Docker host: localhost:19092
+      - "9092:9092"   # Kafka protocol, tells the name surgewave-broker
       - "9093:9093"   # REST, health, metrics
       - "9094:9094"   # gRPC
       - "1883:1883"   # MQTT
@@ -39,6 +40,11 @@ services:
       # interface.
       - Surgewave__Host=surgewave-broker
       - Surgewave__BindAddress=0.0.0.0
+      # A client on the Docker host does not know the service name. It comes in on this listener
+      # and is told localhost:19092.
+      - Surgewave__Listeners__0__Name=EXTERNAL
+      - Surgewave__Listeners__0__Port=19092
+      - Surgewave__Listeners__0__AdvertisedHost=localhost
     healthcheck:
       # The image holds no curl; the broker executable asks its own /health/ready, on the
       # endpoint it is configured with. A single broker is its own quorum and ready alone.

@@ -170,9 +170,20 @@ The volume claim names no storage class and gets the cluster's default one. Name
 Inside the cluster, clients bootstrap from the client service `surgewave:9092` and are then told the
 brokers' pod names (`surgewave-0.surgewave-headless.<namespace>.svc:9092`, …).
 
-The `surgewave-external` LoadBalancer service reaches a broker from outside, but the broker still
-tells the client those in-cluster names. A client outside the cluster has to be able to resolve and
-reach them; a broker has one advertised name.
+Clients outside the cluster cannot resolve these names, and a client connects to every broker itself.
+So each broker has a second listener, `EXTERNAL` on port 19092 of the pod, whose clients are told the
+address of the pod's node and port 31092 plus the broker id. `surgewave-external.yaml` opens these ports,
+with one NodePort service per broker:
+
+```bash
+kubectl apply -n surgewave -f deployments/kubernetes/surgewave-external.yaml
+surgewave cluster nodes --bootstrap-server <any node>:31092
+```
+
+With a load balancer per broker, change the services' type and tell the brokers the addresses in the
+StatefulSet, `Surgewave__Listeners__0__AdvertisedHosts__0` and so on; `{id}` in
+`Surgewave__Listeners__0__AdvertisedHost` stands for the broker id where they follow a pattern. See
+[Listeners for clients of different networks](../setup/configuration.md#listeners-for-clients-of-different-networks).
 
 ## Operations
 

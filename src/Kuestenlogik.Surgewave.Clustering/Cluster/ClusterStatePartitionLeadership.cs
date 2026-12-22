@@ -45,6 +45,14 @@ public sealed class ClusterStatePartitionLeadership : IPartitionLeadership
     }
 
     /// <inheritdoc />
-    public BrokerEndpoint? EndpointOf(int brokerId)
-        => _clusterState.GetBroker(brokerId) is { } broker ? new BrokerEndpoint(broker.Host, broker.Port, broker.Rack) : null;
+    public BrokerEndpoint? EndpointOf(int brokerId) => EndpointOf(brokerId, listener: null);
+
+    /// <inheritdoc />
+    public BrokerEndpoint? EndpointOf(int brokerId, string? listener)
+    {
+        if (_clusterState.GetBroker(brokerId) is not { } broker)
+            return null;
+        var (host, port) = broker.EndpointFor(listener);
+        return new BrokerEndpoint(host, port, broker.Rack);
+    }
 }

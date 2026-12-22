@@ -15,6 +15,27 @@ data:
   Surgewave__DataDirectory: "/data"
   Surgewave__LogDirectory: "/data/logs"
 
+  {{- if include "surgewave.externalListener" . }}
+
+  # The listener for clients outside the cluster, with what they are told for each broker.
+  Surgewave__Listeners__0__Name: EXTERNAL
+  Surgewave__Listeners__0__Port: {{ .Values.broker.ports.external | quote }}
+  {{- with .Values.service.external }}
+  {{- if .advertisedHost }}
+  Surgewave__Listeners__0__AdvertisedHost: {{ .advertisedHost | quote }}
+  {{- end }}
+  {{- range $id, $host := .advertisedHosts }}
+  Surgewave__Listeners__0__AdvertisedHosts__{{ $id }}: {{ $host | quote }}
+  {{- end }}
+  {{- if eq .type "NodePort" }}
+  Surgewave__Listeners__0__AdvertisedPort: {{ .nodePort | quote }}
+  Surgewave__Listeners__0__AdvertisedPortPlusBrokerId: "true"
+  {{- else }}
+  Surgewave__Listeners__0__AdvertisedPort: {{ .port | quote }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+
   # The broker's two HTTP endpoints, in cleartext as the image serves them: REST, /health and
   # /metrics over HTTP/1.1 on the gRPC port, gRPC over HTTP/2 on the second one. The image's
   # own endpoints name ports 9093 and 9094, so other ports are said here as well. With

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Core.Configuration;
 
 namespace Kuestenlogik.Surgewave.Clustering;
@@ -19,6 +20,12 @@ public sealed class ClusteringConfig : IValidatableConfig
 
     [Range(1, 65535)]
     public int Port { get; set; } = 9092;
+
+    /// <summary>
+    /// The further client listeners of this broker with the addresses it advertises for them (#273), which it
+    /// registers with after its own.
+    /// </summary>
+    public IReadOnlyList<ListenerSpec> ClientListeners { get; set; } = [];
 
     public string? Rack { get; set; }
     public string? ClusterId { get; set; }
@@ -414,7 +421,8 @@ public sealed class ClusteringConfig : IValidatableConfig
         int raftVoterChangeTimeoutMs = 30000,
         int raftConnectTimeoutMs = 3000,
         int raftRequestTimeoutMs = 5000,
-        bool uncleanLeaderElectionEnable = false)
+        bool uncleanLeaderElectionEnable = false,
+        IReadOnlyList<ListenerSpec>? clientListeners = null)
     {
         return new ClusteringConfig
         {
@@ -462,7 +470,8 @@ public sealed class ClusteringConfig : IValidatableConfig
             ReassignmentThrottleBytesPerSec = reassignmentThrottleBytesPerSec,
             ReassignmentMaxConcurrent = reassignmentMaxConcurrent,
             ProcessRoles = processRoles,
-            ControllerQuorumVoters = controllerQuorumVoters
+            ControllerQuorumVoters = controllerQuorumVoters,
+            ClientListeners = clientListeners ?? []
         };
     }
 }

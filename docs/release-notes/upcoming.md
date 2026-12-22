@@ -273,6 +273,33 @@ clients are let in, and `StartClusterAsync` waits for it on every broker. A brok
 whole quorum, are ready when `StartAsync` returns, as before. `SurgewaveBroker.WaitUntilListeningAsync` is new: it
 completes when the port is bound.
 
+### A broker tells clients the address of the network they come from (#273)
+
+A broker advertised one name. A client on the Docker host, or outside a Kubernetes cluster, reached a published port
+and was then sent to container or pod names it cannot resolve, so the chart's external LoadBalancer could not work for
+it.
+
+`Surgewave:Listeners` gives a broker further client listeners, each with a name, a port and the address its clients
+are told: Kafka's `listeners` and `advertised.listeners` with a listener per name. A client is told every broker at the
+address of the listener it came in on, over the Kafka wire protocol and the native protocol: in the metadata, the
+cluster description, the coordinator lookup and the leader hints of produce and fetch. `{id}` in the advertised host,
+an address per broker id and an advertised port plus the broker id let brokers share one configuration. The listeners
+of a broker are part of its registration in the metadata log. See
+`docs/setup/configuration.md`.
+
+- **Helm chart:** `service.external.enabled` gives each broker a listener for clients outside the cluster and a service
+  of its own, `<release>-external-<id>`, as a load balancer or a node port, next to `<release>-external` to bootstrap
+  from. Without `service.external.advertisedHost` or `advertisedHosts` the load balancers are created and the brokers
+  tell the pod names as before.
+- **Manifests:** the `surgewave-external` LoadBalancer has left `surgewave-service.yaml`. `surgewave-external.yaml` has
+  a NodePort service per broker, whose addresses the brokers tell. `kubectl apply` does not delete the old service:
+  `kubectl delete service surgewave-external`.
+- **Compose:** clients on the Docker host use `localhost:19092`, in the cluster file also 19093 and 19094.
+- `DescribeConfigs` answers `listeners` with the addresses the listeners bind and `advertised.listeners` with those
+  clients are told; both used to be the advertised one.
+- The native protocol's coordinator lookup named the coordinator's id with the address of the broker asked. It names
+  the coordinator's own.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to

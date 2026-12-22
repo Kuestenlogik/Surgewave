@@ -72,10 +72,10 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
     {
         return request switch
         {
-            MetadataRequest metadataRequest => await HandleMetadataAsync(metadataRequest, cancellationToken),
+            MetadataRequest metadataRequest => await HandleMetadataAsync(metadataRequest, context.ConnectionState.Listener, cancellationToken),
             ApiVersionsRequest apiVersionsRequest => HandleApiVersions(apiVersionsRequest),
-            FindCoordinatorRequest findCoordinatorRequest => HandleFindCoordinator(findCoordinatorRequest),
-            DescribeClusterRequest describeClusterRequest => HandleDescribeCluster(describeClusterRequest),
+            FindCoordinatorRequest findCoordinatorRequest => HandleFindCoordinator(findCoordinatorRequest, context.ConnectionState.Listener),
+            DescribeClusterRequest describeClusterRequest => HandleDescribeCluster(describeClusterRequest, context.ConnectionState.Listener),
             DescribeTopicPartitionsRequest describeTopicPartitionsRequest => HandleDescribeTopicPartitions(describeTopicPartitionsRequest),
             _ => throw new NotSupportedException($"Request type {request.ApiKey} not supported by MetadataApiHandler")
         };
@@ -126,7 +126,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
         return ApiVersionsResponse.CreateDefault(request.CorrelationId, request.ApiVersion);
     }
 
-    private FindCoordinatorResponse HandleFindCoordinator(FindCoordinatorRequest request)
+    private FindCoordinatorResponse HandleFindCoordinator(FindCoordinatorRequest request, string? listener)
     {
         // The coordinator the cluster agrees on, the same from every broker (#204). It used to be the broker asked,
         // so the members of one group could each find a different coordinator.
@@ -147,7 +147,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
                 ApiVersion = request.ApiVersion,
                 Coordinators = [.. keys.Select(key =>
                 {
-                    var location = Locate(kind, key);
+                    var location = Locate(kind, key, listener);
                     var (error, message) = LookupError(location, key);
                     return new FindCoordinatorResponse.Coordinator
                     {
@@ -162,7 +162,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
             };
         }
 
-        var single = Locate(kind, request.Key ?? string.Empty);
+        var single = Locate(kind, request.Key ?? string.Empty, listener);
         var (singleError, singleMessage) = LookupError(single, request.Key ?? string.Empty);
         return new FindCoordinatorResponse
         {
@@ -176,9 +176,19 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
         };
     }
 
-    private CoordinatorLocation Locate(CoordinatorKind kind, string key) =>
-        _coordinators?.Locate(kind, key)
-        ?? new CoordinatorLocation(CoordinatorLookupStatus.Ok, _config.BrokerId, _config.Host, _config.Port);
+    private CoordinatorLocation Locate(CoordinatorKind kind, string key, string? listener)
+    {
+        var location = _coordinators?.Locate(kind, key)
+            ?? new CoordinatorLocation(CoordinatorLookupStatus.Ok, _config.BrokerId, _config.Host, _config.Port);
+        if (listener is null || location.Status != CoordinatorLookupStatus.Ok)
+            return location;
+
+        // At the address of the listener the client came in on (#273), as Metadata names the same broker.
+        var (host, port) = location.BrokerId == _config.BrokerId
+            ? _config.EndpointFor(listener)
+            : _clusterState?.GetBroker(location.BrokerId)?.EndpointFor(listener) ?? (location.Host, location.Port);
+        return location with { Host = host, Port = port };
+    }
 
     /// <summary>COORDINATOR_NOT_AVAILABLE while nobody coordinates the key yet; the client asks again.</summary>
     private static (ErrorCode Error, string? Message) LookupError(CoordinatorLocation location, string key) =>
@@ -210,7 +220,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
         return [.. names];
     }
 
-    private async Task<MetadataResponse> HandleMetadataAsync(MetadataRequest request, CancellationToken cancellationToken)
+    private async Task<MetadataResponse> HandleMetadataAsync(MetadataRequest request, string? listener, CancellationToken cancellationToken)
     {
         List<string> topics;
 
@@ -411,8 +421,8 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
                 .Select(b => new MetadataResponse.MetadataResponseBroker
                 {
                     NodeId = b.BrokerId,
-                    Host = b.Host,
-                    Port = b.Port,
+                    Host = b.EndpointFor(listener).Host,
+                    Port = b.EndpointFor(listener).Port,
                     Rack = b.Rack
                 }).ToList();
             controllerId = ControllerToName(_clusterState.ControllerId);
@@ -424,8 +434,8 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
                 new MetadataResponse.MetadataResponseBroker
                 {
                     NodeId = _config.BrokerId,
-                    Host = _config.Host,
-                    Port = _config.Port,
+                    Host = _config.EndpointFor(listener).Host,
+                    Port = _config.EndpointFor(listener).Port,
                     Rack = null
                 }
             ];
@@ -579,7 +589,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
         };
     }
 
-    private DescribeClusterResponse HandleDescribeCluster(DescribeClusterRequest request)
+    private DescribeClusterResponse HandleDescribeCluster(DescribeClusterRequest request, string? listener)
     {
         // The cluster as this broker knows it, as Metadata reports it; a broker outside a cluster is the whole
         // cluster. It used to report only itself, so an admin client saw one broker in a cluster of many.
@@ -594,8 +604,8 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
                 .Select(b => new DescribeClusterResponse.DescribeClusterBroker
                 {
                     BrokerId = b.BrokerId,
-                    Host = b.Host,
-                    Port = b.Port,
+                    Host = b.EndpointFor(listener).Host,
+                    Port = b.EndpointFor(listener).Port,
                     Rack = b.Rack,
                     IsFenced = _isKnownFenced(b.BrokerId),
                 })
@@ -609,8 +619,8 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
                 new DescribeClusterResponse.DescribeClusterBroker
                 {
                     BrokerId = _config.BrokerId,
-                    Host = _config.Host,
-                    Port = _config.Port,
+                    Host = _config.EndpointFor(listener).Host,
+                    Port = _config.EndpointFor(listener).Port,
                     Rack = _config.Rack,
                     IsFenced = false,
                 },

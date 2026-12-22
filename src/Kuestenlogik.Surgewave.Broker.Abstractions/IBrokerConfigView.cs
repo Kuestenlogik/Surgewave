@@ -16,6 +16,19 @@ public interface IBrokerConfigView
     // Network settings
     string Host { get; }
     int Port { get; }
+
+    /// <summary>
+    /// The address a client that came in on the further listener with this name is told for this broker (#273);
+    /// <c>null</c> is the broker's own listener, <see cref="Host"/> and <see cref="Port"/>.
+    /// </summary>
+    (string Host, int Port) EndpointFor(string? listener);
+
+    /// <summary>Kafka's <c>listeners</c>: what the client listeners bind.</summary>
+    string DescribeListeners();
+
+    /// <summary>Kafka's <c>advertised.listeners</c>: what the clients of each listener are told.</summary>
+    string DescribeAdvertisedListeners();
+
     int MaxConnectionsPerIp { get; }
     int SocketSendBufferBytes { get; }
     int SocketReceiveBufferBytes { get; }

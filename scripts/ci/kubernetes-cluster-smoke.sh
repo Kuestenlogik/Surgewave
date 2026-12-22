@@ -12,6 +12,9 @@
 #   delete-one       each pod in turn is deleted and becomes ready again
 #   delete-all       all pods are deleted at once and come back on their volumes
 #   rolling-restart  kubectl rollout restart: one pod at a time, each ready before the next
+#   outside          a client outside the cluster is told the nodes and node ports, and reads
+#                    through them; not by default, since it needs the services for it and a
+#                    Docker host that reaches the nodes, as with kind
 #
 # Works for the Helm chart (deployments/helm/surgewave) and the plain manifests
 # (deployments/kubernetes) alike; it uses whatever kubectl context is current.
@@ -23,6 +26,7 @@
 #   SURGEWAVE_REST_PORT        the brokers' REST port (default: 9093)
 #   SURGEWAVE_GRPC_PORT        the brokers' gRPC port (default: 9094)
 #   SURGEWAVE_CLIENT_SERVICE   the client service (default: the StatefulSet's name)
+#   SURGEWAVE_NODE_PORT        the node port of broker 0, for "outside" (default: 31092)
 #   GRPCURL_IMAGE              image of grpcurl the cluster can pull, for the gRPC and REST
 #                              calls (default: pinned below)
 #   ROLLOUT_TIMEOUT           how long a rollout may take (default: 300s)
@@ -156,6 +160,24 @@ check_record() {
 run_ready() {
     rolled_out "initial"
     check_topic ready
+}
+
+run_outside() {
+    local topic="smoke-outside-$run_id" node_port="${SURGEWAVE_NODE_PORT:-31092}" node told i read
+    rolled_out "outside"
+    check_topic outside
+    node="$(k get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')"
+    on_host() { docker run --rm --network host "$SURGEWAVE_CLI_IMAGE" "$@"; }
+    for ((i = 0; i < replicas; i++)); do
+        told="$(on_host cluster nodes --format json --bootstrap-server "$node:$((node_port + i))")" \
+            || fail "$node:$((node_port + i)) did not answer a client outside the cluster"
+        [[ "$told" == *"$node"* && "$told" == *"$((node_port + replicas - 1))"* && "$told" != *".svc"* ]] \
+            || fail "a client outside the cluster is told $told"
+        read="$(on_host consume "$topic" --partition 0 --offset earliest --max-messages 1 --format Plain \
+            --bootstrap-server "$node:$((node_port + i))")" || fail "broker $i did not answer for $topic from outside"
+        [[ "$read" == *value-outside* ]] || fail "broker $i did not return the record of $topic outside: $read"
+    done
+    echo "ok: a client outside the cluster is told $node and the node ports, and reads $topic from every broker"
 }
 
 run_delete_one() {
