@@ -637,16 +637,10 @@ public sealed class NativeDataHandler : INativeRequestHandler
     }
 
     /// <summary>
-    /// Reads the partition, long-polling until data arrives, the deadline passes, or a request that is not a fetch
-    /// waits behind this one on its connection (#308). Each retry disposes the empty read before taking the next
-    /// one, so at most one storage lease is held at a time (#78).
+    /// Reads the partition, long-polling until data arrives, the deadline passes, or the connection's waits are over
+    /// (<see cref="NativeRequestContext.WaitsOver"/>). Each retry disposes the empty read before taking the next one,
+    /// so at most one storage lease is held at a time (#78).
     /// </summary>
-    /// <remarks>
-    /// The requests of a connection are carried out in turn, so whatever is read behind a waiting fetch waits with
-    /// it. A consumer that had cancelled its fetch got its last commit answered only when the fetch's wait was over;
-    /// the fetch gives way instead and is answered with what there is, which its client reads as "nothing yet" or
-    /// no longer reads at all.
-    /// </remarks>
     private async ValueTask<ContiguousBatchRead> FetchWithLongPollAsync(
         NativeRequestContext context,
         TopicPartition topicPartition,
@@ -661,43 +655,30 @@ public sealed class NativeDataHandler : INativeRequestHandler
         if (read.Data.Length > 0 || maxWaitMs <= 0)
             return read;
 
-        // Ends both waits below when the first of them is over, so neither is left behind.
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var anotherRequest = context.AnotherRequestWaitsAsync(waiting.Token);
-        try
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.WaitsOver);
+        while (read.Data.Length == 0 && DateTime.UtcNow < deadline && !waiting.IsCancellationRequested)
         {
-            while (read.Data.Length == 0 && DateTime.UtcNow < deadline && !anotherRequest.IsCompleted)
+            var remainingMs = (int)(deadline - DateTime.UtcNow).TotalMilliseconds;
+            if (remainingMs <= 0) break;
+
+            try
             {
-                var remainingMs = (int)(deadline - DateTime.UtcNow).TotalMilliseconds;
-                if (remainingMs <= 0) break;
-
-                var data = log.WaitForDataAsync(offset, TimeSpan.FromMilliseconds(Math.Min(remainingMs, 1000)), waiting.Token);
-                if (await Task.WhenAny(data, anotherRequest).ConfigureAwait(false) == anotherRequest)
-                {
-                    await waiting.CancelAsync().ConfigureAwait(false);
-                    try { await data.ConfigureAwait(false); }
-                    catch (OperationCanceledException) { /* the wait for data, ended here */ }
-                    break;
-                }
-
-                await data.ConfigureAwait(false);
-
-                // Re-read regardless of whether WaitForDataAsync returned true
-                // (handles race conditions where data arrived but notification was missed)
-                read.Dispose();
-                read = await _logManager.ReadContiguousAsync(topicPartition, offset, maxBytes, cancellationToken);
+                await log.WaitForDataAsync(offset, TimeSpan.FromMilliseconds(Math.Min(remainingMs, 1000)), waiting.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                break;
             }
 
-            // The broker stopping ends the wait as well, and is not answered as "nothing yet".
-            cancellationToken.ThrowIfCancellationRequested();
-            return read;
+            // Re-read regardless of whether WaitForDataAsync returned true
+            // (handles race conditions where data arrived but notification was missed)
+            read.Dispose();
+            read = await _logManager.ReadContiguousAsync(topicPartition, offset, maxBytes, cancellationToken);
         }
-        finally
-        {
-            await waiting.CancelAsync().ConfigureAwait(false);
-            try { await anotherRequest.ConfigureAwait(false); }
-            catch (OperationCanceledException) { /* the wait for another request, ended here */ }
-        }
+
+        // The broker stopping ends the wait as well, and is not answered as "nothing yet".
+        cancellationToken.ThrowIfCancellationRequested();
+        return read;
     }
 
     private async Task HandleListOffsetsAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)

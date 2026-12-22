@@ -19,6 +19,7 @@ internal sealed class StreamTask : IDisposable
     private readonly ProcessorContext _context;
     private readonly ILogger _logger;
     private readonly StreamsProducer? _producer;
+    private readonly HashSet<TopicPartition> _partitions;
     private readonly Dictionary<string, IStateStore> _localStores = new();
     private readonly Dictionary<TopicPartition, long> _currentOffsets = new();
     private readonly RateLimiter? _recordRateLimiter;
@@ -34,18 +35,20 @@ internal sealed class StreamTask : IDisposable
 
     public TaskId TaskId => _taskId;
     public StreamTaskState State { get; private set; } = StreamTaskState.Created;
-    public IReadOnlyCollection<TopicPartition> Partitions => _taskId.Partitions;
+    public IReadOnlyCollection<TopicPartition> Partitions => _partitions;
     public IReadOnlyDictionary<TopicPartition, long> CurrentOffsets => _currentOffsets;
     private bool IsEosEnabled => _context.Config.ProcessingGuarantee == ProcessingGuarantee.ExactlyOnce;
 
     public StreamTask(
         TaskId taskId,
+        IEnumerable<TopicPartition> partitions,
         Topology topology,
         ProcessorContext context,
         ILogger logger,
         StreamsProducer? producer = null)
     {
         _taskId = taskId;
+        _partitions = [.. partitions];
         _topology = topology;
         _context = context;
         _logger = logger;
@@ -70,14 +73,36 @@ internal sealed class StreamTask : IDisposable
     /// <summary>
     /// Initializes the task and its state stores.
     /// </summary>
-    public void Initialize()
+    /// <param name="running">
+    /// Another task of the same topology that runs already: the processors are the topology's own, and all of its tasks
+    /// use one set of them and of stores.
+    /// </param>
+    public void Initialize(StreamTask? running = null)
     {
         if (State != StreamTaskState.Created)
             throw new InvalidOperationException($"Cannot initialize task in state {State}");
 
         _logger.LogDebug("Initializing stream task {TaskId}", _taskId);
 
-        // Create local state stores for this task's partitions
+        foreach (var source in _topology.Sources)
+        {
+            // Cache topic → source mapping (avoid reflection per-record)
+            var topicProp = source.GetType().GetProperty("TopicPattern");
+            if (topicProp?.GetValue(source)?.ToString() is string topicName)
+            {
+                _sourceByTopic[topicName] = source;
+            }
+        }
+
+        if (running is not null)
+        {
+            foreach (var (name, store) in running._localStores)
+                _localStores[name] = store;
+            State = StreamTaskState.Running;
+            return;
+        }
+
+        // Create the state stores
         foreach (var supplier in _topology.StateStoreSuppliers)
         {
             var getMethod = supplier.GetType().GetMethod("Get");
@@ -89,17 +114,10 @@ internal sealed class StreamTask : IDisposable
             }
         }
 
-        // Initialize all processor nodes and build source lookup cache
+        // Initialize all processor nodes
         foreach (var source in _topology.Sources)
         {
             InitializeNode(source);
-
-            // Cache topic → source mapping (avoid reflection per-record)
-            var topicProp = source.GetType().GetProperty("TopicPattern");
-            if (topicProp?.GetValue(source)?.ToString() is string topicName)
-            {
-                _sourceByTopic[topicName] = source;
-            }
         }
 
         // Initialize lifecycle hooks after state stores are ready
@@ -144,6 +162,9 @@ internal sealed class StreamTask : IDisposable
 
         _logger.LogInformation("Changelog restoration complete for task {TaskId}", _taskId);
     }
+
+    /// <summary>Has the task read more partitions, of a topic that came into being after the task say.</summary>
+    public void AddPartitions(IEnumerable<TopicPartition> partitions) => _partitions.UnionWith(partitions);
 
     private void InitializeNode(ProcessorNode node)
     {
@@ -385,7 +406,10 @@ internal sealed class StreamTask : IDisposable
     /// <summary>
     /// Closes the task.
     /// </summary>
-    public void Close()
+    /// <param name="othersRunning">
+    /// Whether other tasks of the topology go on, with the processors and stores they share with this one.
+    /// </param>
+    public void Close(bool othersRunning = false)
     {
         if (State == StreamTaskState.Closed)
             return;
@@ -408,14 +432,17 @@ internal sealed class StreamTask : IDisposable
 
         Commit();
 
-        // Use ShutdownOrchestrator for reverse-topological shutdown with lifecycle hooks
-        var orchestrator = new ShutdownOrchestrator(_logger, _context.Config.ShutdownTimeout);
-        orchestrator.Shutdown(_topology.Sources, _context);
-
-        // Close state stores
-        foreach (var store in _localStores.Values)
+        if (!othersRunning)
         {
-            store.Close();
+            // Use ShutdownOrchestrator for reverse-topological shutdown with lifecycle hooks
+            var orchestrator = new ShutdownOrchestrator(_logger, _context.Config.ShutdownTimeout);
+            orchestrator.Shutdown(_topology.Sources, _context);
+
+            // Close state stores
+            foreach (var store in _localStores.Values)
+            {
+                store.Close();
+            }
         }
 
         _localStores.Clear();
@@ -438,7 +465,6 @@ internal sealed class StreamTask : IDisposable
 /// </summary>
 internal readonly record struct TaskId(int SubtopologyId, int Partition)
 {
-    public IReadOnlyCollection<TopicPartition> Partitions { get; init; } = [];
 
     public override string ToString() => $"{SubtopologyId}_{Partition}";
 }

@@ -15,6 +15,13 @@ public sealed record JoinGroupCommand
 {
     public required string GroupId { get; init; }
     public required string MemberId { get; init; }
+
+    /// <summary>
+    /// Whether a member id the group does not know is taken for a new member's. The Kafka protocol refuses it as a
+    /// member the group has dropped; the native protocol's clients rejoin under the id they have.
+    /// </summary>
+    public bool TakesUnknownMemberId { get; init; }
+
     public required string ClientId { get; init; }
     public string? GroupInstanceId { get; init; }
     public required string ProtocolType { get; init; }

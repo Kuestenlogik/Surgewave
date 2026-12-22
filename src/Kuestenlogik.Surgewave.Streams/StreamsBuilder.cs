@@ -417,12 +417,18 @@ public sealed class StreamsApplication : IAsyncDisposable
             }
 
             // Wire up consumer events to distribute partitions across threads
+            _consumer.FinishProcessing = FinishThreadsAsync;
             _consumer.PartitionsAssigned += OnPartitionsAssignedMultiThread;
             _consumer.PartitionsRevoked += OnPartitionsRevokedMultiThread;
         }
         else
         {
             // Single-threaded: use the existing TaskManager directly (no Channel overhead)
+            _consumer.FinishProcessing = _ =>
+            {
+                _taskManager.CommitAll();
+                return Task.CompletedTask;
+            };
             _consumer.PartitionsAssigned += partitions =>
             {
                 _taskManager.OnPartitionsAssigned(partitions);
@@ -463,7 +469,19 @@ public sealed class StreamsApplication : IAsyncDisposable
     {
         var thread = new StreamThread(threadId, _config, _topology, _loggerFactory);
         thread.OnUncaughtException += HandleThreadUncaughtException;
+        thread.RecordHandled += MarkProcessed;
         return thread;
+    }
+
+    private void MarkProcessed(ConsumerRecord record)
+        => _consumer.MarkProcessed(new TopicPartition(record.Topic, record.Partition), record.Offset + 1);
+
+    // Nothing else is handed to the threads while this runs: the dispatcher itself waits for it.
+    private async Task FinishThreadsAsync(CancellationToken cancellationToken)
+    {
+        await Task.WhenAll(_streamThreads.Select(t => t.FinishAsync(cancellationToken)));
+        foreach (var thread in _streamThreads)
+            thread.Tasks.CommitAll();
     }
 
     private void HandleThreadUncaughtException(StreamThread deadThread, Exception exception)
@@ -641,6 +659,7 @@ public sealed class StreamsApplication : IAsyncDisposable
                         record.Value,
                         record.Timestamp,
                         record.Offset);
+                    MarkProcessed(record);
                 }
 
                 var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -653,6 +672,7 @@ public sealed class StreamsApplication : IAsyncDisposable
         {
             _logger.LogError(ex, "Error in processing loop");
             State = StreamsState.Error;
+            await _consumer.CloseAsync();
         }
     }
 
@@ -686,6 +706,7 @@ public sealed class StreamsApplication : IAsyncDisposable
         {
             _logger.LogError(ex, "Error in multi-thread dispatch loop");
             State = StreamsState.Error;
+            await _consumer.CloseAsync();
         }
     }
 
@@ -697,10 +718,11 @@ public sealed class StreamsApplication : IAsyncDisposable
         var partitionList = partitions.ToList();
 
         // Use pluggable assignor with previous assignment for sticky behavior
+        var previous = new Dictionary<TopicPartition, int>(_partitionToThread);
         var assignment = _config.PartitionAssignor.Assign(
-            partitionList,
+            [.. previous.Keys, .. partitionList],
             _streamThreads.Length,
-            _partitionToThread.Count > 0 ? _partitionToThread : null);
+            previous.Count > 0 ? previous : null);
 
         // Update partition-to-thread mapping
         _partitionToThread.Clear();
@@ -712,12 +734,14 @@ public sealed class StreamsApplication : IAsyncDisposable
             }
         }
 
-        // Notify each thread of its assigned partitions
-        foreach (var (threadIdx, threadPartitions) in assignment)
-        {
-            if (threadPartitions.Count > 0)
-                _streamThreads[threadIdx].OnPartitionsAssigned(threadPartitions);
-        }
+        // Notify each thread of the partitions that are new to it, once those it had before have been let go of
+        var moved = _partitionToThread
+            .Where(p => !previous.TryGetValue(p.Key, out var before) || before != p.Value)
+            .ToList();
+        foreach (var left in moved.Where(p => previous.ContainsKey(p.Key)).GroupBy(p => previous[p.Key], p => p.Key))
+            _streamThreads[left.Key].OnPartitionsRevoked([.. left]);
+        foreach (var arrived in moved.GroupBy(p => p.Value, p => p.Key))
+            _streamThreads[arrived.Key].OnPartitionsAssigned([.. arrived]);
 
         _logger.LogInformation("Assigned {Count} partitions across {Threads} threads using {Assignor}",
             partitionList.Count, _streamThreads.Length, _config.PartitionAssignor.GetType().Name);
@@ -940,17 +964,6 @@ public sealed class StreamsApplication : IAsyncDisposable
 
         _cts.Cancel();
 
-        // Shut down stream threads
-        if (_streamThreads.Length > 1)
-        {
-            var shutdownTasks = new Task[_streamThreads.Length];
-            for (var i = 0; i < _streamThreads.Length; i++)
-            {
-                shutdownTasks[i] = _streamThreads[i].DisposeAsync().AsTask();
-            }
-            await Task.WhenAll(shutdownTasks);
-        }
-
         if (_processingTask != null)
         {
             try
@@ -960,10 +973,24 @@ public sealed class StreamsApplication : IAsyncDisposable
             catch (OperationCanceledException) { }
         }
 
-        // Close runtime components
+        // Shut down stream threads, once they have done what was handed to them
+        if (_streamThreads.Length > 1)
+        {
+            using (var limit = new CancellationTokenSource(_config.ShutdownTimeout))
+                await FinishThreadsAsync(limit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            var shutdownTasks = new Task[_streamThreads.Length];
+            for (var i = 0; i < _streamThreads.Length; i++)
+            {
+                shutdownTasks[i] = _streamThreads[i].DisposeAsync().AsTask();
+            }
+            await Task.WhenAll(shutdownTasks);
+        }
+
+        // Close runtime components. What has been processed is committed once the tasks have flushed their stores.
         _taskManager.CloseAll();
+        await _consumer.CloseAsync();
         _producer.Dispose();
-        _consumer.Dispose();
 
         // Graceful shutdown with reverse-topological order and lifecycle hooks
         var orchestrator = new ShutdownOrchestrator(_logger, _config.ShutdownTimeout);

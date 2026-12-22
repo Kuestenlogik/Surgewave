@@ -49,23 +49,18 @@ internal sealed class TaskManager : IDisposable
         {
             foreach (var partition in subPartitions.Select(p => p.Partition).Distinct())
             {
-                var taskId = new TaskId(subtopologyId, partition)
-                {
-                    Partitions = subPartitions.Where(p => p.Partition == partition).ToList()
-                };
+                var taskId = new TaskId(subtopologyId, partition);
+                var taskPartitions = subPartitions.Where(p => p.Partition == partition).ToList();
 
-                if (!_activeTasks.ContainsKey(taskId))
-                {
-                    CreateTask(taskId);
-                }
+                if (_activeTasks.TryGetValue(taskId, out var task))
+                    task.AddPartitions(taskPartitions);
+                else
+                    task = CreateTask(taskId, taskPartitions);
 
                 // Populate fast partition→task lookup
-                if (_activeTasks.TryGetValue(taskId, out var task))
+                foreach (var tp in taskPartitions)
                 {
-                    foreach (var tp in task.Partitions)
-                    {
-                        _taskLookup[(tp.Topic, tp.Partition)] = task;
-                    }
+                    _taskLookup[(tp.Topic, tp.Partition)] = task;
                 }
             }
         }
@@ -94,14 +89,15 @@ internal sealed class TaskManager : IDisposable
     /// <summary>
     /// Creates and initializes a new stream task.
     /// </summary>
-    private void CreateTask(TaskId taskId)
+    private StreamTask CreateTask(TaskId taskId, List<TopicPartition> partitions)
     {
         _logger.LogDebug("Creating stream task {TaskId}", taskId);
 
-        var task = new StreamTask(taskId, _topology, _context, _logger);
-        task.Initialize();
+        var task = new StreamTask(taskId, partitions, _topology, _context, _logger);
+        task.Initialize(_activeTasks.Values.FirstOrDefault());
 
         _activeTasks[taskId] = task;
+        return task;
     }
 
     /// <summary>
@@ -118,9 +114,8 @@ internal sealed class TaskManager : IDisposable
         }
 
         task.Suspend();
-        task.Close();
-
         _activeTasks.TryRemove(task.TaskId, out _);
+        task.Close(othersRunning: !_activeTasks.IsEmpty);
     }
 
     /// <summary>

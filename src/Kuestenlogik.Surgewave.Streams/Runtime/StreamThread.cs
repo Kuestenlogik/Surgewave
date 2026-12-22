@@ -21,6 +21,8 @@ internal sealed class StreamThread : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private Task? _processingTask;
     private long _processedRecords;
+    private long _dispatchedRecords;
+    private long _handledRecords;
 
     public int ThreadId => _threadId;
     public string ThreadName { get; }
@@ -36,9 +38,9 @@ internal sealed class StreamThread : IAsyncDisposable
     internal event Action<StreamThread, Exception>? OnUncaughtException;
 
     /// <summary>
-    /// The input channel writer for dispatching records to this thread.
+    /// Raised once a record has been processed, or skipped after an error.
     /// </summary>
-    public ChannelWriter<ConsumerRecord> Writer => _inputChannel.Writer;
+    internal event Action<ConsumerRecord>? RecordHandled;
 
     public StreamThread(
         int threadId,
@@ -136,6 +138,9 @@ internal sealed class StreamThread : IAsyncDisposable
                         ThreadName, record.Topic, record.Partition);
                 }
 
+                RecordHandled?.Invoke(record);
+                Interlocked.Increment(ref _handledRecords);
+
                 // Punctuate after each record batch
                 var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 _taskManager.Punctuate(now);
@@ -175,15 +180,28 @@ internal sealed class StreamThread : IAsyncDisposable
     /// </summary>
     public bool TryWrite(in ConsumerRecord record)
     {
-        return _inputChannel.Writer.TryWrite(record);
+        if (!_inputChannel.Writer.TryWrite(record))
+            return false;
+        _dispatchedRecords++;
+        return true;
     }
 
     /// <summary>
     /// Writes a record to this thread's channel, waiting if necessary.
     /// </summary>
-    public ValueTask WriteAsync(ConsumerRecord record, CancellationToken token = default)
+    public async ValueTask WriteAsync(ConsumerRecord record, CancellationToken token = default)
     {
-        return _inputChannel.Writer.WriteAsync(record, token);
+        await _inputChannel.Writer.WriteAsync(record, token);
+        _dispatchedRecords++;
+    }
+
+    /// <summary>
+    /// Waits until every record written so far has been handled. For the dispatcher, which writes them.
+    /// </summary>
+    public async Task FinishAsync(CancellationToken cancellationToken)
+    {
+        while (State == StreamThreadState.Running && Interlocked.Read(ref _handledRecords) < _dispatchedRecords)
+            await Task.Delay(5, cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
