@@ -665,7 +665,8 @@ builder.Services.AddSingleton(sp => new ReplicationServer(
     sp.GetRequiredService<ReplicaManager>(),
     sp.GetRequiredService<ClusteringConfig>(),
     sp.GetRequiredService<Kuestenlogik.Surgewave.Transport.IPeerTransport>()));
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentPlanner>();
+builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentPlanner(
+    sp.GetRequiredService<ClusterController>().IsFencedBroker));
 builder.Services.AddSingleton(sp =>
 {
     var c = sp.GetRequiredService<BrokerConfig>();
@@ -1349,7 +1350,8 @@ var clusterView = new Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView(
     clusterState, config.BrokerId, heartbeatManager.IsBrokerAlive, () => raftNode.CurrentTerm,
     new Kuestenlogik.Surgewave.Clustering.InterBroker.NativeLeaderOffsets(
         app.Services.GetRequiredService<ConnectionPool>(), clusterState, config.BrokerId,
-        app.Services.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Clustering.InterBroker.NativeLeaderOffsets>>()));
+        app.Services.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Clustering.InterBroker.NativeLeaderOffsets>>()),
+    clusterController.IsFencedBroker);
 
 TopicServiceImplHolder.Instance = new TopicServiceImpl(logManager, clusterView);
 
@@ -1377,14 +1379,14 @@ ClusterServiceImplHolder.Instance = new ClusterServiceImpl(
         // IsAlive was hardcoded true because nothing in this process knew any better. With the
         // failure detector wired (#121) it can answer honestly — and must, since a dead broker now
         // stays in Brokers while its health record says otherwise.
-        var brokers = clusterState.Brokers.Values
+        var brokers = clusterView.Brokers
             .Select(b => new BrokerInfoDto(
-                b.BrokerId, b.Host, b.Port,
-                IsController: b.BrokerId == clusterState.ControllerId,
-                IsAlive: heartbeatManager.IsBrokerAlive(b.BrokerId),
-                b.Rack,
-                PeerTransport: clusteringConfig.InterBrokerTransport))
-            .OrderBy(b => b.BrokerId)
+                b.Broker.BrokerId, b.Broker.Host, b.Broker.Port,
+                b.IsController,
+                b.IsAlive,
+                b.Broker.Rack,
+                PeerTransport: clusteringConfig.InterBrokerTransport,
+                b.IsFenced))
             .ToList();
 
         return brokers.Count > 0

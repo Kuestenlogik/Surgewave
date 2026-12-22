@@ -303,4 +303,19 @@ public class AutoRebalanceTests
 
         logManager.Dispose();
     }
+
+    /// <summary>A fenced broker leads nothing and replicates nothing until it is back: it is no target (#336).</summary>
+    [Fact]
+    public void ClusterBalancer_LeavesAFencedBrokerOut()
+    {
+        var state = CreateClusterWithBrokers(0, 1, 2);
+        AddPartition(state, "t1", 0, [0, 1], leader: 0);
+        AddPartition(state, "t1", 1, [1, 0], leader: 0);
+        AddPartition(state, "t1", 2, [0, 1], leader: 0);
+
+        var balancer = new ClusterBalancer(NullLogger<ClusterBalancer>.Instance, state, CreateConfig(), isFenced: id => id == 2);
+
+        Assert.Equal(2, balancer.GetBalanceStatus().BrokerCount);
+        Assert.DoesNotContain(balancer.GenerateRebalancePlan().ReassignmentPlan?.Partitions ?? [], p => p.Replicas.Contains(2));
+    }
 }

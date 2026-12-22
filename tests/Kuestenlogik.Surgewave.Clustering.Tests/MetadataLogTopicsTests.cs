@@ -180,6 +180,23 @@ public sealed class MetadataLogTopicsTests : IDisposable
     }
 
     [Fact]
+    public async Task ATopicIsRefusedAsKafkaRefusesItWhileEveryBrokerIsFenced()
+    {
+        // The controller placed nothing, and the client was told to try again (#336).
+        JoinTheCluster();
+        var topics = new MetadataLogTopics(_controller, _controller, _clusterState, _logManager, BrokerId, isFenced: _ => true);
+
+        var refused = await Assert.ThrowsAsync<InvalidReplicationFactorException>(
+            () => topics.CreateTopicAsync("orders", 1, 1, config: null, replicaAssignment: null, _ct));
+
+        Assert.Equal(
+            "Unable to replicate the partition 1 time(s): the target replication factor of 1 cannot be reached now. "
+            + "All brokers are currently fenced.",
+            refused.Message);
+        Assert.Empty(_controller.Asked);
+    }
+
+    [Fact]
     public async Task ATopicWithMoreReplicasThanTheClusterHasBrokersIsRefused()
     {
         // The controller placed as many replicas as there were brokers and said nothing (#315).

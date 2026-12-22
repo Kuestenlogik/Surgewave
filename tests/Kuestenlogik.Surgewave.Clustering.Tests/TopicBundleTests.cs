@@ -247,6 +247,22 @@ public class TopicBundleTests
     }
 
     [Fact]
+    public void BundleRebalancer_GenerateTransferPlan_GivesAFencedBrokerNothing()
+    {
+        var state = CreateClusterWithBrokers(0, 1, 2);
+        var manager = CreateManager(state);
+        manager.Initialize(6);
+        foreach (var bundle in manager.AllBundles)
+            manager.AssignBundle(bundle.BundleId, 0);
+
+        var transfers = new BundleRebalancer(NullLogger<BundleRebalancer>.Instance, manager, state, isFenced: id => id == 1)
+            .GenerateTransferPlan();
+
+        Assert.NotEmpty(transfers);
+        Assert.All(transfers, t => Assert.Equal(2, t.ToBrokerId));
+    }
+
+    [Fact]
     public void TopicBundle_HashRange_ContainsCorrectTopics()
     {
         // Create a bundle with a known range

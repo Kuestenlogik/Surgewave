@@ -308,6 +308,7 @@ public sealed partial class ClusterMembershipService
 
                 registration.IsFenced = true;
                 registration.FencedSinceUtc = nowUtc;
+                registration.UndecidedFences++;
             }
 
             (expired ??= []).Add(registration.BrokerId);
@@ -362,8 +363,7 @@ public sealed partial class ClusterMembershipService
 
         if (input.WantFence && !registration.IsFenced)
         {
-            registration.IsFenced = true;
-            registration.FencedSinceUtc = now;
+            Record(registration, fenced: true, now);
             FenceChanged?.Invoke(input.BrokerId, registration.BrokerEpoch, true);
         }
         else if (!input.WantFence && registration.IsFenced && isCaughtUp)
@@ -390,8 +390,7 @@ public sealed partial class ClusterMembershipService
             else
             {
                 LogUnfenced(input.BrokerId, input.CurrentMetadataOffset);
-                registration.IsFenced = false;
-                registration.FencedSinceUtc = null;
+                Record(registration, fenced: false, null);
                 FenceChanged?.Invoke(input.BrokerId, registration.BrokerEpoch, false);
             }
         }
@@ -527,6 +526,19 @@ public sealed partial class ClusterMembershipService
                 return;
 
             var now = _timeProvider.GetUtcNow().UtcDateTime;
+
+            // The controller's own record is ahead of the log (#336): a heartbeat changes it at once and the entry is
+            // applied later. An entry with a newer decision of this controller behind it is not taken over the record,
+            // which has that one already. A broker that is not the controller has nothing but the log.
+            var superseded = false;
+            if (_decides is { } decides && decides())
+                superseded = registration.UndecidedFences > 0 && --registration.UndecidedFences > 0;
+            else
+                registration.UndecidedFences = 0;
+
+            if (superseded)
+                return;
+
             if (registration.IsFenced != fenced)
             {
                 registration.IsFenced = fenced;
@@ -545,6 +557,32 @@ public sealed partial class ClusterMembershipService
     }
 
     /// <summary>
+    /// A decision <see cref="FenceChanged"/> told of did not get into the metadata log (#336): no entry of it will be
+    /// applied.
+    /// </summary>
+    public void FenceNotWritten(int brokerId, long brokerEpoch)
+    {
+        lock (_epochLock)
+        {
+            if (_registrations.TryGetValue(brokerId, out var registration) && registration.BrokerEpoch == brokerEpoch
+                && registration.UndecidedFences > 0)
+            {
+                registration.UndecidedFences--;
+            }
+        }
+    }
+
+    private void Record(BrokerRegistrationRecord registration, bool fenced, DateTime? since)
+    {
+        lock (_epochLock)
+        {
+            registration.IsFenced = fenced;
+            registration.FencedSinceUtc = since;
+            registration.UndecidedFences++;
+        }
+    }
+
+    /// <summary>
     /// Gives every unfenced broker a session from now: for a broker that has just become the controller (#320). What
     /// it knows of them is when it applied their fence state, which may be long ago; measured from there, its first
     /// sweep would fence every broker of the cluster.
@@ -556,6 +594,7 @@ public sealed partial class ClusterMembershipService
         {
             foreach (var registration in _registrations.Values)
             {
+                registration.UndecidedFences = 0;
                 if (!registration.IsFenced)
                     registration.LastContactUtc = now;
             }
@@ -599,6 +638,10 @@ public sealed partial class ClusterMembershipService
         public required Guid IncarnationId { get; init; }
         public required long BrokerEpoch { get; init; }
         public bool IsFenced { get; set; } = true;
+
+        /// <summary>The controller's changes of <see cref="IsFenced"/> whose entry of the metadata log is not applied yet (#336).</summary>
+        public int UndecidedFences { get; set; }
+
         public long CurrentMetadataOffset { get; set; } = -1;
 
         /// <summary>

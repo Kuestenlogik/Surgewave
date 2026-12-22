@@ -346,4 +346,71 @@ public class ReassignmentPlannerTests
         Assert.True(result.IsValid);
         Assert.Contains(result.Warnings, w => w.Contains("no assignments"));
     }
+
+    // --- Fenced brokers (#336) ---
+
+    [Fact]
+    public void GenerateBalancePlan_GivesAFencedBrokerNothingAndLeavesWhatItHas()
+    {
+        var planner = new ReassignmentPlanner(id => id == 2);
+        var assignments = new List<TopicPartitionInfo>
+        {
+            MakePartition("t1", 0, 0, [0]),
+            MakePartition("t1", 1, 0, [0]),
+            MakePartition("t1", 2, 0, [0]),
+            MakePartition("t1", 3, 2, [2]),
+        };
+
+        var plan = planner.GenerateBalancePlan(assignments, [0, 1, 2]);
+
+        var move = Assert.Single(plan.Assignments);
+        Assert.Equal(1, move.Partition);
+        Assert.Equal([1], move.TargetReplicas);
+    }
+
+    [Fact]
+    public void GenerateDecommissionPlan_PrefersABrokerThatIsNotFenced()
+    {
+        var assignments = new List<TopicPartitionInfo> { MakePartition("t1", 0, 0, [0]) };
+
+        Assert.Equal([2], new ReassignmentPlanner(id => id == 1).GenerateDecommissionPlan(0, assignments, [1, 2]).Assignments.Single().TargetReplicas);
+
+        // With no other, the copy is made once that broker is back, which is better than one copy less for good.
+        Assert.Equal([1], new ReassignmentPlanner(id => id == 1).GenerateDecommissionPlan(0, assignments, [1]).Assignments.Single().TargetReplicas);
+    }
+
+    [Fact]
+    public void GenerateDecommissionPlan_DoesNotNameABrokerTwice()
+    {
+        // The first remaining broker took the place whether it was a replica already or not, and the plan was refused.
+        var assignments = new List<TopicPartitionInfo> { MakePartition("t1", 0, 3, [3, 1]) };
+
+        var plan = _planner.GenerateDecommissionPlan(3, assignments, [1, 2]);
+
+        Assert.Equal([2, 1], plan.Assignments.Single().TargetReplicas);
+        Assert.True(_planner.ValidatePlan(plan, [1, 2, 3]).IsValid);
+    }
+
+    [Fact]
+    public void GenerateReplicationPlan_AddsAFencedBrokerLast()
+    {
+        var planner = new ReassignmentPlanner(id => id == 1);
+        var assignments = new List<TopicPartitionInfo> { MakePartition("t1", 0, 0, [0]) };
+
+        Assert.Equal([0, 2], planner.GenerateReplicationPlan("t1", 2, assignments, [0, 1, 2]).Assignments.Single().TargetReplicas);
+        Assert.Equal([0, 2, 1], planner.GenerateReplicationPlan("t1", 3, assignments, [0, 1, 2]).Assignments.Single().TargetReplicas);
+    }
+
+    [Fact]
+    public void ValidatePlan_WarnsOfAFencedTarget()
+    {
+        var planner = new ReassignmentPlanner(id => id == 1);
+        var plan = new OnlineReassignmentPlan();
+        plan.Assignments.Add(new OnlinePartitionReassignment { Topic = "t1", Partition = 0, CurrentReplicas = [0], TargetReplicas = [1] });
+
+        var validation = planner.ValidatePlan(plan, [0, 1]);
+
+        Assert.True(validation.IsValid);
+        Assert.Contains("fenced", Assert.Single(validation.Warnings), StringComparison.Ordinal);
+    }
 }

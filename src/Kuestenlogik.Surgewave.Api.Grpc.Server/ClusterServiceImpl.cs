@@ -28,7 +28,8 @@ public record BrokerInfoDto(
     bool IsController,
     bool IsAlive,
     string? Rack,
-    string PeerTransport = "tcp");
+    string PeerTransport = "tcp",
+    bool IsFenced = false);
 
 /// <summary>
 /// Topic metadata for GetMetadata response.
@@ -125,7 +126,9 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         Host = broker.Host,
         Port = broker.Port,
         Rack = broker.Rack ?? "",
-        PeerTransport = broker.PeerTransport
+        PeerTransport = broker.PeerTransport,
+        IsAlive = broker.IsAlive,
+        IsFenced = broker.IsFenced
     };
 
     private readonly GetClusterInfoDelegate _getClusterInfo;
@@ -181,7 +184,8 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
             ClusterId = clusterInfo.ClusterId ?? $"surgewave-{clusterInfo.BrokerId}"
         };
 
-        response.Brokers.AddRange(brokers.Select(ToBrokerInfo));
+        // Those a client may be sent to: neither dead nor fenced (#336). ListBrokers names every one and says which are.
+        response.Brokers.AddRange(brokers.Where(b => b.IsAlive && !b.IsFenced).Select(ToBrokerInfo));
 
         foreach (var topic in metadata)
         {

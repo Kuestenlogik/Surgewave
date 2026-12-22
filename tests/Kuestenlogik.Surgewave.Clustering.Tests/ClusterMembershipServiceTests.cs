@@ -365,6 +365,63 @@ public class ClusterMembershipServiceTests
     }
 
     [Fact]
+    public void AnEntryOfTheLogDoesNotTakeBackANewerDecisionOfTheController()
+    {
+        // The controller's record changes with the heartbeat, its entry is applied later (#336): the fence, applied
+        // after the broker had been unfenced again, fenced it for as long as the second entry took.
+        var (service, _) = NewService();
+        service.SetAuthority(localBrokerId: 1, () => true);
+        var epoch = Register(service, Registration(2, Guid.NewGuid())).BrokerEpoch;
+        service.ApplyReplicatedFence(2, epoch, fenced: false);
+        var decided = new List<bool>();
+        var applied = new List<bool>();
+        service.FenceChanged += (_, _, fenced) => decided.Add(fenced);
+        service.FenceApplied += (_, fenced) => applied.Add(fenced);
+
+        service.Heartbeat(new BrokerHeartbeatInput(2, epoch, epoch, WantFence: true, WantShutDown: false, OfflineLogDirs: []));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        service.Heartbeat(new BrokerHeartbeatInput(2, epoch, epoch, WantFence: false, WantShutDown: false, OfflineLogDirs: []));
+        Assert.Equal([true, false], decided);
+
+        service.ApplyReplicatedFence(2, epoch, fenced: true);
+        Assert.False(service.IsBrokerFenced(2));
+        Assert.Empty(applied);
+
+        service.ApplyReplicatedFence(2, epoch, fenced: false);
+        Assert.False(service.IsBrokerFenced(2));
+        Assert.Equal([false], applied);
+    }
+
+    [Fact]
+    public void ADecisionThatWasNotWrittenHoldsNoLaterEntryBack()
+    {
+        var (service, _) = NewService();
+        var isController = true;
+        service.SetAuthority(localBrokerId: 1, () => isController);
+        var epoch = Register(service, Registration(2, Guid.NewGuid())).BrokerEpoch;
+        service.ApplyReplicatedFence(2, epoch, fenced: false);
+        void Decide(bool fence)
+        {
+            _clock.Advance(TimeSpan.FromMinutes(1));
+            service.Heartbeat(new BrokerHeartbeatInput(2, epoch, epoch, WantFence: fence, WantShutDown: false, OfflineLogDirs: []));
+        }
+
+        // The log did not take the first: the second one's entry is the only one there will be.
+        Decide(fence: true);
+        service.FenceNotWritten(2, epoch);
+        Decide(fence: false);
+        service.ApplyReplicatedFence(2, epoch, fenced: true);
+        Assert.True(service.IsBrokerFenced(2));
+
+        // Nor do decisions of a controller that has lost the office stand against its successor's.
+        Decide(fence: false);
+        Decide(fence: true);
+        isController = false;
+        service.ApplyReplicatedFence(2, epoch, fenced: false);
+        Assert.False(service.IsBrokerFenced(2));
+    }
+
+    [Fact]
     public void ExpireStaleSessions_FencesABrokerThatWentSilent()
     {
         // #123: the native path was purely request-driven. It learned that a broker exists

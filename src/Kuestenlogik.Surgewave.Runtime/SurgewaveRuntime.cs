@@ -744,7 +744,8 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         var clusterView = new ClusterView(
             _clusterState, clusteringConfig.BrokerId, _heartbeatManager.IsBrokerAlive, () => _raftNode?.CurrentTerm ?? 0,
             new NativeLeaderOffsets(
-                _connectionPool, _clusterState, clusteringConfig.BrokerId, _loggerFactory.CreateLogger<NativeLeaderOffsets>()));
+                _connectionPool, _clusterState, clusteringConfig.BrokerId, _loggerFactory.CreateLogger<NativeLeaderOffsets>()),
+            _clusterController.IsFencedBroker);
         _broker?.SetClusterView(clusterView);
 
         // #132 — the rack-aware assignor asks where the partitions' replicas are.

@@ -103,6 +103,30 @@ public sealed class ClusterPayloadRoundTripTests
         Assert.Null(parsed.Brokers[2].Rack);
     }
 
+    /// <summary>The fence stands behind the list (#336): each side reads what the other release wrote.</summary>
+    [Fact]
+    public void ListBrokersPayload_FencedBrokers_AreReadWithAndWithoutTheFlags()
+    {
+        var original = new ListBrokersPayload
+        {
+            Brokers =
+            [
+                new BrokerInfoPayload { BrokerId = 1, Host = "b1", IsAlive = true },
+                new BrokerInfoPayload { BrokerId = 2, Host = "b2", IsAlive = true, IsFenced = true },
+            ],
+        };
+        var buffer = new byte[256];
+        var writer = new SurgewavePayloadWriter(buffer);
+        original.Write(ref writer);
+
+        var reader = new SurgewavePayloadReader(buffer.AsSpan(0, writer.Position));
+        Assert.Equal([false, true], ListBrokersPayload.Read(ref reader).Brokers.Select(b => b.IsFenced));
+
+        // What a broker of an earlier release sends ends with the list.
+        var earlier = new SurgewavePayloadReader(buffer.AsSpan(0, writer.Position - 2));
+        Assert.Equal([false, false], ListBrokersPayload.Read(ref earlier).Brokers.Select(b => b.IsFenced));
+    }
+
     [Fact]
     public void ListBrokersPayload_EmptyList_RoundTrips()
     {

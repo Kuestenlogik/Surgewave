@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Native.Operations.Cluster;
 using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.Text.Json;
@@ -38,6 +39,7 @@ public class ClusterNodesCommand : CommandBase
                         b.ReplicationPort,
                         b.IsController,
                         b.IsAlive,
+                        b.IsFenced,
                         b.Rack
                     })
                 };
@@ -46,7 +48,7 @@ public class ClusterNodesCommand : CommandBase
             else if (format == OutputFormat.Plain)
             {
                 foreach (var broker in brokers.OrderBy(b => b.BrokerId))
-                    Console.WriteLine($"{broker.BrokerId}\t{broker.Host}\t{broker.Port}\t{broker.ReplicationPort}\t{(broker.IsController ? "Yes" : "No")}\t{(broker.IsAlive ? "Online" : "Offline")}\t{broker.Rack ?? "-"}");
+                    Console.WriteLine($"{broker.BrokerId}\t{broker.Host}\t{broker.Port}\t{broker.ReplicationPort}\t{(broker.IsController ? "Yes" : "No")}\t{StatusOf(broker)}\t{broker.Rack ?? "-"}");
             }
             else
             {
@@ -65,7 +67,12 @@ public class ClusterNodesCommand : CommandBase
                 foreach (var broker in brokers.OrderBy(b => b.BrokerId))
                 {
                     var controllerMark = broker.IsController ? "[green]●[/]" : "";
-                    var statusMark = broker.IsAlive ? "[green]Online[/]" : "[red]Offline[/]";
+                    var statusMark = StatusOf(broker) switch
+                    {
+                        "Online" => "[green]Online[/]",
+                        "Fenced" => "[yellow]Fenced[/]",
+                        _ => "[red]Offline[/]",
+                    };
                     table.AddRow(
                         broker.BrokerId.ToString(),
                         broker.Host,
@@ -89,4 +96,8 @@ public class ClusterNodesCommand : CommandBase
             return 1;
         }
     }
+
+    // A broker that answers can still be fenced: it leads nothing until it has caught up.
+    private static string StatusOf(BrokerInfo broker)
+        => !broker.IsAlive ? "Offline" : broker.IsFenced ? "Fenced" : "Online";
 }
