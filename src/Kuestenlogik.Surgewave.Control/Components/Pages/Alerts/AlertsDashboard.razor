@@ -2,6 +2,7 @@
 @using Kuestenlogik.Surgewave.Control.Services.Alerting
 @inject ILocalStorageService LocalStorage
 @inject IAlertingService Alerting
+@inject IServiceProvider Services
 @inject NotificationState Notification
 @implements IDisposable
 
@@ -40,7 +41,7 @@
     </Stat>
     <Stat Label="Rules" Value="@_rules.Count.ToString()" />
     <Stat Label="Last evaluation"
-          Value="@(Alerting.LastEvaluatedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "—")" />
+          Value="@(EvaluatedElsewhere ? "By another instance" : Alerting.LastEvaluatedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "—")" />
 </SummaryStrip>
 
 <MudTabs @bind-ActivePanelIndex="_activeTab" Elevation="0" Rounded="true" TabPanelsClass="pt-4" Class="mb-4">
@@ -329,6 +330,13 @@
     private List<AlertEvent> _alertHistory = [];
     private List<NotificationChannel> _channels = [];
 
+    // As they were before the edit, so that saving keeps what somebody else has changed since.
+    private IReadOnlyList<AlertRule> _loadedRules = [];
+    private IReadOnlyList<NotificationChannel> _loadedChannels = [];
+
+    // Of several instances of Control with a shared state, one evaluates the rules.
+    private bool EvaluatedElsewhere => Services.GetService<IAlertEvaluationTurn>() is { IsMine: false };
+
     // Legacy browser-storage keys — read once to migrate pre-#38 configs to the server.
     private const string RulesStorageKey = "surgewave-alert-rules";
     private const string AlertsStorageKey = "surgewave-alert-events";
@@ -353,7 +361,19 @@
     // would silently discard the user's unsaved edits.
     private void ReloadConfig()
     {
+        ReloadRules();
+        ReloadChannels();
+    }
+
+    private void ReloadRules()
+    {
+        _loadedRules = Alerting.GetRules();
         _rules = [.. Alerting.GetRules()];
+    }
+
+    private void ReloadChannels()
+    {
+        _loadedChannels = Alerting.GetChannels();
         _channels = [.. Alerting.GetChannels()];
     }
 
@@ -384,10 +404,12 @@
             if (legacyRules.Count == 0 && legacyChannels.Count == 0)
                 return;
 
-            if (legacyRules.Count > 0)
-                Alerting.SaveRules(legacyRules);
-            if (legacyChannels.Count > 0)
-                Alerting.SaveChannels(legacyChannels);
+            if ((legacyRules.Count > 0 && !Alerting.SaveRules(legacyRules))
+                || (legacyChannels.Count > 0 && !Alerting.SaveChannels(legacyChannels)))
+            {
+                Notification.ShowError("Could not store the migrated alert rules. The browser copy was kept. Check the server logs.");
+                return;
+            }
 
             await LocalStorage.RemoveItemAsync(RulesStorageKey);
             await LocalStorage.RemoveItemAsync(ChannelsStorageKey);
@@ -433,8 +455,15 @@
 
     private Task SaveRulesAsync()
     {
-        Alerting.SaveRules(_rules);
-        Notification.ShowSuccess("Alert rules saved");
+        if (Alerting.SaveRules(_rules, _loadedRules))
+        {
+            ReloadRules();
+            Notification.ShowSuccess("Alert rules saved");
+        }
+        else
+        {
+            Notification.ShowError("Alert rules could not be stored. Check the server logs.");
+        }
         return Task.CompletedTask;
     }
 
@@ -469,8 +498,15 @@
 
     private Task SaveChannelsAsync()
     {
-        Alerting.SaveChannels(_channels);
-        Notification.ShowSuccess("Notification channels saved");
+        if (Alerting.SaveChannels(_channels, _loadedChannels))
+        {
+            ReloadChannels();
+            Notification.ShowSuccess("Notification channels saved");
+        }
+        else
+        {
+            Notification.ShowError("Notification channels could not be stored. Check the server logs.");
+        }
         return Task.CompletedTask;
     }
 

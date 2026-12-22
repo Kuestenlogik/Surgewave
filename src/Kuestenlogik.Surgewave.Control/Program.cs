@@ -9,6 +9,7 @@ using Kuestenlogik.Surgewave.Control.Services.Alerting;
 using Kuestenlogik.Surgewave.Control.Services.Assistant;
 using Kuestenlogik.Surgewave.Control.Services.Collaboration;
 using Kuestenlogik.Surgewave.Control.Services.Security;
+using Kuestenlogik.Surgewave.Control.Services.State;
 using Kuestenlogik.Surgewave.Control.Services.Timeline;
 using Kuestenlogik.Surgewave.Control.State;
 using Microsoft.AspNetCore.Authentication;
@@ -87,14 +88,10 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthorizationBuilder()
     .AddSurgewavePolicies(authConfig);
 
-// Server-side RBAC store (#37): roles + user assignments persist on the Control
-// host and are enforced via StoreRoleClaimsTransformation, replacing the old
-// browser-only RoleManagement preview. Registered always so the page can manage
-// roles even with auth off (enforcement only kicks in once auth is enabled).
-var roleStorePath = builder.Configuration["Surgewave:Roles:StorePath"] ?? Path.Combine("data", "roles.json");
-if (!Path.IsPathRooted(roleStorePath))
-    roleStorePath = Path.Combine(builder.Environment.ContentRootPath, roleStorePath);
-builder.Services.AddSingleton(sp => new RoleStore(roleStorePath, sp.GetRequiredService<ILogger<RoleStore>>()));
+// Roles (#37) and alerting (#38) are Control's own state, in files of this host or in a topic that all instances of
+// Control share (#67). The roles are enforced via StoreRoleClaimsTransformation, and always registered so the page can
+// manage them even with auth off (enforcement only kicks in once auth is enabled).
+builder.Services.AddControlState(builder.Configuration, builder.Environment.ContentRootPath);
 builder.Services.AddSingleton<IRoleService, RoleService>();
 
 // Add MudBlazor services
@@ -200,14 +197,9 @@ builder.Services.AddScoped<ITimelineService, TimelineService>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<CollaborationStateService>();
 
-// Server-side alerting: rules/channels/history persist on the Control host and
-// evaluate in the background, so alerts fire without an open browser (#38).
-var alertingStorePath = builder.Configuration["Surgewave:Alerting:StorePath"] ?? Path.Combine("data", "alerts.json");
-if (!Path.IsPathRooted(alertingStorePath))
-    alertingStorePath = Path.Combine(builder.Environment.ContentRootPath, alertingStorePath);
+// Server-side alerting: the rules are evaluated in the background, so alerts fire without an open browser (#38).
 builder.Services.AddHttpClient(AlertNotificationDispatcher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(sp => new AlertingStore(alertingStorePath, sp.GetRequiredService<ILogger<AlertingStore>>()));
 builder.Services.AddSingleton<AlertNotificationDispatcher>();
 builder.Services.AddSingleton<IAlertingService, AlertingService>();
 var alertingIntervalSeconds = Math.Max(5, builder.Configuration.GetValue("Surgewave:Alerting:EvaluationIntervalSeconds", 30));
@@ -215,7 +207,8 @@ builder.Services.AddHostedService(sp => new AlertEvaluationWorker(
     sp.GetRequiredService<IAlertingService>(),
     sp.GetRequiredService<IServiceScopeFactory>(),
     TimeSpan.FromSeconds(alertingIntervalSeconds),
-    sp.GetRequiredService<ILogger<AlertEvaluationWorker>>()));
+    sp.GetRequiredService<ILogger<AlertEvaluationWorker>>(),
+    sp.GetService<IAlertEvaluationTurn>()));
 
 // Control UI plugin discovery (Fleet, Schema Registry, etc.)
 var controlPluginRegistry = new ControlPluginRegistry();
