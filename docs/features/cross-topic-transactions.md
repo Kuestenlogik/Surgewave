@@ -78,7 +78,10 @@ Client                       CrossTopicTransactionManager            Topics
 ### Native Client (High Performance)
 
 ```csharp
-using var client = await SurgewaveClient.Create("localhost:9092").ConnectAsync();
+using Kuestenlogik.Surgewave.Client;
+using Kuestenlogik.Surgewave.Client.Native;
+
+await using var client = await SurgewaveClient.Create("localhost:9092").UseSurgewaveProtocol().BuildAsync();
 
 // Begin a cross-topic transaction
 await using var tx = await client.NativeClient!.CrossTopicTransactions

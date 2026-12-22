@@ -211,6 +211,33 @@ var cluster = await client.Cluster.GetClusterInfoAsync();
 var quotas = await client.Admin.GetQuotaConfigAsync();
 ```
 
+## Using a client in a library
+
+A library that sends or reads and is itself used by an application references the contracts alone:
+
+```bash
+dotnet add package Kuestenlogik.Surgewave.Client.Abstractions
+```
+
+The package has `ISurgewaveClient`, `IProducer`, `IConsumer`, their options and results, the serializer interfaces, the exceptions
+and `SurgewaveClientBuilder`, all in the namespaces they have in the client:
+
+```csharp
+using Kuestenlogik.Surgewave.Client;
+
+await using var client = await new SurgewaveClientBuilder("localhost:9092").BuildAsync();
+await using var producer = client.CreateProducer<string, string>();
+await producer.ProduceAsync("orders", "order-123", "created");
+```
+
+The application references `Kuestenlogik.Surgewave.Client`, in the version it wants, and the builder finds the client there. Without that
+package `BuildAsync` throws an `InvalidOperationException` that names it. An application that has a client of its own, for
+example one for tests, sets `SurgewaveClientBuilder.Provider`.
+
+`Kuestenlogik.Surgewave.Schema.Registry.Client` needs the contracts alone as well, so a library may use `SchemaRegistryClient` too.
+
+`NativeClient` of an `ISurgewaveClient` belongs to the package `Kuestenlogik.Surgewave.Client`. It takes `using Kuestenlogik.Surgewave.Client.Native;`.
+
 ## Debugging with Source Link
 
 All Surgewave NuGet packages include Source Link support and publish debug symbols (`.snupkg`) to the NuGet symbol server. This allows you to step into Surgewave source code while debugging.

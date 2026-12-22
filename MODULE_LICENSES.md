@@ -44,6 +44,7 @@ their own. For the same reason a project under Apache-2.0 must not reference one
 | `src/Kuestenlogik.Surgewave.Build/Kuestenlogik.Surgewave.Build.csproj` | sdk | Apache-2.0 | Runs in the build of a plugin author |
 | `src/Kuestenlogik.Surgewave.Cdc.Hosting/Kuestenlogik.Surgewave.Cdc.Hosting.csproj` | product | Apache-2.0 | Serves CDC in the broker |
 | `src/Kuestenlogik.Surgewave.Cdc/Kuestenlogik.Surgewave.Cdc.csproj` | product | Apache-2.0 | Captures the changes of a database |
+| `src/Kuestenlogik.Surgewave.Client.Abstractions/Kuestenlogik.Surgewave.Client.Abstractions.csproj` | contract | Apache-2.0 | What a library needs to use a client the application brings |
 | `src/Kuestenlogik.Surgewave.Client.Kafka/Kuestenlogik.Surgewave.Client.Kafka.csproj` | client | Apache-2.0 | Runs in the applications that produce and consume |
 | `src/Kuestenlogik.Surgewave.Client/Kuestenlogik.Surgewave.Client.csproj` | client | Apache-2.0 | Runs in the applications that produce and consume |
 | `src/Kuestenlogik.Surgewave.Clustering/Kuestenlogik.Surgewave.Clustering.csproj` | product | Apache-2.0 | Consensus and replication between brokers |

@@ -2,6 +2,7 @@ using Kuestenlogik.Surgewave.Plugins.Packaging;
 using System.Reflection;
 using Kuestenlogik.Surgewave.Api.Grpc.Server;
 using Kuestenlogik.Surgewave.Client;
+using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Connect;
 using Kuestenlogik.Surgewave.Connect.Distributed;
 using Kuestenlogik.Surgewave.Plugins;

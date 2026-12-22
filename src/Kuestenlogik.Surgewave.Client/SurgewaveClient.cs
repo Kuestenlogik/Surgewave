@@ -10,7 +10,7 @@ namespace Kuestenlogik.Surgewave.Client;
 /// Surgewave Native protocol client implementation.
 /// Creates producers and consumers that use the high-performance Surgewave Native protocol.
 /// </summary>
-public sealed class SurgewaveClient : ISurgewaveClient
+public sealed class SurgewaveClient : ISurgewaveClient, INativeClientSource
 {
     private readonly string _bootstrapServers;
     private readonly string? _clientId;
