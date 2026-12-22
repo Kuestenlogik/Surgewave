@@ -174,8 +174,13 @@ public sealed class LossyUdpProxy : IAsyncDisposable
         return r < dropRate;
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         await _cts.CancelAsync();
         try { _clientFacing.Dispose(); } catch { }
         foreach (var binding in _bindings.Values)

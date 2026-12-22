@@ -137,8 +137,13 @@ public sealed class LossyTcpProxy : IAsyncDisposable
         }
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         // The accept loop ends on the cancellation, and only then is the listener stopped: a loop that had not
         // reached its accept yet found a stopped listener ("Not listening") and failed the dispose with it.
         await _cts.CancelAsync();

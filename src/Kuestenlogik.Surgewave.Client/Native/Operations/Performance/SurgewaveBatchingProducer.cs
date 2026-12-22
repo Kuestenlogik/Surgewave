@@ -306,8 +306,13 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
         }
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         _channel.Writer.Complete();
         await _cts.CancelAsync();
         try
