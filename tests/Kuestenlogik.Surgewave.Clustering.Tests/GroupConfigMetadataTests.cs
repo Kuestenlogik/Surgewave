@@ -30,19 +30,24 @@ public sealed class GroupConfigMetadataTests : IAsyncDisposable
     private LogManager? _logs;
 
     [Fact]
-    public async Task EveryBrokerReadsTheConfigsFromTheLogAndASnapshotKeepsThem()
+    public void EveryBrokerReadsTheConfigsFromTheLogAndASnapshotKeepsThem()
     {
         var state = new ClusterState();
         var machine = Machine(state);
 
-        machine.Apply(Entry(1, new GroupConfigChangedCommand("share-g", "share.delivery.count.limit", "3")));
-        machine.Apply(Entry(2, new GroupConfigChangedCommand("share-g", "share.renew.acknowledge.enable", "false")));
-        machine.Apply(Entry(3, new GroupConfigChangedCommand("share-g", "share.renew.acknowledge.enable", null)));
+        RaftLogEntry[] entries =
+        [
+            Entry(1, new GroupConfigChangedCommand("share-g", "share.delivery.count.limit", "3")),
+            Entry(2, new GroupConfigChangedCommand("share-g", "share.renew.acknowledge.enable", "false")),
+            Entry(3, new GroupConfigChangedCommand("share-g", "share.renew.acknowledge.enable", null)),
+        ];
+        foreach (var entry in entries)
+            machine.Apply(entry);
 
         Assert.Equal(new Dictionary<string, string> { ["share.delivery.count.limit"] = "3" }, state.GroupConfigsOf("share-g"));
 
         var restored = new ClusterState();
-        await Machine(restored).RestoreFromSnapshotAsync(await machine.CreateSnapshotAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        Machine(restored).Restore(machine.Snapshot(null, entries));
         Assert.Equal("3", restored.GroupConfigsOf("share-g")["share.delivery.count.limit"]);
     }
 

@@ -364,6 +364,20 @@ of the gRPC API without an HTTP form. They have one now: a WebSocket at `/v3/str
 each text message. It is the same call, with its rights and its errors, and needs no plugin. A web page of another
 origin is refused unless `Surgewave:Security:WebSocketOrigins` names it. See `docs/transport/websocket.md`.
 
+### The metadata log is cut behind snapshots (#354)
+
+The metadata log grew for as long as a cluster lived, on disk and in memory, and a node that started read all of it.
+Every node now writes a snapshot of the metadata once it has applied 10,000 entries since the last one
+(`RaftSnapshotEntries`, `WithRaftSnapshots` for an embedded broker) and drops the entries the snapshot covers, all but the last 1,000
+(`RaftSnapshotRetainedEntries`). A node that needs entries the leader has dropped is sent the leader's snapshot and
+then the entries behind it, and ends up as if it had applied them all: it takes over and follows its partitions,
+deletes what it holds of deleted topics, and lets go of partitions it was taken out of. A snapshot names the voters of
+the log too, those added in the running cluster among them.
+
+Upgrade every node before the log is cut: an older version cannot read a log that was, and cannot be sent a snapshot.
+`RaftSnapshotEntries` set to 0 keeps the log whole for that time. See
+[Raft log](../clustering/raft.md#raft-log).
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1280,6 +1294,14 @@ the right was refused over gRPC, and the audit log did not name who had asked.
 `ConsumerService.ListOffsets` answered a timestamp with the start of the partition, whatever the timestamp was. It
 answers with the first record at or after it, and with the end of the partition where there is none, as Kafka's
 `ListOffsets` does.
+
+### A follower of the metadata log confirms only entries that are its leader's
+
+A follower answered the leader with the end of its own log, and committed up to there, also where the request said
+nothing about its last entries. Entries of a deposed leader that were still to be cut off could count for those of the
+new one, and be applied on that follower. It now confirms and commits what the request has shown to be the leader's.
+The creation time of a topic is the time its creation was asked for, on every broker, and no longer the time the broker
+last read the log.
 
 ### <Grouped fix headline> (#issue, #issue)
 

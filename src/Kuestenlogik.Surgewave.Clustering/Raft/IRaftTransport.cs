@@ -28,6 +28,12 @@ public interface IRaftTransport
     Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct);
 
     /// <summary>
+    /// Send one piece of a snapshot to a peer whose next entry is not in the leader's log any more (#354).
+    /// </summary>
+    Task<InstallSnapshotResponse> SendInstallSnapshotAsync(int peerId, InstallSnapshotRequest request, CancellationToken ct) =>
+        Task.FromException<InstallSnapshotResponse>(new NotSupportedException($"{GetType().Name} carries no snapshots."));
+
+    /// <summary>
     /// Check if a peer is reachable (can establish a TCP connection).
     /// Used during startup to wait for peers before enabling elections.
     /// </summary>
@@ -53,12 +59,19 @@ public interface IRaftStateMachine
     void Apply(RaftLogEntry entry);
 
     /// <summary>
-    /// Create a snapshot of the current state machine state.
+    /// What the entries of the log up to the last of <paramref name="entries"/> say, to take their place (#354): the
+    /// snapshot <paramref name="before"/> them, null where they are the first, with the entries applied.
     /// </summary>
-    Task<byte[]> CreateSnapshotAsync(CancellationToken ct);
+    /// <remarks>
+    /// Made of what it is given and nothing else: what this state machine holds may go beyond the log. Called while
+    /// other entries are applied, on another thread.
+    /// </remarks>
+    /// <returns>The snapshot; null from a state machine that makes none, whose log is then kept whole.</returns>
+    byte[]? Snapshot(byte[]? before, IReadOnlyList<RaftLogEntry> entries) => null;
 
     /// <summary>
-    /// Restore state machine from a snapshot.
+    /// Brings the state machine to what <paramref name="snapshot"/> says, from the state that entries before its last
+    /// one led to, or from none. Called in the place of <see cref="Apply"/> for the entries it covers.
     /// </summary>
-    Task RestoreFromSnapshotAsync(byte[] snapshot, CancellationToken ct);
+    void Restore(byte[] snapshot) => throw new NotSupportedException($"{GetType().Name} takes no snapshots.");
 }

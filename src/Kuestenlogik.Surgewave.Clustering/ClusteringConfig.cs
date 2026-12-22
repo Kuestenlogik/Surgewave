@@ -213,6 +213,20 @@ public sealed class ClusteringConfig : IValidatableConfig
     public int RaftVoterChangeTimeoutMs { get; set; } = 30000;
 
     /// <summary>
+    /// How many entries of the metadata log are applied between two snapshots of it (#354). A snapshot takes the place of
+    /// the entries it covers, on disk and in memory. 0 takes none and keeps the whole log.
+    /// </summary>
+    [Range(0, int.MaxValue)]
+    public int RaftSnapshotEntries { get; set; } = 10000;
+
+    /// <summary>
+    /// How many of the entries a snapshot covers stay in the metadata log, so that a node that is no further behind is
+    /// sent those and not the whole snapshot (#354).
+    /// </summary>
+    [Range(0, int.MaxValue)]
+    public int RaftSnapshotRetainedEntries { get; set; } = 1000;
+
+    /// <summary>
     /// Whether a replica that is not in sync may lead a partition whose in-sync replicas are all gone, for the topics that
     /// do not set <c>unclean.leader.election.enable</c> themselves (#298). The active controller's setting decides.
     /// </summary>
@@ -419,6 +433,8 @@ public sealed class ClusteringConfig : IValidatableConfig
         int brokerMinFencedDwellMs = 6000,
         int raftIsolationTimeoutMs = 10000,
         int raftVoterChangeTimeoutMs = 30000,
+        int raftSnapshotEntries = 10000,
+        int raftSnapshotRetainedEntries = 1000,
         int raftConnectTimeoutMs = 3000,
         int raftRequestTimeoutMs = 5000,
         bool uncleanLeaderElectionEnable = false,
@@ -461,6 +477,8 @@ public sealed class ClusteringConfig : IValidatableConfig
             RaftPeerDiscoveryTimeoutSeconds = raftPeerDiscoveryTimeoutSeconds,
             RaftIsolationTimeoutMs = raftIsolationTimeoutMs,
             RaftVoterChangeTimeoutMs = raftVoterChangeTimeoutMs,
+            RaftSnapshotEntries = raftSnapshotEntries,
+            RaftSnapshotRetainedEntries = raftSnapshotRetainedEntries,
             RaftConnectTimeoutMs = raftConnectTimeoutMs,
             RaftRequestTimeoutMs = raftRequestTimeoutMs,
             UncleanLeaderElectionEnable = uncleanLeaderElectionEnable,

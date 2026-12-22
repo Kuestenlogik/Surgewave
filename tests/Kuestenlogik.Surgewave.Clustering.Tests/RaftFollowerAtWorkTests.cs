@@ -161,10 +161,6 @@ public sealed class RaftFollowerAtWorkTests : IAsyncDisposable
             _applying.TrySetResult();
             _letGo.Wait();
         }
-
-        public Task<byte[]> CreateSnapshotAsync(CancellationToken ct) => Task.FromResult(Array.Empty<byte>());
-
-        public Task RestoreFromSnapshotAsync(byte[] snapshot, CancellationToken ct) => Task.CompletedTask;
     }
 
     // Peers that refuse every vote: what the node asks is recorded, and it wins nothing.

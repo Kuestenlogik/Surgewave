@@ -390,7 +390,9 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             RaftElectionTimeoutMinMs = _options.RaftElectionTimeoutMinMs,
             RaftElectionTimeoutMaxMs = _options.RaftElectionTimeoutMaxMs,
             RaftHeartbeatIntervalMs = _options.RaftHeartbeatIntervalMs,
-            RaftPeerDiscoveryTimeoutSeconds = _options.RaftPeerDiscoveryTimeoutSeconds
+            RaftPeerDiscoveryTimeoutSeconds = _options.RaftPeerDiscoveryTimeoutSeconds,
+            RaftSnapshotEntries = _options.RaftSnapshotEntries,
+            RaftSnapshotRetainedEntries = _options.RaftSnapshotRetainedEntries,
         };
 
         // The cluster id every client is told (#203). Checked before anything starts: a configured id that is not the
@@ -658,6 +660,8 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             brokerMinFencedDwellMs: config.BrokerMinFencedDwellMs,
             raftIsolationTimeoutMs: config.RaftIsolationTimeoutMs,
             raftVoterChangeTimeoutMs: config.RaftVoterChangeTimeoutMs,
+            raftSnapshotEntries: config.RaftSnapshotEntries,
+            raftSnapshotRetainedEntries: config.RaftSnapshotRetainedEntries,
             raftConnectTimeoutMs: config.RaftConnectTimeoutMs,
             raftRequestTimeoutMs: config.RaftRequestTimeoutMs,
             uncleanLeaderElectionEnable: config.UncleanLeaderElectionEnable

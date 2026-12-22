@@ -38,6 +38,10 @@ dissertation (Ongaro 2014, §4.1), which is also how KRaft does it. Until the lo
 `ControllerQuorumVoters`; from then on the log wins, on every node and across restarts, and the setting is only how a
 node finds the quorum the first time.
 
+[A snapshot of the log](../clustering/raft.md#snapshots) names the voters by the entries it covers, so a node whose
+log no longer holds the entry that named them goes by those, and falls back to them where an entry behind the snapshot
+is cut off.
+
 The rules the leader keeps:
 
 - **One voter per change.** Two voter sets that differ by one node always share a voter in every majority, so there
@@ -187,7 +191,8 @@ form.
 `RaftVoterChangeChaosTests` runs five nodes in a `RaftChaosQuorum` (see [chaos testing](../testing/chaos-testing.md)),
 under a load of proposals: a voter is added while a partition heals, a leader fails with a change uncommitted, the
 leader is removed, voters are added and removed over and over, and six seeded runs draw forty steps each from
-cutting a node off, crashing and restarting one, healing, adding and removing a voter. After each, every fault is
+cutting a node off, crashing and restarting one, healing, adding and removing a voter — each once with the whole log
+and once with a snapshot every seven entries. After each, every fault is
 healed and `RaftSafetyChecker` holds what the nodes did against Raft's guarantees: one leader per term, one log
 applied by all, nothing acknowledged lost, the voters changed one at a time. These runs found that a node which had
 not heard of its own addition refused its vote and left the quorum without a leader, and that a leader whose own

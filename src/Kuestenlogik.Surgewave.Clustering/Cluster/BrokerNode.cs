@@ -50,7 +50,7 @@ public sealed record BrokerNode
     /// </summary>
     public IReadOnlyList<ListenerSpec> Listeners
     {
-        // A snapshot written before there were any names none.
+        // An entry written before there were any names none.
         get => _listeners ?? [];
         init => _listeners = value;
     }

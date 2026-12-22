@@ -30,15 +30,7 @@ namespace Kuestenlogik.Surgewave.Clustering;
 [JsonSerializable(typeof(Dictionary<string, Dictionary<string, string>>))]
 // Raft State/Snapshots
 [JsonSerializable(typeof(MetadataSnapshot))]
-[JsonSerializable(typeof(PartitionStateSnapshot))]
 [JsonSerializable(typeof(RaftPersistentState))]
-// Core Models (used in snapshots)
-[JsonSerializable(typeof(BrokerNode))]
-[JsonSerializable(typeof(TopicMetadata))]
-[JsonSerializable(typeof(PartitionState))]
-[JsonSerializable(typeof(List<BrokerNode>))]
-[JsonSerializable(typeof(List<TopicMetadata>))]
-[JsonSerializable(typeof(List<PartitionStateSnapshot>))]
 [JsonSerializable(typeof(List<int>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class ClusteringJsonContext : JsonSerializerContext
