@@ -51,6 +51,19 @@ public interface ITopicConfigRequester
 }
 
 /// <summary>
+/// How a broker that is not the controller has a partition's leader elected (#297): it asks the controller, the only
+/// broker that elects.
+/// </summary>
+public interface ILeaderElectionRequester
+{
+    /// <summary>
+    /// Asks the controller for the election, and says what it answered: <see cref="ClusterRpcStatus.NotController"/>
+    /// where none is known, <see cref="ClusterRpcStatus.Unknown"/> where it could not be reached.
+    /// </summary>
+    Task<ClusterRpcStatus> RequestElectLeaderAsync(TopicPartition tp, bool unclean, CancellationToken ct = default);
+}
+
+/// <summary>
 /// How a broker that is not the controller has a topic created (#207): it asks the controller, which writes the topic
 /// to the metadata log. A broker never creates a cluster topic for itself alone.
 /// </summary>

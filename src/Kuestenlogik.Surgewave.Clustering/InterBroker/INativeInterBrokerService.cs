@@ -65,6 +65,12 @@ public interface INativeInterBrokerService
     ValueTask<ClusterRpcStatus> ApplyCreatePartitionsAsync(CreatePartitionsPayload payload, CancellationToken ct = default);
 
     /// <summary>
+    /// Elect the leader of a partition another broker was asked to have elected (#297).
+    /// <see cref="ClusterRpcStatus.NotController"/> when this broker is not the controller.
+    /// </summary>
+    ValueTask<ClusterRpcStatus> ApplyElectLeaderAsync(ElectLeaderPayload payload, CancellationToken ct = default);
+
+    /// <summary>
     /// Answer a partition leader's question about a partition of a transaction this broker coordinates (#197).
     /// <c>NotCoordinator</c> when it coordinates the transactional id no longer, so the leader asks the real one.
     /// </summary>

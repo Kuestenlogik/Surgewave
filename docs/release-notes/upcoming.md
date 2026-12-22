@@ -400,6 +400,15 @@ that keeps its data. Two of them started together in one process failed on each 
 shared a cluster id nobody had given them. Unless `DataDirectory` names a directory, such a broker now has a temporary
 one of its own, deleted when it stops.
 
+### `partitions elect-leader` elects (#297)
+
+The native `ElectLeader`, and with it `surgewave partitions elect-leader`, answered success without asking the
+controller. Any broker now hands the request to the controller. The Kafka, native and gRPC forms go by the same rules,
+which are Kafka's: a preferred election has the partition's first replica lead, or changes nothing where that replica
+is not in sync or not available (`PREFERRED_LEADER_NOT_AVAILABLE`; the first in-sync replica was taken for it before);
+an unclean one elects only where no live broker leads; everything else is `ELECTION_NOT_NEEDED`. The command names the
+partitions that needed no election and ends with exit code 1 when one could not be held.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

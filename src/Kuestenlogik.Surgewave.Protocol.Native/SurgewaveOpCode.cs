@@ -224,6 +224,9 @@ public enum SurgewaveOpCode : ushort
     // #341 — a broker hands a change of the metadata log's voters to the log's leader.
     InterBrokerChangeVoter = 0x1510,
 
+    // #297 — a broker that is not the controller hands a request to elect a partition's leader to the controller.
+    InterBrokerElectLeader = 0x1511,
+
     // #60 — inter-broker Raft/KRaft consensus (0x16xx). The real consensus already rides a
     // hand-rolled framing on the ReplicationPort (Family B); these opcodes are for unifying it
     // onto the SRWV frame later (Inc8, optional).

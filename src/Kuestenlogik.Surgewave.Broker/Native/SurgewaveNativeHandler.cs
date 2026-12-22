@@ -58,6 +58,12 @@ public sealed class SurgewaveNativeHandler
     public void SetClusterView(Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView? cluster)
         => Volatile.Write(ref _clusterView, cluster);
 
+    private Kuestenlogik.Surgewave.Clustering.Replication.IClusterLeaderElector? _leaderElector;
+
+    /// <summary>Passes the cluster's elector to the handler of ElectLeader, once clustering exists (#297).</summary>
+    public void SetLeaderElector(Kuestenlogik.Surgewave.Clustering.Replication.IClusterLeaderElector? elector)
+        => Volatile.Write(ref _leaderElector, elector);
+
     public SurgewaveNativeHandler(
         LogManager logManager,
         RecordBatchSerializer recordBatchSerializer,
@@ -100,7 +106,7 @@ public sealed class SurgewaveNativeHandler
             new NativeTransactionHandler(transactionCoordinator),
             new NativeQuotaHandler(quotaManager),
             new NativeSecurityHandler(aclAuthorizer, config),
-            new NativeAdminHandler(logManager, config)
+            new NativeAdminHandler(logManager, config, () => Volatile.Read(ref _leaderElector))
         };
 
         // Add Schema Registry handler if schema store is available

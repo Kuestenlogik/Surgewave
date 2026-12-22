@@ -101,6 +101,7 @@ public enum ErrorCode : short
 
     // Reassignment / leader-election errors (KIP-455 / KIP-460)
     PreferredLeaderNotAvailable = 80,
+    EligibleLeadersNotAvailable = 83,
     ElectionNotNeeded = 84,
     NoReassignmentInProgress = 85,
     GroupSubscribedToTopic = 86,

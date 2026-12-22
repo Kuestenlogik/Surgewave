@@ -23,7 +23,7 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker;
 /// reconciles on the next push or fetch cycle.
 /// </para>
 /// </summary>
-public sealed partial class NativeControllerClient : Replication.IIsrChangeNotifier, Replication.IControlledShutdownRequester, Replication.ITopicCreationRequester, Replication.IGroupConfigRequester, Replication.IQuorumRequester, Replication.ITopicConfigRequester
+public sealed partial class NativeControllerClient : Replication.IIsrChangeNotifier, Replication.IControlledShutdownRequester, Replication.ITopicCreationRequester, Replication.IGroupConfigRequester, Replication.IQuorumRequester, Replication.ITopicConfigRequester, Replication.ILeaderElectionRequester
 {
     /// <summary>
     /// Upper bound on a single controller-to-broker round-trip, mirroring the Kafka-wire
@@ -203,20 +203,34 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
             new CreatePartitionsPayload(topic, totalPartitions, replicaAssignment ?? []),
             ct);
 
-    // One request to the controller that is answered with the status frame: it did, it is not the controller any
-    // more, or it did not or could not be reached.
+    /// <inheritdoc />
+    public Task<ClusterRpcStatus> RequestElectLeaderAsync(TopicPartition tp, bool unclean, CancellationToken ct = default)
+        => AskControllerForStatusAsync(
+            SurgewaveOpCode.InterBrokerElectLeader, new ElectLeaderPayload(tp.Topic, tp.Partition, unclean), ct);
+
     private async Task<TopicCreationAnswer> AskControllerAsync<TPayload>(SurgewaveOpCode opcode, TPayload payload, CancellationToken ct)
+        where TPayload : ISerializablePayload<TPayload>
+        => await AskControllerForStatusAsync(opcode, payload, ct).ConfigureAwait(false) switch
+        {
+            ClusterRpcStatus.None => TopicCreationAnswer.Created,
+            ClusterRpcStatus.NotController => TopicCreationAnswer.NotController,
+            _ => TopicCreationAnswer.NotCreated,
+        };
+
+    // One request to the controller that is answered with the status frame, and the status it answered: NotController
+    // too where no other broker is known as the controller, Unknown where it could not be reached.
+    private async Task<ClusterRpcStatus> AskControllerForStatusAsync<TPayload>(SurgewaveOpCode opcode, TPayload payload, CancellationToken ct)
         where TPayload : ISerializablePayload<TPayload>
     {
         var controllerId = _clusterState.ControllerId;
         if (controllerId < 0 || controllerId == _config.BrokerId)
-            return TopicCreationAnswer.NotController; // none known yet, or this broker is named and has lost the office
+            return ClusterRpcStatus.NotController; // none known yet, or this broker is named and has lost the office
 
         var broker = _clusterState.GetBroker(controllerId);
         if (broker is null)
         {
             LogBrokerNotFound(controllerId);
-            return TopicCreationAnswer.NotCreated;
+            return ClusterRpcStatus.Unknown;
         }
 
         try
@@ -245,11 +259,9 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
                 if (response.Opcode != opcode || status != ClusterRpcStatus.None)
                 {
                     LogRejected(opcode, controllerId, status);
-                    return response.Opcode == opcode && status == ClusterRpcStatus.NotController
-                        ? TopicCreationAnswer.NotController
-                        : TopicCreationAnswer.NotCreated;
+                    return response.Opcode == opcode ? status : ClusterRpcStatus.Unknown;
                 }
-                return TopicCreationAnswer.Created;
+                return ClusterRpcStatus.None;
             }
             finally
             {
@@ -259,7 +271,7 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
         catch (Exception ex)
         {
             LogSendFailed(opcode, controllerId, ex);
-            return TopicCreationAnswer.NotCreated;
+            return ClusterRpcStatus.Unknown;
         }
     }
 

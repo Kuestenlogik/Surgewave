@@ -39,4 +39,10 @@ public enum ClusterRpcStatus : short
     // #203: a broker registering with another cluster's id. Pinned to Kafka ErrorCode.InconsistentClusterId, which
     // Kafka's controller answers a BrokerRegistration with.
     InconsistentClusterId = 104,
+
+    // #297: what the controller answers an election another broker was asked for. Pinned to the matching Kafka
+    // ErrorCode members, which ElectLeaders answers with.
+    PreferredLeaderNotAvailable = 80,
+    EligibleLeadersNotAvailable = 83,
+    ElectionNotNeeded = 84,
 }

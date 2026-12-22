@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Clustering.Replication;
+using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Protocol.Native;
 
@@ -10,6 +12,7 @@ public sealed class NativeAdminHandler : INativeRequestHandler
 {
     private readonly LogManager _logManager;
     private readonly BrokerConfig _config;
+    private readonly Func<IClusterLeaderElector?> _elector;
 
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
@@ -18,8 +21,10 @@ public sealed class NativeAdminHandler : INativeRequestHandler
         SurgewaveOpCode.AlterBrokerConfig
     ];
 
-    public NativeAdminHandler(LogManager logManager, BrokerConfig config)
+    /// <param name="elector">The cluster's elector, null while the broker has no cluster.</param>
+    public NativeAdminHandler(LogManager logManager, BrokerConfig config, Func<IClusterLeaderElector?>? elector = null)
     {
+        _elector = elector ?? (static () => null);
         _logManager = logManager;
         _config = config;
     }
@@ -41,46 +46,15 @@ public sealed class NativeAdminHandler : INativeRequestHandler
         var electionType = reader.ReadUInt8(); // 0 = preferred, 1 = unclean
         var partitionCount = reader.ReadInt32();
 
-        var results = new List<(string Topic, int Partition, SurgewaveErrorCode ErrorCode, string? ErrorMessage)>();
-
+        var requested = new List<TopicPartition>();
         for (int i = 0; i < partitionCount; i++)
+            requested.Add(new TopicPartition { Topic = reader.ReadString() ?? string.Empty, Partition = reader.ReadInt32() });
+
+        var results = new List<(string Topic, int Partition, SurgewaveErrorCode ErrorCode, string? ErrorMessage)>();
+        foreach (var tp in requested)
         {
-            var topic = reader.ReadString() ?? string.Empty;
-            var partition = reader.ReadInt32();
-
-            try
-            {
-                var metadata = _logManager.GetTopicMetadata(topic);
-                if (metadata == null)
-                {
-                    results.Add((topic, partition, SurgewaveErrorCode.TopicNotFound, $"Topic '{topic}' not found"));
-                    continue;
-                }
-
-                if (partition < 0 || partition >= metadata.PartitionCount)
-                {
-                    results.Add((topic, partition, SurgewaveErrorCode.PartitionNotFound, $"Partition {partition} not found"));
-                    continue;
-                }
-
-                // In a single-broker setup, we're always the leader
-                // In a multi-broker setup, this would trigger a leader election
-                // For now, we simulate successful election
-                if (electionType == 0)
-                {
-                    // Preferred replica election - check if we're the preferred replica
-                    results.Add((topic, partition, SurgewaveErrorCode.None, null));
-                }
-                else
-                {
-                    // Unclean election - always succeeds in single-broker mode
-                    results.Add((topic, partition, SurgewaveErrorCode.None, null));
-                }
-            }
-            catch (Exception ex)
-            {
-                results.Add((topic, partition, SurgewaveErrorCode.UnknownError, ex.Message));
-            }
+            var (errorCode, errorMessage) = await ElectAsync(tp, electionType, cancellationToken);
+            results.Add((tp.Topic, tp.Partition, errorCode, errorMessage));
         }
 
         using var writer = new BigEndianWriter();
@@ -95,6 +69,37 @@ public sealed class NativeAdminHandler : INativeRequestHandler
 
         await context.SendResponseAsync(context.Header.RequestId, SurgewaveOpCode.ElectLeader,
             SurgewaveErrorCode.None, writer.AsMemory(), cancellationToken);
+    }
+
+    private async Task<(SurgewaveErrorCode ErrorCode, string? Message)> ElectAsync(
+        TopicPartition tp, byte electionType, CancellationToken cancellationToken)
+    {
+        if (electionType > 1)
+            return (SurgewaveErrorCode.InvalidRequest, $"Unknown election type {electionType}: 0 is preferred, 1 is unclean");
+
+        if (_elector() is not { } elector)
+        {
+            // Without a cluster this broker leads every partition it has.
+            if (_logManager.GetTopicMetadata(tp.Topic) is not { } metadata)
+                return (SurgewaveErrorCode.TopicNotFound, $"Topic '{tp.Topic}' not found");
+            return tp.Partition < 0 || tp.Partition >= metadata.PartitionCount
+                ? (SurgewaveErrorCode.PartitionNotFound, $"Partition {tp.Partition} not found")
+                : (SurgewaveErrorCode.ElectionNotNeeded, "Election not needed: this broker leads the partition");
+        }
+
+        return await elector.ElectLeaderOnRequestAsync(tp, unclean: electionType == 1, cancellationToken) switch
+        {
+            ClusterRpcStatus.None => (SurgewaveErrorCode.None, null),
+            ClusterRpcStatus.ElectionNotNeeded => (SurgewaveErrorCode.ElectionNotNeeded, electionType == 1
+                ? "Election not needed: the partition has a live leader"
+                : "Election not needed: the preferred replica leads the partition"),
+            ClusterRpcStatus.UnknownTopicOrPartition => (SurgewaveErrorCode.PartitionNotFound, $"The cluster has no partition {tp.Topic}-{tp.Partition}"),
+            ClusterRpcStatus.PreferredLeaderNotAvailable => (SurgewaveErrorCode.PreferredLeaderNotAvailable,
+                "The preferred replica cannot lead: it is not in sync or its broker is not available"),
+            ClusterRpcStatus.EligibleLeadersNotAvailable => (SurgewaveErrorCode.EligibleLeadersNotAvailable, "No live replica can lead the partition"),
+            ClusterRpcStatus.NotController => (SurgewaveErrorCode.NotController, "The cluster has no controller at the moment; try again"),
+            _ => (SurgewaveErrorCode.UnknownError, "The controller could not be asked, or did not answer; try again"),
+        };
     }
 
     private async Task HandleDescribeBrokerConfigAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)

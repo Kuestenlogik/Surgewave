@@ -353,7 +353,7 @@ Common issues and their solutions when running Surgewave.
 
 3. **Force leader election:**
    ```bash
-   surgewave cluster elect-leaders --all
+   surgewave partitions elect-leader --all
    ```
 
 ### Replication Falling Behind

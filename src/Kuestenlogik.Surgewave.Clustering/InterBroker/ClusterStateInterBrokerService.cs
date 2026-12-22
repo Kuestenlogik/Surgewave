@@ -29,6 +29,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
     private readonly ITransactionPartitionVerifier? _transactionVerifier;
     private readonly Kuestenlogik.Surgewave.Coordination.ShareGroups.IShareStatePersister? _shareState;
     private readonly IClusterTopicConfigWriter? _topicConfigs;
+    private readonly IClusterLeaderElector? _leaderElector;
     private readonly IClusterGroupConfigWriter? _groupConfigs;
     private readonly IQuorumDescriber? _quorum;
     private readonly Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate? _commitGate;
@@ -50,7 +51,8 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         Kuestenlogik.Surgewave.Coordination.ShareGroups.IShareStatePersister? shareState = null,
         IClusterGroupConfigWriter? groupConfigs = null,
         IClusterTopicConfigWriter? topicConfigs = null,
-        IQuorumDescriber? quorum = null)
+        IQuorumDescriber? quorum = null,
+        IClusterLeaderElector? leaderElector = null)
     {
         _logger = logger;
         _quorum = quorum;
@@ -69,6 +71,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         _shareState = shareState;
         _groupConfigs = groupConfigs;
         _topicConfigs = topicConfigs;
+        _leaderElector = leaderElector;
     }
 
     public async ValueTask<ClusterRpcStatus> ApplyTopicConfigAsync(TopicConfigChangePayload payload, CancellationToken ct = default)
@@ -161,6 +164,16 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             payload.Topic, payload.TotalPartitions,
             payload.ReplicaAssignment.Count > 0 ? payload.ReplicaAssignment : null, ct).ConfigureAwait(false);
         return added ? ClusterRpcStatus.None : ClusterRpcStatus.Unknown;
+    }
+
+    public async ValueTask<ClusterRpcStatus> ApplyElectLeaderAsync(ElectLeaderPayload payload, CancellationToken ct = default)
+    {
+        // Asked only as the controller: a broker that is not it would hand the request on, back to the one that asked.
+        if (_leaderElector is null || !_leaderElector.IsController)
+            return ClusterRpcStatus.NotController;
+
+        return await _leaderElector.ElectLeaderOnRequestAsync(
+            new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = payload.Topic, Partition = payload.Partition }, payload.Unclean, ct).ConfigureAwait(false);
     }
 
     public async ValueTask<ControlledShutdownResponsePayload> ApplyControlledShutdownAsync(

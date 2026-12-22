@@ -84,6 +84,10 @@ surgewave partitions elect-leader --topic my-topic
 surgewave partitions elect-leader --all
 ```
 
+Any broker takes the request and hands it to the controller. Where the preferred replica leads already, the election is
+not needed; where it is not in sync or its broker is not available, the partition keeps its leader and the command says
+so and ends with exit code 1.
+
 ### When the last in-sync replica fails
 
 A partition whose leader fails is led by another in-sync replica. When the failed broker was the only in-sync
@@ -99,9 +103,12 @@ where it is asked for:
 
 - for a topic, with the topic config `unclean.leader.election.enable=true` (default `false`): the controller then
   elects a live replica by itself when the last in-sync replica fails;
-- for single partitions, with an `ElectLeaders` request of the unclean election type:
+- for single partitions without a live leader, with an election of the unclean type:
 
 ```bash
+surgewave partitions elect-leader --topic my-topic --partitions 0 --election-type unclean
+
+# or with Kafka's own tool
 kafka-leader-election.sh --bootstrap-server localhost:9092 \
   --election-type unclean --topic my-topic --partition 0
 ```
@@ -228,7 +235,7 @@ surgewave cluster status
 surgewave topics describe my-topic
 
 # Force leader election
-surgewave partitions elect-leader --topic my-topic --partition 0
+surgewave partitions elect-leader --topic my-topic --partitions 0
 ```
 
 ## Best Practices
