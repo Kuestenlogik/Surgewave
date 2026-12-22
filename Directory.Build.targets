@@ -30,6 +30,14 @@
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
 
+  <!-- NuGet fills an absent description with "Package Description", and half of the packages were published with that
+       (#65). CI packs every project, so a package that does not say what it is fails there. -->
+  <Target Name="RequirePackageDescription" BeforeTargets="GenerateNuspec" Condition="'$(IsPackable)' != 'false'">
+    <Error Condition="'$(Description)' == '' OR '$(Description)' == 'Package Description'"
+           Code="SURGEWAVE0065"
+           Text="$(MSBuildProjectName) is packed without a &lt;Description&gt;. Say in one sentence what the package is for." />
+  </Target>
+
   <!-- Coverage fix: while instrumenting, Coverlet/Cecil has to resolve the custom attribute
        signatures; the [LoggerMessage] attributes carry LogLevel enum
        arguments from Microsoft.Extensions.Logging.Abstractions. Without the

@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <Description>The transport contracts of Surgewave: how clients and brokers exchange frames, whatever the network protocol below.</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Protocol.Native\Kuestenlogik.Surgewave.Protocol.Native.csproj" />
   </ItemGroup>

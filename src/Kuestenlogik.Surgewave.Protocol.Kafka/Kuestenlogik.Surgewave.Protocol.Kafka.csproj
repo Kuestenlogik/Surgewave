@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <Description>The Kafka wire protocol for Surgewave: the messages of its APIs, and the server side that answers Kafka clients.</Description>
     <!-- Required for [module: SkipLocalsInit] to be honored by the compiler. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

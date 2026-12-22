@@ -55,7 +55,11 @@ Each format ships as a separate project (`Kuestenlogik.Surgewave.Schema.Registry
 
 ### Client Serializer Packages (12 Matching Packages)
 
-Each format has a corresponding `Kuestenlogik.Surgewave.Client.SchemaRegistry.<Format>` package providing `SchemaRegistry<Format>Serializer` and `SchemaRegistry<Format>Deserializer`. These handle the Confluent wire format (magic byte `0x00` + 4-byte schema ID + payload), schema registration on first produce, and schema lookup on consume.
+The packages of the schema registry all start with `Kuestenlogik.Surgewave.Schema.Registry`: `.Client` is what a client
+needs to talk to it, `.Serdes.<Format>` serializes on the client's side, and `.Handlers.<Format>` validates on the
+server's. A new package of the registry takes its name from the same three.
+
+Each format has a corresponding `Kuestenlogik.Surgewave.Schema.Registry.Serdes.<Format>` package providing `SchemaRegistry<Format>Serializer` and `SchemaRegistry<Format>Deserializer`. These handle the Confluent wire format (magic byte `0x00` + 4-byte schema ID + payload), schema registration on first produce, and schema lookup on consume.
 
 ### Confluent API Compatibility
 

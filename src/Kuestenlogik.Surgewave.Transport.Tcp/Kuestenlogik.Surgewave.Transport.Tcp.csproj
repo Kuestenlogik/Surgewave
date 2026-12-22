@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <Description>TCP transport for Surgewave clients and for the connections between brokers.</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Transport\Kuestenlogik.Surgewave.Transport.csproj" />
   </ItemGroup>
