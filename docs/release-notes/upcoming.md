@@ -372,6 +372,14 @@ The page linked a stylesheet of its own components, of which there are none, and
 ships; both were 404 on every load. A test holds every local link of the page against the app's static web assets.
 `Z.Blazor.Diagrams` stays below 3.0.5, whose assets a 10.0 SDK does not read.
 
+### The coordinators' topics are created however the brokers arrive (#184)
+
+The controller creates `__consumer_offsets`, `__transaction_state` and `__share_group_state` once enough brokers are
+unfenced, and looks again for each one that is. A broker unfenced while it was looking was dropped: the controller
+had counted two of three brokers for the first topic, the third arrived, the other two topics were created and the
+first never was, so no consumer group had a coordinator until another broker registered. It now looks once more when
+it was asked meanwhile. This is what `ControllerFailoverTests` failed on now and then.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

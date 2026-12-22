@@ -5,24 +5,26 @@ namespace Kuestenlogik.Surgewave.Clustering.Replication;
 
 public sealed partial class ClusterController
 {
-    private int _ensuringInternalTopics;
+    private readonly CoalescedWork _ensuringInternalTopics = new();
 
     /// <summary>
     /// Creates the coordinators' topics once the cluster can carry them: <c>__consumer_offsets</c> (#204) and
     /// <c>__transaction_state</c> (#197) and <c>__share_group_state</c> (#228). Called when this broker becomes controller and after every broker
     /// registration, so a topic appears as soon as enough brokers are known for its replication factor; concurrent
-    /// calls collapse into one. Compacted, as Kafka's.
+    /// calls collapse into one more run after the one under way, which may have counted the brokers before the one the
+    /// call is about was unfenced (#184). Compacted, as Kafka's.
     /// </summary>
     /// <remarks>
     /// Created up front rather than on the first FindCoordinator as Kafka does: a broker that is not the
     /// controller has no way yet to ask the controller to create a topic, and a FindCoordinator that reached the
     /// controller only by chance would leave groups and transactions waiting on luck.
     /// </remarks>
-    private async Task EnsureInternalTopicsAsync(CancellationToken ct)
+    private Task EnsureInternalTopicsAsync(CancellationToken ct)
+        => _ensuringInternalTopics.RunAsync(() => EnsureInternalTopicsOnceAsync(ct));
+
+    private async Task EnsureInternalTopicsOnceAsync(CancellationToken ct)
     {
         if (!_isController)
-            return;
-        if (Interlocked.Exchange(ref _ensuringInternalTopics, 1) == 1)
             return;
 
         try
@@ -37,10 +39,6 @@ public sealed partial class ClusterController
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // Shutting down; the next controller creates it.
-        }
-        finally
-        {
-            Volatile.Write(ref _ensuringInternalTopics, 0);
         }
     }
 
