@@ -41,11 +41,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#25](https://github.com/Kuestenlogik/Surgewave/issues/25) **QUIC retransmit statistics** `area:observability` `track:transport`
 - [#81](https://github.com/Kuestenlogik/Surgewave/issues/81) **perf(transport): sendfile (SendFileAsync) for closed-segment fetch via the dormant DataSource seam** 
 
-### v0.10 — Multi-tenancy & data mesh
-
-- [#35](https://github.com/Kuestenlogik/Surgewave/issues/35) **Tenants/Namespaces backend (/api/tenants) — MultiTenancy page is Preview** 
-- [#36](https://github.com/Kuestenlogik/Surgewave/issues/36) **Data-Mesh backend (/api/data-mesh) — DataMesh catalog is Preview** 
-
 ### v1.0 — First stable
 
 - [#4](https://github.com/Kuestenlogik/Surgewave/issues/4) **G1 — Native non-.NET clients (Python, Go, Rust)** `area:multi`
@@ -53,10 +48,8 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#7](https://github.com/Kuestenlogik/Surgewave/issues/7) **G12 — Cluster-linking-grade geo-replication** `area:clustering`
 - [#26](https://github.com/Kuestenlogik/Surgewave/issues/26) **Branch protection for external PRs** `area:multi`
 - [#27](https://github.com/Kuestenlogik/Surgewave/issues/27) **Getting-started video (5-minute demo)** `area:docs`
-- [#66](https://github.com/Kuestenlogik/Surgewave/issues/66) **Fine-grained role authorization on the broker REST/gRPC surface** 
 - [#153](https://github.com/Kuestenlogik/Surgewave/issues/153) **Extract the client-side runtime (Core / Protocol / Transport / Client) into its own repository** `area:multi`
 - [#155](https://github.com/Kuestenlogik/Surgewave/issues/155) **Publish reference assemblies for the commercial packages so their code compiles without shipping the implementation** `area:plugin-sdk`
-- [#68](https://github.com/Kuestenlogik/Surgewave/issues/68) **Broker REST auth: enforce audience + graceful [Authorize] with auth disabled** 
 - [#143](https://github.com/Kuestenlogik/Surgewave/issues/143) **Edge in the main repo is superseded by the Surgewave.Edge sibling repo — migrate and remove** 
 - [#206](https://github.com/Kuestenlogik/Surgewave/issues/206) **SurgewaveRuntime as a first-class host: one composition root shared with the broker app, documented for in-process hosting** 
 
@@ -71,7 +64,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [Kuestenlogik/Surgewave.Bootcamp#1](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/1) **Lessons need an API-currency pass against Surgewave 0.3.x** 
 - [Kuestenlogik/Surgewave.Bootcamp#2](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/2) **unit-11 lesson-6 has never compiled: SurgewaveAdminClient does not exist** 
 - [Kuestenlogik/Surgewave.Connectors#33](https://github.com/Kuestenlogik/Surgewave.Connectors/issues/33) **Package icon: use Surgewave's generated icon.png instead of the old black-disc copy** 
-- [Kuestenlogik/Surgewave.Governance#4](https://github.com/Kuestenlogik/Surgewave.Governance/issues/4) **The broker plugin is never packaged — only the Control UI plugin is** 
 
 ---
 
