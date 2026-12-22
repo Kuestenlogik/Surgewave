@@ -312,11 +312,26 @@ Built-in serializers/deserializers:
 
 ```csharp
 Serdes.String()      // string
-Serdes.Int()         // int
-Serdes.Long()        // long
+Serdes.Int32()       // int
+Serdes.Int64()       // long
+Serdes.Double()      // double
 Serdes.ByteArray()   // byte[]
 Serdes.Json<T>()     // JSON serialization
 ```
+
+A stream reads and writes JSON unless it is told otherwise: `Consumed` says how a topic is read, `Produced` how it is
+written, and to which partition. Without a partitioner, a record goes to the partition of its key.
+
+```csharp
+builder.Stream("readings", Consumed<string, long>.With(Serdes.String(), Serdes.Int64()))
+    .MapValues(value => value * 2)
+    .To("doubled", Produced<string, long>
+        .With(Serdes.String(), Serdes.Int64())
+        .WithPartitioner((key, value, partitions) => (int)(value % partitions)));
+```
+
+`To(topicExtractor, produced)` does the same for topics chosen per record. A partitioner that throws, or that names a
+partition the topic does not have, fails the write with a `ProductionException`; the record is not tried again.
 
 ## Configuration
 

@@ -209,6 +209,22 @@ public interface IStream<TKey, TValue>
     /// <param name="topicExtractor">A function that determines the target topic for each record.</param>
     void To(Func<TKey, TValue, string> topicExtractor);
 
+    /// <summary>
+    /// Writes the stream to a topic (terminal operation), in the format of <paramref name="produced"/> instead of the one
+    /// the stream has, and to the partition its partitioner chooses, where it has one.
+    /// </summary>
+    /// <param name="topic">The output topic name.</param>
+    /// <param name="produced">The serdes and the partitioner to write with.</param>
+    void To(string topic, Produced<TKey, TValue> produced);
+
+    /// <summary>
+    /// Writes the stream to dynamically selected topics (terminal operation), in the format of <paramref name="produced"/>
+    /// instead of the one the stream has, and to the partition its partitioner chooses, where it has one.
+    /// </summary>
+    /// <param name="topicExtractor">A function that determines the target topic for each record.</param>
+    /// <param name="produced">The serdes and the partitioner to write with.</param>
+    void To(Func<TKey, TValue, string> topicExtractor, Produced<TKey, TValue> produced);
+
     /// <summary>Performs a terminal action on each record in the stream.</summary>
     /// <param name="action">The action to invoke for each record.</param>
     void ForEach(Action<TKey, TValue> action);

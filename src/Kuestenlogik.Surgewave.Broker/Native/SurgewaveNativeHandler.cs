@@ -120,11 +120,10 @@ public sealed class SurgewaveNativeHandler
             new NativeAdminHandler(logManager, config, () => Volatile.Read(ref _leaderElector), () => Volatile.Read(ref _dynamicConfig))
         };
 
-        // Add Schema Registry handler if schema store is available
-        if (schemaStore != null && compatibilityChecker != null)
-        {
-            handlers.Add(new NativeSchemaRegistryHandler(schemaStore, compatibilityChecker));
-        }
+        // Always there: without a store it says that this broker has no Schema Registry, instead of "unknown opcode".
+        handlers.Add(schemaStore != null && compatibilityChecker != null
+            ? new NativeSchemaRegistryHandler(schemaStore, compatibilityChecker, tokenRequired: config.Security.RestApiAuth.Enabled)
+            : new NativeSchemaRegistryHandler());
 
         // Add Connect handler if connect worker is available
         if (connectWorker != null)

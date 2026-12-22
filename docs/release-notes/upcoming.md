@@ -1422,6 +1422,27 @@ plugin. A tenant is created with its ID, a namespace with partitions, replicas, 
 before, and the dialog stayed open without a word. Products are published, deprecated and removed from the page. An error
 of the broker is shown. The setting is `Surgewave:Tenancy:Enabled`; the documentation had `Surgewave:MultiTenancy:Enabled`.
 
+### The Schema Registry answers over the native protocol
+
+`client.Schema` of the native client was answered `Unknown opcode` by every shipped broker: the handler was there, and
+nothing gave it the registry. It is now the registry REST and gRPC serve. A broker that runs none, or that forwards to
+an external one, answers `SchemaRegistryDisabled`. Where the REST API takes a bearer token
+(`Surgewave:Security:RestApiAuth:Enabled`), the native protocol is refused with `AuthorizationFailed`, since it has no
+way to carry one.
+
+### A stream writes a topic in the format it is told
+
+`Produced<TKey, TValue>` could be made and given to nothing: a stream wrote its own format, which is JSON as soon as a
+value has been mapped, and always to the partition of the key. `To(topic, produced)` and `To(topicExtractor, produced)`
+take it, with its serdes and its partitioner. A type of your own that implements `IStream<TKey, TValue>` has to add
+the two methods. The guide named `Serdes.Int()` and `Serdes.Long()`, which are called `Int32()` and `Int64()`.
+
+### A plugin of Control brings its own assemblies
+
+A plugin for Control that came with an assembly Control does not have was passed over, with a line at debug level: its
+directory was not looked in. It is now. What Control has itself still comes from Control, so a copy of it next to the
+plugin does no harm, and a plugin that cannot be loaded is named in a warning.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

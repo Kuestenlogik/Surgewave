@@ -16,6 +16,7 @@ using Kuestenlogik.Surgewave.Core.Replication;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Protocol;
+using Kuestenlogik.Surgewave.Schema.Registry;
 using Kuestenlogik.Surgewave.Transport;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -322,6 +323,8 @@ public static partial class SurgewaveBrokerServices
                 sp.GetRequiredService<BrokerMetrics>(),
                 sp.GetRequiredService<ILogger<SurgewaveBroker>>(),
                 connectionHandlers: sp.GetServices<IConnectionHandler>(),
+                schemaStore: sp.GetService<SchemaStore>(),
+                compatibilityChecker: sp.GetService<CompatibilityChecker>(),
                 pluginDiscovery: sp.GetService<PluginDiscovery>(),
                 dlqManager: sp.GetService<DlqManager>(),
                 crossTopicTxnManager: sp.GetService<CrossTopicTransactionManager>(),

@@ -218,7 +218,8 @@ internal sealed class StreamsProducer : IStreamsOutput, IDisposable
                     written.UnionWith(batch.Records);
                 }
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            // A partitioner that fails does so again for the same record: there is nothing to wait for.
+            catch (Exception ex) when (ex is not ProductionException && !cancellationToken.IsCancellationRequested)
             {
                 if (ex.BrokerError is not { } refusal)
                 {
@@ -263,8 +264,7 @@ internal sealed class StreamsProducer : IStreamsOutput, IDisposable
 
             var record = records[i];
             var partition = record.Partition
-                ?? Client.Native.Partitioner.ByKey.SelectPartition(
-                    record.Key, await PartitionCountAsync(client, record.Topic, cancellationToken).ConfigureAwait(false));
+                ?? PartitionOf(record, await PartitionCountAsync(client, record.Topic, cancellationToken).ConfigureAwait(false));
 
             var size = record.Key.Length + record.Value.Length;
             if (!open.TryGetValue((record.Topic, partition), out var current)
@@ -279,6 +279,24 @@ internal sealed class StreamsProducer : IStreamsOutput, IDisposable
         }
 
         return batches;
+    }
+
+    private static int PartitionOf(OutputRecord record, int partitions)
+    {
+        if (record.Partitioner is not { } choose)
+            return Client.Native.Partitioner.ByKey.SelectPartition(record.Key, partitions);
+
+        try
+        {
+            var chosen = choose(partitions);
+            return chosen >= 0 && chosen < partitions
+                ? chosen
+                : throw new InvalidOperationException($"it chose partition {chosen}, and the topic has {partitions}");
+        }
+        catch (Exception ex)
+        {
+            throw new ProductionException(record.Topic, $"The partitioner of the sink to {record.Topic} failed: {ex.Message}", ex);
+        }
     }
 
     private async Task WriteAsync(SurgewaveNativeClient client, Batch batch, List<OutputRecord> records, CancellationToken cancellationToken)
@@ -401,7 +419,11 @@ internal sealed class StreamsProducer : IStreamsOutput, IDisposable
 /// <param name="Key">The key; empty for none.</param>
 /// <param name="Value">The value; empty for a tombstone.</param>
 /// <param name="Sequence">The number of a change, see <see cref="StreamsProducer.SendChange"/>.</param>
-internal readonly record struct OutputRecord(string Topic, int? Partition, byte[] Key, byte[] Value, long? Sequence = null);
+internal readonly record struct OutputRecord(string Topic, int? Partition, byte[] Key, byte[] Value, long? Sequence = null)
+{
+    /// <summary>Chooses the partition out of the number of them, where <see cref="Partition"/> is null; null for the one of the key.</summary>
+    public Func<int, int>? Partitioner { get; init; }
+}
 
 /// <summary>
 /// Represents a record to be produced.

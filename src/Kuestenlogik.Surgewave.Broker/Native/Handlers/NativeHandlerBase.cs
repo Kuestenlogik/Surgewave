@@ -15,7 +15,7 @@ public abstract class NativeHandlerBase : INativeRequestHandler
     /// <summary>
     /// The operation codes this handler can process (derived from registered operations).
     /// </summary>
-    public IEnumerable<SurgewaveOpCode> SupportedOpCodes => _handlers.Keys;
+    public virtual IEnumerable<SurgewaveOpCode> SupportedOpCodes => _handlers.Keys;
 
     /// <summary>
     /// Register an operation handler that has both request and response.

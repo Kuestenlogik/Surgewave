@@ -44,13 +44,15 @@ public sealed class ControlPluginRegistry
 
         foreach (var pluginDir in Directory.GetDirectories(pluginsDir))
         {
+            var context = new ControlPluginLoadContext(pluginDir);
             foreach (var dll in Directory.GetFiles(pluginDir, "*.dll"))
             {
                 try
                 {
-                    var context = new AssemblyLoadContext(
-                        Path.GetFileNameWithoutExtension(dll), isCollectible: false);
-                    var assembly = context.LoadFromAssemblyPath(Path.GetFullPath(dll));
+                    // By name, so that a copy of an assembly Control has is not loaded a second time.
+                    var assembly = context.LoadFromAssemblyName(AssemblyName.GetAssemblyName(dll));
+                    if (AssemblyLoadContext.GetLoadContext(assembly) != context)
+                        continue;
 
                     var pluginTypes = assembly.GetTypes()
                         .Where(t => t is { IsAbstract: false, IsInterface: false }
@@ -70,9 +72,18 @@ public sealed class ControlPluginRegistry
                         }
                     }
                 }
+                catch (BadImageFormatException ex)
+                {
+                    logger.LogDebug(ex, "Skipping {Dll} (not a .NET assembly)", Path.GetFileName(dll));
+                }
+                catch (ReflectionTypeLoadException ex)
+                {
+                    logger.LogWarning("Skipping {Dll}: {Reason}", dll,
+                        ex.LoaderExceptions.FirstOrDefault(e => e is not null)?.Message ?? ex.Message);
+                }
                 catch (Exception ex)
                 {
-                    logger.LogDebug(ex, "Skipping {Dll} (no control plugin)", Path.GetFileName(dll));
+                    logger.LogWarning(ex, "Skipping {Dll}: it could not be loaded", dll);
                 }
             }
         }

@@ -85,6 +85,46 @@ public sealed class StreamsOutputTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ASinkWithAProducedWritesInItsFormat_AndToThePartitionItsPartitionerChooses()
+    {
+        await SendAsync("a", 1, partition: 0);
+        await SendAsync("a", 2, partition: 0);
+        await SendAsync("b", 3, partition: 0);
+        var format = Produced<string, long>.With(Serdes.String(), Serdes.Int64()).WithPartitioner((_, value, count) => (int)(value % count));
+        var builder = new StreamsBuilder();
+        var stream = builder.Stream(Input, Consumed<string, long>.With(Serdes.String(), Serdes.Json<long>()));
+        stream.To(Output, format);
+        await _client.Topics.CreateAsync("chosen-b", Partitions, cancellationToken: Cancellation);
+        stream.Filter((key, _) => key == "b").To((key, _) => $"chosen-{key}", format);
+
+        await using var app = Start(builder.Build());
+        await WaitUntilAsync(async () =>
+            (await ReadRawAsync(Output, IsolationLevel.ReadCommitted)).Count == 3
+            && (await ReadRawAsync("chosen-b", IsolationLevel.ReadCommitted)).Count == 1, "both sinks have written");
+
+        Assert.Equal(
+            [(0, "b", 3L), (1, "a", 1L), (2, "a", 2L)],
+            (await ReadRawAsync(Output, IsolationLevel.ReadCommitted))
+                .Select(r => (r.Partition, Serdes.String().Deserialize(r.Key!), Serdes.Int64().Deserialize(r.Value))));
+        var chosen = Assert.Single(await ReadRawAsync("chosen-b", IsolationLevel.ReadCommitted));
+        Assert.Equal((0, 3L), (chosen.Partition, Serdes.Int64().Deserialize(chosen.Value)));
+    }
+
+    [Fact]
+    public async Task APartitionTheTopicDoesNotHaveIsAnError_NotSomethingToTryAgain()
+    {
+        using var producer = new Runtime.StreamsProducer(
+            new StreamsConfig { ApplicationId = Application, BootstrapServers = _broker.BootstrapServers }, NullLogger<Runtime.StreamsProducer>.Instance);
+        producer.Send(new Runtime.OutputRecord(Output, null, [1], [1]) { Partitioner = count => count });
+
+        var error = await Assert.ThrowsAsync<ProductionException>(
+            () => producer.FlushAsync(Cancellation).WaitAsync(Limit, Cancellation));
+
+        Assert.Equal(Output, error.Topic);
+        Assert.Contains($"it chose partition {Partitions}, and the topic has {Partitions}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ExactlyOnce_OutputAndOffsetsAreVisibleWithTheCommit_AndNotBefore()
     {
         await SendAsync("a", 1);
