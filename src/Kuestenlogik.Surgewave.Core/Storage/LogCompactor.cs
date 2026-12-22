@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Util;
 
@@ -8,8 +10,15 @@ namespace Kuestenlogik.Surgewave.Core.Storage;
 /// Log compactor - keeps only the latest value for each key in a partition.
 /// Rewrites log segments to remove superseded records (older values for same key).
 /// </summary>
+/// <remarks>
+/// A record that stays keeps its offset, its timestamp, its headers and its batch's codec: its bytes are copied, not
+/// written anew. Of a transaction's records only committed ones supersede others; those of an aborted one go. Transaction
+/// markers stay.
+/// </remarks>
 public sealed class LogCompactor
 {
+    private const int ReadChunkBytes = 16 * 1024 * 1024;
+
     private readonly CompactionConfig _config;
 
     public LogCompactor(CompactionConfig? config = null)
@@ -25,540 +34,298 @@ public sealed class LogCompactor
         PartitionLog log,
         CancellationToken cancellationToken = default)
     {
-        var segments = log.Segments;
-        if (segments.Count < 2)
+        ArgumentNullException.ThrowIfNull(log);
+
+        // The active segment is never compacted, and neither is one that is not kept in a file.
+        var segments = log.CompactableSegments();
+        var decisions = new Decisions(_config, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        foreach (var segment in segments)
         {
-            // Need at least 2 segments - active segment is never compacted
-            return new CompactionResult(0, 0, 0);
+            await foreach (var batch in ReadAsync(segment, cancellationToken).ConfigureAwait(false))
+                decisions.Learn(batch);
         }
 
-        // Build key -> latest offset map by scanning from newest to oldest
-        // Skip the last (active) segment
-        var keyOffsets = await BuildKeyOffsetMapAsync(segments.Take(segments.Count - 1), cancellationToken);
-
-        if (keyOffsets.Count == 0)
-        {
-            return new CompactionResult(0, 0, 0);
-        }
-
-        // Compact each file-based segment (except the active one)
-        // Memory segments don't support compaction (ephemeral data)
-        var totalRecordsRemoved = 0L;
-        var totalBytesRemoved = 0L;
-        var segmentsCompacted = 0;
-
-        foreach (var segment in segments.Take(segments.Count - 1).OfType<IFileLogSegment>())
-        {
-            var (recordsRemoved, bytesRemoved) = await CompactSegmentAsync(
-                segment, keyOffsets, cancellationToken);
-
-            totalRecordsRemoved += recordsRemoved;
-            totalBytesRemoved += bytesRemoved;
-
-            if (recordsRemoved > 0)
-            {
-                segmentsCompacted++;
-            }
-        }
-
-        return new CompactionResult(totalRecordsRemoved, totalBytesRemoved, segmentsCompacted);
-    }
-
-    /// <summary>
-    /// Build a map of key -> latest offset by scanning all segments from newest to oldest
-    /// </summary>
-    private async Task<Dictionary<byte[], long>> BuildKeyOffsetMapAsync(
-        IEnumerable<ILogSegment> segments,
-        CancellationToken cancellationToken)
-    {
-        var keyOffsets = new Dictionary<byte[], long>(SimdByteArrayComparer.Instance);
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-        // Process segments from newest to oldest
-        foreach (var segment in segments.Reverse())
-        {
-            // Read all batches from the segment
-            var batches = await segment.ReadBatchesAsync(segment.BaseOffset, int.MaxValue, cancellationToken);
-
-            foreach (var batch in batches.AsEnumerable().Reverse())
-            {
-                // Parse each record in the batch
-                var records = ParseRecordsFromBatch(batch);
-
-                foreach (var record in records.AsEnumerable().Reverse())
-                {
-                    // Check if this key already has a later offset
-                    if (record.Key != null && !keyOffsets.ContainsKey(record.Key))
-                    {
-                        // Check compaction lag
-                        if (now - record.Timestamp >= _config.MinCompactionLagMs)
-                        {
-                            keyOffsets[record.Key] = record.Offset;
-                        }
-                    }
-                }
-            }
-        }
-
-        return keyOffsets;
-    }
-
-    /// <summary>
-    /// Compact a single segment by rewriting it without superseded records.
-    /// Creates a new segment file with only the latest version of each key.
-    /// </summary>
-    private async Task<(long recordsRemoved, long bytesRemoved)> CompactSegmentAsync(
-        IFileLogSegment segment,
-        Dictionary<byte[], long> keyOffsets,
-        CancellationToken cancellationToken)
-    {
         var recordsRemoved = 0L;
         var bytesRemoved = 0L;
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var segmentsCompacted = 0;
 
-        var batches = await segment.ReadBatchesAsync(segment.BaseOffset, int.MaxValue, cancellationToken);
-        var compactedBatches = new List<byte[]>();
-
-        foreach (var batch in batches)
+        // From the oldest on, and no further than the first that cannot be replaced: a tombstone must not go while a
+        // value it deletes is still there.
+        foreach (var segment in segments)
         {
-            var records = ParseRecordsFromBatch(batch);
-            var recordsToKeep = new List<ParsedRecord>();
+            var size = segment.Size;
+            var removed = 0L;
+            await foreach (var batch in ReadAsync(segment, cancellationToken).ConfigureAwait(false))
+                removed += decisions.CountRemoved(batch);
+            if (removed == 0)
+                continue;
 
+            if (await log.ReplaceSegmentAsync(segment, KeptAsync(segment, decisions, cancellationToken), size, cancellationToken)
+                    .ConfigureAwait(false) is not { } saved)
+                break;
+
+            recordsRemoved += removed;
+            bytesRemoved += saved;
+            segmentsCompacted++;
+        }
+
+        return new CompactionResult(recordsRemoved, bytesRemoved, segmentsCompacted);
+    }
+
+    private static async IAsyncEnumerable<byte[]> KeptAsync(
+        ILogSegment segment, Decisions decisions, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var batch in ReadAsync(segment, cancellationToken).ConfigureAwait(false))
+        {
+            if (decisions.Compact(batch) is { } kept)
+                yield return kept;
+        }
+    }
+
+    // Every batch of a segment, a chunk at a time. A segment that was not read to its end is not compacted: what was
+    // missed would be lost.
+    private static async IAsyncEnumerable<byte[]> ReadAsync(
+        ILogSegment segment, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var size = segment.Size;
+        var next = segment.BaseOffset;
+        var bytesRead = 0L;
+        while (bytesRead < size)
+        {
+            var batches = await segment.ReadBatchesAsync(next, ReadChunkBytes, cancellationToken).ConfigureAwait(false);
+            if (batches.Count == 0) // a batch that is larger than the chunk
+                batches = await segment.ReadBatchesAsync(next, int.MaxValue, cancellationToken).ConfigureAwait(false);
+            if (batches.Count == 0)
+                break;
+
+            foreach (var batch in batches)
+            {
+                bytesRead += batch.Length;
+                next = RecordBatchValidator.GetBaseOffset(batch) + RecordBatchSpan.OffsetsOf(batch);
+                yield return batch;
+            }
+        }
+
+        if (bytesRead != size)
+            throw new InvalidDataException(
+                $"The segment at offset {segment.BaseOffset} has {size} bytes, of which {bytesRead} could be read as record batches");
+    }
+
+    /// <summary>
+    /// Which records go: learned from every batch in the order of the log, then asked for each of them again.
+    /// </summary>
+    private sealed class Decisions(CompactionConfig config, long now)
+    {
+        private readonly Dictionary<byte[], long> _latest = new(SimdByteArrayComparer.Instance);
+        private readonly Dictionary<long, OpenTransaction> _open = [];
+        private readonly HashSet<long> _aborted = [];
+        private long _firstUnreadable = long.MaxValue;
+
+        public void Learn(byte[] batch)
+        {
+            var baseOffset = RecordBatchValidator.GetBaseOffset(batch);
+            var producerId = TransactionalBatches.TransactionalProducerOf(batch);
+            if (!TryRead(batch, out var records, out var section))
+            {
+                _firstUnreadable = Math.Min(_firstUnreadable, baseOffset);
+                return;
+            }
+
+            if (IsControl(batch))
+            {
+                if (records.Count > 0
+                    && TransactionalBatches.IsCommitMarker(records[0].Key(section)) is { } isCommit
+                    && _open.Remove(producerId, out var ended))
+                {
+                    if (isCommit)
+                        ended.Records.ForEach(record => Supersede(record.Key, record.Offset));
+                    else
+                        _aborted.UnionWith(ended.Batches);
+                }
+
+                return;
+            }
+
+            OpenTransaction? transaction = null;
+            if (producerId >= 0)
+            {
+                if (!_open.TryGetValue(producerId, out transaction))
+                    _open[producerId] = transaction = new OpenTransaction();
+                transaction.Batches.Add(baseOffset);
+            }
+
+            var timestamps = RecordTimestamps.Of(batch);
             foreach (var record in records)
             {
-                var shouldKeep = true;
-
-                if (record.Key != null)
-                {
-                    if (keyOffsets.TryGetValue(record.Key, out var latestOffset))
-                    {
-                        if (record.Offset < latestOffset)
-                        {
-                            // Older version - remove
-                            shouldKeep = false;
-                            recordsRemoved++;
-                            bytesRemoved += record.Size;
-                        }
-                        else if (record.Value == null && now - record.Timestamp >= _config.DeleteRetentionMs)
-                        {
-                            // Expired tombstone - remove
-                            shouldKeep = false;
-                            recordsRemoved++;
-                            bytesRemoved += record.Size;
-                        }
-                    }
-                }
-
-                if (shouldKeep)
-                {
-                    recordsToKeep.Add(record);
-                }
+                if (record.KeyLength < 0 || now - timestamps.At(record.TimestampDelta) < config.MinCompactionLagMs)
+                    continue;
+                var key = record.Key(section).ToArray();
+                if (transaction is null)
+                    Supersede(key, baseOffset + record.OffsetDelta);
+                else
+                    transaction.Records.Add((key, baseOffset + record.OffsetDelta));
             }
-
-            // If we're keeping all records, use original batch
-            if (recordsToKeep.Count == records.Count)
-            {
-                compactedBatches.Add(batch);
-            }
-            else if (recordsToKeep.Count > 0)
-            {
-                // Rebuild batch with only kept records
-                var newBatch = RebuildBatch(batch, recordsToKeep);
-                compactedBatches.Add(newBatch);
-            }
-            // If no records to keep, skip the entire batch
         }
 
-        // If nothing was removed, no need to rewrite
-        if (recordsRemoved == 0)
+        public int CountRemoved(byte[] batch)
+            => TryRead(batch, out var records, out var section) ? records.Count - Kept(batch, records, section).Count : 0;
+
+        /// <summary>The batch without the records that go; null where that is all of them.</summary>
+        public byte[]? Compact(byte[] batch)
         {
-            return (0, 0);
+            if (!TryRead(batch, out var records, out var section))
+                return batch;
+            var kept = Kept(batch, records, section);
+            return kept.Count == records.Count ? batch : kept.Count == 0 ? null : Rebuild(batch, kept, section);
         }
 
-        // Write compacted data to temporary file, then swap
-        await RewriteSegmentAsync(segment, compactedBatches, cancellationToken);
+        private void Supersede(byte[] key, long offset)
+        {
+            if (!_latest.TryGetValue(key, out var latest) || latest < offset)
+                _latest[key] = offset;
+        }
 
-        return (recordsRemoved, bytesRemoved);
+        private List<RecordAt> Kept(byte[] batch, List<RecordAt> records, ReadOnlySpan<byte> section)
+        {
+            if (IsControl(batch))
+                return records;
+
+            var baseOffset = RecordBatchValidator.GetBaseOffset(batch);
+            if (_aborted.Contains(baseOffset))
+                return [];
+
+            // A value that may still be committed, or that could not be read, may be one that a later tombstone deletes.
+            var tombstonesStayFrom = _open.Values.Select(open => open.Batches[0]).Append(_firstUnreadable).Min();
+            var timestamps = RecordTimestamps.Of(batch);
+            var kept = new List<RecordAt>(records.Count);
+            foreach (var record in records)
+            {
+                var offset = baseOffset + record.OffsetDelta;
+                if (record.KeyLength >= 0 && _latest.TryGetValue(record.Key(section).ToArray(), out var latest))
+                {
+                    var isExpiredTombstone = offset == latest && record.IsTombstone && offset < tombstonesStayFrom
+                        && now - timestamps.At(record.TimestampDelta) >= config.DeleteRetentionMs;
+                    if (offset < latest || isExpiredTombstone)
+                        continue;
+                }
+
+                kept.Add(record);
+            }
+
+            return kept;
+        }
+
+        private sealed class OpenTransaction
+        {
+            public List<long> Batches { get; } = [];
+            public List<(byte[] Key, long Offset)> Records { get; } = [];
+        }
     }
 
-    /// <summary>
-    /// Rewrite a segment with compacted batches using atomic file swap
-    /// </summary>
-    private static async Task RewriteSegmentAsync(
-        IFileLogSegment segment,
-        List<byte[]> compactedBatches,
-        CancellationToken cancellationToken)
+    /// <summary>A record in the records section of its batch; the key length is -1 for a record without a key.</summary>
+    private readonly record struct RecordAt(
+        int Start, int Length, long TimestampDelta, int OffsetDelta, int KeyStart, int KeyLength, bool IsTombstone)
     {
-        var baseOffset = segment.BaseOffset;
-        var segmentDir = Path.GetDirectoryName(segment.LogFilePath) ?? ".";
+        public ReadOnlySpan<byte> Key(ReadOnlySpan<byte> section) => section.Slice(KeyStart, Math.Max(KeyLength, 0));
 
-        // Create temp file path
-        var logPath = Path.Combine(segmentDir, $"{baseOffset:D20}.log");
-        var tempPath = Path.Combine(segmentDir, $"{baseOffset:D20}.log.compacting");
+        public ReadOnlySpan<byte> Bytes(ReadOnlySpan<byte> section) => section.Slice(Start, Length);
+    }
 
-        // Write to temp file
-        await using (var tempFile = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous))
+    private static bool IsControl(ReadOnlySpan<byte> batch) =>
+        (BinaryPrimitives.ReadInt16BigEndian(batch[KafkaConstants.RecordBatch.AttributesOffset..])
+            & KafkaConstants.Attributes.IsControlBatchBit) != 0;
+
+    // The kept records as they are, under a header that is right for them. The base offset, the base timestamp and the
+    // attributes stay, as the records' deltas and codec do.
+    private static byte[] Rebuild(byte[] batch, List<RecordAt> kept, ReadOnlySpan<byte> section)
+    {
+        var keptSection = new byte[kept.Sum(record => record.Length)];
+        var position = 0;
+        foreach (var record in kept)
         {
-            foreach (var batch in compactedBatches)
-            {
-                await tempFile.WriteAsync(batch, cancellationToken);
-            }
-            await tempFile.FlushAsync(cancellationToken);
+            record.Bytes(section).CopyTo(keptSection.AsSpan(position));
+            position += record.Length;
         }
 
-        // Atomic swap: rename temp file to actual file
-        // Note: On Windows, need to delete target first; on Linux can use rename
-        var backupPath = logPath + ".old";
+        var records = CompressionCodec.Compress(keptSection, CompressionCodec.GetCompressionTypeFromBatch(batch));
+        var rebuilt = new byte[KafkaConstants.RecordBatch.HeaderSize + records.Length];
+        batch.AsSpan(0, KafkaConstants.RecordBatch.HeaderSize).CopyTo(rebuilt);
+        records.CopyTo(rebuilt, KafkaConstants.RecordBatch.HeaderSize);
+
+        var timestamps = RecordTimestamps.Of(batch);
+        BinaryPrimitives.WriteInt32BigEndian(
+            rebuilt.AsSpan(KafkaConstants.RecordBatch.LengthOffset), rebuilt.Length - KafkaConstants.RecordBatch.PartitionLeaderEpochOffset);
+        BinaryPrimitives.WriteInt32BigEndian(
+            rebuilt.AsSpan(KafkaConstants.RecordBatch.LastOffsetDeltaOffset), kept.Max(record => record.OffsetDelta));
+        BinaryPrimitives.WriteInt64BigEndian(
+            rebuilt.AsSpan(KafkaConstants.RecordBatch.MaxTimestampOffset), kept.Max(record => timestamps.At(record.TimestampDelta)));
+        BinaryPrimitives.WriteInt32BigEndian(rebuilt.AsSpan(KafkaConstants.RecordBatch.RecordsCountOffset), kept.Count);
+        BinaryPrimitives.WriteUInt32BigEndian(
+            rebuilt.AsSpan(KafkaConstants.RecordBatch.CrcOffset),
+            Crc32C.Compute(rebuilt.AsSpan(KafkaConstants.RecordBatch.CrcStartOffset)));
+        return rebuilt;
+    }
+
+    // Where the records of a batch are; false for a batch whose records are not what its header says, which stays as it is.
+    private static bool TryRead(byte[] batch, out List<RecordAt> records, out ReadOnlySpan<byte> section)
+    {
+        records = [];
+        section = default;
+        if (batch.Length < KafkaConstants.RecordBatch.HeaderSize
+            || batch[KafkaConstants.RecordBatch.MagicOffset] != KafkaConstants.Magic.V2)
+            return false;
 
         try
         {
-            // Move original to backup
-            if (File.Exists(logPath))
+            section = Decompress(batch);
+            var count = BinaryPrimitives.ReadInt32BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.RecordsCountOffset));
+            var position = 0;
+            while (position < section.Length)
             {
-                File.Move(logPath, backupPath, overwrite: true);
+                var start = position;
+                var length = ReadSigned(section, ref position);
+                var end = checked(position + length);
+                position++; // attributes
+                var timestampDelta = ReadSignedLong(section, ref position);
+                var offsetDelta = ReadSigned(section, ref position);
+                var keyLength = ReadSigned(section, ref position);
+                var keyStart = position;
+                position += Math.Max(keyLength, 0);
+                var isTombstone = ReadSigned(section, ref position) < 0;
+                if (length <= 0 || position > end || end > section.Length)
+                    return false;
+
+                records.Add(new RecordAt(start, end - start, timestampDelta, offsetDelta, keyStart, keyLength, isTombstone));
+                position = end;
             }
 
-            // Move temp to actual
-            File.Move(tempPath, logPath);
-
-            // Delete backup
-            if (File.Exists(backupPath))
-            {
-                File.Delete(backupPath);
-            }
+            return records.Count == count;
         }
-        catch
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // Restore backup if something failed
-            if (File.Exists(backupPath) && !File.Exists(logPath))
-            {
-                File.Move(backupPath, logPath);
-            }
-            throw;
-        }
-        finally
-        {
-            // Clean up temp file if it still exists
-            // Deletion may fail if file is locked or already deleted - safe to ignore
-            if (File.Exists(tempPath))
-            {
-                try { File.Delete(tempPath); }
-                catch (IOException) { /* File locked or already deleted during cleanup */ }
-                catch (UnauthorizedAccessException) { /* Permissions changed - best effort cleanup */ }
-            }
+            // Whatever a codec or a length that leads nowhere throws.
+            return false;
         }
     }
 
-    /// <summary>
-    /// Rebuild a RecordBatch with only the specified records
-    /// </summary>
-    private static byte[] RebuildBatch(byte[] originalBatch, List<ParsedRecord> recordsToKeep)
+    private static int ReadSigned(ReadOnlySpan<byte> section, ref int position)
+        => checked((int)ReadSignedLong(section, ref position));
+
+    private static long ReadSignedLong(ReadOnlySpan<byte> section, ref int position)
+        => ZigZag.Decode((ulong)VarintCodec.ReadVarLong(section, ref position));
+
+    private static ReadOnlySpan<byte> Decompress(byte[] batch)
     {
-        if (originalBatch.Length < 61 || recordsToKeep.Count == 0)
-        {
-            return [];
-        }
+        var section = batch.AsSpan(KafkaConstants.RecordBatch.HeaderSize);
+        var codec = CompressionCodec.GetCompressionTypeFromBatch(batch);
+        if (codec == KafkaConstants.Compression.None)
+            return section;
 
-        // Parse original batch header
-        var baseOffset = BinaryPrimitives.ReadInt64BigEndian(originalBatch.AsSpan(0, 8));
-        var partitionLeaderEpoch = BinaryPrimitives.ReadInt32BigEndian(originalBatch.AsSpan(12, 4));
-        var magic = originalBatch[16];
-        var attributes = BinaryPrimitives.ReadInt16BigEndian(originalBatch.AsSpan(21, 2));
-        var baseTimestamp = BinaryPrimitives.ReadInt64BigEndian(originalBatch.AsSpan(27, 8));
-        var producerId = BinaryPrimitives.ReadInt64BigEndian(originalBatch.AsSpan(43, 8));
-        var producerEpoch = BinaryPrimitives.ReadInt16BigEndian(originalBatch.AsSpan(51, 2));
-        var baseSequence = BinaryPrimitives.ReadInt32BigEndian(originalBatch.AsSpan(53, 4));
-
-        // Build new records section
-        using var recordsStream = new MemoryStream();
-
-        var lastOffsetDelta = 0;
-        var maxTimestamp = baseTimestamp;
-
-        foreach (var record in recordsToKeep)
-        {
-            var offsetDelta = (int)(record.Offset - baseOffset);
-            lastOffsetDelta = offsetDelta;
-
-            var timestampDelta = record.Timestamp - baseTimestamp;
-            if (record.Timestamp > maxTimestamp)
-            {
-                maxTimestamp = record.Timestamp;
-            }
-
-            // Build individual record
-            using var recordStream = new MemoryStream();
-
-            // Attributes (varint, typically 0)
-            WriteVarint(recordStream, 0);
-
-            // Timestamp delta (varint)
-            WriteVarint(recordStream, timestampDelta);
-
-            // Offset delta (varint)
-            WriteVarint(recordStream, offsetDelta);
-
-            // Key length and key
-            if (record.Key == null)
-            {
-                WriteVarint(recordStream, -1);
-            }
-            else
-            {
-                WriteVarint(recordStream, record.Key.Length);
-                recordStream.Write(record.Key);
-            }
-
-            // Value length and value
-            if (record.Value == null)
-            {
-                WriteVarint(recordStream, -1);
-            }
-            else
-            {
-                WriteVarint(recordStream, record.Value.Length);
-                recordStream.Write(record.Value);
-            }
-
-            // Headers count (varint, 0 for simplicity - we don't preserve headers)
-            WriteVarint(recordStream, 0);
-
-            // Write record with length prefix
-            var recordBytes = recordStream.ToArray();
-            WriteVarint(recordsStream, recordBytes.Length);
-            recordsStream.Write(recordBytes);
-        }
-
-        var recordsBytes = recordsStream.ToArray();
-
-        // Build complete batch
-        using var batchStream = new MemoryStream();
-
-        // baseOffset (8 bytes)
-        var buffer = new byte[8];
-        BinaryPrimitives.WriteInt64BigEndian(buffer, baseOffset);
-        batchStream.Write(buffer);
-
-        // batchLength placeholder (4 bytes) - will be filled later
-        var batchLengthPosition = batchStream.Position;
-        batchStream.Write(new byte[4]);
-
-        // partitionLeaderEpoch (4 bytes)
-        BinaryPrimitives.WriteInt32BigEndian(buffer, partitionLeaderEpoch);
-        batchStream.Write(buffer, 0, 4);
-
-        // magic (1 byte)
-        batchStream.WriteByte(magic);
-
-        // CRC placeholder (4 bytes) - will be filled later
-        var crcPosition = batchStream.Position;
-        batchStream.Write(new byte[4]);
-
-        // Mark start of CRC-covered region
-        var crcStartPosition = batchStream.Position;
-
-        // attributes (2 bytes)
-        BinaryPrimitives.WriteInt16BigEndian(buffer, attributes);
-        batchStream.Write(buffer, 0, 2);
-
-        // lastOffsetDelta (4 bytes)
-        BinaryPrimitives.WriteInt32BigEndian(buffer, lastOffsetDelta);
-        batchStream.Write(buffer, 0, 4);
-
-        // baseTimestamp (8 bytes)
-        BinaryPrimitives.WriteInt64BigEndian(buffer, baseTimestamp);
-        batchStream.Write(buffer);
-
-        // maxTimestamp (8 bytes)
-        BinaryPrimitives.WriteInt64BigEndian(buffer, maxTimestamp);
-        batchStream.Write(buffer);
-
-        // producerId (8 bytes)
-        BinaryPrimitives.WriteInt64BigEndian(buffer, producerId);
-        batchStream.Write(buffer);
-
-        // producerEpoch (2 bytes)
-        BinaryPrimitives.WriteInt16BigEndian(buffer, producerEpoch);
-        batchStream.Write(buffer, 0, 2);
-
-        // baseSequence (4 bytes)
-        BinaryPrimitives.WriteInt32BigEndian(buffer, baseSequence);
-        batchStream.Write(buffer, 0, 4);
-
-        // recordCount (4 bytes)
-        BinaryPrimitives.WriteInt32BigEndian(buffer, recordsToKeep.Count);
-        batchStream.Write(buffer, 0, 4);
-
-        // Records
-        batchStream.Write(recordsBytes);
-
-        var batchBytes = batchStream.ToArray();
-
-        // Fill in batchLength (everything after batchLength field)
-        var batchLength = batchBytes.Length - 12; // minus baseOffset(8) and batchLength(4)
-        BinaryPrimitives.WriteInt32BigEndian(batchBytes.AsSpan(8, 4), batchLength);
-
-        // Calculate and fill in CRC32-C (covers bytes from attributes onwards)
-        var crcData = batchBytes.AsSpan(21);
-        var crc = Crc32C.Compute(crcData);
-        BinaryPrimitives.WriteUInt32BigEndian(batchBytes.AsSpan(17, 4), crc);
-
-        return batchBytes;
-    }
-
-    /// <summary>
-    /// Write a zigzag-encoded varint to a stream
-    /// </summary>
-    private static void WriteVarint(Stream stream, long value)
-    {
-        // Zigzag encode
-        var encoded = (ulong)((value << 1) ^ (value >> 63));
-
-        while (encoded > 0x7F)
-        {
-            stream.WriteByte((byte)((encoded & 0x7F) | 0x80));
-            encoded >>= 7;
-        }
-        stream.WriteByte((byte)encoded);
-    }
-
-    /// <summary>
-    /// Parse individual records from a RecordBatch
-    /// </summary>
-    private List<ParsedRecord> ParseRecordsFromBatch(byte[] batch)
-    {
-        var records = new List<ParsedRecord>();
-
-        if (batch.Length < 61) return records;
-
-        try
-        {
-            // Parse batch header
-            var baseOffset = BinaryPrimitives.ReadInt64BigEndian(batch.AsSpan(0, 8));
-            var batchLength = BinaryPrimitives.ReadInt32BigEndian(batch.AsSpan(8, 4));
-            var baseTimestamp = BinaryPrimitives.ReadInt64BigEndian(batch.AsSpan(29, 8));
-            var recordCount = BinaryPrimitives.ReadInt32BigEndian(batch.AsSpan(57, 4));
-
-            // Records start at offset 61
-            var position = 61;
-
-            for (int i = 0; i < recordCount && position < batch.Length; i++)
-            {
-                // Parse record length (varint)
-                var (recordLength, lenBytes) = ReadVarint(batch, position);
-                position += lenBytes;
-
-                if (position + recordLength > batch.Length)
-                    break;
-
-                var recordStart = position;
-
-                // Skip attributes (1 byte as varint)
-                var (_, attrBytes) = ReadVarint(batch, position);
-                position += attrBytes;
-
-                // Read timestamp delta (varint)
-                var (timestampDelta, tsBytes) = ReadVarint(batch, position);
-                position += tsBytes;
-
-                // Read offset delta (varint)
-                var (offsetDelta, odBytes) = ReadVarint(batch, position);
-                position += odBytes;
-
-                // Read key length (varint, -1 for null)
-                var (keyLength, klBytes) = ReadVarint(batch, position);
-                position += klBytes;
-
-                byte[]? key = null;
-                if (keyLength >= 0)
-                {
-                    key = new byte[keyLength];
-                    Array.Copy(batch, position, key, 0, keyLength);
-                    position += (int)keyLength;
-                }
-
-                // Read value length (varint, -1 for null)
-                var (valueLength, vlBytes) = ReadVarint(batch, position);
-                position += vlBytes;
-
-                byte[]? value = null;
-                if (valueLength >= 0)
-                {
-                    value = new byte[valueLength];
-                    Array.Copy(batch, position, value, 0, valueLength);
-                    position += (int)valueLength;
-                }
-
-                // Skip headers count and headers
-                var (headersCount, hcBytes) = ReadVarint(batch, position);
-                position += hcBytes;
-
-                for (int h = 0; h < headersCount; h++)
-                {
-                    var (headerKeyLen, hklBytes) = ReadVarint(batch, position);
-                    position += hklBytes + (int)headerKeyLen;
-
-                    var (headerValueLen, hvlBytes) = ReadVarint(batch, position);
-                    position += hvlBytes;
-                    if (headerValueLen >= 0)
-                    {
-                        position += (int)headerValueLen;
-                    }
-                }
-
-                records.Add(new ParsedRecord
-                {
-                    Offset = baseOffset + offsetDelta,
-                    Timestamp = baseTimestamp + timestampDelta,
-                    Key = key,
-                    Value = value,
-                    Size = position - recordStart + lenBytes
-                });
-            }
-        }
-        catch
-        {
-            // If parsing fails, return what we have
-        }
-
-        return records;
-    }
-
-    /// <summary>
-    /// Read a variable-length integer (zigzag encoded)
-    /// </summary>
-    private static (long value, int bytesRead) ReadVarint(byte[] data, int offset)
-    {
-        long result = 0;
-        int shift = 0;
-        int bytesRead = 0;
-
-        while (offset + bytesRead < data.Length)
-        {
-            byte b = data[offset + bytesRead];
-            bytesRead++;
-
-            result |= (long)(b & 0x7F) << shift;
-
-            if ((b & 0x80) == 0)
-            {
-                // Zigzag decode
-                return ((result >> 1) ^ -(result & 1), bytesRead);
-            }
-
-            shift += 7;
-        }
-
-        return (result, bytesRead);
-    }
-
-    private sealed class ParsedRecord
-    {
-        public long Offset { get; init; }
-        public long Timestamp { get; init; }
-        public byte[]? Key { get; init; }
-        public byte[]? Value { get; init; }
-        public int Size { get; init; }
+        var (buffer, length, isPooled) = CompressionCodec.DecompressPooled(section, codec);
+        var decompressed = buffer.AsSpan(0, length).ToArray();
+        if (isPooled)
+            ArrayPool<byte>.Shared.Return(buffer);
+        return decompressed;
     }
 }
 

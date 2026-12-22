@@ -191,10 +191,10 @@ public sealed class FileMmapManager : IDisposable
     /// </summary>
     public FileMmapBuffer GetBuffer(long offset, int length)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
         lock (_lock)
         {
+            // Under the lock: a mapping made after disposal would be of whatever file has the path by then.
+            ObjectDisposedException.ThrowIf(_disposed, this);
             EnsureMapped(offset + length);
 
             // Create a new view for this specific region
@@ -213,10 +213,10 @@ public sealed class FileMmapManager : IDisposable
     /// </summary>
     public FileMmapBuffer GetWholeFileBuffer(long offset, int length)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
         lock (_lock)
         {
+            // Under the lock: a mapping made after disposal would be of whatever file has the path by then.
+            ObjectDisposedException.ThrowIf(_disposed, this);
             EnsureMapped(offset + length);
 
             // Create a new accessor for each buffer to avoid lifetime issues
@@ -263,10 +263,11 @@ public sealed class FileMmapManager : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
-
-        _mmf?.Dispose();
+        lock (_lock)
+        {
+            _disposed = true;
+            _mmf?.Dispose();
+            _mmf = null;
+        }
     }
 }

@@ -59,6 +59,19 @@ flowchart TB
   Before -. compact .-> After
 ```
 
+The active segment is never compacted: a partition needs a closed one first. What stays, stays as it was written:
+
+- A record keeps its offset, its timestamp, its headers and its batch's codec. The offsets of removed records are gaps;
+  a consumer that asks for one reads on from the next record there is.
+- A record without a key is never removed.
+- Of the records of a transaction, only committed ones supersede an older value. Those of an aborted transaction are
+  removed; those of one that is still open supersede nothing yet. Transaction markers stay.
+- A batch whose records cannot be read is left alone, and so is every tombstone after it.
+- The log start offset does not move, also after a restart.
+
+Compaction runs while the partition is read and written. A read that is under way when a segment is replaced starts over
+in the new one. On Windows a segment that a reader has mapped cannot be replaced; the next run tries again.
+
 ## Settings
 
 | Setting | Default | Description |

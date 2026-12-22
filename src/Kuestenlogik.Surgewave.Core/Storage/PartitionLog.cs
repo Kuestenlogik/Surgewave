@@ -11,7 +11,7 @@ namespace Kuestenlogik.Surgewave.Core.Storage;
 /// Manages the log for a single partition across multiple segments.
 /// Uses lock-free atomic offset claim for high-throughput concurrent writes.
 /// </summary>
-public sealed class PartitionLog : IPartitionLog
+public sealed partial class PartitionLog : IPartitionLog
 {
     private readonly string _baseDirectory;
     private readonly TopicPartition _topicPartition;
@@ -124,6 +124,7 @@ public sealed class PartitionLog : IPartitionLog
             Directory.CreateDirectory(_baseDirectory);
         }
 
+        DiscardUnfinishedCompaction();
         LoadExistingSegments();
 
         if (_activeSegment == null)
@@ -155,6 +156,8 @@ public sealed class PartitionLog : IPartitionLog
         {
             LogStartOffset = _activeSegment?.CurrentOffset ?? 0;
         }
+
+        LogStartOffset = LoadLogStartOffset() ?? LogStartOffset;
 
         // Initialize clean bytes as current total size (assume existing data is clean)
         CleanBytes = TotalSize;
@@ -304,7 +307,7 @@ public sealed class PartitionLog : IPartitionLog
 
         var span = buffer.AsSpan(offset, length);
         var crc = RecordBatchValidator.PrepareAppendCrc(span, crcMode, _topicPartition.Topic, _topicPartition.Partition);
-        var recordCount = GetRecordCountFromBatch(span);
+        var recordCount = RecordBatchSpan.OffsetsOf(span);
 
         _appendLock.EnterReadLock();
         try
@@ -519,7 +522,7 @@ public sealed class PartitionLog : IPartitionLog
     public ValueTask<List<byte[]>> ReadBatchesAsync(long startOffset, int maxBytes = 1024 * 1024, CancellationToken cancellationToken = default)
     {
         _logDirectory?.ThrowIfOffline(_topicPartition);
-        return Guarded(ReadBatchesCoreAsync(startOffset, maxBytes, cancellationToken), "read from");
+        return Guarded(ReadAcrossCompactionAsync(static (log, from, max, ct) => log.ReadBatchesCoreAsync(from, max, ct), startOffset, maxBytes, cancellationToken), "read from");
     }
 
     private async ValueTask<List<byte[]>> ReadBatchesCoreAsync(long startOffset, int maxBytes, CancellationToken cancellationToken)
@@ -561,6 +564,7 @@ public sealed class PartitionLog : IPartitionLog
         foreach (var (currentSegment, segmentStartOffset, isActive) in segmentsToRead)
         {
             if (totalBytes >= maxBytes) break;
+            if (!isActive && HoldsNothingFrom(currentSegment, segmentStartOffset)) continue;
 
             List<byte[]> segmentBatches;
 
@@ -635,7 +639,7 @@ public sealed class PartitionLog : IPartitionLog
     public ValueTask<(ReadOnlyMemory<byte> Data, List<int> BatchOffsets)> ReadBatchesContiguousAsync(long startOffset, int maxBytes = 1024 * 1024, CancellationToken cancellationToken = default)
     {
         _logDirectory?.ThrowIfOffline(_topicPartition);
-        return Guarded(ReadBatchesContiguousCoreAsync(startOffset, maxBytes, cancellationToken), "read from");
+        return Guarded(ReadAcrossCompactionAsync(static (log, from, max, ct) => log.ReadBatchesContiguousCoreAsync(from, max, ct), startOffset, maxBytes, cancellationToken), "read from");
     }
 
     private async ValueTask<(ReadOnlyMemory<byte> Data, List<int> BatchOffsets)> ReadBatchesContiguousCoreAsync(long startOffset, int maxBytes, CancellationToken cancellationToken)
@@ -674,7 +678,8 @@ public sealed class PartitionLog : IPartitionLog
                 {
                     var currentSegment = _segments[i];
                     var segmentStartOffset = (i == segmentIndex) ? startOffset : currentSegment.BaseOffset;
-                    segmentsToRead.Add((currentSegment, segmentStartOffset));
+                    if (currentSegment == _activeSegment || !HoldsNothingFrom(currentSegment, segmentStartOffset))
+                        segmentsToRead.Add((currentSegment, segmentStartOffset));
                 }
             }
         }
@@ -713,7 +718,7 @@ public sealed class PartitionLog : IPartitionLog
     public ValueTask<ContiguousBatchRead> ReadContiguousAsync(long startOffset, int maxBytes = 1024 * 1024, CancellationToken cancellationToken = default)
     {
         _logDirectory?.ThrowIfOffline(_topicPartition);
-        return Guarded(ReadContiguousCoreAsync(startOffset, maxBytes, cancellationToken), "read from");
+        return Guarded(ReadAcrossCompactionAsync(static (log, from, max, ct) => log.ReadContiguousCoreAsync(from, max, ct), startOffset, maxBytes, cancellationToken), "read from");
     }
 
     private async ValueTask<ContiguousBatchRead> ReadContiguousCoreAsync(long startOffset, int maxBytes, CancellationToken cancellationToken)
@@ -756,7 +761,8 @@ public sealed class PartitionLog : IPartitionLog
                 {
                     var currentSegment = _segments[i];
                     var segmentStartOffset = (i == segmentIndex) ? startOffset : currentSegment.BaseOffset;
-                    segmentsToRead.Add((currentSegment, segmentStartOffset));
+                    if (currentSegment == _activeSegment || !HoldsNothingFrom(currentSegment, segmentStartOffset))
+                        segmentsToRead.Add((currentSegment, segmentStartOffset));
                 }
             }
         }
@@ -920,8 +926,11 @@ public sealed class PartitionLog : IPartitionLog
     {
         var newBaseOffset = _nextOffset;
         var newSegment = _segmentFactory.CreateSegment(_baseDirectory, newBaseOffset, createNew: true, _maxSegmentBytes);
-        _segments.Add(newSegment);
-        _activeSegment = newSegment;
+        lock (_segmentLock)
+        {
+            _segments.Add(newSegment);
+            _activeSegment = newSegment;
+        }
     }
 
     private ILogSegment? FindSegment(long offset)
@@ -1027,7 +1036,7 @@ public sealed class PartitionLog : IPartitionLog
                 var shouldDelete = false;
 
                 // Time-based retention: delete if segment is older than retention period
-                if (policy.RetentionHours > 0 && segment.CreatedAt < cutoffTime)
+                if (policy.RetentionHours > 0 && CreationTimeOf(segment) < cutoffTime)
                 {
                     shouldDelete = true;
                 }
@@ -1056,7 +1065,7 @@ public sealed class PartitionLog : IPartitionLog
                     // the deletion pending instead of dropping it, so the data cannot reappear
                     // after a restart.
                     _pendingDeletions.DeleteOrDefer(segment);
-                    _segments.Remove(segment);
+                    lock (_segmentLock) _segments.Remove(segment);
                     totalSize -= segment.Size;
                     deletedCount++;
                 }
@@ -1099,6 +1108,7 @@ public sealed class PartitionLog : IPartitionLog
 
             // Update LogStartOffset
             LogStartOffset = targetOffset;
+            SaveLogStartOffset();
 
             // Delete segments that are entirely before the new LogStartOffset
             var segmentsToDelete = _segments
@@ -1119,7 +1129,7 @@ public sealed class PartitionLog : IPartitionLog
 
                 segment.Dispose();
                 _pendingDeletions.DeleteOrDefer(segment);
-                _segments.Remove(segment);
+                lock (_segmentLock) _segments.Remove(segment);
             }
 
             return LogStartOffset;
