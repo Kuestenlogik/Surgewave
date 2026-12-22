@@ -386,6 +386,15 @@ topic. `PayloadReader` reads keys and values as JSON by the schemas they name, f
 JSON by itself, Avro and MessagePack with the decoders in the packages of their formats. See
 [Looking into a topic without its types](../features/schema-registry.md#looking-into-a-topic-without-its-types).
 
+### The public API plugins build against is declared and checked
+
+The nine contract assemblies (`Core`, `Plugins`, `Broker.Abstractions`, `Coordination`, `Protocol`, `Transport`, `Storage`,
+`Storage.Engine` and `Connect.Abstractions`) list their public surface in `PublicAPI.Shipped.txt` and
+`PublicAPI.Unshipped.txt`. A member that becomes public by accident fails the build, and so does one that goes away
+unannounced. The shipped files hold the surface of 0.7.3, so the unshipped ones show what this version changes for plugin
+authors. A project that takes in the Kafka protocol without declaring it no longer builds, and CI proves that a trimmed
+application still finds the Kafka client (#130).
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1377,6 +1386,21 @@ With `Surgewave:Security:RestApiAuth:Enabled` a token without the required role 
 could write to any topic over `/ws/produce/{topic}`, since a WebSocket is opened with a `GET`. It is refused with `403`
 now. A client that writes there needs a token with the role `RequiredRole` names; reading over `/ws/consume` and
 `/ws/subscribe` still takes any valid token.
+
+### Plugins are rebuilt against this version
+
+The contract assemblies changed in ways a compiled plugin notices. Rebuild it; most plugins need no change to their code.
+The full list is in the `PublicAPI.Unshipped.txt` of each assembly (#130).
+
+- **Interfaces with new members**, which an implementation outside the repository has to add: `ITopicCreator`,
+  `IQueueView`, `IQueueViewManager`, `IInFlightMessage`, `IBrokerConfigView`, `IPartitionLeadership`,
+  `IShareGroupConfigStore`, `IConsumerGroupV2Coordinator` and `IStreamsGroupCoordinator`.
+- **`IStreamsGroupCoordinator`** answers asynchronously: `Heartbeat` is `HeartbeatAsync` and `SweepStaleMembers` is
+  `SweepStaleMembersAsync`. `StreamsGroupStatus` and `StreamsGroupPhase.Stable` are gone, and so are the warmup tasks of a
+  member's description.
+- **`ConnectionContext`** also names the listener. Taking it apart by position needs a fourth variable.
+- **`PartitionLog`** and **`EphemeralPartitionLog`** have one more optional constructor parameter: a compiled call no
+  longer finds the constructor, a rebuilt one does.
 
 ### <Title of the breaking change> (#issue)
 

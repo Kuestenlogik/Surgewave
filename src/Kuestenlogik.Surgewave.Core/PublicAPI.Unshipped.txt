@@ -1,0 +1,358 @@
+#nullable enable
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.FirstSeen.get -> System.DateTime
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.FirstSeen.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.LastSeen.get -> System.DateTime
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.LastSeen.set -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.LineageEdge() -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.SourceId.get -> string!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.SourceId.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.TargetId.get -> string!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.TargetId.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.Type.get -> Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdge.Type.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType.ConnectsFrom = 4 -> Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType.ConnectsTo = 5 -> Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType.Consumes = 1 -> Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType.Produces = 0 -> Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType.StreamsFrom = 2 -> Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType.StreamsTo = 3 -> Kuestenlogik.Surgewave.Core.Lineage.LineageEdgeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageExporter
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageGraph
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageGraph.Edges.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Lineage.LineageEdge!>!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageGraph.Edges.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageGraph.GeneratedAt.get -> System.DateTime
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageGraph.GeneratedAt.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageGraph.LineageGraph() -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageGraph.Nodes.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Lineage.LineageNode!>!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageGraph.Nodes.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode.Id.get -> string!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode.Id.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode.LineageNode() -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode.Metadata.get -> System.Collections.Generic.Dictionary<string!, string!>!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode.Metadata.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode.Name.get -> string!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode.Name.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode.Type.get -> Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNode.Type.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType.Connector = 4 -> Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType.Consumer = 2 -> Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType.Producer = 1 -> Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType.StreamsApp = 3 -> Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType.Topic = 0 -> Kuestenlogik.Surgewave.Core.Lineage.LineageNodeType
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage.Depth.get -> int
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage.Depth.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage.Downstream.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Lineage.LineageNode!>!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage.Downstream.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage.TopicLineage() -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage.TopicName.get -> string!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage.TopicName.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage.Upstream.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Lineage.LineageNode!>!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineage.Upstream.init -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.GetGraph() -> Kuestenlogik.Surgewave.Core.Lineage.LineageGraph!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.GetTopicLineage(string! topicName) -> Kuestenlogik.Surgewave.Core.Lineage.TopicLineage!
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.PruneStaleEntries(System.TimeSpan maxAge) -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.RecordConnectorFlow(string! connectorName, System.Collections.Generic.IEnumerable<string!>! sourceTopics, System.Collections.Generic.IEnumerable<string!>! sinkTopics) -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.RecordConsumer(string! groupId, string! topic) -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.RecordProducer(string! clientId, string! topic) -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.RecordStreamFlow(string! applicationId, System.Collections.Generic.IEnumerable<string!>! sourceTopics, System.Collections.Generic.IEnumerable<string!>! sinkTopics) -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Lineage.TopicLineageTracker.TopicLineageTracker() -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Monitoring.LogManagerWatermarkProvider
+*REMOVED*Kuestenlogik.Surgewave.Core.Monitoring.LogManagerWatermarkProvider.GetHighWatermark(string! topic, int partition) -> long
+*REMOVED*Kuestenlogik.Surgewave.Core.Monitoring.LogManagerWatermarkProvider.GetLogStartOffset(string! topic, int partition) -> long
+*REMOVED*Kuestenlogik.Surgewave.Core.Monitoring.LogManagerWatermarkProvider.LogManagerWatermarkProvider(Kuestenlogik.Surgewave.Core.Storage.LogManager! logManager) -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Storage.EphemeralPartitionLog.EphemeralPartitionLog(Kuestenlogik.Surgewave.Core.Models.TopicPartition topicPartition, long bufferBytes = 67108864, int maxEntries = 1048576) -> void
+*REMOVED*Kuestenlogik.Surgewave.Core.Storage.PartitionLog.PartitionLog(string! dataDirectory, Kuestenlogik.Surgewave.Core.Models.TopicPartition topicPartition, Kuestenlogik.Surgewave.Core.Storage.ILogSegmentFactory! segmentFactory, long maxSegmentBytes = 1073741824, Kuestenlogik.Surgewave.Core.Storage.LogDirectory? logDirectory = null) -> void
+*REMOVED*static Kuestenlogik.Surgewave.Core.Lineage.LineageExporter.ToDot(Kuestenlogik.Surgewave.Core.Lineage.LineageGraph! graph) -> string!
+*REMOVED*static Kuestenlogik.Surgewave.Core.Lineage.LineageExporter.ToJson(Kuestenlogik.Surgewave.Core.Lineage.LineageGraph! graph) -> string!
+*REMOVED*static Kuestenlogik.Surgewave.Core.Lineage.LineageExporter.ToMermaid(Kuestenlogik.Surgewave.Core.Lineage.LineageGraph! graph) -> string!
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.AdvertisedHost.get -> string!
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.AdvertisedHost.set -> void
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.AdvertisedHosts.get -> System.Collections.Generic.Dictionary<string!, string!>!
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.AdvertisedHosts.set -> void
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.AdvertisedPort.get -> int?
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.AdvertisedPort.set -> void
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.AdvertisedPortPlusBrokerId.get -> bool
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.AdvertisedPortPlusBrokerId.set -> void
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.BindAddress.get -> string?
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.BindAddress.set -> void
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.ClientListener() -> void
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.HostOf(int brokerId) -> string!
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.Name.get -> string!
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.Name.set -> void
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.Port.get -> int
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.Port.set -> void
+Kuestenlogik.Surgewave.Core.Configuration.ClientListener.PortOf(int brokerId) -> int
+Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress
+Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Headers.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Key.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Timestamp.get -> long
+Kuestenlogik.Surgewave.Core.Queue.IQueueView.ReceiveNextAsync(int maxMessages = 1, string? consumerId = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage!>!>!
+Kuestenlogik.Surgewave.Core.Queue.IQueueViewManager.GetOrCreate(string! topic) -> Kuestenlogik.Surgewave.Core.Queue.IQueueView!
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.AwaitsOutcome.get -> bool
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.AwaitsOutcome.init -> void
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.CommittedRead() -> void
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.CommittedRead(System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Models.Message>! Records, long NextOffset, bool AwaitsOutcome) -> void
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.Deconstruct(out System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Models.Message>! Records, out long NextOffset, out bool AwaitsOutcome) -> void
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.Equals(Kuestenlogik.Surgewave.Core.Storage.CommittedRead other) -> bool
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.NextOffset.get -> long
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.NextOffset.init -> void
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.Records.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Models.Message>!
+Kuestenlogik.Surgewave.Core.Storage.CommittedRead.Records.init -> void
+Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys
+Kuestenlogik.Surgewave.Core.Storage.EphemeralPartitionLog.EphemeralPartitionLog(Kuestenlogik.Surgewave.Core.Models.TopicPartition topicPartition, long bufferBytes = 67108864, int maxEntries = 1048576, System.Func<bool>? stampsAppendTime = null) -> void
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders.AppendAtLeaderAsync(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, System.ReadOnlyMemory<byte> recordBatch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long?>!
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders.IsNotLedHere(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> bool
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders.LocalBrokerId.get -> int
+Kuestenlogik.Surgewave.Core.Storage.IPartitionViews
+Kuestenlogik.Surgewave.Core.Storage.IPartitionViews.OffsetsOfOtherLeadersAsync(System.Collections.Generic.IReadOnlyCollection<Kuestenlogik.Surgewave.Core.Models.TopicMetadata!>! topics, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<Kuestenlogik.Surgewave.Core.Models.TopicPartition, Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets>!>!
+Kuestenlogik.Surgewave.Core.Storage.IPartitionViews.Partition(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> Kuestenlogik.Surgewave.Core.Storage.PartitionView?
+Kuestenlogik.Surgewave.Core.Storage.IPayloadProducer
+Kuestenlogik.Surgewave.Core.Storage.IPayloadProducer.ProduceAsync(Kuestenlogik.Surgewave.Core.Storage.PayloadRecord record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult>
+Kuestenlogik.Surgewave.Core.Storage.ITopicCreator.AddPartitionsAsync(string! topicName, int totalPartitions, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Core.Storage.ITopicCreator.DeleteTopicAsync(string! topicName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Core.Storage.ITopicCreator.KnownTopic(System.Guid topicId) -> Kuestenlogik.Surgewave.Core.Models.TopicMetadata?
+Kuestenlogik.Surgewave.Core.Storage.ITopicCreator.KnownTopic(string! topicName) -> Kuestenlogik.Surgewave.Core.Models.TopicMetadata?
+Kuestenlogik.Surgewave.Core.Storage.ITopicCreator.KnownTopics() -> System.Collections.Generic.IReadOnlyCollection<Kuestenlogik.Surgewave.Core.Models.TopicMetadata!>!
+Kuestenlogik.Surgewave.Core.Storage.ITopicCreator.ValidateNewPartitionsAsync(string! topicName, int totalPartitions, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Core.Storage.ITopicCreator.ValidateNewTopicAsync(string! topicName, short replicationFactor, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes
+Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes.Ended.get -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes.GetLastStableOffset(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long highWatermark) -> long
+Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes.IsBatchAborted(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long producerId, long batchBaseOffset) -> bool
+Kuestenlogik.Surgewave.Core.Storage.InvalidPartitionsException
+Kuestenlogik.Surgewave.Core.Storage.InvalidPartitionsException.InvalidPartitionsException(string! message) -> void
+Kuestenlogik.Surgewave.Core.Storage.LogManager.AddPartitionsAsync(string! topicName, int totalPartitions, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Core.Storage.LogManager.AppendAtLeaderAsync(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, byte[]! recordBatch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<long>
+Kuestenlogik.Surgewave.Core.Storage.LogManager.CreateTopicLedHereAsync(string! topicName, int partitionCount, System.Collections.Generic.Dictionary<string!, string!>? config = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Core.Models.TopicMetadata!>!
+Kuestenlogik.Surgewave.Core.Storage.LogManager.DeleteLocalTopicAsync(string! topicName, System.Guid topicId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Kuestenlogik.Surgewave.Core.Storage.LogManager.HoldsAnotherTopic(string! topicName, System.Guid topicId) -> bool
+Kuestenlogik.Surgewave.Core.Storage.LogManager.HoldsLogOf(Kuestenlogik.Surgewave.Core.Models.TopicPartition tp) -> bool
+Kuestenlogik.Surgewave.Core.Storage.LogManager.HoldsTopic(string! topicName, System.Guid topicId) -> bool
+Kuestenlogik.Surgewave.Core.Storage.LogManager.KnownTopic(System.Guid topicId) -> Kuestenlogik.Surgewave.Core.Models.TopicMetadata?
+Kuestenlogik.Surgewave.Core.Storage.LogManager.KnownTopic(string! topicName) -> Kuestenlogik.Surgewave.Core.Models.TopicMetadata?
+Kuestenlogik.Surgewave.Core.Storage.LogManager.KnownTopics() -> System.Collections.Generic.IReadOnlyCollection<Kuestenlogik.Surgewave.Core.Models.TopicMetadata!>!
+Kuestenlogik.Surgewave.Core.Storage.LogManager.MaxMessageBytes.get -> System.Func<int>!
+Kuestenlogik.Surgewave.Core.Storage.LogManager.MaxMessageBytes.init -> void
+Kuestenlogik.Surgewave.Core.Storage.LogManager.MaxMessageBytesOf(Kuestenlogik.Surgewave.Core.Models.TopicMetadata? topic) -> long
+Kuestenlogik.Surgewave.Core.Storage.LogManager.RefusalForSize(string! topic, long payloadBytes) -> string?
+Kuestenlogik.Surgewave.Core.Storage.LogManager.RouteAppends(Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders! leaders) -> void
+Kuestenlogik.Surgewave.Core.Storage.LogManager.ValidateNewPartitionsAsync(string! topicName, int totalPartitions, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Core.Storage.LogManager.ValidateNewTopicAsync(string! topicName, short replicationFactor, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Core.Storage.LogRecords
+Kuestenlogik.Surgewave.Core.Storage.MessageSizeLimit
+Kuestenlogik.Surgewave.Core.Storage.NotAppendedAtLeaderException
+Kuestenlogik.Surgewave.Core.Storage.NotAppendedAtLeaderException.NotAppendedAtLeaderException(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.PartitionLog(string! dataDirectory, Kuestenlogik.Surgewave.Core.Models.TopicPartition topicPartition, Kuestenlogik.Surgewave.Core.Storage.ILogSegmentFactory! segmentFactory, long maxSegmentBytes = 1073741824, Kuestenlogik.Surgewave.Core.Storage.LogDirectory? logDirectory = null, System.Func<bool>? stampsAppendTime = null) -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets
+Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.Deconstruct(out long LogStartOffset, out long HighWatermark) -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.Equals(Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets other) -> bool
+Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.HighWatermark.get -> long
+Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.HighWatermark.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.LogStartOffset.get -> long
+Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.LogStartOffset.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.PartitionOffsets() -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.PartitionOffsets(long LogStartOffset, long HighWatermark) -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionView
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.Deconstruct(out int Leader, out int LeaderEpoch, out System.Collections.Generic.IReadOnlyList<int>! Replicas, out System.Collections.Generic.IReadOnlyList<int>! Isr) -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.Equals(Kuestenlogik.Surgewave.Core.Storage.PartitionView other) -> bool
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.Isr.get -> System.Collections.Generic.IReadOnlyList<int>!
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.Isr.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.Leader.get -> int
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.Leader.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.LeaderEpoch.get -> int
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.LeaderEpoch.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.PartitionView() -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.PartitionView(int Leader, int LeaderEpoch, System.Collections.Generic.IReadOnlyList<int>! Replicas, System.Collections.Generic.IReadOnlyList<int>! Isr) -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.Replicas.get -> System.Collections.Generic.IReadOnlyList<int>!
+Kuestenlogik.Surgewave.Core.Storage.PartitionView.Replicas.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Deconstruct(out Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus Status, out int Partition, out long Offset) -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Describe(string! topic) -> string!
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Equals(Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult other) -> bool
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.IsAppended.get -> bool
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Offset.get -> long
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Offset.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Partition.get -> int
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Partition.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.PayloadProduceResult() -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.PayloadProduceResult(Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus Status, int Partition, long Offset) -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Status.get -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Status.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Timestamp.get -> long
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Timestamp.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.Appended = 0 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.InvalidRecord = 3 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.NotLeader = 2 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.TooLarge = 4 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.UnknownPartition = 5 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
+Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus.UnknownTopic = 1 -> Kuestenlogik.Surgewave.Core.Storage.PayloadProduceStatus
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducer
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducer.PayloadProducer(Kuestenlogik.Surgewave.Core.Storage.LogManager! logManager, Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions! options, Kuestenlogik.Surgewave.Core.Storage.RecordBatchSerializer? serializer = null, System.TimeProvider? timeProvider = null) -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducer.ProduceAsync(Kuestenlogik.Surgewave.Core.Storage.PayloadRecord record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult>
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.AppendAtLeader.get -> System.Func<Kuestenlogik.Surgewave.Core.Models.TopicPartition, System.ReadOnlyMemory<byte>, System.Threading.CancellationToken, System.Threading.Tasks.Task<long?>!>?
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.AppendAtLeader.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.AutoCreateTopics.get -> bool
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.AutoCreateTopics.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.DefaultNumPartitions.get -> int
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.DefaultNumPartitions.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.DefaultReplicationFactor.get -> short
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.DefaultReplicationFactor.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.IsNotLedHere.get -> System.Func<Kuestenlogik.Surgewave.Core.Models.TopicPartition, bool>?
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.IsNotLedHere.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadProducerOptions.PayloadProducerOptions() -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Equals(Kuestenlogik.Surgewave.Core.Storage.PayloadRecord other) -> bool
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Headers.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Headers.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Key.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Key.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Partition.get -> int?
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Partition.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.PayloadRecord() -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Timestamp.get -> long?
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Timestamp.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Topic.get -> string!
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Topic.init -> void
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Value.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Value.init -> void
+Kuestenlogik.Surgewave.Core.Storage.ProducedBatchRefusal
+Kuestenlogik.Surgewave.Core.Storage.ProducedBatchRefusal.IsForTimestamps.get -> bool
+Kuestenlogik.Surgewave.Core.Storage.ProducedBatchRefusal.Message.get -> string!
+Kuestenlogik.Surgewave.Core.Storage.ProducedBatchRefusal.ProducedBatchRefusal(string! message, System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError>! recordErrors, bool isForTimestamps = false) -> void
+Kuestenlogik.Surgewave.Core.Storage.ProducedBatchRefusal.RecordErrors.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError>!
+Kuestenlogik.Surgewave.Core.Storage.ProducedBatchValidator
+Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError
+Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.Deconstruct(out int RecordIndex, out string! Message) -> void
+Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.Equals(Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError other) -> bool
+Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.Message.get -> string!
+Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.Message.init -> void
+Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.ProducedRecordError() -> void
+Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.ProducedRecordError(int RecordIndex, string! Message) -> void
+Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.RecordIndex.get -> int
+Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.RecordIndex.init -> void
+Kuestenlogik.Surgewave.Core.Storage.RecordBatchSpan
+Kuestenlogik.Surgewave.Core.Storage.RecordHeaders
+Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps
+Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.At(long delta) -> long
+Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.RecordTimestamps() -> void
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.AfterMaxMs.get -> long
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.AfterMaxMs.init -> void
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.BeforeMaxMs.get -> long
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.BeforeMaxMs.init -> void
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Deconstruct(out bool IsAppendTime, out long BeforeMaxMs, out long AfterMaxMs) -> void
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Equals(Kuestenlogik.Surgewave.Core.Storage.TimestampRules other) -> bool
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.IsAppendTime.get -> bool
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.IsAppendTime.init -> void
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.TimestampRules() -> void
+Kuestenlogik.Surgewave.Core.Storage.TimestampRules.TimestampRules(bool IsAppendTime, long BeforeMaxMs, long AfterMaxMs) -> void
+Kuestenlogik.Surgewave.Core.Storage.TopicExistsException
+Kuestenlogik.Surgewave.Core.Storage.TopicExistsException.TopicExistsException(string! topicName) -> void
+Kuestenlogik.Surgewave.Core.Storage.TopicExistsException.TopicName.get -> string!
+Kuestenlogik.Surgewave.Core.Storage.TopicNotDeletedException
+Kuestenlogik.Surgewave.Core.Storage.TopicNotDeletedException.TopicNotDeletedException(string! topicName) -> void
+Kuestenlogik.Surgewave.Core.Storage.TopicReader
+Kuestenlogik.Surgewave.Core.Storage.TopicReader.ReadAsync(int maxBytes = 65536, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Core.Storage.TopicRecords>!
+Kuestenlogik.Surgewave.Core.Storage.TopicReader.TopicReader(Kuestenlogik.Surgewave.Core.Storage.LogManager! logManager, string! topic, System.Func<Kuestenlogik.Surgewave.Core.Storage.IPartitionLog!, long>? startAt = null, Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes? outcomes = null) -> void
+Kuestenlogik.Surgewave.Core.Storage.TopicRecords
+Kuestenlogik.Surgewave.Core.Storage.TopicRecords.Deconstruct(out int Partition, out System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Models.Message>! Records) -> void
+Kuestenlogik.Surgewave.Core.Storage.TopicRecords.Equals(Kuestenlogik.Surgewave.Core.Storage.TopicRecords other) -> bool
+Kuestenlogik.Surgewave.Core.Storage.TopicRecords.Partition.get -> int
+Kuestenlogik.Surgewave.Core.Storage.TopicRecords.Partition.init -> void
+Kuestenlogik.Surgewave.Core.Storage.TopicRecords.Records.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Models.Message>!
+Kuestenlogik.Surgewave.Core.Storage.TopicRecords.Records.init -> void
+Kuestenlogik.Surgewave.Core.Storage.TopicRecords.TopicRecords() -> void
+Kuestenlogik.Surgewave.Core.Storage.TopicRecords.TopicRecords(int Partition, System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Models.Message>! Records) -> void
+Kuestenlogik.Surgewave.Core.Storage.UnknownTopicException
+Kuestenlogik.Surgewave.Core.Storage.UnknownTopicException.TopicName.get -> string!
+Kuestenlogik.Surgewave.Core.Storage.UnknownTopicException.UnknownTopicException(string! topicName) -> void
+Kuestenlogik.Surgewave.Core.Util.KeyPartition
+const Kuestenlogik.Surgewave.Core.Configuration.ClientListener.BrokerIdPlaceholder = "{id}" -> string!
+const Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys.Refusal = "Compacted topic cannot accept message without key" -> string!
+const Kuestenlogik.Surgewave.Core.Storage.MessageSizeLimit.Default = 1048588 -> int
+const Kuestenlogik.Surgewave.Core.Storage.ProducedBatchValidator.MaxRecordErrors = 3 -> int
+const Kuestenlogik.Surgewave.Core.Storage.TimestampRules.AfterMaxConfig = "message.timestamp.after.max.ms" -> string!
+const Kuestenlogik.Surgewave.Core.Storage.TimestampRules.BeforeMaxConfig = "message.timestamp.before.max.ms" -> string!
+const Kuestenlogik.Surgewave.Core.Storage.TimestampRules.TypeConfig = "message.timestamp.type" -> string!
+override Kuestenlogik.Surgewave.Core.Storage.CommittedRead.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Core.Storage.PartitionView.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Core.Storage.TimestampRules.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Core.Storage.TopicRecords.GetHashCode() -> int
+static Kuestenlogik.Surgewave.Core.Configuration.ConfigValidator.ValidateAddress(string? address, string! setting) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.EndPoint(string? bindAddress, int port) -> System.Net.IPEndPoint!
+static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.Listener(string? bindAddress, int port) -> System.Net.Sockets.TcpListener!
+static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.OfClientListener(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> string!
+static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.Resolve(string? bindAddress, string! host, bool dualMode) -> System.Net.IPAddress!
+static Kuestenlogik.Surgewave.Core.Storage.CommittedRead.operator !=(Kuestenlogik.Surgewave.Core.Storage.CommittedRead left, Kuestenlogik.Surgewave.Core.Storage.CommittedRead right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.CommittedRead.operator ==(Kuestenlogik.Surgewave.Core.Storage.CommittedRead left, Kuestenlogik.Surgewave.Core.Storage.CommittedRead right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys.AreRequiredBy(Kuestenlogik.Surgewave.Core.Models.TopicMetadata? topic) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys.Refuses(Kuestenlogik.Surgewave.Core.Models.TopicMetadata? topic, System.ReadOnlyMemory<byte> key) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.InvalidReplicaAssignmentException.ForFencedBrokers(System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>! replicaAssignment, int firstPartition, System.Func<int, bool>! isFenced) -> Kuestenlogik.Surgewave.Core.Storage.InvalidReplicaAssignmentException?
+static Kuestenlogik.Surgewave.Core.Storage.InvalidReplicationFactorException.ForFencedBrokers(short replicationFactor, int brokers) -> Kuestenlogik.Surgewave.Core.Storage.InvalidReplicationFactorException!
+static Kuestenlogik.Surgewave.Core.Storage.LogRecords.From(System.Collections.Generic.IReadOnlyList<byte[]!>! batches, long fromOffset) -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Core.Models.Message>!
+static Kuestenlogik.Surgewave.Core.Storage.LogRecords.NextOffset(System.Collections.Generic.IReadOnlyList<byte[]!>! batches, long fromOffset) -> long
+static Kuestenlogik.Surgewave.Core.Storage.LogRecords.ReadCommittedAsync(Kuestenlogik.Surgewave.Core.Storage.IPartitionLog! log, long fromOffset, int maxBytes, Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes? outcomes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Core.Storage.CommittedRead>
+static Kuestenlogik.Surgewave.Core.Storage.MessageSizeLimit.Refusal(string! topic, long size, long limit) -> string!
+static Kuestenlogik.Surgewave.Core.Storage.MessageSizeLimit.SizeOf(long payloadBytes) -> long
+static Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.operator !=(Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets left, Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.operator ==(Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets left, Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.PartitionView.operator !=(Kuestenlogik.Surgewave.Core.Storage.PartitionView left, Kuestenlogik.Surgewave.Core.Storage.PartitionView right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.PartitionView.operator ==(Kuestenlogik.Surgewave.Core.Storage.PartitionView left, Kuestenlogik.Surgewave.Core.Storage.PartitionView right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.operator !=(Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult left, Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.operator ==(Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult left, Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.operator !=(Kuestenlogik.Surgewave.Core.Storage.PayloadRecord left, Kuestenlogik.Surgewave.Core.Storage.PayloadRecord right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.operator ==(Kuestenlogik.Surgewave.Core.Storage.PayloadRecord left, Kuestenlogik.Surgewave.Core.Storage.PayloadRecord right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.ProducedBatchValidator.Validate(System.ReadOnlySpan<byte> batch, bool compactedTopic) -> Kuestenlogik.Surgewave.Core.Storage.ProducedBatchRefusal?
+static Kuestenlogik.Surgewave.Core.Storage.ProducedBatchValidator.Validate(System.ReadOnlySpan<byte> batch, bool compactedTopic, Kuestenlogik.Surgewave.Core.Storage.TimestampRules timestamps, long now) -> Kuestenlogik.Surgewave.Core.Storage.ProducedBatchRefusal?
+static Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.operator !=(Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError left, Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.operator ==(Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError left, Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.RecordBatchSpan.OffsetsOf(System.ReadOnlySpan<byte> batch) -> int
+static Kuestenlogik.Surgewave.Core.Storage.RecordBatchSpan.SizeOf(System.ReadOnlySpan<byte> start) -> long
+static Kuestenlogik.Surgewave.Core.Storage.RecordBatchSpan.WholeBatchesIn(System.ReadOnlySpan<byte> data, int maxBytes) -> int
+static Kuestenlogik.Surgewave.Core.Storage.RecordHeaders.Decode(System.ReadOnlyMemory<byte> block) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, System.ReadOnlyMemory<byte>>>!
+static Kuestenlogik.Surgewave.Core.Storage.RecordHeaders.Encode(System.Collections.Generic.IReadOnlyCollection<System.Collections.Generic.KeyValuePair<string!, System.ReadOnlyMemory<byte>>>! headers) -> System.ReadOnlyMemory<byte>
+static Kuestenlogik.Surgewave.Core.Storage.RecordHeaders.EncodeText(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>? headers) -> System.ReadOnlyMemory<byte>
+static Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.IsAppendTime(System.ReadOnlySpan<byte> batch) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.Of(System.ReadOnlySpan<byte> batch) -> Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps
+static Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Of(System.Collections.Generic.IReadOnlyDictionary<string!, string!>? config, long beforeMaxMs, long afterMaxMs) -> Kuestenlogik.Surgewave.Core.Storage.TimestampRules
+static Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Refusal(string! config, string! value) -> string?
+static Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Unbounded.get -> Kuestenlogik.Surgewave.Core.Storage.TimestampRules
+static Kuestenlogik.Surgewave.Core.Storage.TimestampRules.WantsAppendTime(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! config) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.TimestampRules.operator !=(Kuestenlogik.Surgewave.Core.Storage.TimestampRules left, Kuestenlogik.Surgewave.Core.Storage.TimestampRules right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.TimestampRules.operator ==(Kuestenlogik.Surgewave.Core.Storage.TimestampRules left, Kuestenlogik.Surgewave.Core.Storage.TimestampRules right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.TopicReader.PartitionsOf(Kuestenlogik.Surgewave.Core.Storage.LogManager! logManager, string! topic) -> System.Collections.Generic.IEnumerable<Kuestenlogik.Surgewave.Core.Storage.IPartitionLog!>!
+static Kuestenlogik.Surgewave.Core.Storage.TopicRecords.operator !=(Kuestenlogik.Surgewave.Core.Storage.TopicRecords left, Kuestenlogik.Surgewave.Core.Storage.TopicRecords right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.TopicRecords.operator ==(Kuestenlogik.Surgewave.Core.Storage.TopicRecords left, Kuestenlogik.Surgewave.Core.Storage.TopicRecords right) -> bool
+static Kuestenlogik.Surgewave.Core.Util.KeyPartition.Murmur2(System.ReadOnlySpan<byte> data) -> uint
+static Kuestenlogik.Surgewave.Core.Util.KeyPartition.Of(System.ReadOnlySpan<byte> key, int partitionCount) -> int
+~override Kuestenlogik.Surgewave.Core.Storage.CommittedRead.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Core.Storage.CommittedRead.ToString() -> string
+~override Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.ToString() -> string
+~override Kuestenlogik.Surgewave.Core.Storage.PartitionView.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Core.Storage.PartitionView.ToString() -> string
+~override Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.ToString() -> string
+~override Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Core.Storage.PayloadRecord.ToString() -> string
+~override Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Core.Storage.ProducedRecordError.ToString() -> string
+~override Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Core.Storage.TimestampRules.ToString() -> string
+~override Kuestenlogik.Surgewave.Core.Storage.TopicRecords.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Core.Storage.TopicRecords.ToString() -> string

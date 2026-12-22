@@ -8,6 +8,8 @@
     <RootNamespace>Kuestenlogik.Surgewave.Connect.Worker</RootNamespace>
     <IsPackable>false</IsPackable>
     <AssemblyName>surgewave-connect</AssemblyName>
+    <!-- A worker can run against a Kafka cluster (#130) -->
+    <CarriesKafkaProtocol>true</CarriesKafkaProtocol>
   </PropertyGroup>
 
   <!-- Publish-specific settings for optimized/trimmed builds -->

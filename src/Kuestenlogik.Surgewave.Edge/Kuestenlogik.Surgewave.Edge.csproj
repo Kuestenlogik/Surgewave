@@ -3,6 +3,8 @@
   <PropertyGroup>
     <Description>Edge-to-Cloud sync for Surgewave. Run an embedded Surgewave broker at the edge (IoT, factory, vehicle) with automatic cloud synchronization and offline buffering.</Description>
     <PackageTags>surgewave;kafka;edge;iot;sync;offline;embedded</PackageTags>
+    <!-- Carries the embedded broker, which offers the Kafka protocol as well (#130) -->
+    <CarriesKafkaProtocol>true</CarriesKafkaProtocol>
   </PropertyGroup>
 
   <ItemGroup>

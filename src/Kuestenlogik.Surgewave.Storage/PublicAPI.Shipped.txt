@@ -1,0 +1,48 @@
+#nullable enable
+Kuestenlogik.Surgewave.Storage.IStorageReadLease
+Kuestenlogik.Surgewave.Storage.IStorageReadLease.BatchCount.get -> int
+Kuestenlogik.Surgewave.Storage.IStorageReadLease.BatchOffsets.get -> System.Collections.Generic.IReadOnlyList<int>!
+Kuestenlogik.Surgewave.Storage.IStorageReadLease.Data.get -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.IStorageReadLease.GetBatch(int index) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.IStorageReadLease.IsEmpty.get -> bool
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.CopyTo(System.Span<byte> destination) -> void
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.IsEmpty.get -> bool
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.Length.get -> int
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.Memory.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.Pin() -> System.Buffers.MemoryHandle
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.Slice(int start) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.Slice(int start, int length) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.Span.get -> System.ReadOnlySpan<byte>
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.ToArray() -> byte[]!
+Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer.TryGetMemory(out System.ReadOnlyMemory<byte> memory) -> bool
+Kuestenlogik.Surgewave.Storage.ISurgewaveBufferPool
+Kuestenlogik.Surgewave.Storage.ISurgewaveBufferPool.Empty.get -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.ISurgewaveBufferPool.Rent(int minimumLength) -> Kuestenlogik.Surgewave.Storage.ISurgewaveWritableBuffer!
+Kuestenlogik.Surgewave.Storage.ISurgewaveBufferPool.RentAndCopy(System.ReadOnlySpan<byte> source) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.ISurgewaveBufferPool.Wrap(System.ReadOnlyMemory<byte> memory) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.AppendAsync(Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer! recordBatch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(long baseOffset, int recordCount)>
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.AppendAsync(System.ReadOnlySpan<byte> recordBatch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(long baseOffset, int recordCount)>
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.BaseOffset.get -> long
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.CreatedAt.get -> System.DateTime
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.CurrentOffset.get -> long
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.DeleteStorage() -> void
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.FindOffsetByTimestamp(long targetTimestamp) -> long?
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.FirstOffset.get -> long?
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.FlushAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.IsFull.get -> bool
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.MaxTimestamp.get -> long
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.ReadAsync(long startOffset, int maxBytes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Storage.IStorageReadLease!>
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine.Size.get -> long
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngineFactory
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngineFactory.Create(string! directory, long baseOffset, long maxSize) -> Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine!
+Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngineFactory.Open(string! directory, long baseOffset) -> Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine!
+Kuestenlogik.Surgewave.Storage.ISurgewaveWritableBuffer
+Kuestenlogik.Surgewave.Storage.ISurgewaveWritableBuffer.Memory.get -> System.Memory<byte>
+Kuestenlogik.Surgewave.Storage.ISurgewaveWritableBuffer.Span.get -> System.Span<byte>
+Kuestenlogik.Surgewave.Storage.SurgewaveBufferExtensions
+static Kuestenlogik.Surgewave.Storage.SurgewaveBufferExtensions.ReadInt32BigEndian(this Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer! buffer, int offset) -> int
+static Kuestenlogik.Surgewave.Storage.SurgewaveBufferExtensions.ReadInt64BigEndian(this Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer! buffer, int offset) -> long
+static Kuestenlogik.Surgewave.Storage.SurgewaveBufferExtensions.WriteInt32BigEndian(this Kuestenlogik.Surgewave.Storage.ISurgewaveWritableBuffer! buffer, int offset, int value) -> void
+static Kuestenlogik.Surgewave.Storage.SurgewaveBufferExtensions.WriteInt64BigEndian(this Kuestenlogik.Surgewave.Storage.ISurgewaveWritableBuffer! buffer, int offset, long value) -> void

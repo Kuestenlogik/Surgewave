@@ -1,0 +1,194 @@
+#nullable enable
+Kuestenlogik.Surgewave.Storage.Engine.DefaultSurgewaveBufferPool
+Kuestenlogik.Surgewave.Storage.Engine.DefaultSurgewaveBufferPool.DefaultSurgewaveBufferPool() -> void
+Kuestenlogik.Surgewave.Storage.Engine.DefaultSurgewaveBufferPool.Empty.get -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.DefaultSurgewaveBufferPool.Rent(int minimumLength) -> Kuestenlogik.Surgewave.Storage.ISurgewaveWritableBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.DefaultSurgewaveBufferPool.RentAndCopy(System.ReadOnlySpan<byte> source) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.DefaultSurgewaveBufferPool.Wrap(System.ReadOnlyMemory<byte> memory) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.EmptyStorageReadLease
+Kuestenlogik.Surgewave.Storage.Engine.EmptyStorageReadLease.BatchOffsets.get -> System.Collections.Generic.IReadOnlyList<int>!
+Kuestenlogik.Surgewave.Storage.Engine.EmptyStorageReadLease.Data.get -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.EmptyStorageReadLease.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.EmptyStorageReadLease.GetBatch(int index) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.CopyTo(System.Span<byte> destination) -> void
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.Length.get -> int
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.Memory.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.Pin() -> System.Buffers.MemoryHandle
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.Slice(int start, int length) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.Span.get -> System.ReadOnlySpan<byte>
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.ToArray() -> byte[]!
+Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.TryGetMemory(out System.ReadOnlyMemory<byte> memory) -> bool
+Kuestenlogik.Surgewave.Storage.Engine.IStorageConfigurableBuilder
+Kuestenlogik.Surgewave.Storage.Engine.IStorageConfigurableBuilder.UseStorage(System.Func<Kuestenlogik.Surgewave.Core.Storage.ILogSegmentFactory!>! factory) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.AzureBlobObjectStoreProvider
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.AzureBlobObjectStoreProvider.AzureBlobObjectStoreProvider(Azure.Storage.Blobs.BlobServiceClient! blobServiceClient, string! containerName, string? prefix = null) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.AzureBlobObjectStoreProvider.AzureBlobObjectStoreProvider(string! connectionString, string! containerName, string? prefix = null) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.AzureBlobObjectStoreProvider.DeleteAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.AzureBlobObjectStoreProvider.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.AzureBlobObjectStoreProvider.DownloadAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]?>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.AzureBlobObjectStoreProvider.ListSegmentOffsetsAsync(string! topic, int partition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<long>!>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.AzureBlobObjectStoreProvider.UploadAsync(string! topic, int partition, long baseOffset, System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.GcpCloudStorageObjectStoreProvider
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.GcpCloudStorageObjectStoreProvider.DeleteAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.GcpCloudStorageObjectStoreProvider.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.GcpCloudStorageObjectStoreProvider.DownloadAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]?>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.GcpCloudStorageObjectStoreProvider.GcpCloudStorageObjectStoreProvider(string! bucketName, string? prefix = null, Google.Cloud.Storage.V1.StorageClient? client = null) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.GcpCloudStorageObjectStoreProvider.ListSegmentOffsetsAsync(string! topic, int partition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<long>!>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.GcpCloudStorageObjectStoreProvider.UploadAsync(string! topic, int partition, long baseOffset, System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.IObjectStoreProvider
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.IObjectStoreProvider.DeleteAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.IObjectStoreProvider.DownloadAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]?>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.IObjectStoreProvider.ListSegmentOffsetsAsync(string! topic, int partition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<long>!>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.IObjectStoreProvider.UploadAsync(string! topic, int partition, long baseOffset, System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.LocalFileObjectStoreProvider
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.LocalFileObjectStoreProvider.DeleteAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.LocalFileObjectStoreProvider.DownloadAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]?>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.LocalFileObjectStoreProvider.ListSegmentOffsetsAsync(string! topic, int partition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<long>!>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.LocalFileObjectStoreProvider.LocalFileObjectStoreProvider(string! basePath) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.LocalFileObjectStoreProvider.UploadAsync(string! topic, int partition, long baseOffset, System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.CacheDirectory.get -> string!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.CacheDirectory.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.DefaultMaxSegmentSize.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.DefaultMaxSegmentSize.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.FlushInterval.get -> System.TimeSpan
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.FlushInterval.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.ObjectStoreConfig() -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.ReadCacheSizeBytes.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.ReadCacheSizeBytes.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.Validate() -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.WriteBufferSizeBytes.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig.WriteBufferSizeBytes.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.AppendAsync(Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer! recordBatch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(long baseOffset, int recordCount)>
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.AppendAsync(System.ReadOnlySpan<byte> recordBatch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(long baseOffset, int recordCount)>
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.BaseOffset.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.CreatedAt.get -> System.DateTime
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.CurrentOffset.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.DeleteStorage() -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.FindOffsetByTimestamp(long targetTimestamp) -> long?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.FirstOffset.get -> long?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.FlushAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.IsFull.get -> bool
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.MaxTimestamp.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.ObjectStoreEngine(Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.IObjectStoreProvider! storeProvider, Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig! config, string! topic, int partition, long baseOffset, long maxSize, Kuestenlogik.Surgewave.Storage.ISurgewaveBufferPool? bufferPool = null) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.ReadAsync(long startOffset, int maxBytes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Storage.IStorageReadLease!>
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngine.Size.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngineFactory
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngineFactory.Create(string! directory, long baseOffset, long maxSize) -> Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngineFactory.ObjectStoreEngineFactory(Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.IObjectStoreProvider! storeProvider, Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig! config, Kuestenlogik.Surgewave.Storage.ISurgewaveBufferPool? bufferPool = null) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngineFactory.Open(string! directory, long baseOffset) -> Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreKeyFormatter
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.CreateSegment(string! baseDirectory, long baseOffset, bool createNew, long maxSegmentSize = 1073741824) -> Kuestenlogik.Surgewave.Core.Storage.ILogSegment!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.IsPersistent.get -> bool
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.ObjectStoreLogSegmentFactory(Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngineFactory! engineFactory) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.AccessKey.get -> string?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.AccessKey.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.BucketName.get -> string?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.BucketName.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.ConnectionString.get -> string?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.ConnectionString.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.ContainerName.get -> string?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.ContainerName.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.LocalPath.get -> string?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.LocalPath.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.ObjectStoreProviderConfig() -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.Prefix.get -> string?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.Prefix.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.Region.get -> string?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.Region.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.SecretKey.get -> string?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.SecretKey.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.Type.get -> Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig.Type.init -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderFactory
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType.AzureBlob = 2 -> Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType.Gcp = 3 -> Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType.Local = 0 -> Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType.S3 = 1 -> Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderType
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ReadCache
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ReadCache.Clear() -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ReadCache.CurrentSize.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ReadCache.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ReadCache.Get(string! key) -> byte[]?
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ReadCache.GetOrFetchAsync(string! key, System.Func<System.Threading.Tasks.Task<byte[]?>!>! fetchFactory) -> System.Threading.Tasks.Task<byte[]?>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ReadCache.Put(string! key, byte[]! data) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ReadCache.ReadCache(string! cacheDirectory, long maxSizeBytes) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.S3ObjectStoreProvider
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.S3ObjectStoreProvider.DeleteAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.S3ObjectStoreProvider.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.S3ObjectStoreProvider.DownloadAsync(string! topic, int partition, long baseOffset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]?>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.S3ObjectStoreProvider.ListSegmentOffsetsAsync(string! topic, int partition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<long>!>!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.S3ObjectStoreProvider.S3ObjectStoreProvider(string! bucketName, string? prefix, Amazon.S3.AmazonS3Client? client = null) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.S3ObjectStoreProvider.UploadAsync(string! topic, int partition, long baseOffset, System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.CopyTo(System.Span<byte> destination) -> void
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.Length.get -> int
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.Memory.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.Pin() -> System.Buffers.MemoryHandle
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.PooledSurgewaveBuffer(int length) -> void
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.Slice(int start, int length) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.SliceTransferringOwnership(int start, int length) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.Span.get -> System.ReadOnlySpan<byte>
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.ToArray() -> byte[]!
+Kuestenlogik.Surgewave.Storage.Engine.PooledSurgewaveBuffer.TryGetMemory(out System.ReadOnlyMemory<byte> memory) -> bool
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.AppendBatchAsync(System.ReadOnlyMemory<byte> recordBatch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(long baseOffset, int recordCount)>
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.AppendBatchAsync(byte[]! buffer, int offset, int length, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(long baseOffset, int recordCount)>
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.AppendBatchAsync(byte[]! recordBatch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(long baseOffset, int recordCount)>
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.BaseOffset.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.CreatedAt.get -> System.DateTime
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.CurrentOffset.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.DeleteFiles() -> void
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.FindOffsetByTimestamp(long targetTimestamp) -> long?
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.FlushAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.GetFilePositionForOffset(long startOffset) -> long?
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.GetFirstMessageOffset() -> long?
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.GetMemorySlice(long position, int length) -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.IsFull.get -> bool
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.LogFilePath.get -> string!
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.MaxTimestamp.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.ReadBatchesAsync(long startOffset, int maxBytes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.List<byte[]!>!>
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.ReadBatchesContiguousAsync(long startOffset, int maxBytes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(System.ReadOnlyMemory<byte> Data, System.Collections.Generic.List<int>! BatchOffsets)>
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.ReadContiguousAsync(long startOffset, int maxBytes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Core.Storage.ContiguousBatchRead>
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.SafeFileHandle.get -> Microsoft.Win32.SafeHandles.SafeFileHandle!
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.Size.get -> long
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentAdapter.StorageEngineSegmentAdapter(Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngine! engine, string? logFilePath = null, Microsoft.Win32.SafeHandles.SafeFileHandle? safeFileHandle = null) -> void
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentFactory
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentFactory.CreateSegment(string! baseDirectory, long baseOffset, bool createNew, long maxSegmentSize) -> Kuestenlogik.Surgewave.Core.Storage.ILogSegment!
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentFactory.IsPersistent.get -> bool
+Kuestenlogik.Surgewave.Storage.Engine.StorageEngineSegmentFactory.StorageEngineSegmentFactory(Kuestenlogik.Surgewave.Storage.ISurgewaveStorageEngineFactory! engineFactory, bool isPersistent) -> void
+Kuestenlogik.Surgewave.Storage.Engine.StorageReadLease
+Kuestenlogik.Surgewave.Storage.Engine.StorageReadLease.BatchOffsets.get -> System.Collections.Generic.IReadOnlyList<int>!
+Kuestenlogik.Surgewave.Storage.Engine.StorageReadLease.Data.get -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.StorageReadLease.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.StorageReadLease.GetBatch(int index) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.StorageReadLease.StorageReadLease(Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer! data, System.Collections.Generic.IReadOnlyList<int>! batchOffsets) -> void
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.CopyTo(System.Span<byte> destination) -> void
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.Dispose() -> void
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.Length.get -> int
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.Memory.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.Pin() -> System.Buffers.MemoryHandle
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.Slice(int start, int length) -> Kuestenlogik.Surgewave.Storage.ISurgewaveBuffer!
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.Span.get -> System.ReadOnlySpan<byte>
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.ToArray() -> byte[]!
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.TryGetMemory(out System.ReadOnlyMemory<byte> memory) -> bool
+Kuestenlogik.Surgewave.Storage.Engine.WrappedSurgewaveBuffer.WrappedSurgewaveBuffer(System.ReadOnlyMemory<byte> memory) -> void
+static Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreKeyFormatter.FormatKey(string? prefix, string! topic, int partition, long baseOffset) -> string!
+static Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreKeyFormatter.FormatListPrefix(string? prefix, string! topic, int partition) -> string!
+static Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreKeyFormatter.ParseOffsetFromKey(string! key) -> long?
+static Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.Create(Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.IObjectStoreProvider! storeProvider, Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreConfig? config = null, Kuestenlogik.Surgewave.Storage.ISurgewaveBufferPool? bufferPool = null) -> Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory!
+static Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderFactory.Create(Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig! config) -> Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.IObjectStoreProvider!
+static readonly Kuestenlogik.Surgewave.Storage.Engine.DefaultSurgewaveBufferPool.Shared -> Kuestenlogik.Surgewave.Storage.Engine.DefaultSurgewaveBufferPool!
+static readonly Kuestenlogik.Surgewave.Storage.Engine.EmptyStorageReadLease.Instance -> Kuestenlogik.Surgewave.Storage.Engine.EmptyStorageReadLease!
+static readonly Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer.Instance -> Kuestenlogik.Surgewave.Storage.Engine.EmptySurgewaveBuffer!

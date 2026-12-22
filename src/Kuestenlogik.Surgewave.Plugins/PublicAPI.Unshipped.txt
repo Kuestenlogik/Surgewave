@@ -1,0 +1,13 @@
+#nullable enable
+Kuestenlogik.Surgewave.Plugins.ActsAs
+Kuestenlogik.Surgewave.Plugins.ActsAs.<Clone>$() -> Kuestenlogik.Surgewave.Plugins.ActsAs!
+Kuestenlogik.Surgewave.Plugins.ActsAs.ActsAs(string! Verb) -> void
+Kuestenlogik.Surgewave.Plugins.ActsAs.Deconstruct(out string! Verb) -> void
+Kuestenlogik.Surgewave.Plugins.ActsAs.Equals(Kuestenlogik.Surgewave.Plugins.ActsAs? other) -> bool
+Kuestenlogik.Surgewave.Plugins.ActsAs.Verb.get -> string!
+Kuestenlogik.Surgewave.Plugins.ActsAs.Verb.init -> void
+override Kuestenlogik.Surgewave.Plugins.ActsAs.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Plugins.ActsAs.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Plugins.ActsAs.ToString() -> string!
+static Kuestenlogik.Surgewave.Plugins.ActsAs.operator !=(Kuestenlogik.Surgewave.Plugins.ActsAs? left, Kuestenlogik.Surgewave.Plugins.ActsAs? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.ActsAs.operator ==(Kuestenlogik.Surgewave.Plugins.ActsAs? left, Kuestenlogik.Surgewave.Plugins.ActsAs? right) -> bool

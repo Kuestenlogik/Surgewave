@@ -44,6 +44,9 @@ jobs:
       - name: Licence guard (MODULE_LICENSES.md)
         run: node scripts/check-licenses.mjs
 
+      - name: Every contract declares its public API
+        run: node scripts/public-api.mjs check
+
       - name: Release scripts (release body, change list)
         run: node --test "tests/ci/*.test.mjs"
 
@@ -104,7 +107,6 @@ jobs:
             tests/Kuestenlogik.Surgewave.Api.Grpc.Tests/Kuestenlogik.Surgewave.Api.Grpc.Tests.csproj
             tests/Kuestenlogik.Surgewave.Api.Mcp.Tests/Kuestenlogik.Surgewave.Api.Mcp.Tests.csproj
             tests/Kuestenlogik.Surgewave.Benchmarks.Comparison.Tests/Kuestenlogik.Surgewave.Benchmarks.Comparison.Tests.csproj
-            tests/Kuestenlogik.Surgewave.Build.Tests/Kuestenlogik.Surgewave.Build.Tests.csproj
             tests/Kuestenlogik.Surgewave.Cdc.Tests/Kuestenlogik.Surgewave.Cdc.Tests.csproj
             tests/Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka.Tests/Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka.Tests.csproj
             tests/Kuestenlogik.Surgewave.Control.Tests/Kuestenlogik.Surgewave.Control.Tests.csproj
@@ -224,6 +226,13 @@ jobs:
         with:
           name: nuget-packages
           path: artifacts/packages/*.nupkg
+
+      # The client finds the Kafka client by its name at run time. A trimmed application must still have it (#130).
+      # After the packages: publishing builds without their version.
+      - name: Trimmed client finds the Kafka client
+        run: |
+          dotnet publish tests/Kuestenlogik.Surgewave.Client.TrimmedApp -c Release -r linux-x64 -o "$RUNNER_TEMP/trimmed-app"
+          "$RUNNER_TEMP/trimmed-app/Kuestenlogik.Surgewave.Client.TrimmedApp"
 
       # Push to GitHub Packages on every push (pre-release on main, stable on tags)
       - name: Publish to GitHub Packages

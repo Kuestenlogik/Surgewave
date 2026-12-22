@@ -1,0 +1,414 @@
+#nullable enable
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership.IsNotLedHere(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> bool
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership.LeaderOf(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader?
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.BrokerId.get -> int
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.BrokerId.init -> void
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.Deconstruct(out int BrokerId, out int LeaderEpoch) -> void
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.Equals(Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader other) -> bool
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.LeaderEpoch.get -> int
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.LeaderEpoch.init -> void
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.PartitionLeader() -> void
+Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.PartitionLeader(int BrokerId, int LeaderEpoch) -> void
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.AclCreated = 5 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.AclDeleted = 6 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.AuthenticationAttempt = 12 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.AuthenticationFailed = 14 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.AuthenticationSuccess = 13 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.AuthorizationCheck = 15 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.ConfigChanged = 11 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.ConnectorCreated = 7 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.ConnectorDeleted = 8 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.ConnectorPaused = 9 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.ConnectorResumed = 10 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.ConsumerGroupDeleted = 16 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.OffsetsCommitted = 17 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.PartitionsAdded = 3 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.RecordsDeleted = 4 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.SchemaDeleted = 21 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.SchemaRegistered = 20 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.TopicAltered = 2 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.TopicCreated = 0 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.TopicDeleted = 1 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.TransactionAborted = 19 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.TransactionCommitted = 18 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
+Kuestenlogik.Surgewave.Broker.Audit.IAuditLogger
+Kuestenlogik.Surgewave.Broker.Audit.IAuditLogger.LogAclEvent(Kuestenlogik.Surgewave.Broker.Audit.AuditEventType eventType, string! resourceType, string! resourceName, string? principal, string? clientAddress, bool success = true, string? errorMessage = null, System.Collections.Generic.Dictionary<string!, string!>? details = null) -> void
+Kuestenlogik.Surgewave.Broker.Audit.IAuditLogger.LogAuthenticationEvent(Kuestenlogik.Surgewave.Broker.Audit.AuditEventType eventType, string? principal, string? clientAddress, string? mechanism, bool success = true, string? errorMessage = null) -> void
+Kuestenlogik.Surgewave.Broker.Audit.IAuditLogger.LogTopicEvent(Kuestenlogik.Surgewave.Broker.Audit.AuditEventType eventType, string! topicName, string? principal, string? clientAddress, string? clientId, bool success = true, string? errorMessage = null, System.Collections.Generic.Dictionary<string!, string!>? details = null) -> void
+Kuestenlogik.Surgewave.Broker.AutoTuning.IColdStartProfiler
+Kuestenlogik.Surgewave.Broker.AutoTuning.IColdStartProfiler.RecordProduce(string! topic, long recordCount, long byteCount) -> void
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.<Clone>$() -> Kuestenlogik.Surgewave.Broker.ClientQuotaStats!
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.AvailableFetchTokens.get -> long
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.AvailableFetchTokens.init -> void
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.AvailableProduceTokens.get -> long
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.AvailableProduceTokens.init -> void
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.ClientQuotaStats() -> void
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.Equals(Kuestenlogik.Surgewave.Broker.ClientQuotaStats? other) -> bool
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.FetchThrottleCount.get -> int
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.FetchThrottleCount.init -> void
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.LastActivity.get -> System.DateTime
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.LastActivity.init -> void
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.ProduceThrottleCount.get -> int
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.ProduceThrottleCount.init -> void
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.TotalFetchedBytes.get -> long
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.TotalFetchedBytes.init -> void
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.TotalProducedBytes.get -> long
+Kuestenlogik.Surgewave.Broker.ClientQuotaStats.TotalProducedBytes.init -> void
+Kuestenlogik.Surgewave.Broker.DeduplicationResult
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.ContentHash.get -> ulong
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.ContentHash.init -> void
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.Deconstruct(out bool IsDuplicate, out long OriginalOffset, out ulong ContentHash) -> void
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.DeduplicationResult() -> void
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.DeduplicationResult(bool IsDuplicate, long OriginalOffset, ulong ContentHash) -> void
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.Equals(Kuestenlogik.Surgewave.Broker.DeduplicationResult other) -> bool
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.IsDuplicate.get -> bool
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.IsDuplicate.init -> void
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.OriginalOffset.get -> long
+Kuestenlogik.Surgewave.Broker.DeduplicationResult.OriginalOffset.init -> void
+Kuestenlogik.Surgewave.Broker.DelayFilter
+Kuestenlogik.Surgewave.Broker.DelegationToken
+Kuestenlogik.Surgewave.Broker.DelegationToken.DelegationToken() -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.ExpiryTimestampMs.get -> long
+Kuestenlogik.Surgewave.Broker.DelegationToken.ExpiryTimestampMs.set -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.Hmac.get -> byte[]!
+Kuestenlogik.Surgewave.Broker.DelegationToken.Hmac.init -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.IssueTimestampMs.get -> long
+Kuestenlogik.Surgewave.Broker.DelegationToken.IssueTimestampMs.init -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.MaxTimestampMs.get -> long
+Kuestenlogik.Surgewave.Broker.DelegationToken.MaxTimestampMs.init -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.OwnerPrincipalName.get -> string!
+Kuestenlogik.Surgewave.Broker.DelegationToken.OwnerPrincipalName.init -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.OwnerPrincipalType.get -> string!
+Kuestenlogik.Surgewave.Broker.DelegationToken.OwnerPrincipalType.init -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.Renewers.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Broker.TokenRenewer!>!
+Kuestenlogik.Surgewave.Broker.DelegationToken.Renewers.init -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.RequesterPrincipalName.get -> string!
+Kuestenlogik.Surgewave.Broker.DelegationToken.RequesterPrincipalName.init -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.RequesterPrincipalType.get -> string!
+Kuestenlogik.Surgewave.Broker.DelegationToken.RequesterPrincipalType.init -> void
+Kuestenlogik.Surgewave.Broker.DelegationToken.TokenId.get -> string!
+Kuestenlogik.Surgewave.Broker.DelegationToken.TokenId.init -> void
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.DefaultMaxLifetimeMs.get -> long
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.DefaultMaxLifetimeMs.set -> void
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.DefaultRenewalPeriodMs.get -> long
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.DefaultRenewalPeriodMs.set -> void
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.DelegationTokenConfig() -> void
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.Enabled.get -> bool
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.Enabled.set -> void
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.MaxMaxLifetimeMs.get -> long
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.MaxMaxLifetimeMs.set -> void
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.SecretKey.get -> string?
+Kuestenlogik.Surgewave.Broker.DelegationTokenConfig.SecretKey.set -> void
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.AclFile.get -> string?
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.AllowAutoLeaderRebalance.get -> bool
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.AutoCreateTopics.get -> bool
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.BrokerId.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.ClusterId.get -> string?
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.ConsumerQuotaBytesPerSecond.get -> long
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.ControlledShutdownMaxRetries.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.DataDirectory.get -> string!
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.DeduplicationEnabled.get -> bool
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.DefaultNumPartitions.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.DefaultReplicationFactor.get -> short
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.DefaultTtlMs.get -> long
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.DelayDeliveryEnabled.get -> bool
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.Host.get -> string!
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.LeaderImbalanceCheckIntervalSeconds.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.LogRetentionBytes.get -> long
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.LogRetentionHours.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.LogSegmentBytes.get -> long
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.MaxConnectionsPerIp.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.MaxPartitionsPerCreateTopicsRequest.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.MaxRequestSize.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.MinInSyncReplicas.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.Port.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.ProducerQuotaBytesPerSecond.get -> long
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.Rack.get -> string?
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.ReplicaFetchMaxBytes.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.ReplicaFetchWaitMaxMs.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.ReplicaLagMaxMessages.get -> long
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.ReplicaLagTimeMaxMs.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.ResolvedClusterId.get -> string?
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.SaslEnabled.get -> bool
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.SaslMechanisms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.SocketReceiveBufferBytes.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.SocketSendBufferBytes.get -> int
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.TtlEnabled.get -> bool
+Kuestenlogik.Surgewave.Broker.IBrokerMetrics
+Kuestenlogik.Surgewave.Broker.IBrokerMetrics.RecordDeduplication(string! topic, int partition) -> void
+Kuestenlogik.Surgewave.Broker.IBrokerMetrics.RecordError(string! errorType) -> void
+Kuestenlogik.Surgewave.Broker.IBrokerMetrics.RecordFetch(string! topic, int partition, int messageCount, long bytes, double latencyMs) -> void
+Kuestenlogik.Surgewave.Broker.IBrokerMetrics.RecordProduce(string! topic, int partition, int messageCount, long bytes, double latencyMs) -> void
+Kuestenlogik.Surgewave.Broker.IBrokerMetrics.RecordProduceError(string! topic, int partition, string! errorCode) -> void
+Kuestenlogik.Surgewave.Broker.IBrokerMetrics.RecordRequest(string! apiKey, double durationMs) -> void
+Kuestenlogik.Surgewave.Broker.IDeduplicationManager
+Kuestenlogik.Surgewave.Broker.IDeduplicationManager.CheckDuplicate(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, System.ReadOnlySpan<byte> recordBatch) -> Kuestenlogik.Surgewave.Broker.DeduplicationResult
+Kuestenlogik.Surgewave.Broker.IDeduplicationManager.Register(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, ulong contentHash, long offset) -> void
+Kuestenlogik.Surgewave.Broker.IDelayIndex
+Kuestenlogik.Surgewave.Broker.IDelayIndex.HasDelayedRecords(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> bool
+Kuestenlogik.Surgewave.Broker.IDelayIndex.IsDelayed(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long offset, long currentTimeMs) -> bool
+Kuestenlogik.Surgewave.Broker.IDelayIndex.RecordDelayedBatch(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long offset, long deliverAtMs) -> void
+Kuestenlogik.Surgewave.Broker.IDelegationTokenService
+Kuestenlogik.Surgewave.Broker.IDelegationTokenService.Config.get -> Kuestenlogik.Surgewave.Broker.DelegationTokenConfig!
+Kuestenlogik.Surgewave.Broker.IDelegationTokenService.CreateToken(string! ownerPrincipalType, string! ownerPrincipalName, string? requesterPrincipalType, string? requesterPrincipalName, System.Collections.Generic.List<Kuestenlogik.Surgewave.Broker.TokenRenewer!>? renewers, long maxLifetimeMs) -> Kuestenlogik.Surgewave.Broker.DelegationToken!
+Kuestenlogik.Surgewave.Broker.IDelegationTokenService.DescribeTokens(System.Collections.Generic.List<Kuestenlogik.Surgewave.Broker.TokenOwner!>? owners) -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Broker.DelegationToken!>!
+Kuestenlogik.Surgewave.Broker.IDelegationTokenService.ExpireToken(byte[]! hmac, long expiryTimePeriodMs) -> (long ExpiryTimestamp, string? Error)
+Kuestenlogik.Surgewave.Broker.IDelegationTokenService.RenewToken(byte[]! hmac, long renewPeriodMs) -> (Kuestenlogik.Surgewave.Broker.DelegationToken? Token, string? Error)
+Kuestenlogik.Surgewave.Broker.IDynamicBrokerConfig
+Kuestenlogik.Surgewave.Broker.IDynamicBrokerConfig.DynamicConfigKeys.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Kuestenlogik.Surgewave.Broker.IDynamicBrokerConfig.GetConfig(string! name) -> string?
+Kuestenlogik.Surgewave.Broker.IDynamicBrokerConfig.IsDynamicallySet(string! name) -> bool
+Kuestenlogik.Surgewave.Broker.IDynamicBrokerConfig.ReadOnlyConfigKeys.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Kuestenlogik.Surgewave.Broker.IDynamicBrokerConfig.SetConfig(string! name, string? value) -> string?
+Kuestenlogik.Surgewave.Broker.IQuotaManager
+Kuestenlogik.Surgewave.Broker.IQuotaManager.CheckFetchQuota(string! clientId, long bytesToFetch) -> int
+Kuestenlogik.Surgewave.Broker.IQuotaManager.CheckProduceQuota(string! clientId, long bytesToProduce) -> int
+Kuestenlogik.Surgewave.Broker.IQuotaManager.Config.get -> Kuestenlogik.Surgewave.Broker.QuotaConfig!
+Kuestenlogik.Surgewave.Broker.IQuotaManager.GetAllClientStats() -> System.Collections.Generic.IEnumerable<(string! ClientId, Kuestenlogik.Surgewave.Broker.ClientQuotaStats! Stats)>!
+Kuestenlogik.Surgewave.Broker.IQuotaManager.GetClientStats(string! clientId) -> Kuestenlogik.Surgewave.Broker.ClientQuotaStats?
+Kuestenlogik.Surgewave.Broker.IQuotaManager.RecordFetchedBytes(string! clientId, long bytes) -> void
+Kuestenlogik.Surgewave.Broker.IQuotaManager.RecordProducedBytes(string! clientId, long bytes) -> void
+Kuestenlogik.Surgewave.Broker.IQuotaManager.UpdateConfig(bool? enabled = null, long? producerBytesPerSecond = null, long? producerBurstBytes = null, long? consumerBytesPerSecond = null, long? consumerBurstBytes = null, int? maxThrottleTimeMs = null, int? clientInactivityTimeoutMinutes = null) -> void
+Kuestenlogik.Surgewave.Broker.ITtlIndex
+Kuestenlogik.Surgewave.Broker.ITtlIndex.HasTtlRecords(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> bool
+Kuestenlogik.Surgewave.Broker.ITtlIndex.IsExpired(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long offset, long currentTimeMs) -> bool
+Kuestenlogik.Surgewave.Broker.ITtlIndex.RecordTtlBatch(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long offset, long expiryMs) -> void
+Kuestenlogik.Surgewave.Broker.QuotaConfig
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ClientInactivityTimeoutMinutes.get -> int
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ClientInactivityTimeoutMinutes.set -> void
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ConsumerBurstBytes.get -> long
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ConsumerBurstBytes.set -> void
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ConsumerBytesPerSecond.get -> long
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ConsumerBytesPerSecond.set -> void
+Kuestenlogik.Surgewave.Broker.QuotaConfig.Enabled.get -> bool
+Kuestenlogik.Surgewave.Broker.QuotaConfig.Enabled.set -> void
+Kuestenlogik.Surgewave.Broker.QuotaConfig.MaxThrottleTimeMs.get -> int
+Kuestenlogik.Surgewave.Broker.QuotaConfig.MaxThrottleTimeMs.set -> void
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ProducerBurstBytes.get -> long
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ProducerBurstBytes.set -> void
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ProducerBytesPerSecond.get -> long
+Kuestenlogik.Surgewave.Broker.QuotaConfig.ProducerBytesPerSecond.set -> void
+Kuestenlogik.Surgewave.Broker.QuotaConfig.QuotaConfig() -> void
+Kuestenlogik.Surgewave.Broker.Quotas.IBandwidthQuota
+Kuestenlogik.Surgewave.Broker.Quotas.IBandwidthQuota.CheckAndRecordProduce(string! clientId, string? user, long bytes) -> Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult!
+Kuestenlogik.Surgewave.Broker.Quotas.IBandwidthQuota.CheckConsume(string! clientId, string? user, long estimatedBytes) -> Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult!
+Kuestenlogik.Surgewave.Broker.Quotas.IBandwidthQuota.Enabled.get -> bool
+Kuestenlogik.Surgewave.Broker.Quotas.IBandwidthQuota.RecordConsume(string! clientId, long actualBytes) -> void
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.<Clone>$() -> Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult!
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.CurrentBytesPerSec.get -> long
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.CurrentBytesPerSec.init -> void
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.Deconstruct(out bool Throttled, out System.TimeSpan? Delay, out long CurrentBytesPerSec, out long LimitBytesPerSec) -> void
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.Delay.get -> System.TimeSpan?
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.Delay.init -> void
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.Equals(Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult? other) -> bool
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.LimitBytesPerSec.get -> long
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.LimitBytesPerSec.init -> void
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.ThrottleResult(bool Throttled, System.TimeSpan? Delay, long CurrentBytesPerSec, long LimitBytesPerSec) -> void
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.Throttled.get -> bool
+Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.Throttled.init -> void
+Kuestenlogik.Surgewave.Broker.Security.AclEntry
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.<Clone>$() -> Kuestenlogik.Surgewave.Broker.Security.AclEntry!
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.AclEntry() -> void
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Equals(Kuestenlogik.Surgewave.Broker.Security.AclEntry? other) -> bool
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Host.get -> string!
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Host.init -> void
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Matches(string! principal, string! host, Kuestenlogik.Surgewave.Broker.Security.AclResourceType resourceType, string! resourceName, Kuestenlogik.Surgewave.Broker.Security.AclOperation operation) -> bool
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Operation.get -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Operation.init -> void
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.PatternType.get -> Kuestenlogik.Surgewave.Broker.Security.AclPatternType
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.PatternType.init -> void
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Permission.get -> Kuestenlogik.Surgewave.Broker.Security.AclPermission
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Permission.init -> void
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Principal.get -> string!
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Principal.init -> void
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.ResourceName.get -> string!
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.ResourceName.init -> void
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.ResourceType.get -> Kuestenlogik.Surgewave.Broker.Security.AclResourceType
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.ResourceType.init -> void
+Kuestenlogik.Surgewave.Broker.Security.AclEntry.Validate() -> string?
+Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.All = 2 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.Alter = 7 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.AlterConfigs = 11 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.Any = 1 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.ClusterAction = 9 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.Create = 5 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.Delete = 6 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.Describe = 8 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.DescribeConfigs = 10 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.IdempotentWrite = 12 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.Read = 3 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.Unknown = 0 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclOperation.Write = 4 -> Kuestenlogik.Surgewave.Broker.Security.AclOperation
+Kuestenlogik.Surgewave.Broker.Security.AclPatternType
+Kuestenlogik.Surgewave.Broker.Security.AclPatternType.Any = 1 -> Kuestenlogik.Surgewave.Broker.Security.AclPatternType
+Kuestenlogik.Surgewave.Broker.Security.AclPatternType.Literal = 3 -> Kuestenlogik.Surgewave.Broker.Security.AclPatternType
+Kuestenlogik.Surgewave.Broker.Security.AclPatternType.Match = 2 -> Kuestenlogik.Surgewave.Broker.Security.AclPatternType
+Kuestenlogik.Surgewave.Broker.Security.AclPatternType.Prefixed = 4 -> Kuestenlogik.Surgewave.Broker.Security.AclPatternType
+Kuestenlogik.Surgewave.Broker.Security.AclPatternType.Regex = 6 -> Kuestenlogik.Surgewave.Broker.Security.AclPatternType
+Kuestenlogik.Surgewave.Broker.Security.AclPatternType.Suffix = 5 -> Kuestenlogik.Surgewave.Broker.Security.AclPatternType
+Kuestenlogik.Surgewave.Broker.Security.AclPatternType.Unknown = 0 -> Kuestenlogik.Surgewave.Broker.Security.AclPatternType
+Kuestenlogik.Surgewave.Broker.Security.AclPermission
+Kuestenlogik.Surgewave.Broker.Security.AclPermission.Allow = 3 -> Kuestenlogik.Surgewave.Broker.Security.AclPermission
+Kuestenlogik.Surgewave.Broker.Security.AclPermission.Any = 1 -> Kuestenlogik.Surgewave.Broker.Security.AclPermission
+Kuestenlogik.Surgewave.Broker.Security.AclPermission.Deny = 2 -> Kuestenlogik.Surgewave.Broker.Security.AclPermission
+Kuestenlogik.Surgewave.Broker.Security.AclPermission.Unknown = 0 -> Kuestenlogik.Surgewave.Broker.Security.AclPermission
+Kuestenlogik.Surgewave.Broker.Security.AclResourceType
+Kuestenlogik.Surgewave.Broker.Security.AclResourceType.Any = 1 -> Kuestenlogik.Surgewave.Broker.Security.AclResourceType
+Kuestenlogik.Surgewave.Broker.Security.AclResourceType.Cluster = 4 -> Kuestenlogik.Surgewave.Broker.Security.AclResourceType
+Kuestenlogik.Surgewave.Broker.Security.AclResourceType.DelegationToken = 6 -> Kuestenlogik.Surgewave.Broker.Security.AclResourceType
+Kuestenlogik.Surgewave.Broker.Security.AclResourceType.Group = 3 -> Kuestenlogik.Surgewave.Broker.Security.AclResourceType
+Kuestenlogik.Surgewave.Broker.Security.AclResourceType.Topic = 2 -> Kuestenlogik.Surgewave.Broker.Security.AclResourceType
+Kuestenlogik.Surgewave.Broker.Security.AclResourceType.TransactionalId = 5 -> Kuestenlogik.Surgewave.Broker.Security.AclResourceType
+Kuestenlogik.Surgewave.Broker.Security.AclResourceType.Unknown = 0 -> Kuestenlogik.Surgewave.Broker.Security.AclResourceType
+Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult
+Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.AuthorizationResult() -> void
+Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.Equals(Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult other) -> bool
+Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.IsAllowed.get -> bool
+Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.Reason.get -> string!
+Kuestenlogik.Surgewave.Broker.Security.IAuthorizer
+Kuestenlogik.Surgewave.Broker.Security.IAuthorizer.AddAcl(Kuestenlogik.Surgewave.Broker.Security.AclEntry! acl) -> void
+Kuestenlogik.Surgewave.Broker.Security.IAuthorizer.Authorize(string! principal, string! host, Kuestenlogik.Surgewave.Broker.Security.AclResourceType resourceType, string! resourceName, Kuestenlogik.Surgewave.Broker.Security.AclOperation operation) -> Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult
+Kuestenlogik.Surgewave.Broker.Security.IAuthorizer.ListAcls(System.Func<Kuestenlogik.Surgewave.Broker.Security.AclEntry!, bool>? filter = null) -> System.Collections.Generic.IEnumerable<Kuestenlogik.Surgewave.Broker.Security.AclEntry!>!
+Kuestenlogik.Surgewave.Broker.Security.IAuthorizer.RemoveAcls(System.Func<Kuestenlogik.Surgewave.Broker.Security.AclEntry!, bool>! filter) -> int
+Kuestenlogik.Surgewave.Broker.Security.IAuthorizer.SaveToFile(string? path = null) -> void
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.Enabled.get -> bool
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.Enabled.init -> void
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.JwksRefreshInterval.get -> System.TimeSpan
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.JwksRefreshInterval.init -> void
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.JwksUri.get -> string?
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.JwksUri.init -> void
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.OAuthBearerConfig() -> void
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.OidcAuthority.get -> string?
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.OidcAuthority.init -> void
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.PrincipalClaim.get -> string!
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.PrincipalClaim.init -> void
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.RequireHttpsMetadata.get -> bool
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.RequireHttpsMetadata.init -> void
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.ValidAudiences.get -> string![]!
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.ValidAudiences.init -> void
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.ValidIssuer.get -> string?
+Kuestenlogik.Surgewave.Broker.Security.OAuthBearer.OAuthBearerConfig.ValidIssuer.init -> void
+Kuestenlogik.Surgewave.Broker.ShareGroups.IShareGroupConfigStore
+Kuestenlogik.Surgewave.Broker.ShareGroups.IShareGroupConfigStore.SetShareGroupConfigAsync(string! groupId, string! name, string? value, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<string?>!
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.ClientTelemetryConfig() -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.Enabled.get -> bool
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.Enabled.set -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.MaxBytes.get -> int
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.MaxBytes.set -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.PushIntervalMs.get -> int
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.PushIntervalMs.set -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.RequestedMetrics.get -> System.Collections.Generic.List<string!>!
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.RequestedMetrics.set -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.RetentionMs.get -> long
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.RetentionMs.set -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.TopicName.get -> string!
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.TopicName.set -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.TopicSinkEnabled.get -> bool
+Kuestenlogik.Surgewave.Broker.Telemetry.ClientTelemetryConfig.TopicSinkEnabled.set -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.ITelemetryIngestor
+Kuestenlogik.Surgewave.Broker.Telemetry.ITelemetryIngestor.IngestAsync(Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent! push, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.<Clone>$() -> Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent!
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.ClientId.get -> string!
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.ClientId.init -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.ClientInstanceId.get -> System.Guid
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.ClientInstanceId.init -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.CompressionType.get -> sbyte
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.CompressionType.init -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.Equals(Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent? other) -> bool
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.MetricsPayload.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.MetricsPayload.init -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.ReceivedAt.get -> System.DateTimeOffset
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.ReceivedAt.init -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.SubscriptionId.get -> int
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.SubscriptionId.init -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.TelemetryPushEvent() -> void
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.Terminating.get -> bool
+Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.Terminating.init -> void
+Kuestenlogik.Surgewave.Broker.TokenOwner
+Kuestenlogik.Surgewave.Broker.TokenOwner.PrincipalName.get -> string!
+Kuestenlogik.Surgewave.Broker.TokenOwner.PrincipalName.init -> void
+Kuestenlogik.Surgewave.Broker.TokenOwner.PrincipalType.get -> string!
+Kuestenlogik.Surgewave.Broker.TokenOwner.PrincipalType.init -> void
+Kuestenlogik.Surgewave.Broker.TokenOwner.TokenOwner() -> void
+Kuestenlogik.Surgewave.Broker.TokenRenewer
+Kuestenlogik.Surgewave.Broker.TokenRenewer.PrincipalName.get -> string!
+Kuestenlogik.Surgewave.Broker.TokenRenewer.PrincipalName.init -> void
+Kuestenlogik.Surgewave.Broker.TokenRenewer.PrincipalType.get -> string!
+Kuestenlogik.Surgewave.Broker.TokenRenewer.PrincipalType.init -> void
+Kuestenlogik.Surgewave.Broker.TokenRenewer.TokenRenewer() -> void
+Kuestenlogik.Surgewave.Broker.TtlFilter
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.Deconstruct(out System.ReadOnlyMemory<byte> LogBytes, out bool HitManifest, out long? NextOffset) -> void
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.DisaggregatedReadResult() -> void
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.DisaggregatedReadResult(System.ReadOnlyMemory<byte> LogBytes, bool HitManifest, long? NextOffset) -> void
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.Equals(Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult other) -> bool
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.HitManifest.get -> bool
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.HitManifest.init -> void
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.LogBytes.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.LogBytes.init -> void
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.NextOffset.get -> long?
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.NextOffset.init -> void
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.IDisaggregatedSegmentReader
+Kuestenlogik.Surgewave.Storage.Disaggregated.Read.IDisaggregatedSegmentReader.TryReadAsync(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long startOffset, int maxBytes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult>!
+Kuestenlogik.Surgewave.Storage.Disaggregated.Routing.DelegatingPartitionAppender
+Kuestenlogik.Surgewave.Storage.Disaggregated.Routing.DelegatingPartitionAppender.AppendBatchAsync(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, System.ReadOnlyMemory<byte> recordBatch, int recordCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<long>!
+Kuestenlogik.Surgewave.Storage.Disaggregated.Routing.DelegatingPartitionAppender.DelegatingPartitionAppender(System.Func<Kuestenlogik.Surgewave.Core.Models.TopicPartition, System.ReadOnlyMemory<byte>, int, System.Threading.CancellationToken, System.Threading.Tasks.Task<long>!>! append) -> void
+Kuestenlogik.Surgewave.Storage.Disaggregated.Routing.IPartitionAppender
+Kuestenlogik.Surgewave.Storage.Disaggregated.Routing.IPartitionAppender.AppendBatchAsync(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, System.ReadOnlyMemory<byte> recordBatch, int recordCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<long>!
+override Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Broker.ClientQuotaStats.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Broker.ClientQuotaStats.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Broker.ClientQuotaStats.ToString() -> string!
+override Kuestenlogik.Surgewave.Broker.DeduplicationResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.ToString() -> string!
+override Kuestenlogik.Surgewave.Broker.Security.AclEntry.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Broker.Security.AclEntry.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Broker.Security.AclEntry.ToString() -> string!
+override Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.ToString() -> string!
+override Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.GetHashCode() -> int
+static Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.operator !=(Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader left, Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader right) -> bool
+static Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.operator ==(Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader left, Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader right) -> bool
+static Kuestenlogik.Surgewave.Broker.ClientQuotaStats.operator !=(Kuestenlogik.Surgewave.Broker.ClientQuotaStats? left, Kuestenlogik.Surgewave.Broker.ClientQuotaStats? right) -> bool
+static Kuestenlogik.Surgewave.Broker.ClientQuotaStats.operator ==(Kuestenlogik.Surgewave.Broker.ClientQuotaStats? left, Kuestenlogik.Surgewave.Broker.ClientQuotaStats? right) -> bool
+static Kuestenlogik.Surgewave.Broker.DeduplicationResult.operator !=(Kuestenlogik.Surgewave.Broker.DeduplicationResult left, Kuestenlogik.Surgewave.Broker.DeduplicationResult right) -> bool
+static Kuestenlogik.Surgewave.Broker.DeduplicationResult.operator ==(Kuestenlogik.Surgewave.Broker.DeduplicationResult left, Kuestenlogik.Surgewave.Broker.DeduplicationResult right) -> bool
+static Kuestenlogik.Surgewave.Broker.DelayFilter.FilterDelayedBatches(System.Collections.Generic.List<byte[]!>! batches, Kuestenlogik.Surgewave.Broker.IDelayIndex! delayIndex, Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long currentTimeMs) -> System.Collections.Generic.List<byte[]!>!
+static Kuestenlogik.Surgewave.Broker.QuotaConfig.Default.get -> Kuestenlogik.Surgewave.Broker.QuotaConfig!
+static Kuestenlogik.Surgewave.Broker.QuotaConfig.Disabled.get -> Kuestenlogik.Surgewave.Broker.QuotaConfig!
+static Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.operator !=(Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult? left, Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult? right) -> bool
+static Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult.operator ==(Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult? left, Kuestenlogik.Surgewave.Broker.Quotas.ThrottleResult? right) -> bool
+static Kuestenlogik.Surgewave.Broker.Security.AclEntry.operator !=(Kuestenlogik.Surgewave.Broker.Security.AclEntry? left, Kuestenlogik.Surgewave.Broker.Security.AclEntry? right) -> bool
+static Kuestenlogik.Surgewave.Broker.Security.AclEntry.operator ==(Kuestenlogik.Surgewave.Broker.Security.AclEntry? left, Kuestenlogik.Surgewave.Broker.Security.AclEntry? right) -> bool
+static Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.Allowed(string! reason) -> Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult
+static Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.Denied(string! reason) -> Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult
+static Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.operator !=(Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult left, Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult right) -> bool
+static Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult.operator ==(Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult left, Kuestenlogik.Surgewave.Broker.Security.AuthorizationResult right) -> bool
+static Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.operator !=(Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent? left, Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent? right) -> bool
+static Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent.operator ==(Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent? left, Kuestenlogik.Surgewave.Broker.Telemetry.TelemetryPushEvent? right) -> bool
+static Kuestenlogik.Surgewave.Broker.TtlFilter.FilterExpiredBatches(System.Collections.Generic.List<byte[]!>! batches, Kuestenlogik.Surgewave.Broker.ITtlIndex! ttlIndex, Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long currentTimeMs) -> System.Collections.Generic.List<byte[]!>!
+static Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.MissedManifest() -> Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult
+static Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.operator !=(Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult left, Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult right) -> bool
+static Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.operator ==(Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult left, Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult right) -> bool
+~override Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Broker.Abstractions.Routing.PartitionLeader.ToString() -> string
+~override Kuestenlogik.Surgewave.Broker.DeduplicationResult.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Broker.DeduplicationResult.ToString() -> string
+~override Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Storage.Disaggregated.Read.DisaggregatedReadResult.ToString() -> string

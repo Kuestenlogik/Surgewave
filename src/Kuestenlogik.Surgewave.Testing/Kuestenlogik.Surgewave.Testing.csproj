@@ -5,6 +5,8 @@
     <IsTestProject>false</IsTestProject>
     <Description>Test utilities and fixtures for Surgewave applications. Includes embedded broker helpers, test fixtures, and wait utilities.</Description>
     <PackageTags>surgewave;kafka;testing;xunit;fixtures;embedded-broker</PackageTags>
+    <!-- Carries the embedded broker, which offers the Kafka protocol as well (#130) -->
+    <CarriesKafkaProtocol>true</CarriesKafkaProtocol>
   </PropertyGroup>
 
   <ItemGroup>

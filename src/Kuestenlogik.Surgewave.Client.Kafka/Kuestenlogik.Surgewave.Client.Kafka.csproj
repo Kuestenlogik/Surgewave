@@ -3,6 +3,8 @@
   <PropertyGroup>
     <Description>Kafka wire-protocol client for Surgewave. Optional companion to Kuestenlogik.Surgewave.Client that speaks the Kafka protocol for compatibility with Kafka clusters. Reference this only when you need a Kafka-speaking client; the core client is native-first and stays Protocol.Kafka-free (#59).</Description>
     <PackageTags>surgewave;kafka;messaging;producer;consumer;client;wire-protocol</PackageTags>
+    <!-- The Kafka side of the client (#130) -->
+    <CarriesKafkaProtocol>true</CarriesKafkaProtocol>
   </PropertyGroup>
 
   <ItemGroup>

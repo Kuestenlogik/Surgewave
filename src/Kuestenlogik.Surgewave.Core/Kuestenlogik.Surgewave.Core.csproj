@@ -3,6 +3,8 @@
   <PropertyGroup>
     <Description>The types every Surgewave package shares: record batches, topics and partitions, the partition log, configuration and compression.</Description>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- RS0041: members without nullability; all of them are written by the JSON source generator (CoreJsonContext). -->
+    <NoWarn>$(NoWarn);RS0041</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
