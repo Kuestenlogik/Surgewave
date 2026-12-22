@@ -2,12 +2,13 @@ using Kuestenlogik.Surgewave.Schema.Registry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Hosting;
 
 /// <summary>
-/// Extension methods for adding Surgewave Schema Registry to an application.
+/// Extension methods for adding Surgewave Schema Registry to an application. They register what
+/// <see cref="SchemaRegistryRestApi.AddSurgewaveSchemaRegistry"/> registers; <c>app.MapSurgewaveSchemaRegistry()</c> then serves
+/// its API. The handlers of the schema formats come from their own packages (<c>AddAvroSchemaHandler()</c> and so on).
 /// </summary>
 public static class SchemaRegistryExtensions
 {
@@ -30,11 +31,8 @@ public static class SchemaRegistryExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(configurationSectionName);
 
-        var section = builder.Configuration.GetSection(configurationSectionName);
-        builder.Services.Configure<SchemaRegistryOptions>(section);
-        builder.Services.AddSchemaRegistryCore();
-
-        return builder;
+        return builder.AddSurgewaveSchemaRegistry(
+            options => builder.Configuration.GetSection(configurationSectionName).Bind(options));
     }
 
     /// <summary>
@@ -47,27 +45,14 @@ public static class SchemaRegistryExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
 
-        builder.Services.Configure(configure);
-        builder.Services.AddSchemaRegistryCore();
+        if (builder.Services.Any(service => service.ServiceType == typeof(ISchemaStore)))
+            return builder;
+
+        var options = new SchemaRegistryOptions();
+        configure(options);
+        builder.Services.AddSurgewaveSchemaRegistry(options.ToConfig());
 
         return builder;
-    }
-
-    private static IServiceCollection AddSchemaRegistryCore(this IServiceCollection services)
-    {
-        if (services.Any(s => s.ServiceType == typeof(SchemaStore)))
-        {
-            return services;
-        }
-
-        services.AddSingleton(sp =>
-        {
-            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SchemaRegistryOptions>>();
-            var logger = sp.GetRequiredService<ILogger<SchemaStore>>();
-            return new SchemaStore(logger, options.Value.DataDirectory);
-        });
-
-        return services;
     }
 }
 
@@ -90,7 +75,23 @@ public sealed class SchemaRegistryOptions
     public string Storage { get; set; } = "Memory";
 
     /// <summary>
-    /// Data directory for file-based storage.
+    /// Data directory for file-based storage. Default: "./data/schemas".
     /// </summary>
     public string? DataDirectory { get; set; }
+
+    internal SchemaRegistryConfig ToConfig()
+    {
+        if (!Enum.TryParse<CompatibilityMode>(CompatibilityMode, ignoreCase: true, out var compatibility))
+            throw new InvalidOperationException($"Unknown compatibility mode '{CompatibilityMode}' for the schema registry.");
+
+        var config = new SchemaRegistryConfig { DefaultCompatibility = compatibility };
+        return Storage.ToUpperInvariant() switch
+        {
+            // A directory alone has always meant files.
+            "MEMORY" when string.IsNullOrEmpty(DataDirectory) => new SchemaRegistryConfig { DataPath = "", DefaultCompatibility = compatibility },
+            "MEMORY" or "FILE" when !string.IsNullOrEmpty(DataDirectory) => new SchemaRegistryConfig { DataPath = DataDirectory, DefaultCompatibility = compatibility },
+            "FILE" => config,
+            _ => throw new InvalidOperationException($"Unknown storage '{Storage}' for the schema registry: it is Memory or File."),
+        };
+    }
 }
