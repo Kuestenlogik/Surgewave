@@ -106,9 +106,57 @@ public static class SurgewaveHostingExtensions
     }
 
     /// <summary>
+    /// Adds a broker configured as the broker application is (#206): every setting of its section <c>Surgewave</c>, by
+    /// the same names, from a section this host names — SASL users, the certificate of TLS, further listeners, the
+    /// cluster and its controller quorum.
+    /// </summary>
+    /// <remarks>
+    /// Nothing listens on a default port: a port the section does not name is a free one, on the loopback address. The
+    /// broker's data is in <c>DataDirectory</c>, and kept; without one it is temporary. See
+    /// <see cref="AddSurgewaveBroker(IHealthChecksBuilder, string)"/> for the readiness of the broker.
+    /// </remarks>
+    /// <param name="builder">The host application builder.</param>
+    /// <param name="configurationSectionName">The configuration section with the broker's settings.</param>
+    /// <param name="configure">What the host sets itself, over the section: a storage engine, for one.</param>
+    public static IHostApplicationBuilder AddSurgewaveBroker(
+        this IHostApplicationBuilder builder,
+        string configurationSectionName,
+        Action<SurgewaveRuntimeBuilder>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(configurationSectionName);
+
+        builder.Services.AddSurgewaveCore(services =>
+        {
+            var runtime = SurgewaveRuntime.CreateBuilder()
+                .WithConfiguration(services.GetRequiredService<IConfiguration>().GetSection(configurationSectionName));
+            configure?.Invoke(runtime);
+            return runtime.WithLogging(services.GetRequiredService<ILoggerFactory>()).Build();
+        });
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Adds the readiness of the broker of this host to its health checks: healthy while it answers clients. A broker of
+    /// a cluster is not before it has caught up with the metadata log, for which a majority of the voters has to run,
+    /// and not while it is fenced or cut off from the controller.
+    /// </summary>
+    /// <param name="builder">The host's health checks.</param>
+    /// <param name="name">The name of the check.</param>
+    public static IHealthChecksBuilder AddSurgewaveBroker(this IHealthChecksBuilder builder, string name = "surgewave")
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.AddCheck<SurgewaveBrokerHealthCheck>(name, tags: ["ready"]);
+    }
+
+    /// <summary>
     /// Adds Surgewave core services to the service collection.
     /// </summary>
-    private static IServiceCollection AddSurgewaveCore(this IServiceCollection services)
+    /// <param name="services">The host's services.</param>
+    /// <param name="options">The broker to run; the one <see cref="SurgewaveOptions"/> describes when null.</param>
+    private static IServiceCollection AddSurgewaveCore(
+        this IServiceCollection services, Func<IServiceProvider, SurgewaveRuntimeOptions>? options = null)
     {
         // Only add once
         if (services.Any(s => s.ServiceType == typeof(SurgewaveBrokerHostedService)))
@@ -117,7 +165,10 @@ public static class SurgewaveHostingExtensions
         }
 
         // Register the hosted service that manages broker lifecycle
-        services.AddSingleton<SurgewaveBrokerHostedService>();
+        services.AddSingleton(sp => new SurgewaveBrokerHostedService(
+            options is null ? () => SurgewaveBrokerHostedService.MapToRuntimeOptions(
+                sp.GetRequiredService<IOptions<SurgewaveOptions>>().Value, sp.GetRequiredService<ILoggerFactory>()) : () => options(sp),
+            sp.GetRequiredService<ILogger<SurgewaveBrokerHostedService>>()));
         services.AddHostedService(sp => sp.GetRequiredService<SurgewaveBrokerHostedService>());
 
         // Register SurgewaveRuntime as a singleton (created by hosted service)
@@ -136,18 +187,15 @@ public static class SurgewaveHostingExtensions
 /// </summary>
 internal sealed class SurgewaveBrokerHostedService : IHostedService, IAsyncDisposable
 {
-    private readonly IOptions<SurgewaveOptions> _options;
-    private readonly ILoggerFactory _loggerFactory;
+    private readonly Func<SurgewaveRuntimeOptions> _options;
     private readonly ILogger<SurgewaveBrokerHostedService> _logger;
     private SurgewaveRuntime? _surgewave;
 
     public SurgewaveBrokerHostedService(
-        IOptions<SurgewaveOptions> options,
-        ILoggerFactory loggerFactory,
+        Func<SurgewaveRuntimeOptions> options,
         ILogger<SurgewaveBrokerHostedService> logger)
     {
         _options = options;
-        _loggerFactory = loggerFactory;
         _logger = logger;
     }
 
@@ -158,15 +206,13 @@ internal sealed class SurgewaveBrokerHostedService : IHostedService, IAsyncDispo
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var options = _options.Value;
+        var options = _options();
 
         _logger.LogInformation(
             "Starting Surgewave broker on {Host}:{Port} with {Storage} storage",
-            options.Host, options.Port, options.Storage);
+            options.Host, options.Port, options.StorageEngine);
 
-        var runtimeOptions = MapToRuntimeOptions(options);
-
-        _surgewave = await runtimeOptions.StartAsync(cancellationToken);
+        _surgewave = await options.StartAsync(cancellationToken);
 
         _logger.LogInformation(
             "Surgewave broker started successfully at {BootstrapServers}",
@@ -193,7 +239,7 @@ internal sealed class SurgewaveBrokerHostedService : IHostedService, IAsyncDispo
         }
     }
 
-    private SurgewaveRuntimeOptions MapToRuntimeOptions(SurgewaveOptions options)
+    internal static SurgewaveRuntimeOptions MapToRuntimeOptions(SurgewaveOptions options, ILoggerFactory loggerFactory)
     {
         var builder = SurgewaveRuntime.CreateBuilder();
         if (!options.UsesTemporaryDirectory)
@@ -219,7 +265,7 @@ internal sealed class SurgewaveBrokerHostedService : IHostedService, IAsyncDispo
             .WithClusterId(options.Cluster?.ClusterId)
             .WithRack(options.Cluster?.Rack)
             .WithCleanup(options.UsesTemporaryDirectory) // Only a temporary directory; a data directory is the operator's
-            .WithLogging(_loggerFactory)
+            .WithLogging(loggerFactory)
             .Build();
     }
 }

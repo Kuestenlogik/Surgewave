@@ -38,6 +38,16 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public int Port { get; set; } = KafkaConstants.Ports.Kafka;
 
     /// <summary>
+    /// Has clients told 127.0.0.1 where that alone is what the listener binds, so that they (librdkafka) do not resolve
+    /// <c>localhost</c> to ::1.
+    /// </summary>
+    internal void AdvertiseLoopbackByAddress()
+    {
+        if (string.IsNullOrEmpty(BindAddress) && !EnableDualMode && Host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            Host = "127.0.0.1";
+    }
+
+    /// <summary>
     /// The address the client listener binds, where that is not <see cref="Host"/>: an IP address, <c>0.0.0.0</c> or
     /// <c>::</c> for every interface. Kafka's <c>listeners</c> next to <c>advertised.listeners</c>.
     /// </summary>
@@ -186,7 +196,8 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     [Range(1024, long.MaxValue)]
     public long LogSegmentBytes { get; set; } = KafkaConstants.Defaults.MaxSegmentSize;
 
-    [Range(1, int.MaxValue)]
+    /// <summary>How long records are kept, in a topic without a retention of its own; -1 keeps them for good.</summary>
+    [Range(-1, int.MaxValue)]
     public int LogRetentionHours { get; set; } = KafkaConstants.Retention.DefaultHours;
 
     public long LogRetentionBytes { get; set; } = KafkaConstants.Retention.Unlimited;

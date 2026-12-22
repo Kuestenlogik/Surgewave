@@ -143,30 +143,74 @@ public class KafkaTests
 }
 ```
 
-## ASP.NET Core Integration
+## Configuration Section
+
+An embedded broker is the broker of the broker application: the same parts, made in the same place. `WithConfiguration`
+takes its settings from a section of the host's configuration, by the names the
+[configuration reference](../reference/config-reference.md) lists for the section `Surgewave`:
+
+```csharp
+await using var broker = await SurgewaveRuntime.CreateBuilder()
+    .WithConfiguration(configuration.GetSection("Messaging"))
+    .Build()
+    .StartAsync();
+```
+
+```json
+{
+  "Messaging": {
+    "Port": 9092,
+    "DataDirectory": "/var/lib/shop/messaging",
+    "Security": {
+      "SaslEnabled": true,
+      "Users": [ "orders:<password>" ],
+      "AclEnabled": true,
+      "AllowIfNoAclFound": false,
+      "SuperUsers": [ "User:orders" ]
+    }
+  }
+}
+```
+
+A setting the section does not name keeps the default of the embedded broker, which is the loopback address, a free port
+and a temporary data directory. A call after `WithConfiguration` wins over the section. `ClusterNodes` or
+`ControllerQuorumVoters` in the section turn the cluster on.
+
+`Grpc`, the REST endpoints, the Schema Registry, Connect and the plugins of the `plugins` directory belong to the broker
+application. Their settings have no effect here.
+
+## Generic Host and ASP.NET Core
+
+`Kuestenlogik.Surgewave.Hosting` starts the broker with the host and stops it with the host:
+
+```bash
+dotnet add package Kuestenlogik.Surgewave.Hosting
+```
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton(SurgewaveRuntime.CreateBuilder()
-    .WithPort(9092)
-    .WithMemoryStorage()
-    .Build());
-builder.Services.AddHostedService<SurgewaveHostedService>();
+builder.AddSurgewaveBroker("Messaging");                     // the section shown above
+builder.Services.AddHealthChecks().AddSurgewaveBroker();     // tagged "ready"
 
-public sealed class SurgewaveHostedService(SurgewaveRuntimeOptions options) : IHostedService
-{
-    private SurgewaveRuntime? _broker;
-
-    public async Task StartAsync(CancellationToken ct) => _broker = await options.StartAsync(ct);
-
-    public async Task StopAsync(CancellationToken ct)
-    {
-        if (_broker is not null)
-            await _broker.DisposeAsync();
-    }
-}
+var app = builder.Build();
+app.MapHealthChecks("/health/ready", new() { Predicate = check => check.Tags.Contains("ready") });
+app.Run();
 ```
+
+What a section cannot say goes into the second argument:
+`builder.AddSurgewaveBroker("Messaging", broker => broker.WithMemoryStorage())`.
+
+- **Readiness.** The check is healthy while the broker answers clients. A broker of a cluster is unhealthy until it has
+  caught up with the metadata log, for which a majority of the voters has to run, and while it is fenced or cut off from
+  the controller. The host's start does not wait for the other brokers.
+- **The running broker.** `SurgewaveRuntime` is in the services once the host has started: `BootstrapServers`, `Port`,
+  `LogManager`, `ClusterState`.
+- **Logging.** The broker logs to the host's `ILoggerFactory`.
+- **Metrics.** The broker measures with the meter `Kuestenlogik.Surgewave.Broker`; add it to the host's OpenTelemetry
+  with `metrics.AddMeter(BrokerMetrics.MeterName)`.
+
+`builder.AddSurgewave()` remains for a broker of a few settings, from the section `Surgewave`.
 
 ## IPv4-Only Mode
 

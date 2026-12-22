@@ -160,9 +160,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
             .. _config.Listeners.Select(l =>
                 (Bind(string.IsNullOrEmpty(l.BindAddress) ? address : IPAddress.Parse(l.BindAddress), l.Port), (string?)l.Name)),
         ];
-        // IPv4 only: the address is told, so that clients (librdkafka) do not resolve "localhost" to ::1.
-        if (string.IsNullOrEmpty(_config.BindAddress) && address.Equals(IPAddress.Loopback))
-            _config.Host = "127.0.0.1";
+        _config.AdvertiseLoopbackByAddress();
 
         // Initialize TLS handler if enabled
         if (_config.Security.TlsEnabled)
