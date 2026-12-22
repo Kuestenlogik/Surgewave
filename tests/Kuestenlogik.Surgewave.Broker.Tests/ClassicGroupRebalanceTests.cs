@@ -294,6 +294,54 @@ public sealed class ClassicGroupRebalanceTests
         Assert.Equal([2], stable.Members.Single(m => m.MemberId == second.MemberId).MemberAssignment);
     }
 
+    [Fact]
+    public async Task AMemberThatIsGoneAfterItsJoinWasHeldPastItsSessionLeavesItsPartitions()
+    {
+        var first = await JoinAsync(string.Empty);
+        await SyncAsync(first.MemberId, first.GenerationId, (first.MemberId, [1, 2]));
+        var secondJoin = JoinAsync(string.Empty);
+
+        // The first member takes longer to rejoin than the second one's session lasts.
+        for (var elapsed = 0; elapsed <= SessionTimeoutMs; elapsed += SessionTimeoutMs / 2)
+        {
+            Assert.Equal(ConsumerGroupErrorStatus.RebalanceInProgress, Heartbeat(first.MemberId, first.GenerationId));
+            _time.Advance(TimeSpan.FromMilliseconds(SessionTimeoutMs / 2));
+        }
+        first = await JoinAsync(first.MemberId);
+        var second = await secondJoin;
+        await SyncAsync(first.MemberId, first.GenerationId, (first.MemberId, [1]), (second.MemberId, [2]));
+
+        // The second one is never heard from again.
+        _time.Advance(TimeSpan.FromMilliseconds(SessionTimeoutMs / 2));
+        Assert.Equal(ConsumerGroupErrorStatus.None, Heartbeat(first.MemberId, first.GenerationId));
+        _time.Advance(TimeSpan.FromMilliseconds(SessionTimeoutMs / 2));
+
+        Assert.Equal(ConsumerGroupErrorStatus.RebalanceInProgress, Heartbeat(first.MemberId, first.GenerationId));
+        Assert.Single((await JoinAsync(first.MemberId)).Members);
+    }
+
+    [Fact]
+    public async Task AMemberWhoseHeldJoinIsGivenUpAfterItsSessionIsDropped()
+    {
+        var (leader, follower) = await TwoMembersAsync();
+        await SyncAsync(leader.MemberId, leader.GenerationId, (leader.MemberId, [1]), (follower.MemberId, [2]));
+        using var gone = new CancellationTokenSource();
+        var rejoin = _coordinator.JoinGroupAsync(Command(follower.MemberId), gone.Token);
+        for (var elapsed = 0; elapsed <= SessionTimeoutMs; elapsed += SessionTimeoutMs / 2)
+        {
+            Heartbeat(leader.MemberId, leader.GenerationId);
+            _time.Advance(TimeSpan.FromMilliseconds(SessionTimeoutMs / 2));
+        }
+        await gone.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rejoin);
+
+        var again = JoinAsync(leader.MemberId);
+        Assert.False(again.IsCompleted); // the follower has one session more to come back
+        _time.Advance(TimeSpan.FromMilliseconds(SessionTimeoutMs));
+
+        Assert.Single((await again.WaitAsync(TimeSpan.FromSeconds(30), _ct)).Members);
+    }
+
     private async Task<(JoinGroupResult Leader, JoinGroupResult Follower)> TwoMembersAsync()
     {
         var first = await JoinAsync(string.Empty);

@@ -153,29 +153,15 @@ public class EndToEndTests
         using var consumer1 = new ConsumerBuilder<string, string>(config1).Build();
         consumer1.Subscribe(topic);
 
-        var assigned1 = await TestWaitHelpers.WaitForConsumerAssignmentAsync(consumer1, minPartitionCount: 1, ct: cts.Token, output: _output);
-        Assert.True(assigned1, "Consumer 1 should receive a partition assignment");
-        _output.WriteLine($"Consumer 1 assigned {consumer1.Assignment.Count} partition(s)");
+        Assert.True(Drive(() => consumer1.Assignment.Count == 3, cts.Token, consumer1), $"consumer 1 has {Held(consumer1)}, not all partitions");
 
-        // Start second consumer in the same group
-        var consumer2Partitions = new List<TopicPartition>();
-        var config2 = BuildConsumerConfig(groupId, "consumer-2");
-        using var consumer2 = new ConsumerBuilder<string, string>(config2)
-            .SetPartitionsAssignedHandler((_, partitions) =>
-            {
-                consumer2Partitions.AddRange(partitions);
-                _output.WriteLine($"Consumer 2 assigned: {string.Join(", ", partitions)}");
-            })
-            .Build();
+        // A second consumer in the same group takes a share of them.
+        using var consumer2 = new ConsumerBuilder<string, string>(BuildConsumerConfig(groupId, "consumer-2")).Build();
         consumer2.Subscribe(topic);
 
-        var assigned2 = await TestWaitHelpers.WaitForConsumerAssignmentAsync(consumer2, minPartitionCount: 1, ct: cts.Token, output: _output);
-        _output.WriteLine($"Consumer 2 assignment received: {assigned2}, partitions: {consumer2.Assignment.Count}");
-
-        // At minimum, consumer 2 must have been considered for assignment
-        // (A rebalance happened if we got here without timeout)
-        Assert.True(assigned2 || consumer2Partitions.Count >= 0,
-            "Consumer 2 should participate in rebalance");
+        Assert.True(
+            Drive(() => ShareBetween(consumer1, consumer2, partitions: 3), cts.Token, consumer1, consumer2),
+            $"consumer 1 has {Held(consumer1)}, consumer 2 {Held(consumer2)}");
 
         consumer1.CloseWithinBound();
         consumer2.CloseWithinBound();
@@ -208,30 +194,36 @@ public class EndToEndTests
         using var consumer2 = new ConsumerBuilder<string, string>(config2).Build();
         consumer2.Subscribe(topic);
 
-        await TestWaitHelpers.WaitForConsumerAssignmentAsync(consumer1, minPartitionCount: 1, ct: cts.Token, output: _output);
-        await TestWaitHelpers.WaitForConsumerAssignmentAsync(consumer2, minPartitionCount: 1, ct: cts.Token, output: _output);
+        // Each holds one: until then the group is still rebalancing, and a consumer that shows two is about to give one up.
+        Assert.True(
+            Drive(() => ShareBetween(consumer1, consumer2, partitions: 2), cts.Token, consumer1, consumer2),
+            $"consumer 1 has {Held(consumer1)}, consumer 2 {Held(consumer2)}");
 
-        var partitionsBeforeLeave = consumer2.Assignment.Count;
-        _output.WriteLine($"Consumer 2 had {partitionsBeforeLeave} partition(s) before consumer 1 leaves");
-
-        // Close consumer 1 to trigger rebalance
         consumer1.CloseWithinBound();
         _output.WriteLine("Consumer 1 closed — rebalance expected");
 
-        // Consumer 2 should now absorb all partitions
-        var reassigned = await TestWaitHelpers.WaitForConsumerAssignmentAsync(
-            consumer2,
-            minPartitionCount: 2,
-            ct: cts.Token,
-            output: _output);
-
-        _output.WriteLine($"Consumer 2 has {consumer2.Assignment.Count} partition(s) after rebalance (reassigned: {reassigned})");
-        // After rebalance consumer 2 should own at least as many partitions as before
-        Assert.True(consumer2.Assignment.Count >= partitionsBeforeLeave,
-            "Remaining consumer should own at least as many partitions after peer leaves");
+        Assert.True(Drive(() => consumer2.Assignment.Count == 2, cts.Token, consumer2), $"consumer 2 has {Held(consumer2)} after its peer left");
 
         consumer2.CloseWithinBound();
     }
+
+    // Polls the consumers in turn, as a consumer takes part in its group's rebalances from inside its own poll.
+    private static bool Drive(Func<bool> reached, CancellationToken ct, params IConsumer<string, string>[] consumers) =>
+        ClientDrive.Until(() =>
+        {
+            foreach (var consumer in consumers)
+                consumer.Consume(TimeSpan.FromMilliseconds(50));
+            return reached();
+        }, TimeSpan.FromSeconds(60), ct);
+
+    // Both have some, and together every partition once.
+    private static bool ShareBetween(IConsumer<string, string> first, IConsumer<string, string> second, int partitions)
+    {
+        var (a, b) = (first.Assignment, second.Assignment);
+        return a.Count > 0 && b.Count > 0 && a.Count + b.Count == partitions && !a.Intersect(b).Any();
+    }
+
+    private static string Held(IConsumer<string, string> consumer) => $"[{string.Join(", ", consumer.Assignment.Select(tp => tp.Partition.Value))}]";
 
     // =========================================================================
     // 3. Topic Lifecycle
