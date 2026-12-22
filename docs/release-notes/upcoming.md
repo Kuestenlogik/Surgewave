@@ -1303,6 +1303,13 @@ new one, and be applied on that follower. It now confirms and commits what the r
 The creation time of a topic is the time its creation was asked for, on every broker, and no longer the time the broker
 last read the log.
 
+### Every package says what it is (#65)
+
+Thirty-four packages were published with NuGet's placeholder "Package Description". They describe themselves now, and a
+project that is packed without a description fails the build with `SURGEWAVE0065`. The packages of the schema registry
+have carried their final names, `Kuestenlogik.Surgewave.Schema.Registry.Client`, `.Serdes.<Format>` and
+`.Handlers.<Format>`, since they were renamed; the documentation no longer names the old ones.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

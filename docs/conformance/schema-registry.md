@@ -19,7 +19,7 @@ payload              — bytes
 
 | Aspect | Surgewave status | Source |
 |--------|-------------|--------|
-| Magic byte 0x00 | ✓ Wired | `src/Kuestenlogik.Surgewave.Client.SchemaRegistry/SchemaRegistrySerializerConfig.cs` (`WriteHeader` / `ReadSchemaId`) |
+| Magic byte 0x00 | ✓ Wired | `src/Kuestenlogik.Surgewave.Schema.Registry.Client/SchemaRegistrySerializerConfig.cs` (`WriteHeader` / `ReadSchemaId`) |
 | SchemaId big-endian int32 | ✓ Wired | same |
 | Avro / JSON payload follows immediately | ✓ Wired | `SchemaRegistryAvroSerializer`, `SchemaRegistryJsonSerializer` |
 | Protobuf MessageIndex (single-message) | ✓ Wired (writes `0x00`, reads via `SkipVarint`) | `SchemaRegistryProtobufSerializer` / `Deserializer` |

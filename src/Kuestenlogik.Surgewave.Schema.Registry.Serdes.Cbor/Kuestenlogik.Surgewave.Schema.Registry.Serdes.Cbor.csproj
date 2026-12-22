@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <Description>CBOR serializer and deserializer for Surgewave that register and look up their schemas in the schema registry.</Description>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Schema.Registry.Client\Kuestenlogik.Surgewave.Schema.Registry.Client.csproj" />
   </ItemGroup>
