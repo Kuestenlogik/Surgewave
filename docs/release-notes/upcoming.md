@@ -1062,6 +1062,14 @@ A broker reported ready once, when it had caught up with its metadata log after 
   broker gets the last replica, outside the ISR.
 - The controller ignores a failed directory the broker is not registered with, and says so in its log.
 
+### The controller passes over a broker that makes no replication progress (#238)
+
+A broker that answers its heartbeats and neither serves nor follows anyone was elected and given replicas as any other,
+unless it noticed itself that its log directory had failed. The controller infers it from the ISRs in the metadata log:
+who is in sync with nobody for `BrokerSessionTimeoutMs`, where the brokers it shares its partitions with are in sync
+with others, gets no new leaderships and replicas while there is another broker for them. It keeps what it has. A
+restarted broker that takes longer than that to catch up is passed over until its first replica is in sync.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

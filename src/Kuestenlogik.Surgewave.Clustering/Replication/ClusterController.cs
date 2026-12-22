@@ -388,8 +388,8 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// </summary>
     private int? FirstLeader(List<int> replicas)
     {
-        var first = replicas.FindIndex(IsEligibleLeader);
-        return first > 0 ? replicas[first] : null;
+        var first = FirstToLead(replicas);
+        return first >= 0 && first != replicas[0] ? first : null;
     }
 
     // Whether a new replica belongs on the broker: it is active, and it has a log directory to keep it in (#244).
@@ -399,8 +399,13 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// The registered brokers that are active and have their log directory, in the order of their ids: where the
     /// replicas of a new topic or a new partition are placed first (#326, #244).
     /// </summary>
+    /// <remarks>Without those that make no replication progress (#238), unless there are no others.</remarks>
     private List<int> PlaceableBrokers()
-        => [.. _clusterState.Brokers.Keys.Where(CanHostNewReplicas).OrderBy(id => id)];
+    {
+        List<int> hosts = [.. _clusterState.Brokers.Keys.Where(CanHostNewReplicas).OrderBy(id => id)];
+        List<int> progressing = [.. hosts.Where(id => !IsStalled(id))];
+        return progressing.Count > 0 ? progressing : hosts;
+    }
 
     /// <summary>
     /// The replicas of a new partition (#326): on unfenced brokers, and on fenced ones only where the unfenced do
@@ -419,9 +424,14 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         if (replicas.Count >= replicationFactor)
             return replicas;
 
-        var others = _clusterState.Brokers.Keys.Where(id => !CanHostNewReplicas(id)).OrderBy(id => id).ToList();
-        for (var i = 0; i < others.Count && replicas.Count < replicationFactor; i++)
-            replicas.Add(others[(partition + i) % others.Count]);
+        // Those that make no progress before those that may not host one.
+        foreach (var others in _clusterState.Brokers.Keys.Except(placeable).OrderBy(id => id).ToLookup(CanHostNewReplicas).OrderByDescending(g => g.Key))
+        {
+            var ids = others.ToList();
+            for (var i = 0; i < ids.Count && replicas.Count < replicationFactor; i++)
+                replicas.Add(ids[(partition + i) % ids.Count]);
+        }
+
         return replicas;
     }
 
@@ -669,6 +679,8 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                     // Start controller loop
                     _controllerTask = Task.Run(() => ControllerLoopAsync(ct), ct);
 
+                    _background.Start(() => WatchReplicationProgressAsync(ct));
+
                     // The group coordinator topic, once the cluster can carry it (#204).
                     _background.Start(() => EnsureInternalTopicsAsync(ct));
                     return;
@@ -807,10 +819,9 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                 {
                     // A successor that is alive (#255): the ISR may still hold a broker that is gone, and a
                     // partition handed to it was led by nobody the moment this broker left.
-                    var eligibleLeaders = state.Isr.Where(b => b != _config.BrokerId && IsEligibleLeader(b)).ToList();
-                    if (eligibleLeaders.Count > 0)
+                    var newLeader = FirstToLead(state.Isr.Where(b => b != _config.BrokerId));
+                    if (newLeader >= 0)
                     {
-                        var newLeader = eligibleLeaders.First();
                         var elected = await ElectLeaderAtAsync(tp, newLeader, unclean: false, ct);
                         if (elected is null)
                         {
@@ -1197,7 +1208,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     {
         // With its leader, whoever that is: the first replica, where none of them may lead.
         var leader = FirstLeader(replicas) ?? (replicas.Count > 0 ? replicas[0] : -1);
-        return [.. replicas.Where(replica => replica == leader || IsEligibleLeader(replica))];
+        return [.. replicas.Where(replica => replica == leader || (IsEligibleLeader(replica) && !IsStalled(replica)))];
     }
 
     /// <summary>
@@ -1587,7 +1598,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         {
             newLeader = preferredLeader.Value;
         }
-        else if (partitionState.Isr.FirstOrDefault(IsEligibleLeader, -1) is var liveIsrMember
+        else if (FirstToLead(partitionState.Isr) is var liveIsrMember
                  && liveIsrMember >= 0)
         {
             // The first ISR member that is alive and whose log directory is online. A broker just declared dead can
@@ -1595,7 +1606,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             // (#124); a broker with a failed log directory likewise (#162).
             newLeader = liveIsrMember;
         }
-        else if (unclean && partitionState.Replicas.FirstOrDefault(IsEligibleLeader, -1) is var aliveReplica
+        else if (unclean && FirstToLead(partitionState.Replicas) is var aliveReplica
                  && aliveReplica >= 0)
         {
             // Unclean election from any alive replica — never one whose log directory is offline (#162), which would
@@ -1814,7 +1825,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
 
             if (state.LeaderBrokerId == brokerId)
             {
-                var successor = remainingIsr.FirstOrDefault(IsEligibleLeader, -1);
+                var successor = FirstToLead(remainingIsr);
                 if (!await ElectLeaderAsync(tp, successor < 0 ? null : successor, AllowsUncleanElection(tp.Topic), ct)
                         .ConfigureAwait(false))
                 {
@@ -2047,7 +2058,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                 // The successor named from the ISR just computed, not read back: the committed ISR change
                 // may not be applied here yet, and the read would still offer the dead broker.
                 var elected = await ElectLeaderAsync(
-                    tp, remainingIsr.Count > 0 ? remainingIsr[0] : null, AllowsUncleanElection(tp.Topic), ct)
+                    tp, FirstToLead(remainingIsr) is var next && next >= 0 ? next : null, AllowsUncleanElection(tp.Topic), ct)
                     .ConfigureAwait(false);
 
                 // Nobody may lead it: it has no leader, said in the log so that every broker stops sending its
@@ -2153,7 +2164,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         foreach (var (tp, state) in _clusterState.PartitionStates)
         {
             // Skip if the preferred leader is not alive, or its log directory is offline (#162)
-            if (!IsEligibleLeader(state.PreferredLeader))
+            if (!IsEligibleLeader(state.PreferredLeader) || IsStalled(state.PreferredLeader))
                 continue;
 
             if (state.LeaderBrokerId != state.PreferredLeader &&
