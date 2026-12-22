@@ -34,7 +34,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
 - [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
 - [#274](https://github.com/Kuestenlogik/Surgewave/issues/274) **bug(deploy): Control UI liveness, scaling a live release, and what was rendered but not run** 
-- [#282](https://github.com/Kuestenlogik/Surgewave/issues/282) **bug(connect): the embedded Connect worker is usable on one broker of a cluster only** 
 
 ### v0.9 — Protocol plugins & transport
 
