@@ -611,6 +611,33 @@ public sealed class ClusterState
     }
 
     /// <summary>
+    /// Gives the partition the leader the metadata log names, in a new leader epoch, and with it the in-sync replicas
+    /// the entry names, where it names any (#298).
+    /// </summary>
+    /// <returns>False, with nothing changed, where that broker is no replica of the partition.</returns>
+    public bool SetLeader(TopicPartition tp, int leader, IReadOnlyList<int>? isr = null)
+    {
+        lock (_stateLock)
+        {
+            var state = GetOrCreatePartitionState(tp);
+            if (state.Replicas.Count > 0 && !state.Replicas.Contains(leader))
+                return false;
+
+            state.LeaderBrokerId = leader;
+            state.LeaderEpoch++;
+            if (isr is not null)
+            {
+                state.Isr.Clear();
+                state.Isr.AddRange(isr);
+            }
+            if (!state.Isr.Contains(leader))
+                state.Isr.Add(leader);
+        }
+        _partitionsChanged.Notify();
+        return true;
+    }
+
+    /// <summary>
     /// Leaves the partition without a leader, in a new leader epoch, and its ISR as it is (#253): what the metadata
     /// log says when the last in-sync replica has failed and no other replica may take its place.
     /// </summary>

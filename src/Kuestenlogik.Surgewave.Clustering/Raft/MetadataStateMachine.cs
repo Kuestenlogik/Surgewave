@@ -366,9 +366,17 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         // No leader is a decision as any other (#253), not a request to find one: the state's own election would
         // take the first ISR member, which is the broker that just failed.
         if (cmd.NewLeader < 0)
+        {
             _clusterState.ClearLeader(tp);
-        else
-            _clusterState.ElectLeader(tp, cmd.NewLeader);
+        }
+        else if (!_clusterState.SetLeader(tp, cmd.NewLeader, cmd.Isr))
+        {
+            // Proposed before a reassignment took that broker out of the partition and committed after it (#298): the
+            // partition stays as it is. The state used to elect another replica by itself here, while the transition
+            // below named the broker of the entry.
+            LogLeaderIsNoReplica(cmd.Topic, cmd.Partition, cmd.NewLeader);
+            return;
+        }
 
         // The half the log apply was missing (#165). Knowing who leads the partition is not
         // the same as acting on it: without this the state is correct on every broker and
@@ -451,6 +459,10 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "ISR changed for {Topic}-{Partition}: [{Isr}]")]
     private partial void LogIsrChanged(string topic, int partition, string isr);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "{Topic}-{Partition} stays as it is: broker {BrokerId}, elected in the metadata log, is not a replica of it any more")]
+    private partial void LogLeaderIsNoReplica(string topic, int partition, int brokerId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Leader changed for {Topic}-{Partition}: leader={Leader}, epoch={Epoch}")]
     private partial void LogLeaderChanged(string topic, int partition, int leader, int epoch);
@@ -558,7 +570,10 @@ public sealed record LeaderChangedCommand(
     string Topic,
     int Partition,
     int NewLeader,
-    int LeaderEpoch
+    int LeaderEpoch,
+    // The in-sync replicas from this change on (#298): of an unclean election, whose leader is the whole ISR. Null where
+    // the change leaves them as they are, and in every entry written before 0.8.0.
+    List<int>? Isr = null
 );
 
 /// <summary>

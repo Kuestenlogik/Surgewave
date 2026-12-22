@@ -1442,9 +1442,6 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     }
 
     /// <summary>
-    /// Elect a new leader via Raft consensus.
-    /// </summary>
-    /// <summary>
     /// Commits a leadership decision to the metadata log. Returns the index of the committed
     /// entry, or -1 if it could not be proposed or did not commit in time.
     /// </summary>
@@ -1453,14 +1450,15 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// that is about to leave needs in order to check that its successor actually received it
     /// (#177). A plain "it committed" cannot answer that on a single-voter quorum.
     /// </remarks>
-    private async Task<long> ElectLeaderViaRaftAsync(TopicPartition tp, int newLeader, int leaderEpoch, CancellationToken ct)
+    private async Task<long> ElectLeaderViaRaftAsync(
+        TopicPartition tp, int newLeader, int leaderEpoch, CancellationToken ct, List<int>? isr = null)
     {
         if (_raftNode == null || !_raftNode.IsLeader)
         {
             return -1;
         }
 
-        var command = new LeaderChangedCommand(tp.Topic, tp.Partition, newLeader, leaderEpoch);
+        var command = new LeaderChangedCommand(tp.Topic, tp.Partition, newLeader, leaderEpoch, isr);
         var data = JsonSerializer.SerializeToUtf8Bytes(command, ClusteringJsonContext.Default.LeaderChangedCommand);
 
         var index = await ProposeAsync(MetadataCommandType.LeaderChanged, data, ct);
@@ -1537,11 +1535,14 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
 
     /// <summary>
     /// Whether the topic's <c>unclean.leader.election.enable</c> is set: a replica that is not in sync may then lead a
-    /// partition of it whose in-sync replicas are all gone. Unset it is false, as the broker reports it.
+    /// partition of it whose in-sync replicas are all gone. Unset, the controller's
+    /// <see cref="ClusteringConfig.UncleanLeaderElectionEnable"/> decides.
     /// </summary>
     private bool AllowsUncleanElection(string topic)
         => _clusterState.GetTopic(topic)?.Config.TryGetValue("unclean.leader.election.enable", out var value) == true
-           && bool.TryParse(value, out var enabled) && enabled;
+           && bool.TryParse(value, out var enabled)
+            ? enabled
+            : _config.UncleanLeaderElectionEnable;
 
     /// <summary>
     /// As <see cref="ElectLeaderAsync(TopicPartition, int?, bool, CancellationToken)"/>, additionally reporting WHO
@@ -1569,6 +1570,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
 
         // Determine new leader
         int newLeader;
+        List<int>? newIsr = null;
         if (preferredLeader.HasValue && partitionState.Isr.Contains(preferredLeader.Value)
             && !HasOfflineLogDir(preferredLeader.Value) && !IsFenced(preferredLeader.Value))
         {
@@ -1590,13 +1592,11 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             // and what the in-sync replicas acknowledged and it did not fetch is lost with this. It is the ISR from
             // here on, as Kafka makes it: the replicas that were in sync have a log this leader does not continue.
             newLeader = aliveReplica;
+            //
+            // The ISR and the leader are one entry (#298): as two, a controller that lost its office between them left
+            // the ISR changed and the old leader named.
+            newIsr = [newLeader];
             LogUncleanLeaderElection(tp.Topic, tp.Partition, newLeader);
-
-            if (!await UpdateIsrViaRaftAsync(tp, [newLeader], ct).ConfigureAwait(false))
-            {
-                LogRaftCommitTimeout("IsrChanged", 0);
-                return null;
-            }
         }
         else
         {
@@ -1607,12 +1607,16 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         // The decision is a committed log entry that every broker applies; the apply drives
         // the replication transition as well as the state write (#165). There is no second
         // path to keep in step with it.
-        var index = await ElectLeaderViaRaftAsync(tp, newLeader, newLeaderEpoch, ct);
+        var index = await ElectLeaderViaRaftAsync(tp, newLeader, newLeaderEpoch, ct, newIsr);
         if (index < 0)
         {
             LogRaftCommitTimeout("LeaderChanged", 0);
             return null;
         }
+
+        // A reassignment that was committed first took the broker out of the partition: the entry changed nothing (#298).
+        if (_clusterState.ReplicasOf(tp) is { Count: > 0 } replicas && !replicas.Contains(newLeader))
+            return null;
 
         // Notify local replica manager
         if (newLeader == _config.BrokerId)

@@ -70,6 +70,7 @@ Section: `Surgewave`
 | `Rack` | string | `null` | Rack identifier for rack-aware replication |
 | `ClusterId` | string | `null` | Override cluster ID |
 | `AllowAutoLeaderRebalance` | bool | `true` | Automatic preferred leader election |
+| `UncleanLeaderElectionEnable` | bool | `false` | A replica that is not in sync may lead where every in-sync replica is gone, for topics that do not set `unclean.leader.election.enable` |
 | `LeaderImbalanceCheckIntervalSeconds` | int | `300` | Leader imbalance check interval |
 | `ControlledShutdownMaxRetries` | int | `3` | Max retries for controlled shutdown |
 | `HeartbeatIntervalMs` | int | `3000` | Heartbeat interval |

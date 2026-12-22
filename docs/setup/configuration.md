@@ -224,6 +224,7 @@ For Kafka Streams applications with `group.protocol=streams` (KIP-1071). They ap
 | `RebalanceCheckIntervalSeconds` | int | 300 | Check interval (5 min) |
 | `RebalanceImbalanceThreshold` | double | 0.1 | Imbalance threshold (10%) |
 | `AllowAutoLeaderRebalance` | bool | true | Allow leader rebalancing |
+| `UncleanLeaderElectionEnable` | bool | false | Default of the topic config `unclean.leader.election.enable`; see [Failover](../clustering/failover.md) |
 | `LeaderImbalanceCheckIntervalSeconds` | int | 300 | Leader check interval |
 
 ## Shutdown Settings
