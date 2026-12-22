@@ -137,7 +137,7 @@ public class CliIntegrationTests : IAsyncLifetime
         }
     }
 
-    private async Task<(int ExitCode, string Output)> RunCliAsync(string args, int timeoutSeconds = 120)
+    private async Task<(int ExitCode, string Output)> RunCliAsync(string args, int timeoutSeconds = 120, string? term = null)
     {
         _output.WriteLine($"CLI dll: {_cliDllPath}");
         _output.WriteLine($"CLI dll exists: {File.Exists(_cliDllPath)}");
@@ -159,6 +159,8 @@ public class CliIntegrationTests : IAsyncLifetime
         // Set NO_COLOR to ensure plain text output (Spectre.Console respects this)
         // This fixes output capture issues when running via dotnet run
         psi.Environment["NO_COLOR"] = "1";
+        if (term is not null)
+            psi.Environment["TERM"] = term;
 
         using var process = Process.Start(psi)!;
 
@@ -204,6 +206,16 @@ public class CliIntegrationTests : IAsyncLifetime
     // ═══════════════════════════════════════════════════════════════
     // BROKER COMMANDS
     // ═══════════════════════════════════════════════════════════════
+
+    /// <summary>Linux's own console does not say how wide a pipe is, and nothing was printed into one of width 0.</summary>
+    [Fact]
+    public async Task ATerminalWithoutAWidthIsWrittenTo()
+    {
+        var (exitCode, output) = await RunCliAsync("broker health", term: "linux");
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("healthy", output.ToLowerInvariant());
+    }
 
     [Fact]
     public async Task BrokerHealth_ReturnsHealthy()

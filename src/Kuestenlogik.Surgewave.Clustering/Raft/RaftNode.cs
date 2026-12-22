@@ -1990,7 +1990,9 @@ public sealed partial class RaftNode : IAsyncDisposable
                 // What this node has on disk, and no further. An entry still being written would reach the peer
                 // ahead of its commit — a lone voter commits it when its own write is done — and the peer would
                 // store it and not act on it (#177); and a peer would hold an entry its leader may yet lose (#260).
-                entries = _log.Where(e => e.Index >= nextIndex && e.Index <= _persistedIndex).ToArray();
+                entries = nextIndex <= _persistedIndex
+                    ? _log.GetRange((int)(nextIndex - 1), (int)(_persistedIndex - nextIndex + 1)).ToArray()
+                    : [];
             }
 
             var request = new AppendEntriesRequest(
@@ -2066,13 +2068,14 @@ public sealed partial class RaftNode : IAsyncDisposable
         if (index <= 0 || index > _log.Count)
             return null;
 
-        // Log is 1-indexed, list is 0-indexed
-        return _log.FirstOrDefault(e => e.Index == index);
+        // The log starts at index 1 and has no gaps, on disk (RaftLogFile) as in memory.
+        return _log[(int)(index - 1)];
     }
 
     private void TruncateLogFrom(long index)
     {
-        _log.RemoveAll(e => e.Index >= index);
+        var kept = (int)Math.Min(index - 1, _log.Count);
+        _log.RemoveRange(kept, _log.Count - kept);
         _persistedIndex = Math.Min(_persistedIndex, index - 1);
 
         // A voter set that is cut off is not in force any more: the one before it is (#341).

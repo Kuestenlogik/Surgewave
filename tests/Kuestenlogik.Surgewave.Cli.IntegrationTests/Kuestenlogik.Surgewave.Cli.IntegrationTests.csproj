@@ -12,6 +12,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Runtime\Kuestenlogik.Surgewave.Runtime.csproj" />
+    <!-- The CLI the tests start as a process: built before them, not linked (#294). -->
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Tool\Kuestenlogik.Surgewave.Tool.csproj"
+                      ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 
 </Project>

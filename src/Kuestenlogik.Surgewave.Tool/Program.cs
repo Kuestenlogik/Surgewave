@@ -31,10 +31,16 @@ using Kuestenlogik.Surgewave.Cli.Commands.Topics;
 using Kuestenlogik.Surgewave.Cli.Commands.Quotas;
 using Kuestenlogik.Surgewave.Cli.Commands.Transactions;
 using Kuestenlogik.Surgewave.Cli.Commands.Transport;
+using Spectre.Console;
 
 // Set UTF-8 encoding for proper emoji/unicode display
 Console.OutputEncoding = Encoding.UTF8;
 Console.InputEncoding = Encoding.UTF8;
+
+// A terminal that does not say how wide it is, as Linux's own console (TERM=linux) with the output in a pipe, has the
+// width 0, and Spectre prints nothing into it.
+if (AnsiConsole.Profile.Width <= 0)
+    AnsiConsole.Profile.Width = 80;
 
 // Create root command
 var rootCommand = new RootCommand("Surgewave - Kafka-compatible streaming platform CLI");

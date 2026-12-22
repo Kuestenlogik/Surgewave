@@ -30,8 +30,11 @@ namespace Kuestenlogik.Surgewave.Clustering.Raft;
 /// a tail of zeros a file system leaves where the file had grown and the bytes had not arrived. That is cut off, and
 /// nothing is lost that anyone was told was written. A frame that fails its checksum with frames behind it was
 /// flushed and has changed since; it is not skipped, because the entries behind it would then stand at the wrong
-/// index, and the file is refused. A damaged length that points past the end of the file cannot be told from a torn
-/// write and is cut off as one.
+/// index, and the file is refused. So is a frame whose length points past the end of the file where the entry itself
+/// is whole or the next one stands behind it: the length has changed since, and a write that was torn has neither.
+/// </para>
+/// <para>
+/// What cannot be told from a torn write is the last entry with other bytes than its length damaged; it is cut off.
 /// </para>
 /// </remarks>
 internal sealed partial class RaftLogFile
@@ -326,7 +329,8 @@ internal sealed partial class RaftLogFile
 
                 // Not an entry. Torn, if the write could still have been under way: it ends where the file ends, or
                 // would end past it, or the file holds nothing but zeros from here on.
-                torn = (length >= EntryHeaderSize && end >= rest.Length) || rest.IndexOfAnyExcept((byte)0) < 0;
+                torn = (length >= EntryHeaderSize && end >= rest.Length && !HoldsWholeEntry(rest, entries.Count + 1))
+                    || rest.IndexOfAnyExcept((byte)0) < 0;
             }
 
             if (!torn)
@@ -344,6 +348,46 @@ internal sealed partial class RaftLogFile
         _entryEnds = entryEnds;
         LogLoaded(entries.Count, _path);
         return entries;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="rest"/>, which starts with a frame that cannot be read as long as it says it is, holds
+    /// the entry with <paramref name="index"/> up to its end, or the entry after it anywhere.
+    /// </summary>
+    private static bool HoldsWholeEntry(ReadOnlySpan<byte> rest, long index)
+    {
+        if (IsEntry(rest, rest.Length - FrameHeaderSize, index))
+            return true;
+
+        // An entry is found by its index, behind the frame's header and its term.
+        const int indexAt = FrameHeaderSize + sizeof(int);
+        Span<byte> next = stackalloc byte[sizeof(long)];
+        BinaryPrimitives.WriteInt64LittleEndian(next, index + 1);
+
+        for (var searched = FrameHeaderSize + indexAt; searched < rest.Length;)
+        {
+            var found = rest[searched..].IndexOf(next);
+            if (found < 0)
+                return false;
+
+            var frame = rest[(searched + found - indexAt)..];
+            if (IsEntry(frame, BinaryPrimitives.ReadInt32LittleEndian(frame), index + 1))
+                return true;
+
+            searched += found + 1;
+        }
+
+        return false;
+    }
+
+    private static bool IsEntry(ReadOnlySpan<byte> frame, int length, long index)
+    {
+        if (length < EntryHeaderSize || length > frame.Length - FrameHeaderSize)
+            return false;
+
+        var payload = frame.Slice(FrameHeaderSize, length);
+        return BinaryPrimitives.ReadInt64LittleEndian(payload[4..]) == index
+            && Crc32C.Compute(payload) == BinaryPrimitives.ReadUInt32LittleEndian(frame[4..]);
     }
 
     private void CutOff(long length, long tornBytes)
