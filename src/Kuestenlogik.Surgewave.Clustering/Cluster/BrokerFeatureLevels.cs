@@ -40,11 +40,10 @@ public static class BrokerFeatureLevels
     public static readonly FeatureLevel GroupVersion = new("group.version", 0, 1, 1);
 
     /// <summary>
-    /// <c>share.version</c>: supported 0–1, finalized 1. Level 1 is KIP-932 share groups. Level 2
-    /// (KAFKA-20415 / KIP-1191) adds dead-letter queues for share groups, which Surgewave does not
-    /// implement yet; raise the maximum once ShareGroupCoordinator has them.
+    /// <c>share.version</c>: supported 0–2, finalized 2. Level 1 is KIP-932 share groups, level 2 their dead letter
+    /// topics (KIP-1191, #193).
     /// </summary>
-    public static readonly FeatureLevel ShareVersion = new("share.version", 0, 1, 1);
+    public static readonly FeatureLevel ShareVersion = new("share.version", 0, 2, 2);
 
     /// <summary>
     /// <c>streams.version</c>: supported 0–1, finalized 1. Level 1 is KIP-1071 streams groups. A Kafka Streams

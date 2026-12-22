@@ -17,7 +17,7 @@ in the repository root.
 | 1  | Fetch              | 4–18 | Wired | `DataApiHandler` | Zero-copy, tiered storage hand-off, Topic IDs (KIP-516), incremental fetch sessions. From v16 a refused partition names its leader and where to reach it (KIP-951). |
 | 2  | ListOffsets        | 1–11 | Wired | `DataApiHandler` | Timestamp + offset lookup, leader-epoch aware. |
 | 3  | Metadata           | 0–13 | Wired | `MetadataApiHandler` | Auto-topic-create hook, broker discovery. |
-| 18 | ApiVersions        | 0–5  | Wired | `MetadataApiHandler` | Advertises the features `group.version` (0–1), `transaction.version` (0–2), `metadata.version` (14–29), `share.version` (0–1) and `streams.version` (0–1), each finalized at its highest level. |
+| 18 | ApiVersions        | 0–5  | Wired | `MetadataApiHandler` | Advertises the features `group.version` (0–1), `transaction.version` (0–2), `metadata.version` (14–29), `share.version` (0–2) and `streams.version` (0–1), each finalized at its highest level. |
 | 60 | DescribeCluster    | 0–2  | Wired | `MetadataApiHandler` | KIP-700. |
 
 ## Consumer Group classic (v1)
@@ -52,7 +52,7 @@ in the repository root.
 | 78 | ShareFetch                 | 1–2 | Wired | `ShareGroupApiHandler` | Visibility timeout, redelivery counter. |
 | 79 | ShareAcknowledge           | 1–2 | Wired | `ShareGroupApiHandler` | Ack/Nack/Renew. |
 | 90 | DescribeShareGroupOffsets  | 0–1 | Wired | `ShareGroupApiHandler` | |
-| 91 | AlterShareGroupOffsets     | 0   | Wired | `ShareGroupApiHandler` | |
+| 91 | AlterShareGroupOffsets     | 0   | Wired | `ShareGroupApiHandler` | Moves the group's epoch on. |
 | 92 | DeleteShareGroupOffsets    | 0   | Wired | `ShareGroupApiHandler` | |
 | 83 | InitializeShareGroupState  | —   | Not implemented | — | Internal state APIs not exposed; share-group state lives inside the coordinator. |
 | 84 | ReadShareGroupState        | —   | Not implemented | — | |
@@ -114,7 +114,7 @@ What differs from Kafka:
 
 | Key | API | Surgewave | Status | Handler | Notes |
 |---:|-----|-------|--------|---------|-------|
-| 32 | DescribeConfigs            | 1–4 | Wired | `ConfigApiHandler` | |
+| 32 | DescribeConfigs            | 1–4 | Wired | `ConfigApiHandler` | Topics, brokers and share groups. |
 | 33 | AlterConfigs               | 0–2 | Wired | `ConfigApiHandler` | |
 | 44 | IncrementalAlterConfigs    | 0–1 | Wired | `ConfigApiHandler` | |
 | 74 | ListConfigResources        | 0–1 | Wired | `TelemetryApiHandler` | KIP-1106. Returns the configured `ClientTelemetryConfig.RequestedMetrics` as `ConfigResource` rows when telemetry is enabled; empty list otherwise. |

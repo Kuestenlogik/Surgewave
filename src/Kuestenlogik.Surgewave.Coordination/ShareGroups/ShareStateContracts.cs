@@ -22,6 +22,12 @@ public enum ShareRecordState : sbyte
     /// <summary>Done: a member acknowledged it.</summary>
     Acknowledged = 2,
 
+    /// <summary>
+    /// Given up, and on its way to the group's dead letter topic (KIP-1191, #193): a leader that reads this state writes
+    /// the record there and archives it.
+    /// </summary>
+    Archiving = 3,
+
     /// <summary>Done: rejected, or delivered as often as the group allows.</summary>
     Archived = 4,
 }

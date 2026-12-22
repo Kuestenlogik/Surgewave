@@ -1,5 +1,6 @@
 using System.Net.Http;
 using System.Security.Cryptography;
+using Kuestenlogik.Surgewave.Broker.ShareGroups;
 using Kuestenlogik.Surgewave.Broker;
 using Kuestenlogik.Surgewave.Broker.AutoTuning;
 using Kuestenlogik.Surgewave.Broker.Audit;
@@ -140,7 +141,8 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             var configApiHandler = new ConfigApiHandler(
                 sp.GetRequiredService<IBrokerConfigView>(),
                 sp.GetRequiredService<IDynamicBrokerConfig>(),
-                sp.GetRequiredService<LogManager>());
+                sp.GetRequiredService<LogManager>(),
+                sp.GetService<IShareGroupConfigStore>());
             configApiHandler.SetClusterState(sp.GetRequiredService<ClusterState>());
             return configApiHandler;
         });

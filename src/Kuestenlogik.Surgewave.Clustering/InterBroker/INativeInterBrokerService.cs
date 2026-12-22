@@ -111,4 +111,10 @@ public interface INativeInterBrokerService
     /// not it, so the caller asks the real one.
     /// </summary>
     ValueTask<ClusterRpcStatus> ApplyTopicConfigAsync(TopicConfigChangePayload payload, CancellationToken ct = default);
+
+    /// <summary>
+    /// Append a share group's undeliverable records to a partition of its dead letter topic this broker leads (#193),
+    /// answered once the in-sync replicas have them. NotLeaderForPartition when it does not lead the partition.
+    /// </summary>
+    ValueTask<ClusterRpcStatus> AppendDeadLettersAsync(DeadLettersPayload payload, CancellationToken ct = default);
 }

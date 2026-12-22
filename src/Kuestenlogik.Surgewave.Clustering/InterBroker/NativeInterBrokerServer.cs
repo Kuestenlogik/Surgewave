@@ -128,6 +128,10 @@ public sealed partial class NativeInterBrokerServer
                 return await HandleAsync<TopicConfigChangePayload>(
                     opcode, payload, static (s, p, ct) => s.ApplyTopicConfigAsync(p, ct), ct).ConfigureAwait(false);
 
+            case SurgewaveOpCode.InterBrokerDeadLetters:
+                return await HandleAsync<DeadLettersPayload>(
+                    opcode, payload, static (s, p, ct) => s.AppendDeadLettersAsync(p, ct), ct).ConfigureAwait(false);
+
             default:
                 LogUnsupportedOpcode(opcode);
                 return ErrorFrame(ClusterRpcStatus.UnsupportedVersion);

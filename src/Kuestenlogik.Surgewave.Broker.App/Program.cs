@@ -766,6 +766,9 @@ builder.Services.AddSingleton(sp =>
 // depends only on Coordination, not the broker-internal coordinator type.
 builder.Services.AddSingleton<Kuestenlogik.Surgewave.Coordination.ShareGroups.IShareGroupCoordinator>(
     sp => sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>());
+// A group's configs (KIP-1240, KIP-1191) are described and changed over the Kafka wire (#193).
+builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.ShareGroups.IShareGroupConfigStore>(
+    sp => sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>());
 // KIP-848 group state lives in __consumer_offsets with the group's offsets (#219).
 builder.Services.AddSingleton(sp => new Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator(
     sp.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator>>(),
@@ -1095,6 +1098,16 @@ clusterController.SetMembership(membershipService);
 app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>()
     .SetGroupConfigStore(new ClusterGroupConfigStore(clusterState, clusterController));
 
+// A share group's dead letters go to the leaders of its dead letter topic's partitions (#193).
+var deadLetterLeadership = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership>();
+var deadLetters = new Kuestenlogik.Surgewave.Broker.ShareGroups.LocalDeadLetterAppender(
+    app.Services.GetRequiredService<LogManager>(), deadLetterLeadership,
+    app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>());
+app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>()
+    .SetDeadLetterAppenders(deadLetterLeadership, deadLetters, new NativeDeadLetterAppender(
+        app.Services.GetRequiredService<ConnectionPool>(), clusterState, clusteringConfig.BrokerId,
+        app.Services.GetRequiredService<ILogger<NativeDeadLetterAppender>>()));
+
 replicationServer.SetNativeInterBrokerServer(new NativeInterBrokerServer(
     app.Services.GetRequiredService<ILogger<NativeInterBrokerServer>>(),
     new ClusterStateInterBrokerService(
@@ -1111,7 +1124,8 @@ replicationServer.SetNativeInterBrokerServer(new NativeInterBrokerServer(
         leaderElector: clusterController,
         transactionVerifier: app.Services.GetRequiredService<TransactionCoordinator>(),
         commitGate: app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>(),
-        shareState: app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareStateStore>())));
+        shareState: app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareStateStore>(),
+        deadLetters: deadLetters)));
 
 // #60 Inc6b — the native broker-lifecycle loop: a plugin-free broker registers with the controller
 // over the ReplicationPort and heartbeats, so it JOINS the cluster. No-ops on the controller/seed

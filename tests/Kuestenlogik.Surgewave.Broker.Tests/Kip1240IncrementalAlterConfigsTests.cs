@@ -55,6 +55,31 @@ public sealed class Kip1240IncrementalAlterConfigsTests : IDisposable
         try { Directory.Delete(_dataDir, recursive: true); } catch { /* best-effort */ }
     }
 
+    [Fact]
+    public async Task DescribeConfigs_OfAGroup_NamesWhatItRunsWithAndWhatItSetItself()
+    {
+        // kafka-configs describes a group before it alters it; the answer was "Unsupported resource type: Group".
+        await _coordinator.SetShareGroupConfigAsync("g", "errors.deadletterqueue.topic.name", "dlq.g", TestContext.Current.CancellationToken);
+        var request = new DescribeConfigsRequest
+        {
+            ApiKey = ApiKey.DescribeConfigs, ApiVersion = 4, CorrelationId = 1, ClientId = "admin",
+            Resources = [new DescribeConfigsRequest.ConfigResource { ResourceType = ConfigResourceType.Group, ResourceName = "g", ConfigurationKeys = null }],
+        };
+
+        var response = (DescribeConfigsResponse)await _configHandler.HandleAsync(request, null!, TestContext.Current.CancellationToken);
+
+        var result = Assert.Single(response.Results);
+        Assert.Equal(ErrorCode.None, result.ErrorCode);
+        Assert.Equal(
+        [
+            ("share.delivery.count.limit", "5", ConfigSource.DefaultConfig),
+            ("share.partition.max.record.locks", "2000", ConfigSource.DefaultConfig),
+            ("share.renew.acknowledge.enable", "true", ConfigSource.DefaultConfig),
+            ("errors.deadletterqueue.topic.name", "dlq.g", ConfigSource.GroupConfig),
+            ("errors.deadletterqueue.copy.record.enable", "false", ConfigSource.DefaultConfig),
+        ], result.Configs.Select(c => (c.Name, c.Value, c.ConfigSource)));
+    }
+
     private static IncrementalAlterConfigsRequest BuildRequest(string groupId, string configName, sbyte op, string? value) =>
         new()
         {

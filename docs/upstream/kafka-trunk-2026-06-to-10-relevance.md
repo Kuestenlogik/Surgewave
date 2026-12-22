@@ -16,7 +16,7 @@ semantics. Client-only, Streams-only and Connect-only KIPs (KIP-909, 1356, 1285,
 | KAFKA-20785 (`c328f3d97b`), KAFKA-21181 (`9dfd65db3d`, `814cfa34eb`), KAFKA-20357 (`b392ff0322`) — EndTxn answers PRODUCER_FENCED / NOT_COORDINATOR, TV2 accepts a retried completed commit, `lastProducerEpoch` persisted | **not covered** — `EndTxnAsync` answers `InvalidTxnState` for every state but Ongoing/Empty; `TxnErrorStatus` has no `ProducerFenced`, `NotCoordinator` | #190 |
 | KAFKA-15591 (`81b993044e`) — first sequence on a never-written partition must be 0 | **not covered** — `ProducerStateManager` accepts any first sequence | #191 |
 | KIP-1331 (`be4d31c869`), KIP-1357 (`359763b286`, `89a6c9eda1`), KAFKA-20744 (`b91561ac8a`) — Streams groups v1 stable, API 93, `AssignorName`, `MISSING_CLIENT_TAGS` | **not covered** — Heartbeat/Describe max v0, no API 93 | #192 |
-| KIP-1191 share.version 2 production (`ef4b7904be`, `19815b82ce`), KAFKA-20910 (`be72089deb`), share-coordinator fencing (`cde0d5687d`, `9dc859e957`), KAFKA-20783 series | **partial** — `share.version` max 1; AlterOffsets without epoch bump | #193 |
+| KIP-1191 share.version 2 production (`ef4b7904be`, `19815b82ce`), KAFKA-20910 (`be72089deb`), share-coordinator fencing (`cde0d5687d`, `9dc859e957`), KAFKA-20783 series | **done** — `share.version` 0–2, dead letter topics, the epoch moves with AlterShareGroupOffsets; writes of an older state or leader epoch are fenced | #193 |
 | KIP-1276 (`82b804fe27`, `9c943129eb`) — CIDR host patterns for ACLs | **not covered** — exact host match | #128 |
 | KAFKA-21076 (`4338e13ea3`), KAFKA-20898 (`91970ff8c3`) — telemetry; DeleteGroups v3 (`7997c9ebe0`); `metadata.version` 22 vs. 33; KIP-1313 header v3 | small / partial | #194 |
 

@@ -14,4 +14,13 @@ public interface IShareGroupConfigStore
     /// on success.
     /// </summary>
     Task<string?> SetShareGroupConfigAsync(string groupId, string name, string? value, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Every share-group config with the value the group runs with, and whether the group set it or it is the broker's
+    /// default. A group nobody has heard of has the defaults, as with Kafka.
+    /// </summary>
+    IReadOnlyList<ShareGroupConfigEntry> DescribeShareGroupConfigs(string groupId);
 }
+
+/// <summary>A share-group config and its value.</summary>
+public readonly record struct ShareGroupConfigEntry(string Name, string Value, bool IsDefault);

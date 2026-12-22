@@ -750,6 +750,18 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public bool ShareRenewAcknowledgeEnable { get; set; } = true;
 
     /// <summary>
+    /// Whether a share group's dead letter topic is created when it does not exist (KIP-1191, #193). Maps to
+    /// <c>errors.deadletterqueue.auto.create.topics.enable</c> upstream. Default false.
+    /// </summary>
+    public bool ShareDeadLetterAutoCreateTopics { get; set; }
+
+    /// <summary>
+    /// What the name of a share group's dead letter topic must begin with; empty for any name (KIP-1191, #193). Maps to
+    /// <c>errors.deadletterqueue.topic.name.prefix</c> upstream. Default <c>dlq.</c>.
+    /// </summary>
+    public string ShareDeadLetterTopicPrefix { get; set; } = "dlq.";
+
+    /// <summary>
     /// KIP-1263 — same as <see cref="ConsumerGroupAssignmentIntervalMs"/>
     /// but for streams groups. Maps to <c>group.streams.assignment.interval.ms</c>
     /// upstream. Default 1000 ms.
