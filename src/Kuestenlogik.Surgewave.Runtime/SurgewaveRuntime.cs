@@ -72,6 +72,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     private TopicAdminHandler? _topicAdminHandler;
     private MetadataApiHandler? _metadataApiHandler;
     private ConsumerGroupApiHandler? _consumerGroupApiHandler;
+    private ConsumerGroupCoordinator? _consumerGroupCoordinator;
     private NativeGroupCoordinator? _nativeGroupCoordinator;
     private ConsumerGroupV2ApiHandler? _consumerGroupV2ApiHandler;
     private DataApiHandler? _dataApiHandler;
@@ -152,6 +153,17 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     /// The LogManager for direct log access.
     /// </summary>
     public LogManager LogManager => _logManager ?? throw new InvalidOperationException("Broker not started");
+
+    /// <summary>
+    /// The groups on the classic protocol this broker coordinates, with their state and the number of their members.
+    /// </summary>
+    public IReadOnlyList<(string GroupId, string State, int MemberCount)> ConsumerGroups =>
+        _consumerGroupCoordinator?.GetGroupSummaries() ?? [];
+
+    /// <summary>
+    /// Completes at the next change of <see cref="ConsumerGroups"/> (#330). Take it before looking, then await it.
+    /// </summary>
+    public Task ConsumerGroupsChanged => _consumerGroupCoordinator?.GroupsChanged ?? Task.Delay(Timeout.Infinite);
 
     /// <summary>
     /// Whether cluster mode is enabled.
@@ -472,6 +484,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         {
             InitialRebalanceDelay = TimeSpan.FromMilliseconds(config.GroupInitialRebalanceDelayMs),
         };
+        _consumerGroupCoordinator = consumerGroupCoordinator;
         var producerStateManager = new ProducerStateManager(new ProducerIdBlocks(_options.BrokerId, _dataDirectory));
         var transactionIndex = new TransactionIndex();
         // Transaction state lives in __transaction_state (#197), as the group offsets do.

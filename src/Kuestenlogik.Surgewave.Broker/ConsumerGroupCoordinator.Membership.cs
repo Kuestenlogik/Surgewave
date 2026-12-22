@@ -58,6 +58,7 @@ public sealed partial class ConsumerGroupCoordinator
                     GenerationId = _offsets.GetGeneration(request.GroupId),
                     ProtocolType = request.ProtocolType,
                     ProtocolName = firstProtocol?.Name ?? "range",
+                    Changed = _groupsChanged,
                 };
                 _consumerGroups[request.GroupId] = group;
                 Log.JoinGroupCreated(logger, request.GroupId);
@@ -93,6 +94,7 @@ public sealed partial class ConsumerGroupCoordinator
                     Metadata = metadata,
                 };
                 group.Members[memberId] = member;
+                _groupsChanged.Notify();
                 Log.JoinGroupMemberAdded(logger, memberId, metadata.Length);
             }
             else
@@ -293,7 +295,8 @@ public sealed partial class ConsumerGroupCoordinator
         {
             if (_consumerGroups.TryGetValue(groupId, out var group) && group.Members.Count > 0)
                 return false;
-            _consumerGroups.Remove(groupId);
+            if (_consumerGroups.Remove(groupId))
+                _groupsChanged.Notify();
             return true;
         }
     }
@@ -529,6 +532,7 @@ public sealed partial class ConsumerGroupCoordinator
             sync.TrySetResult(new SyncGroupResult(ConsumerGroupErrorStatus.UnknownMember, []));
         if (group.LeaderId == memberId)
             group.LeaderId = null;
+        group.Changed.Notify();
         return true;
     }
 

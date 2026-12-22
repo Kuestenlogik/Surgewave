@@ -6,8 +6,10 @@ using Xunit;
 namespace Kuestenlogik.Surgewave.Testing;
 
 /// <summary>
-/// Event-based waiting helpers for tests.
-/// Replaces hardcoded Task.Delay with polling-based waits for more reliable tests.
+/// Waits for what a client can see of a broker the test does not hold: another process, a container, a cluster
+/// somewhere else. Each asks again every <see cref="DefaultPollInterval"/>, because such a broker tells nobody (#330).
+/// A test that holds its broker — a <see cref="SurgewaveRuntime"/> — waits on that broker's own signals instead,
+/// see <see cref="TestSignals"/>.
 /// All methods accept CancellationToken to prevent tests from hanging forever.
 /// Optional ITestOutputHelper logs polling errors to test output for debugging.
 /// </summary>

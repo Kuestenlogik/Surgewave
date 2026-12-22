@@ -76,7 +76,7 @@ public sealed class OAuthBearerBrokerFixture : IAsyncLifetime, IDisposable
 
         _brokerPort = TestPorts.Reserve();
         await StartBroker(_brokerPort);
-        await WaitForBrokerReady(_brokerPort);
+        await _broker!.WaitUntilAcceptingAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
         _instance = this;
     }
@@ -335,21 +335,6 @@ public sealed class OAuthBearerBrokerFixture : IAsyncLifetime, IDisposable
         _cts = new CancellationTokenSource();
         _brokerTask = Task.Run(() => _broker.StartAsync(_cts.Token));
         await Task.Yield();
-    }
-
-    private static async Task WaitForBrokerReady(int port, int maxRetries = 30)
-    {
-        for (var i = 0; i < maxRetries; i++)
-        {
-            try
-            {
-                using var client = new System.Net.Sockets.TcpClient();
-                await client.ConnectAsync("127.0.0.1", port);
-                return;
-            }
-            catch { await Task.Delay(100); }
-        }
-        throw new InvalidOperationException($"OAUTHBEARER broker did not start within {maxRetries * 100}ms");
     }
 
     public async ValueTask DisposeAsync()
