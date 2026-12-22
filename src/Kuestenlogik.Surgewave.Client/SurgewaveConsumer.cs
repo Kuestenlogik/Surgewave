@@ -133,6 +133,11 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
     /// <inheritdoc />
     public bool IsConnected => _isConnected;
 
+    /// <summary>
+    /// The id the consumer group knows this consumer by; null before it has joined one.
+    /// </summary>
+    public string? MemberId => _group?.MemberId;
+
     /// <inheritdoc />
     public IReadOnlyList<(string topic, int partition)> Assignment => _offsets.Keys.ToList();
 
@@ -146,7 +151,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
         => PartitionsAssigned?.Invoke(this, new PartitionsAssignedEventArgs(partitions));
 
     internal void OnPartitionsRevoked(IReadOnlyList<(string Topic, int Partition)> partitions)
-        => PartitionsRevoked?.Invoke(this, new PartitionsRevokedEventArgs(partitions));
+        => PartitionsRevoked?.Invoke(this, new PartitionsRevokedEventArgs(partitions) { Lost = _group is { Dropped: true } });
 
     /// <summary>
     /// Creates a new consumer with configuration. It connects on the first call that needs the broker
@@ -891,7 +896,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
             throw new InvalidConfigurationException(nameof(_options.GroupId), null, "Offset commit requires a consumer group");
 
         if (_group is not { MemberId: { } memberId })
-            throw new InvalidConfigurationException("MemberId", null, "Consumer has not joined a group. Use SubscribeAsync() first");
+            throw new InvalidConfigurationException(nameof(MemberId), null, "Consumer has not joined a group. Use SubscribeAsync() first");
 
         foreach (var ((topic, partition), offset) in _offsets.ToList())
         {
@@ -915,7 +920,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
             throw new InvalidConfigurationException(nameof(_options.GroupId), null, "Offset commit requires a consumer group");
 
         if (_group is not { MemberId: { } memberId })
-            throw new InvalidConfigurationException("MemberId", null, "Consumer has not joined a group. Use SubscribeAsync() first");
+            throw new InvalidConfigurationException(nameof(MemberId), null, "Consumer has not joined a group. Use SubscribeAsync() first");
 
         await _client.Groups.CommitOffsetAsync(
             _options.GroupId,
@@ -960,7 +965,7 @@ public sealed class SurgewaveConsumer<TKey, TValue> : IConsumer<TKey, TValue>
             throw new InvalidConfigurationException(nameof(_options.GroupId), null, "Offset commit requires a consumer group");
 
         if (_group is not { MemberId: { } memberId })
-            throw new InvalidConfigurationException("MemberId", null, "Consumer has not joined a group. Use SubscribeAsync() first");
+            throw new InvalidConfigurationException(nameof(MemberId), null, "Consumer has not joined a group. Use SubscribeAsync() first");
 
         // Batch commit - commit all offsets
         foreach (var offset in offsets)

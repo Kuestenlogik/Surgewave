@@ -17,4 +17,10 @@ public sealed class PartitionsRevokedEventArgs : EventArgs
     {
         Partitions = partitions;
     }
+
+    /// <summary>
+    /// Whether the group went on without this consumer, after its session ran out say: the partitions may be another
+    /// member's already, and it is too late to commit for them.
+    /// </summary>
+    public bool Lost { get; init; }
 }

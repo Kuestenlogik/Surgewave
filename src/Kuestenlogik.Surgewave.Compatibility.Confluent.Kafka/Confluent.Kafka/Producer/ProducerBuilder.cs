@@ -1,4 +1,3 @@
-using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Abstractions;
 
 namespace Confluent.Kafka;
@@ -72,41 +71,12 @@ public sealed class ProducerBuilder<TKey, TValue>
     }
 
     /// <summary>
-    /// Build the producer.
+    /// Build the producer. It connects with the first message, and in the background from there on.
     /// </summary>
     /// <returns>A new producer instance.</returns>
     public IProducer<TKey, TValue> Build()
     {
-        var bootstrapServers = _config.BootstrapServers
-            ?? throw new ArgumentException("BootstrapServers must be set");
-
-        // Determine protocol
-        var protocol = _config.SurgewaveProtocol?.ToLowerInvariant() switch
-        {
-            "surgewave" => ProtocolType.SurgewaveNative,
-            "kafka" => ProtocolType.Kafka,
-            _ => ProtocolType.Auto
-        };
-
-        // Build Surgewave client
-        var builder = SurgewaveClient.Create(bootstrapServers);
-
-        if (_config.ClientId is not null)
-            builder.WithClientId(_config.ClientId);
-
-        builder = protocol switch
-        {
-            ProtocolType.SurgewaveNative => builder.UseSurgewaveProtocol(),
-            ProtocolType.Kafka => builder.UseKafkaProtocol(),
-            _ => builder.UseAutoDetect()
-        };
-
-        // Confluent's Build() is synchronous, so the wrapper waits for the connection here; the Surgewave
-        // builder itself only builds asynchronously (#200).
-        var client = builder.BuildAsync().GetAwaiter().GetResult();
-
-        // Create Surgewave producer
-        var surgewaveProducer = client.CreateProducer<byte[], byte[]>(options =>
+        void Configure(ProducerOptions<byte[], byte[]> options)
         {
             if (_config.LingerMs.HasValue)
                 options.LingerMs = (int)_config.LingerMs.Value;
@@ -127,7 +97,7 @@ public sealed class ProducerBuilder<TKey, TValue>
                     _ => 1
                 };
             }
-        });
+        }
 
         // Create wrapper with error handler that captures the producer reference
         IProducer<TKey, TValue>? producer = null;
@@ -142,8 +112,8 @@ public sealed class ProducerBuilder<TKey, TValue>
             : null;
 
         producer = new Producer<TKey, TValue>(
-            client,
-            surgewaveProducer,
+            _config,
+            Configure,
             _keySerializer,
             _valueSerializer,
             errorHandler,

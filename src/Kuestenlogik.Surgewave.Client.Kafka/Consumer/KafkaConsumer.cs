@@ -28,6 +28,10 @@ public sealed class KafkaConsumer : IAsyncDisposable
     private readonly Stream _stream;
     private readonly string _clientId;
     private readonly Dictionary<TopicPartition, long> _subscriptions = new();
+
+    // Fetched together with a record ConsumeAsync returned, and not returned yet. The position in _subscriptions is that
+    // of the next record to return, so a record before it has been returned, or passed over by a seek.
+    private readonly Queue<(TopicPartition Partition, ConsumerRecord Record)> _fetched = new();
     // After SASL handshake we've already used correlation ids 1 and 2;
     // start the regular request stream past those.
     private int _correlationId = 100;
@@ -275,8 +279,23 @@ public sealed class KafkaConsumer : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var records = await PollAsync(timeout, cancellationToken);
-        return records.Count > 0 ? records[0] : null;
+        if (TakeFetched() is { } fetched)
+            return fetched;
+
+        await FetchAllAsync(timeout, cancellationToken).ConfigureAwait(false);
+        return TakeFetched();
+    }
+
+    private ConsumerRecord? TakeFetched()
+    {
+        while (_fetched.TryDequeue(out var next))
+        {
+            if (!_subscriptions.TryGetValue(next.Partition, out var position) || next.Record.Offset < position)
+                continue;
+            _subscriptions[next.Partition] = next.Record.Offset + 1;
+            return next.Record;
+        }
+        return null;
     }
 
     /// <summary>
@@ -286,28 +305,31 @@ public sealed class KafkaConsumer : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        if (_fetched.Count == 0)
+            await FetchAllAsync(timeout, cancellationToken).ConfigureAwait(false);
+
+        var records = new List<ConsumerRecord>(_fetched.Count);
+        while (TakeFetched() is { } record)
+            records.Add(record);
+        return records;
+    }
+
+    private async Task FetchAllAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
         if (_subscriptions.Count == 0)
-        {
-            return [];
-        }
+            return;
 
         await ResolveStartOffsetsAsync(cancellationToken).ConfigureAwait(false);
 
-        var records = new List<ConsumerRecord>();
+        // The partitions are asked one after the other, so they share the time there is.
+        var wait = timeout < TimeSpan.Zero ? _config.FetchMaxWaitMs
+            : (int)Math.Min(_config.FetchMaxWaitMs, timeout.TotalMilliseconds / _subscriptions.Count);
 
         foreach (var (topicPartition, offset) in _subscriptions.ToList())
         {
-            var fetchedRecords = await FetchAsync(topicPartition, offset, cancellationToken);
-            records.AddRange(fetchedRecords);
-
-            // Update offset
-            if (fetchedRecords.Count > 0)
-            {
-                _subscriptions[topicPartition] = fetchedRecords[^1].Offset + 1;
-            }
+            foreach (var record in await FetchAsync(topicPartition, offset, _fetched.Count > 0 ? 0 : wait, cancellationToken).ConfigureAwait(false))
+                _fetched.Enqueue((topicPartition, record));
         }
-
-        return records;
     }
 
     /// <summary>
@@ -315,6 +337,14 @@ public sealed class KafkaConsumer : IAsyncDisposable
     /// </summary>
     public void Seek(TopicPartition topicPartition, long offset)
     {
+        // What was fetched for the old position would hide the records from the new one on.
+        if (_fetched.Count > 0)
+        {
+            var others = _fetched.Where(f => f.Partition != topicPartition).ToList();
+            _fetched.Clear();
+            foreach (var other in others)
+                _fetched.Enqueue(other);
+        }
         _subscriptions[topicPartition] = offset;
     }
 
@@ -399,7 +429,7 @@ public sealed class KafkaConsumer : IAsyncDisposable
         return CommitAsync(offsets, cancellationToken);
     }
 
-    private async Task<List<ConsumerRecord>> FetchAsync(TopicPartition topicPartition, long offset, CancellationToken cancellationToken)
+    private async Task<List<ConsumerRecord>> FetchAsync(TopicPartition topicPartition, long offset, int maxWaitMs, CancellationToken cancellationToken)
     {
         var request = new FetchRequest
         {
@@ -408,7 +438,7 @@ public sealed class KafkaConsumer : IAsyncDisposable
             CorrelationId = Interlocked.Increment(ref _correlationId),
             ClientId = _clientId,
             ReplicaId = -1,
-            MaxWaitMs = _config.FetchMaxWaitMs,
+            MaxWaitMs = maxWaitMs,
             MinBytes = _config.FetchMinBytes,
             MaxBytes = 1024 * 1024, // 1MB
             Topics =
