@@ -79,6 +79,16 @@ another in-sync replica has no leader until the broker is restarted with a worki
 unclean election. While the directory is offline the broker is elected for nothing, and new topics are placed on it only
 where the other brokers do not carry the replication factor.
 
+### Stalled Broker
+
+A broker may answer its heartbeats and serve nobody. The controller infers that from the ISRs: a follower that is in
+sync with none of its leaders while others keep up with them, or a leader none of whose followers is in sync while they
+keep up with other leaders. A replica leaves an ISR only where there is traffic it does not catch up with, so a quiet
+partition says nothing against anyone. When the state has lasted for `BrokerSessionTimeoutMs`, the controller logs a
+warning and passes the broker over for new leaderships and new replicas, while there is another broker for them. The
+broker keeps what it leads and is taken back as soon as one of its replicas is in sync. Two brokers that do not get on
+with each other and share partitions with nobody else are no evidence against either.
+
 ### Session Timeout
 
 Consumer groups use session timeout:

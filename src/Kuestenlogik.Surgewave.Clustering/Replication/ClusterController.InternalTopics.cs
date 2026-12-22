@@ -69,7 +69,7 @@ public sealed partial class ClusterController
         // On unfenced brokers only (#326): a coordinator topic is created once, and a replica on a broker that has
         // registered and is not unfenced yet would start outside the ISR. This is run again when a broker is
         // unfenced.
-        var placeable = PlaceableBrokers().Count;
+        var placeable = _clusterState.Brokers.Keys.Count(CanHostNewReplicas);
         if (placeable < replicationFactor)
         {
             LogInternalTopicWaitingForBrokers(topic, placeable, replicationFactor);

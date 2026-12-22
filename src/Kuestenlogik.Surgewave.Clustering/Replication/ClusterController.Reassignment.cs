@@ -132,8 +132,8 @@ public sealed partial class ClusterController
             return true;
 
         var isr = _clusterState.GetIsrSnapshot(tp);
-        var next = replicas.Where(b => isr.Contains(b) && IsEligibleLeader(b)).Cast<int?>().FirstOrDefault();
-        return next is not null
+        var next = FirstToLead(replicas.Where(isr.Contains));
+        return next >= 0
             && await ElectLeaderAsync(tp, next, ct).ConfigureAwait(false)
             && _clusterState.GetPartitionState(tp) is { } now && replicas.Contains(now.LeaderBrokerId);
     }
