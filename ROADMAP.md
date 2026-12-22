@@ -39,15 +39,12 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 
 - [#24](https://github.com/Kuestenlogik/Surgewave/issues/24) **QUIC transport benchmark on real LAN/WAN** `area:broker` `track:transport`
 - [#25](https://github.com/Kuestenlogik/Surgewave/issues/25) **QUIC retransmit statistics** `area:observability` `track:transport`
-- [#70](https://github.com/Kuestenlogik/Surgewave/issues/70) **Config decoupling: native IConfiguration canonical, Kafka-style properties as an optional compat mapping layer** 
 - [#81](https://github.com/Kuestenlogik/Surgewave/issues/81) **perf(transport): sendfile (SendFileAsync) for closed-segment fetch via the dormant DataSource seam** 
-- [#115](https://github.com/Kuestenlogik/Surgewave/issues/115) **Split the Surgewave client SDK into a stable contract layer + separable impl (so downstream plugins bind only to the contract)** 
 
 ### v0.10 — Multi-tenancy & data mesh
 
 - [#35](https://github.com/Kuestenlogik/Surgewave/issues/35) **Tenants/Namespaces backend (/api/tenants) — MultiTenancy page is Preview** 
 - [#36](https://github.com/Kuestenlogik/Surgewave/issues/36) **Data-Mesh backend (/api/data-mesh) — DataMesh catalog is Preview** 
-- [#67](https://github.com/Kuestenlogik/Surgewave/issues/67) **Multi-instance Control: shared/replicated RBAC + alerting store** 
 
 ### v1.0 — First stable
 
@@ -61,8 +58,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [#155](https://github.com/Kuestenlogik/Surgewave/issues/155) **Publish reference assemblies for the commercial packages so their code compiles without shipping the implementation** `area:plugin-sdk`
 - [#68](https://github.com/Kuestenlogik/Surgewave/issues/68) **Broker REST auth: enforce audience + graceful [Authorize] with auth disabled** 
 - [#143](https://github.com/Kuestenlogik/Surgewave/issues/143) **Edge in the main repo is superseded by the Surgewave.Edge sibling repo — migrate and remove** 
-- [#145](https://github.com/Kuestenlogik/Surgewave/issues/145) **Gateway duplicates the gRPC contract of Api.Grpc.Server — with visible semantic drift** 
-- [#146](https://github.com/Kuestenlogik/Surgewave/issues/146) **Move the client DI extensions out of the server hosting package** 
 - [#206](https://github.com/Kuestenlogik/Surgewave/issues/206) **SurgewaveRuntime as a first-class host: one composition root shared with the broker app, documented for in-process hosting** 
 
 ### Later
