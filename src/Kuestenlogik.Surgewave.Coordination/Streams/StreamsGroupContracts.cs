@@ -1,120 +1,256 @@
 namespace Kuestenlogik.Surgewave.Coordination.Streams;
 
-/// <summary>Neutral status for a streams-group operation (maps to a wire error code in the adapter).</summary>
-public enum StreamsGroupStatus
+/// <summary>What became of a streams group request (KIP-1071), protocol-neutral.</summary>
+public enum StreamsGroupErrorStatus
 {
-    /// <summary>Success.</summary>
-    Ok,
-    /// <summary>The requested group id does not exist.</summary>
+    None,
+
+    /// <summary>Another broker coordinates the group.</summary>
+    NotCoordinator,
+
+    /// <summary>This broker has taken the group over and is reading it.</summary>
+    CoordinatorLoadInProgress,
+
+    /// <summary>The group's change could not be made durable now.</summary>
+    CoordinatorNotAvailable,
+
+    /// <summary>The request is not one the protocol allows; the message says why.</summary>
+    InvalidRequest,
+
+    /// <summary>No such streams group.</summary>
     GroupNotFound,
+
+    /// <summary>The group does not have the member.</summary>
+    UnknownMember,
+
+    /// <summary>The member's epoch is not the one it was given: it gives its tasks up and joins again.</summary>
+    FencedEpoch,
+
+    /// <summary>The instance id belongs to another member of the group, which has not left.</summary>
+    UnreleasedInstanceId,
+
+    /// <summary>The instance id is another member's by now.</summary>
+    FencedInstanceId,
+
+    /// <summary>The topology cannot be run: a loop of repartition topics, or a subtopology without sources.</summary>
+    InvalidTopology,
+
+    /// <summary>The topology differs from the group's of the same epoch.</summary>
+    InvalidTopologyEpoch,
 }
 
-/// <summary>Runtime phase of a streams group (maps to the wire group-state string in the adapter).</summary>
+/// <summary>Neutral lifecycle phase of a streams group, as Kafka names its states.</summary>
 public enum StreamsGroupPhase
 {
-    /// <summary>No members.</summary>
     Empty,
-    /// <summary>At least one member.</summary>
+
+    /// <summary>The topics of the topology are not all there yet, or do not fit together.</summary>
+    NotReady,
+
+    /// <summary>Members are on their way to the group's current assignment.</summary>
+    Reconciling,
+
     Stable,
 }
 
-/// <summary>A subtopology's active/standby/warmup task ids (a subtopology id and its partitions).</summary>
+/// <summary>What a member is told about its group with a heartbeat; the values are Kafka's.</summary>
+public enum StreamsGroupStatusCode
+{
+    StaleTopology = 0,
+    MissingSourceTopics = 1,
+    IncorrectlyPartitionedTopics = 2,
+    MissingInternalTopics = 3,
+    ShutdownApplication = 4,
+    AssignmentDelayed = 5,
+    MissingClientTags = 6,
+}
+
+/// <summary>A status of the group, with the detail for a person.</summary>
+public sealed record StreamsGroupStatusInfo(StreamsGroupStatusCode Code, string Detail);
+
+/// <summary>A task assignment: a subtopology plus the partitions of its source topics to process.</summary>
 public sealed record StreamsTaskAssignment(string SubtopologyId, IReadOnlyList<int> Partitions);
 
-/// <summary>One subtopology of a streams topology, reduced to the fields the coordinator tracks.</summary>
-public sealed record StreamsSubtopology(string SubtopologyId, IReadOnlyList<string> SourceTopics);
+/// <summary>How far a task's changelog was read, or how long it is.</summary>
+public sealed record StreamsTaskOffset(string SubtopologyId, int Partition, long Offset);
 
-/// <summary>A streams topology (epoch + subtopologies), protocol-neutral.</summary>
-public sealed record StreamsTopology(int Epoch, IReadOnlyList<StreamsSubtopology> Subtopologies);
+/// <summary>Where a Streams instance answers interactive queries.</summary>
+public sealed record StreamsEndpoint(string Host, int Port);
+
+/// <summary>An internal topic of a topology: a repartition topic, or the changelog of a state store.</summary>
+/// <param name="Partitions">0 where the group decides.</param>
+/// <param name="ReplicationFactor">0 for the broker's default.</param>
+public sealed record StreamsTopicInfo(
+    string Name, int Partitions, short ReplicationFactor, IReadOnlyList<KeyValuePair<string, string>> Configs);
 
 /// <summary>
-/// A streams-group member heartbeat request in neutral form. <see cref="MemberEpoch"/> drives the
-/// lifecycle: -1 = leave, -2 = shutdown-then-rejoin (static), 0 = join, &gt;0 = steady-state.
-/// <see cref="ClientId"/> is domain data here (used to generate the member id on join), not just wire envelope.
+/// Source topics of a subtopology that need the same number of partitions, as indexes into its
+/// <see cref="StreamsSubtopology.SourceTopics"/> and <see cref="StreamsSubtopology.RepartitionSourceTopics"/>.
 /// </summary>
+public sealed record StreamsCopartitionGroup(IReadOnlyList<short> SourceTopics, IReadOnlyList<short> RepartitionSourceTopics);
+
+/// <summary>A subtopology of a streams application: the topics it reads and those it needs.</summary>
+public sealed record StreamsSubtopology(string SubtopologyId, IReadOnlyList<string> SourceTopics)
+{
+    /// <summary>Patterns of source topics; Kafka refuses them, as this broker does.</summary>
+    public IReadOnlyList<string> SourceTopicRegex { get; init; } = [];
+    public IReadOnlyList<StreamsTopicInfo> StateChangelogTopics { get; init; } = [];
+    public IReadOnlyList<string> RepartitionSinkTopics { get; init; } = [];
+    public IReadOnlyList<StreamsTopicInfo> RepartitionSourceTopics { get; init; } = [];
+    public IReadOnlyList<StreamsCopartitionGroup> CopartitionGroups { get; init; } = [];
+}
+
+/// <summary>A streams application's topology: its epoch plus its subtopologies.</summary>
+public sealed record StreamsTopology(int Epoch, IReadOnlyList<StreamsSubtopology> Subtopologies);
+
+/// <summary>Neutral StreamsGroupHeartbeat request. What is null has not changed since the member's last heartbeat.</summary>
 public sealed record StreamsHeartbeatCommand
 {
-    /// <summary>Target group id.</summary>
     public required string GroupId { get; init; }
-    /// <summary>Member id ("" on first join — the coordinator generates one).</summary>
     public required string MemberId { get; init; }
-    /// <summary>Current member epoch (see remarks for the lifecycle encoding).</summary>
+
+    /// <summary>0 to join, -1 to leave, -2 for a static member that will be back.</summary>
     public int MemberEpoch { get; init; }
-    /// <summary>Client id — used to derive the generated member id on join.</summary>
     public string? ClientId { get; init; }
-    /// <summary>Optional static group instance id.</summary>
+    public string? ClientHost { get; init; }
     public string? InstanceId { get; init; }
-    /// <summary>Optional rack id.</summary>
     public string? RackId { get; init; }
-    /// <summary>Optional streams process id.</summary>
-    public string? ProcessId { get; init; }
-    /// <summary>Declared topology (only sent while it changes); null when unchanged.</summary>
+
+    /// <summary>How long the member may take to give tasks up; -1 where unchanged.</summary>
+    public int RebalanceTimeoutMs { get; init; } = -1;
+
+    /// <summary>Only with a join.</summary>
     public StreamsTopology? Topology { get; init; }
+    public IReadOnlyList<StreamsTaskAssignment>? ActiveTasks { get; init; }
+    public IReadOnlyList<StreamsTaskAssignment>? StandbyTasks { get; init; }
+    public IReadOnlyList<StreamsTaskAssignment>? WarmupTasks { get; init; }
+    public string? ProcessId { get; init; }
+    public StreamsEndpoint? UserEndpoint { get; init; }
+    public IReadOnlyList<KeyValuePair<string, string>>? ClientTags { get; init; }
+    public IReadOnlyList<StreamsTaskOffset>? TaskOffsets { get; init; }
+    public IReadOnlyList<StreamsTaskOffset>? TaskEndOffsets { get; init; }
+
+    /// <summary>The member asks for the whole application to stop.</summary>
+    public bool ShutdownApplication { get; init; }
+
+    /// <summary>The epoch of the endpoint information the member has.</summary>
+    public int EndpointInformationEpoch { get; init; }
+
+    /// <summary>
+    /// Whether the client knows what came with version 1 of the request: the status
+    /// <see cref="StreamsGroupStatusCode.MissingClientTags"/>, on which an older one throws, and the topology description.
+    /// </summary>
+    public bool KnowsVersion1 { get; init; }
 }
 
-/// <summary>The member's assignment + heartbeat cadence after a heartbeat.</summary>
+/// <summary>The partitions a member of the group has for a topic.</summary>
+public sealed record StreamsTopicPartitions(string Topic, IReadOnlyList<int> Partitions);
+
+/// <summary>What the instance behind an endpoint can be asked for.</summary>
+public sealed record StreamsEndpointPartitions(
+    StreamsEndpoint Endpoint, IReadOnlyList<StreamsTopicPartitions> Active, IReadOnlyList<StreamsTopicPartitions> Standby);
+
+/// <summary>Neutral StreamsGroupHeartbeat result.</summary>
 public sealed record StreamsHeartbeatResult
 {
-    /// <summary>The member id (generated on join, echoed otherwise).</summary>
+    public StreamsGroupErrorStatus Error { get; init; }
+    public string? ErrorMessage { get; init; }
     public required string MemberId { get; init; }
-    /// <summary>The member's current epoch.</summary>
     public int MemberEpoch { get; init; }
-    /// <summary>Heartbeat interval the member should use (ms).</summary>
     public int HeartbeatIntervalMs { get; init; }
-    /// <summary>Acceptable standby recovery lag (records).</summary>
-    public int AcceptableRecoveryLag { get; init; }
-    /// <summary>Task-offset reporting interval (ms).</summary>
+    public long AcceptableRecoveryLag { get; init; }
     public int TaskOffsetIntervalMs { get; init; }
-    /// <summary>Assigned active tasks (empty when none).</summary>
-    public IReadOnlyList<StreamsTaskAssignment> ActiveTasks { get; init; } = [];
-    /// <summary>Assigned standby tasks (empty when none).</summary>
-    public IReadOnlyList<StreamsTaskAssignment> StandbyTasks { get; init; } = [];
-    /// <summary>Assigned warmup tasks (empty when none).</summary>
-    public IReadOnlyList<StreamsTaskAssignment> WarmupTasks { get; init; } = [];
+    public IReadOnlyList<StreamsGroupStatusInfo> Statuses { get; init; } = [];
+
+    /// <summary>The member's active tasks, null when they did not change.</summary>
+    public IReadOnlyList<StreamsTaskAssignment>? ActiveTasks { get; init; }
+
+    /// <summary>The member's standby tasks, null when they did not change.</summary>
+    public IReadOnlyList<StreamsTaskAssignment>? StandbyTasks { get; init; }
+
+    /// <summary>The member's warm-up tasks, null when they did not change; this broker gives none.</summary>
+    public IReadOnlyList<StreamsTaskAssignment>? WarmupTasks { get; init; }
+
+    public int EndpointInformationEpoch { get; init; }
+
+    /// <summary>Who has which partitions, null when the member knows.</summary>
+    public IReadOnlyList<StreamsEndpointPartitions>? PartitionsByUserEndpoint { get; init; }
+
+    /// <summary>The broker lacks the description of the topology and asks the member for it.</summary>
+    public bool TopologyDescriptionRequired { get; init; }
 }
 
-/// <summary>One member's projection in a streams-group description.</summary>
+/// <summary>A node of a topology as a client describes it (KIP-1331).</summary>
+public sealed record StreamsTopologyNode(
+    string Name, StreamsTopologyNodeType Type, IReadOnlyList<string> SourceTopics, string? SinkTopic,
+    IReadOnlyList<string> Stores, IReadOnlyList<string> Successors);
+
+/// <summary>The kinds of node; the values are Kafka's.</summary>
+public enum StreamsTopologyNodeType
+{
+    None = 0,
+    Source = 1,
+    Processor = 2,
+    Sink = 3,
+}
+
+/// <summary>The nodes of a subtopology.</summary>
+public sealed record StreamsTopologySubtopologyNodes(string SubtopologyId, IReadOnlyList<StreamsTopologyNode> Nodes);
+
+/// <summary>A global store: what feeds it, and what fills it.</summary>
+public sealed record StreamsTopologyGlobalStore(StreamsTopologyNode Source, StreamsTopologyNode Processor);
+
+/// <summary>The description of a topology, for a person or a tool to look at (KIP-1331).</summary>
+public sealed record StreamsTopologyDescription(
+    IReadOnlyList<StreamsTopologySubtopologyNodes> Subtopologies, IReadOnlyList<StreamsTopologyGlobalStore> GlobalStores);
+
+/// <summary>A member hands in the description of the group's topology (KIP-1331).</summary>
+public sealed record StreamsTopologyDescriptionCommand(
+    string GroupId, string MemberId, int TopologyEpoch, StreamsTopologyDescription Description);
+
+/// <summary>What became of it.</summary>
+public sealed record StreamsTopologyDescriptionResult(StreamsGroupErrorStatus Error, string? ErrorMessage = null);
+
+/// <summary>A streams group member in a neutral Describe result.</summary>
 public sealed record StreamsGroupMemberDescription
 {
-    /// <summary>Member id.</summary>
     public required string MemberId { get; init; }
-    /// <summary>Member epoch.</summary>
     public int MemberEpoch { get; init; }
-    /// <summary>Optional static instance id.</summary>
     public string? InstanceId { get; init; }
-    /// <summary>Optional rack id.</summary>
     public string? RackId { get; init; }
-    /// <summary>Client id.</summary>
     public string? ClientId { get; init; }
-    /// <summary>Client host.</summary>
     public string? ClientHost { get; init; }
-    /// <summary>Topology epoch the member is on.</summary>
     public int TopologyEpoch { get; init; }
-    /// <summary>Streams process id.</summary>
     public string? ProcessId { get; init; }
-    /// <summary>Assigned active tasks.</summary>
+    public StreamsEndpoint? UserEndpoint { get; init; }
+    public IReadOnlyList<KeyValuePair<string, string>> ClientTags { get; init; } = [];
+    public IReadOnlyList<StreamsTaskOffset> TaskOffsets { get; init; } = [];
+    public IReadOnlyList<StreamsTaskOffset> TaskEndOffsets { get; init; } = [];
     public IReadOnlyList<StreamsTaskAssignment> ActiveTasks { get; init; } = [];
-    /// <summary>Assigned standby tasks.</summary>
     public IReadOnlyList<StreamsTaskAssignment> StandbyTasks { get; init; } = [];
-    /// <summary>Assigned warmup tasks.</summary>
-    public IReadOnlyList<StreamsTaskAssignment> WarmupTasks { get; init; } = [];
+    public IReadOnlyList<StreamsTaskAssignment> TargetActiveTasks { get; init; } = [];
+    public IReadOnlyList<StreamsTaskAssignment> TargetStandbyTasks { get; init; } = [];
 }
 
-/// <summary>A streams-group description (one per requested group id).</summary>
+/// <summary>One described streams group in a neutral Describe result.</summary>
 public sealed record StreamsGroupDescription
 {
-    /// <summary>The group id.</summary>
     public required string GroupId { get; init; }
-    /// <summary>Operation status — <see cref="StreamsGroupStatus.GroupNotFound"/> for unknown ids.</summary>
-    public StreamsGroupStatus Status { get; init; }
-    /// <summary>Runtime phase (meaningful only when <see cref="Status"/> is <see cref="StreamsGroupStatus.Ok"/>).</summary>
+    public StreamsGroupErrorStatus Error { get; init; }
     public StreamsGroupPhase Phase { get; init; }
-    /// <summary>Group epoch.</summary>
     public int GroupEpoch { get; init; }
-    /// <summary>Assignment epoch (equals the group epoch by construction today).</summary>
     public int AssignmentEpoch { get; init; }
-    /// <summary>The group's topology, if any.</summary>
+
+    /// <summary>
+    /// The topology with the partitions of its internal topics decided, null before there is one; as the client sent it
+    /// where its topics are missing or do not fit.
+    /// </summary>
     public StreamsTopology? Topology { get; init; }
-    /// <summary>The group's members.</summary>
+
+    /// <summary>The name of the assignor the group's tasks are given out with.</summary>
+    public string? AssignorName { get; init; }
+
+    /// <summary>The topology's description, null while no member has handed it in.</summary>
+    public StreamsTopologyDescription? TopologyDescription { get; init; }
     public IReadOnlyList<StreamsGroupMemberDescription> Members { get; init; } = [];
 }

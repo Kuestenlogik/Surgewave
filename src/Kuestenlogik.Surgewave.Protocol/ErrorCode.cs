@@ -182,4 +182,19 @@ public enum ErrorCode : short
 
     /// <summary>The share session epoch is not the one the broker expects next (KIP-932, #228).</summary>
     InvalidShareSessionEpoch = 123,
+
+    /// <summary>Another member has taken the static member's instance id over (KIP-345).</summary>
+    FencedInstanceId = 82,
+
+    /// <summary>The topology of a streams group cannot be run (KIP-1071).</summary>
+    StreamsInvalidTopology = 130,
+
+    /// <summary>The epoch of the topology does not fit the group's topology (KIP-1071).</summary>
+    StreamsInvalidTopologyEpoch = 131,
+
+    /// <summary>The topology is older than the group's (KIP-1071).</summary>
+    StreamsTopologyFenced = 132,
+
+    /// <summary>The description of a topology was not taken (KIP-1331).</summary>
+    StreamsTopologyDescriptionUpdateFailed = 135,
 }

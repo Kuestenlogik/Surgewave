@@ -109,7 +109,10 @@ public enum ApiKey : short
     // Kafka 4.2: Share Group Offset Management (KIP-932)
     DescribeShareGroupOffsets = 90,
     AlterShareGroupOffsets = 91,
-    DeleteShareGroupOffsets = 92
+    DeleteShareGroupOffsets = 92,
+
+    // KIP-1331: the description of a streams topology
+    StreamsGroupTopologyDescriptionUpdate = 93
 }
 
 

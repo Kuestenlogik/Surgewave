@@ -83,7 +83,7 @@ await using var runtime = await SurgewaveRuntime.CreateBuilder()
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `AutoCreateTopics` | bool | true | Auto-create on first produce |
+| `AutoCreateTopics` | bool | true | Create a topic a client asks for that is not there. A client that forbids it (`allow.auto.create.topics=false`, an admin client) never creates one |
 | `DefaultNumPartitions` | int | 1 | Default partition count |
 | `DefaultReplicationFactor` | int | 1 | Default replication factor |
 
@@ -162,6 +162,17 @@ Ephemeral topics store messages in a fixed-size ring buffer. When full, oldest m
 | `GroupInitialRebalanceDelayMs` | int | 3000 | How long the first consumer of an empty group waits for others before the group's first assignment, as Kafka's `group.initial.rebalance.delay.ms`. Each consumer that joins meanwhile extends the wait by as much, up to the group's rebalance timeout. 0 assigns at once |
 
 The delay applies to the classic protocol only. The embedded runtime (`SurgewaveRuntime`) has none unless `WithInitialRebalanceDelay` sets one.
+
+## Streams Group Settings
+
+For Kafka Streams applications with `group.protocol=streams` (KIP-1071). They apply to every streams group.
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `StreamsGroupSessionTimeoutMs` | int | 45000 | How long a member may stay silent before its tasks go to others (`group.streams.session.timeout.ms`) |
+| `StreamsGroupHeartbeatIntervalMs` | int | 5000 | How often a member sends a heartbeat (`group.streams.heartbeat.interval.ms`) |
+| `StreamsGroupNumStandbyReplicas` | int | 0 | How many copies of a stateful task's state other instances keep (`group.streams.num.standby.replicas`) |
+| `StreamsGroupRackAwareAssignmentTags` | list | [] | The client tags (`client.tag.*` of the application) the copies are spread over (`group.streams.rack.aware.assignment.tags`) |
 
 ## Replication Settings
 

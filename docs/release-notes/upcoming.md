@@ -215,6 +215,26 @@ A produce or fetch that reaches a broker that does not lead the partition was re
 to ask for the cluster's metadata before it could go on. The answer now names the leader, its epoch and its address
 (KIP-951), in Produce from v10, Fetch from v16 and the share-group requests. (#247)
 
+### Kafka Streams applications run with `group.protocol=streams` (#192, #239)
+
+The streams group protocol (KIP-1071) was a sketch: it gave every member its tasks at once, whether their owner had
+let go of them or not, created none of the topics an application needs, and lost its groups with the broker. An Apache
+Kafka Streams application did not start on it, because the broker did not announce `streams.version`.
+
+It is now Kafka's protocol:
+
+- The coordinator creates the repartition and changelog topics, and says so when a source topic is missing or partition counts do not fit.
+- A task goes to another member only once its owner gave it up. Tasks stay where they are when members come and go.
+- Static members, epochs that fence, standby tasks, spreading them over racks by client tags, endpoints for interactive queries and the shutdown of a whole application.
+- A group's state is in `__consumer_offsets`, so it outlives its coordinator.
+- `StreamsGroupHeartbeat` and `StreamsGroupDescribe` v1, and `StreamsGroupTopologyDescriptionUpdate` (KIP-1331, KIP-1357).
+- `streams.version` 1 is announced.
+
+Two instances of Kafka's own word count, with exactly-once processing, share the work in the test suite and count every
+word once while the coordinator is stopped. Not there: warm-up tasks and settings per group. See
+[Streams Groups](../conformance/kafka-rpcs.md#streams-groups-kip-1071) and the
+[settings](../setup/configuration.md#streams-group-settings).
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -727,6 +747,25 @@ broker it was deleted from. Delete it once more.
 
 A consumer that fetched a deleted topic got an empty answer without an error, and went on asking for good. It gets
 `UNKNOWN_TOPIC_OR_PARTITION`, or `UNKNOWN_TOPIC_ID` where it names the topic by its id, and refreshes its metadata. (#247)
+
+### A Java producer's transaction hung when another broker led the partition (#338, #358)
+
+With transactions V2 the coordinator raises the producer's epoch after every transaction. The leader of a partition on
+another broker hears of it with the next batch, and answered that batch with `UNKNOWN_PRODUCER_ID`. The client retried
+until the transaction timed out. A newer epoch is now taken, and starts at sequence 0.
+
+### Asking for a topic's metadata no longer creates it against the client's or the broker's will
+
+A Kafka client's Metadata request created every topic it named, also for a client that forbids it
+(`allow.auto.create.topics=false`, every admin client) and on a broker with `AutoCreateTopics` off. Describing a topic
+that is not there created it. It is answered `UNKNOWN_TOPIC_OR_PARTITION` now.
+
+### Groups of the new protocols are deleted, and take offsets while stopped
+
+`DeleteGroups` deleted the offsets of a consumer group (KIP-848) or streams group that was running, and left the group
+itself. It refuses a group with members now (`NON_EMPTY_GROUP`), and removes the state of one without. `OffsetDelete`
+refuses a topic a member subscribes to. Offsets an admin client sets for such a group while it is stopped are taken
+instead of refused with `UNKNOWN_MEMBER_ID`.
 
 ### <Grouped fix headline> (#issue, #issue)
 

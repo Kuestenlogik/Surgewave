@@ -172,7 +172,8 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             var handler = new ConsumerGroupApiHandler(
                 sp.GetRequiredService<IConsumerGroupCoordinator>(),
                 sp.GetRequiredService<IConsumerGroupV2Coordinator>(),
-                sp.GetRequiredService<ILogger<ConsumerGroupApiHandler>>());
+                sp.GetRequiredService<ILogger<ConsumerGroupApiHandler>>(),
+                sp.GetRequiredService<IStreamsGroupCoordinator>());
             handler.SetCoordinatorLocator(sp.GetRequiredService<ICoordinatorLocator>());
             return handler;
         });

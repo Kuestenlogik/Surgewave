@@ -17,7 +17,7 @@ in the repository root.
 | 1  | Fetch              | 4–18 | Wired | `DataApiHandler` | Zero-copy, tiered storage hand-off, Topic IDs (KIP-516), incremental fetch sessions. From v16 a refused partition names its leader and where to reach it (KIP-951). |
 | 2  | ListOffsets        | 1–11 | Wired | `DataApiHandler` | Timestamp + offset lookup, leader-epoch aware. |
 | 3  | Metadata           | 0–13 | Wired | `MetadataApiHandler` | Auto-topic-create hook, broker discovery. |
-| 18 | ApiVersions        | 0–5  | Wired | `MetadataApiHandler` | Advertises the features `group.version` (0–1), `transaction.version` (0–2), `metadata.version` (14–29) and `share.version` (0–1), each finalized at its highest level. |
+| 18 | ApiVersions        | 0–5  | Wired | `MetadataApiHandler` | Advertises the features `group.version` (0–1), `transaction.version` (0–2), `metadata.version` (14–29), `share.version` (0–1) and `streams.version` (0–1), each finalized at its highest level. |
 | 60 | DescribeCluster    | 0–2  | Wired | `MetadataApiHandler` | KIP-700. |
 
 ## Consumer Group classic (v1)
@@ -64,8 +64,18 @@ in the repository root.
 
 | Key | API | Surgewave | Status | Handler | Notes |
 |---:|-----|-------|--------|---------|-------|
-| 88 | StreamsGroupHeartbeat | 0 | Wired | `StreamsGroupApiHandler` | Topology-aware sticky assignment. |
-| 89 | StreamsGroupDescribe  | 0 | Wired | `StreamsGroupApiHandler` | |
+| 88 | StreamsGroupHeartbeat | 0–1 | Wired | `StreamsGroupApiHandler` | The coordinator creates the repartition and changelog topics, and hands tasks over only once their owner gave them up. |
+| 89 | StreamsGroupDescribe  | 0–1 | Wired | `StreamsGroupApiHandler` | v1: the assignor's name and the topology's description. |
+| 93 | StreamsGroupTopologyDescriptionUpdate | 0 | Wired | `StreamsGroupApiHandler` | KIP-1331. |
+
+A group's state is in its partition of `__consumer_offsets`, in Kafka's records, so another broker goes on with it.
+What differs from Kafka:
+
+- Warm-up tasks are not given out, and the first member does not wait for others (`group.streams.initial.rebalance.delay.ms`).
+- The settings are the broker's, for all groups; `streams.*` configs of a single group are not read.
+- The `sticky` assignor is the only one (`group.streams.assignors`).
+- The topology's description is kept in the coordinator's memory. A coordinator that takes the group over asks a member for it again.
+- As in Kafka, source topics by pattern and a changed topology of a running group are refused.
 
 ## Transactions (KIP-98 / KIP-892 / KIP-994)
 

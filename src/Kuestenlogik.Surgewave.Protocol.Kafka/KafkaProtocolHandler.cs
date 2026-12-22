@@ -401,6 +401,7 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
             // KIP-1071: Streams Group Protocol (Kafka 4.2)
             ApiKey.StreamsGroupHeartbeat => ReadStreamsGroupHeartbeatRequest(reader, apiVersion, correlationId, clientId),
             ApiKey.StreamsGroupDescribe => ReadStreamsGroupDescribeRequest(reader, apiVersion, correlationId, clientId),
+            ApiKey.StreamsGroupTopologyDescriptionUpdate => ReadStreamsGroupTopologyDescriptionUpdateRequest(reader, apiVersion, correlationId, clientId),
 
             // Controller Registration (KRaft)
 
@@ -841,6 +842,13 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
         var stream = (MemoryStream)reader.BaseStream;
         var remainingBytes = reader.ReadBytes((int)(stream.Length - stream.Position));
         return StreamsGroupDescribeRequest.ReadFrom(new KafkaProtocolReader(remainingBytes), apiVersion, correlationId, clientId);
+    }
+
+    private static StreamsGroupTopologyDescriptionUpdateRequest ReadStreamsGroupTopologyDescriptionUpdateRequest(BinaryReader reader, short apiVersion, int correlationId, string clientId)
+    {
+        var stream = (MemoryStream)reader.BaseStream;
+        var remainingBytes = reader.ReadBytes((int)(stream.Length - stream.Position));
+        return StreamsGroupTopologyDescriptionUpdateRequest.ReadFrom(new KafkaProtocolReader(remainingBytes), apiVersion, correlationId, clientId);
     }
 
     // Controller Registration (KRaft)
