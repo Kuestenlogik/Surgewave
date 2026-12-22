@@ -392,33 +392,36 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         return first > 0 ? replicas[first] : null;
     }
 
+    // Whether a new replica belongs on the broker: it is active, and it has a log directory to keep it in (#244).
+    private bool CanHostNewReplicas(int brokerId) => IsActive(brokerId) && !HasOfflineLogDir(brokerId);
+
     /// <summary>
-    /// The registered brokers that are active, in the order of their ids: where the replicas of a new topic or
-    /// a new partition are placed first (#326).
+    /// The registered brokers that are active and have their log directory, in the order of their ids: where the
+    /// replicas of a new topic or a new partition are placed first (#326, #244).
     /// </summary>
-    private List<int> UnfencedBrokers()
-        => [.. _clusterState.Brokers.Keys.Where(IsActive).OrderBy(id => id)];
+    private List<int> PlaceableBrokers()
+        => [.. _clusterState.Brokers.Keys.Where(CanHostNewReplicas).OrderBy(id => id)];
 
     /// <summary>
     /// The replicas of a new partition (#326): on unfenced brokers, and on fenced ones only where the unfenced do
     /// not carry the replication factor — after them, so that the first replica, which leads, is never a fenced
-    /// broker. As Kafka's placer does it.
+    /// broker. As Kafka's placer does it. A broker whose log directory has failed is taken as a fenced one (#244).
     /// </summary>
     /// <remarks>
     /// A fenced broker has not caught up with the metadata log, or has gone silent; a replica on it does not follow
     /// until it is back, and it starts outside the ISR (<see cref="InitialIsr"/>). Every registered broker was
     /// taken alike, so a new topic could be led by a broker that had gone.
     /// </remarks>
-    private List<int> PlaceReplicas(List<int> unfenced, int partition, short replicationFactor)
+    private List<int> PlaceReplicas(List<int> placeable, int partition, short replicationFactor)
     {
         var replicas = _replicaAssignment.AssignReplicas(
-            unfenced, partition, (short)Math.Min(replicationFactor, unfenced.Count));
+            placeable, partition, (short)Math.Min(replicationFactor, placeable.Count));
         if (replicas.Count >= replicationFactor)
             return replicas;
 
-        var fenced = _clusterState.Brokers.Keys.Where(id => !IsActive(id)).OrderBy(id => id).ToList();
-        for (var i = 0; i < fenced.Count && replicas.Count < replicationFactor; i++)
-            replicas.Add(fenced[(partition + i) % fenced.Count]);
+        var others = _clusterState.Brokers.Keys.Where(id => !CanHostNewReplicas(id)).OrderBy(id => id).ToList();
+        for (var i = 0; i < others.Count && replicas.Count < replicationFactor; i++)
+            replicas.Add(others[(partition + i) % others.Count]);
         return replicas;
     }
 
@@ -1218,7 +1221,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             return true;
 
         // Placed on the unfenced brokers first (#326); with none of them there is nobody to lead the topic.
-        var brokerIds = UnfencedBrokers();
+        var brokerIds = PlaceableBrokers();
         if (brokerIds.Count == 0)
         {
             LogNoBrokersAvailable(topic);
@@ -1282,7 +1285,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     private async Task<bool> AssignPartitionsViaRaftAsync(
         string topic, Guid topicId, IEnumerable<int> partitions, short replicationFactor, CancellationToken ct)
     {
-        var brokerIds = UnfencedBrokers();
+        var brokerIds = PlaceableBrokers();
         if (brokerIds.Count == 0)
         {
             LogNoBrokersAvailable(topic);
@@ -1768,7 +1771,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// <summary>
     /// Controller-side handling of a failed log directory (#162): every partition the broker replicates is moved off
     /// it. Where it leads, an eligible in-sync replica is elected; where it is in the ISR, it leaves it. Returns the
-    /// partitions it still leads because no other in-sync replica can take them.
+    /// partitions it led and no other replica can take.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -1777,10 +1780,11 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// replicas in its one log directory, so a broker reporting it offline has all of them offline.
     /// </para>
     /// <para>
-    /// A partition no other in-sync replica can lead stays with the broker, whose storage answers it with
-    /// KAFKA_STORAGE_ERROR. Electing an out-of-sync replica would be an unclean election, and this path does not make
-    /// it, any more than a controlled shutdown does (#180). The broker also stays in that partition's ISR: an ISR
-    /// without its leader would be one no election can choose from.
+    /// A partition no other replica may lead has no leader from here on (#244), as when its broker fails or is fenced:
+    /// it stayed with the broker, whose storage answered every client with KAFKA_STORAGE_ERROR while Metadata went on
+    /// sending them there. An out-of-sync replica leads only where the topic allows an unclean election. The broker
+    /// stays in that partition's ISR, as the last one known to hold everything acknowledged: it may lead again when it
+    /// has restarted with a working directory.
     /// </para>
     /// <para>
     /// Idempotent: a partition already moved finds the broker neither leading it nor in its ISR. That is what lets a
@@ -1797,7 +1801,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
 
         LogMovingOffOfflineLogDir(brokerId);
 
-        var stillLed = new List<TopicPartition>();
+        var leaderless = new List<TopicPartition>();
         foreach (var (tp, state) in _clusterState.PartitionStates)
         {
             ct.ThrowIfCancellationRequested();
@@ -1811,21 +1815,24 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             if (state.LeaderBrokerId == brokerId)
             {
                 var successor = remainingIsr.FirstOrDefault(IsEligibleLeader, -1);
+                if (!await ElectLeaderAsync(tp, successor < 0 ? null : successor, AllowsUncleanElection(tp.Topic), ct)
+                        .ConfigureAwait(false))
+                {
+                    leaderless.Add(tp);
+                    if (_clusterState.GetPartitionState(tp) is { } now && now.LeaderBrokerId == brokerId
+                        && await ElectLeaderViaRaftAsync(tp, -1, now.LeaderEpoch + 1, ct).ConfigureAwait(false) >= 0)
+                    {
+                        LogLeftWithoutLeader(tp.Topic, tp.Partition, brokerId);
+                    }
+
+                    continue;
+                }
+
+                LogPartitionLeadershipTransferred(tp.Topic, tp.Partition, _clusterState.GetPartitionState(tp)?.LeaderBrokerId ?? successor);
+
+                // An unclean election has set the ISR to its winner.
                 if (successor < 0)
-                {
-                    stillLed.Add(tp);
-                    LogNoEligibleLeaderForPartition(tp.Topic, tp.Partition);
                     continue;
-                }
-
-                if (!await ElectLeaderAsync(tp, successor, ct).ConfigureAwait(false))
-                {
-                    stillLed.Add(tp);
-                    LogLeadershipHandoverFailed(tp.Topic, tp.Partition, successor);
-                    continue;
-                }
-
-                LogPartitionLeadershipTransferred(tp.Topic, tp.Partition, successor);
             }
 
             if (remainingIsr.Count != isr.Count && remainingIsr.Count > 0
@@ -1835,11 +1842,11 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
             }
         }
 
-        LogMovedOffOfflineLogDir(brokerId, stillLed.Count);
-        return stillLed;
+        LogMovedOffOfflineLogDir(brokerId, leaderless.Count);
+        return leaderless;
     }
 
-    // Whether a replica on the broker can leave it: one that leads and has a successor, or one that follows in sync.
+    // Whether a replica on the broker is to leave it: one that leads, or one that follows in sync.
     private bool HasReplicasToMoveOff(int brokerId)
     {
         foreach (var (tp, state) in _clusterState.PartitionStates)
@@ -1848,9 +1855,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
                 continue;
 
             var isr = _clusterState.GetIsrSnapshot(tp);
-            if (state.LeaderBrokerId == brokerId
-                    ? isr.Any(b => b != brokerId && IsEligibleLeader(b))
-                    : isr.Contains(brokerId) && isr.Any(b => b != brokerId))
+            if (state.LeaderBrokerId == brokerId || (isr.Contains(brokerId) && isr.Any(b => b != brokerId)))
             {
                 return true;
             }
@@ -1871,6 +1876,13 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         {
             if (HasReplicasToMoveOff(brokerId))
                 await MoveReplicasOffOfflineLogDirAsync(brokerId, ct).ConfigureAwait(false);
+
+            // And what an earlier attempt left without a leader, where there is one now.
+            await _failureHandling.RunAsync(async () =>
+            {
+                await ElectLeadersWhereThereIsNoneAsync(ct).ConfigureAwait(false);
+                return true;
+            }).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

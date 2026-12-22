@@ -191,8 +191,8 @@ public sealed partial class ClusterController
     private partial void LogMovingOffOfflineLogDir(int brokerId);
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "Moved the partitions of broker {BrokerId} off its offline log directory, {StillLed} partition(s) left with it — no eligible in-sync successor for them")]
-    private partial void LogMovedOffOfflineLogDir(int brokerId, int stillLed);
+        Message = "Moved the partitions of broker {BrokerId} off its offline log directory; {Leaderless} partition(s) have no leader, for want of an in-sync successor")]
+    private partial void LogMovedOffOfflineLogDir(int brokerId, int leaderless);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Moving the partitions of broker {BrokerId} off its offline log directory failed")]
     private partial void LogOfflineLogDirHandlingFailed(Exception ex, int brokerId);
