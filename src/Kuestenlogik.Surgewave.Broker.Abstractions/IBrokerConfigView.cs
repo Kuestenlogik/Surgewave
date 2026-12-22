@@ -67,6 +67,7 @@ public interface IBrokerConfigView
 
     // Controller / leader settings
     bool AllowAutoLeaderRebalance { get; }
+    bool UncleanLeaderElectionEnable { get; }
     int LeaderImbalanceCheckIntervalSeconds { get; }
     int ControlledShutdownMaxRetries { get; }
 

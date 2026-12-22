@@ -210,6 +210,7 @@ public sealed class NativeAdminHandler : INativeRequestHandler
 
             // Controller/leader settings
             ["auto.leader.rebalance.enable"] = (_config.AllowAutoLeaderRebalance.ToString().ToLowerInvariant(), false, false, false),
+            ["unclean.leader.election.enable"] = (_config.UncleanLeaderElectionEnable ? "true" : "false", false, false, false),
             ["leader.imbalance.check.interval.seconds"] = (_config.LeaderImbalanceCheckIntervalSeconds.ToString(), false, false, false),
             ["controlled.shutdown.max.retries"] = (_config.ControlledShutdownMaxRetries.ToString(), false, false, false),
 

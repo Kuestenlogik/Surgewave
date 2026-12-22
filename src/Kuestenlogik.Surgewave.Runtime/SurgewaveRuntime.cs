@@ -612,7 +612,8 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             raftIsolationTimeoutMs: config.RaftIsolationTimeoutMs,
             raftVoterChangeTimeoutMs: config.RaftVoterChangeTimeoutMs,
             raftConnectTimeoutMs: config.RaftConnectTimeoutMs,
-            raftRequestTimeoutMs: config.RaftRequestTimeoutMs
+            raftRequestTimeoutMs: config.RaftRequestTimeoutMs,
+            uncleanLeaderElectionEnable: config.UncleanLeaderElectionEnable
         );
 
         // #170 — an invalid configuration stops the runtime here rather than surfacing later as a

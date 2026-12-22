@@ -391,6 +391,12 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     [Range(1, int.MaxValue)]
     public int RaftVoterChangeTimeoutMs { get; set; } = 30000;
 
+    /// <summary>
+    /// Whether a replica that is not in sync may lead a partition whose in-sync replicas are all gone, for the topics that
+    /// do not set <c>unclean.leader.election.enable</c> themselves (#298). The active controller's setting decides.
+    /// </summary>
+    public bool UncleanLeaderElectionEnable { get; set; }
+
     /// <summary>How long a node tries to connect to another one of the metadata log's quorum (#278).</summary>
     [Range(1, int.MaxValue)]
     public int RaftConnectTimeoutMs { get; set; } = 3000;

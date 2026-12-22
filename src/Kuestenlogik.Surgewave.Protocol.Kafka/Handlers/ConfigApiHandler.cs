@@ -256,7 +256,7 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
 
             // Replication
             ["min.insync.replicas"] = "1",
-            ["unclean.leader.election.enable"] = "false",
+            ["unclean.leader.election.enable"] = _config.UncleanLeaderElectionEnable ? "true" : "false",
 
             // Share groups
             [DeadLetterEnableConfig] = "false",
@@ -395,7 +395,7 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             ["delete.topic.enable"] = ("true", ConfigSource.DefaultConfig, false),
 
             // Unclean leader election
-            ["unclean.leader.election.enable"] = ("false", ConfigSource.DefaultConfig, false)
+            ["unclean.leader.election.enable"] = (_config.UncleanLeaderElectionEnable ? "true" : "false", ConfigSource.StaticBrokerConfig, false)
         };
 
         IEnumerable<string> configsToReturn = requestedConfigs == null || requestedConfigs.Count == 0 ? allConfigs.Keys : requestedConfigs;
