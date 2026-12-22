@@ -155,6 +155,14 @@ Ephemeral topics store messages in a fixed-size ring buffer. When full, oldest m
 | `ClusterId` | string | generated | Cluster identifier. Unset, the first controller generates one and every broker persists it in `cluster.id` |
 | `Rack` | string | null | Rack awareness identifier |
 
+## Consumer Group Settings
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `GroupInitialRebalanceDelayMs` | int | 3000 | How long the first consumer of an empty group waits for others before the group's first assignment, as Kafka's `group.initial.rebalance.delay.ms`. Each consumer that joins meanwhile extends the wait by as much, up to the group's rebalance timeout. 0 assigns at once |
+
+The delay applies to the classic protocol only. The embedded runtime (`SurgewaveRuntime`) has none unless `WithInitialRebalanceDelay` sets one.
+
 ## Replication Settings
 
 | Setting | Type | Default | Description |

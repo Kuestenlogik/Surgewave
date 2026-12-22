@@ -25,6 +25,14 @@ public sealed partial class ConsumerGroupCoordinator
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
+    /// <summary>
+    /// How long the first join round of a group without members waits for more of them, Kafka's
+    /// <c>group.initial.rebalance.delay.ms</c> (#286): consumers started together share the first generation, instead of
+    /// the first one taking every partition and giving most of them back. Each member that joins while it waits
+    /// prolongs it by as much again, up to the rebalance timeout. Zero for no wait.
+    /// </summary>
+    public TimeSpan InitialRebalanceDelay { get; init; }
+
     public async Task<JoinGroupResult> JoinGroupAsync(JoinGroupCommand request, CancellationToken cancellationToken)
     {
         // A coordinator still reading the group's partition has no group to join yet (#205).
@@ -97,7 +105,11 @@ public sealed partial class ConsumerGroupCoordinator
             member.RebalanceTimeoutMs = request.RebalanceTimeoutMs > 0 ? request.RebalanceTimeoutMs : member.SessionTimeoutMs;
             ArmSession(group, member);
 
-            if (group.Phase != ClassicGroupPhase.PreparingRebalance)
+            if (isNew)
+                group.JoinedDuringInitialDelay = true;
+            if (group.Phase == ClassicGroupPhase.Empty && InitialRebalanceDelay > TimeSpan.Zero)
+                StartInitialRebalance(group, member.RebalanceTimeoutMs);
+            else if (group.Phase != ClassicGroupPhase.PreparingRebalance)
                 StartRebalance(group, isNew ? "a member joined" : "a member rejoined");
 
             // One join per member at a time; a repeated one replaces the earlier, which its connection gave up on.
@@ -300,10 +312,55 @@ public sealed partial class ConsumerGroupCoordinator
             TimeSpan.FromMilliseconds(timeoutMs), Timeout.InfiniteTimeSpan);
     }
 
+    // Under _groupLock. The first round of a group without members: it completes when its delay is over, and not with
+    // the first member's join.
+    private void StartInitialRebalance(ConsumerGroupState group, int rebalanceTimeoutMs)
+    {
+        group.Phase = ClassicGroupPhase.PreparingRebalance;
+        Log.GroupRebalanceStarted(logger, group.GroupId, "the group's first members join", group.Members.Count);
+        ArmInitialDelay(group, TimeSpan.FromMilliseconds(rebalanceTimeoutMs));
+    }
+
+    // Under _groupLock.
+    private void ArmInitialDelay(ConsumerGroupState group, TimeSpan left)
+    {
+        // Never longer than the rebalance timeout, and never not at all: the first wait is the delay itself.
+        var delay = group.InitialDelayLeft is null || left > InitialRebalanceDelay ? InitialRebalanceDelay : left;
+        group.InitialDelayLeft = left > delay ? left - delay : TimeSpan.Zero;
+        group.JoinedDuringInitialDelay = false;
+
+        group.RebalanceDeadline?.Dispose();
+        var rebalance = ++group.RebalanceRound;
+        group.RebalanceDeadline = _time.CreateTimer(_ => OnInitialDelayOver(group, rebalance), null, delay, Timeout.InfiniteTimeSpan);
+    }
+
+    private void OnInitialDelayOver(ConsumerGroupState group, int round)
+    {
+        lock (_groupLock)
+        {
+            if (group.Phase != ClassicGroupPhase.PreparingRebalance || group.RebalanceRound != round || group.InitialDelayLeft is not { } left)
+                return;
+
+            // Somebody joined meanwhile, so others may be on their way still.
+            if (group.JoinedDuringInitialDelay && left > TimeSpan.Zero)
+            {
+                ArmInitialDelay(group, left);
+                return;
+            }
+
+            group.InitialDelayLeft = null;
+            if (group.Members.Keys.All(group.PendingJoins.ContainsKey))
+                CompleteJoin(group);
+            else
+                StartRebalance(group, "a member went away while the first members joined");
+        }
+    }
+
     // Under _groupLock. The join round completes once every member has rejoined.
     private void TryCompleteJoin(ConsumerGroupState group)
     {
         if (group.Phase == ClassicGroupPhase.PreparingRebalance
+            && group.InitialDelayLeft is null
             && group.Members.Count > 0
             && group.Members.Keys.All(group.PendingJoins.ContainsKey))
         {
@@ -481,6 +538,7 @@ public sealed partial class ConsumerGroupCoordinator
     {
         group.RebalanceDeadline?.Dispose();
         group.RebalanceDeadline = null;
+        group.InitialDelayLeft = null;
         group.Phase = ClassicGroupPhase.Empty;
         group.LeaderId = null;
         group.GenerationId++;

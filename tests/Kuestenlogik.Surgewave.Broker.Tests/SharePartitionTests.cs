@@ -540,5 +540,7 @@ public sealed class SharePartitionTests : IDisposable
         public bool IsNotLedHere(TopicPartition partition) => true;
 
         public PartitionLeader? LeaderOf(TopicPartition partition) => leader;
+
+        public BrokerEndpoint? EndpointOf(int brokerId) => null;
     }
 }

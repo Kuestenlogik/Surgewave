@@ -350,14 +350,6 @@ public sealed class JavaClientClusterFailoverTests(JavaClusterFixture fixture, I
         return ($"java-cluster-{scenario}-{suffix}", $"g-{scenario}-{suffix}");
     }
 
-    private async Task<int> MembersAsync(string group, SurgewaveRuntime bootstrap)
-    {
-        var result = await fixture.RunAsync(
-            $"kafka-consumer-groups.sh --bootstrap-server $BOOTSTRAP --describe --group {group} --members", bootstrap, TestContext.Current.CancellationToken);
-        // GROUP, CONSUMER-ID, HOST, CLIENT-ID, #PARTITIONS
-        return Columns(result.Stdout).Count(c => c.Length >= 5 && c[0] == group);
-    }
-
     // The sum of the group's committed offsets; a partition without one counts 0.
     private async Task<long> CommittedAsync(string group, SurgewaveRuntime bootstrap)
     {

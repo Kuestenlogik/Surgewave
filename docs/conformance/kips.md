@@ -27,6 +27,7 @@ RPC; this page is the higher-level KIP view.
 | KIP-903 | Fetch v15 (replicaId removed)            | Done    | `FetchRequest.Reader` flexible-version parsing |
 | KIP-932 | Share Groups (queue-style)               | Done    | `ShareGroupApiHandler`, `ShareGroupCoordinator`, `Kip932WireTests` |
 | KIP-936 | SASL/OAUTHBEARER on the wire             | Done    | `OAuthBearerAuthenticator` + `JwksTokenValidator`, wired into `SaslAuthenticator`; OIDC discovery + direct JWKS, audience/issuer/principal-claim configurable; 12 unit tests + 5 integration tests with an in-process IdP fixture. |
+| KIP-951 | Leader discovery in Produce and Fetch  | Done    | `DataApiHandler`, `ShareGroupApiHandler`, `LeaderEndpoints`; `KafkaClusterTopicWithoutLocalReplicaTests` |
 | KIP-966 | Paginated DescribeTopicPartitions        | Done | `MetadataApiHandler.HandleDescribeTopicPartitions` honours `ResponsePartitionLimit` + `StartingCursor`; emits `NextCursor` when truncated. |
 | KIP-985 | Reverse range iteration                  | Done    | `IReadOnlyKeyValueStore.ReverseAll()` / `.ReverseRange()` |
 | KIP-994 | Transactional ListTransactions filters   | Done | `Kip994ListTransactionsFiltersTests` (8 semantic) + `Kip994ListTransactionsWireTests` (4 wire-roundtrip across v0/v1/v2). Pathological-regex defence (`(a+)+$` Cox bait) caught by `MatchTimeout` plus a `RegexMatchTimeoutException` swallow. |

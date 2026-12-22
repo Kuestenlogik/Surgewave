@@ -1,4 +1,5 @@
 using Confluent.Kafka;
+using Kuestenlogik.Surgewave.IntegrationTests;
 using Confluent.Kafka.Admin;
 using Xunit;
 
@@ -35,7 +36,7 @@ public sealed class OffsetsSurviveRestartTests
                 consumer.Assign(partition);
                 // Synchronous: answered once the broker has the commit in __consumer_offsets.
                 consumer.Commit([new TopicPartitionOffset(partition, new Offset(17))]);
-                consumer.Close();
+                consumer.CloseWithinBound();
             }
 
             await using var second = await BrokerProcess.StartAsync(dataDir, cancellationToken, "--Surgewave:Connect:Enabled=false");

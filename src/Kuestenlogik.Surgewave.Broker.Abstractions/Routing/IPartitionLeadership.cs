@@ -51,7 +51,13 @@ public interface IPartitionLeadership
 
     /// <summary>The partition's leader and its epoch, null when this broker does not know one (#228).</summary>
     PartitionLeader? LeaderOf(TopicPartition partition);
+
+    /// <summary>Where clients reach a broker, null when this one does not know it (#247).</summary>
+    BrokerEndpoint? EndpointOf(int brokerId);
 }
 
 /// <summary>A partition's leader as this broker knows it.</summary>
 public readonly record struct PartitionLeader(int BrokerId, int LeaderEpoch);
+
+/// <summary>Where clients reach a broker.</summary>
+public readonly record struct BrokerEndpoint(string Host, int Port, string? Rack);

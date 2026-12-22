@@ -26,6 +26,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     private int _brokerId = 0;
     private string? _rack;
     private int _messageMaxBytes = MessageSizeLimit.Default;
+    private TimeSpan _initialRebalanceDelay = TimeSpan.Zero;
     private string? _dataDirectory;
     private string _storageEngine = StorageEngines.File;
     private Func<Core.Storage.ILogSegmentFactory>? _customLogSegmentFactory;
@@ -126,6 +127,18 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     public SurgewaveRuntimeBuilder WithBrokerId(int brokerId)
     {
         _brokerId = brokerId;
+        return this;
+    }
+
+    /// <summary>
+    /// How long the first members of a consumer group are waited for, Kafka's <c>group.initial.rebalance.delay.ms</c>
+    /// (#286). None by default: an embedded broker is mostly met by one consumer that wants its records at once. The
+    /// broker application waits 3 seconds, as Kafka does.
+    /// </summary>
+    public SurgewaveRuntimeBuilder WithInitialRebalanceDelay(TimeSpan delay)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero);
+        _initialRebalanceDelay = delay;
         return this;
     }
 
@@ -506,6 +519,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
         _brokerId = config.BrokerId;
         _rack = config.Rack;
         _messageMaxBytes = config.MessageMaxBytes;
+        _initialRebalanceDelay = TimeSpan.FromMilliseconds(config.GroupInitialRebalanceDelayMs);
         _dataDirectory = config.DataDirectory;
         _storageEngine = config.StorageEngine;
         _autoCreateTopics = config.AutoCreateTopics;
@@ -535,6 +549,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
         BrokerId = _brokerId,
         Rack = _rack,
         MessageMaxBytes = _messageMaxBytes,
+        InitialRebalanceDelay = _initialRebalanceDelay,
         DataDirectory = _dataDirectory,
         StorageEngine = _storageEngine,
         CustomLogSegmentFactory = _customLogSegmentFactory,
