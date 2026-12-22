@@ -20,4 +20,9 @@
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Storage.Engine.Memory\Kuestenlogik.Surgewave.Storage.Engine.Memory.csproj" />
   </ItemGroup>
 
+  <!-- Bounds a Confluent consumer's Close(), which can wait for good (#286). -->
+  <ItemGroup>
+    <Compile Include="..\Kuestenlogik.Surgewave.IntegrationTests\ConsumerCloseExtensions.cs" Link="ConsumerCloseExtensions.cs" />
+  </ItemGroup>
+
 </Project>

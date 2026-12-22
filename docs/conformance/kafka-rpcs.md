@@ -13,11 +13,11 @@ in the repository root.
 
 | Key | API | Surgewave | Status | Handler | Notes |
 |---:|-----|-------|--------|---------|-------|
-| 0  | Produce            | 0–13 | Wired | `DataApiHandler` | Quotas, dedup, deferred delivery, TTL. MinVersion 0 (not 3) is intentional for librdkafka compression detection. |
-| 1  | Fetch              | 4–18 | Wired | `DataApiHandler` | Zero-copy, tiered storage hand-off, Topic IDs (KIP-516), incremental fetch sessions. |
+| 0  | Produce            | 0–13 | Wired | `DataApiHandler` | Quotas, dedup, deferred delivery, TTL. MinVersion 0 (not 3) is intentional for librdkafka compression detection. From v10 a refused partition names its leader and where to reach it (KIP-951). |
+| 1  | Fetch              | 4–18 | Wired | `DataApiHandler` | Zero-copy, tiered storage hand-off, Topic IDs (KIP-516), incremental fetch sessions. From v16 a refused partition names its leader and where to reach it (KIP-951). |
 | 2  | ListOffsets        | 1–11 | Wired | `DataApiHandler` | Timestamp + offset lookup, leader-epoch aware. |
 | 3  | Metadata           | 0–13 | Wired | `MetadataApiHandler` | Auto-topic-create hook, broker discovery. |
-| 18 | ApiVersions        | 0–5  | Wired | `MetadataApiHandler` | Advertises `group.version`, `transaction.version`, `metadata.version` features. |
+| 18 | ApiVersions        | 0–5  | Wired | `MetadataApiHandler` | Advertises the features `group.version` (0–1), `transaction.version` (0–2), `metadata.version` (14–29) and `share.version` (0–1), each finalized at its highest level. |
 | 60 | DescribeCluster    | 0–2  | Wired | `MetadataApiHandler` | KIP-700. |
 
 ## Consumer Group classic (v1)

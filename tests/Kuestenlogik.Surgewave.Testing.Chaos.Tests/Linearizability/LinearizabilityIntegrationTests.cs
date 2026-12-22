@@ -1,5 +1,6 @@
 using System.Text;
 using Confluent.Kafka;
+using Kuestenlogik.Surgewave.IntegrationTests;
 using Kuestenlogik.Surgewave.Testing;
 using Kuestenlogik.Surgewave.Testing.Chaos;
 using Kuestenlogik.Surgewave.Testing.Chaos.Linearizability;
@@ -204,6 +205,6 @@ public class LinearizabilityIntegrationTests
             }
         }
 
-        consumer.Close();
+        consumer.CloseWithinBound();
     }
 }

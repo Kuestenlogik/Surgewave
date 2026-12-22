@@ -330,7 +330,7 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             ["controlled.shutdown.max.retries"] = (_config.ControlledShutdownMaxRetries.ToString(), ConfigSource.StaticBrokerConfig, false),
 
             // Consumer group settings
-            ["group.initial.rebalance.delay.ms"] = ("0", ConfigSource.DefaultConfig, false),
+            ["group.initial.rebalance.delay.ms"] = (_config.GroupInitialRebalanceDelayMs.ToString(), ConfigSource.StaticBrokerConfig, false),
             ["group.min.session.timeout.ms"] = ("6000", ConfigSource.DefaultConfig, false),
             ["group.max.session.timeout.ms"] = ("1800000", ConfigSource.DefaultConfig, false),
 

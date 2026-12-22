@@ -561,6 +561,11 @@ internal sealed class ConsumerGroupState
     public Dictionary<string, TaskCompletionSource<SyncGroupResult>> PendingSyncs { get; } = new();
     public ITimer? RebalanceDeadline { get; set; }
     public int RebalanceRound { get; set; }
+
+    // The first round of a group without members (#286): how much longer its delay may be prolonged, null outside of
+    // it, and whether a member has joined since the delay was last set.
+    public TimeSpan? InitialDelayLeft { get; set; }
+    public bool JoinedDuringInitialDelay { get; set; }
 }
 
 internal sealed class GroupMember

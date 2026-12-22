@@ -242,6 +242,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
 
     private async Task<ProduceResponse> HandleProduceAsync(ProduceRequest request, ConnectionState connectionState, CancellationToken cancellationToken)
     {
+        var leaderEndpoints = new LeaderEndpoints(_partitionLeadership);
         // The acks decision is made ONCE per request, not per partition: acks=1 and acks=0 must pay
         // no more than this comparison on a field the parser wrote microseconds ago, and must then
         // run exactly the code they ran before. `commitGate` stays null for them, so nothing in the
@@ -444,7 +445,10 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                             Index = partitionData.Index,
                             ErrorCode = ErrorCode.NotLeaderForPartition,
                             BaseOffset = -1,
-                            LogAppendTimeMs = -1
+                            LogAppendTimeMs = -1,
+                            CurrentLeader = request.ApiVersion >= 10 && LeaderToGoTo(topicPartition, ref leaderEndpoints) is { } leader
+                                ? new ProduceResponse.LeaderInfo { LeaderId = leader.BrokerId, LeaderEpoch = leader.LeaderEpoch }
+                                : null
                         });
                         continue;
                     }
@@ -864,9 +868,21 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
             CorrelationId = request.CorrelationId,
             ApiVersion = request.ApiVersion,
             Responses = responses,
-            ThrottleTimeMs = throttleTimeMs
+            ThrottleTimeMs = throttleTimeMs,
+            NodeEndpoints = leaderEndpoints.As(ToNodeEndpoint)
         };
     }
+
+    private static FetchResponse.PartitionResponse NotFetched(int partition, ErrorCode error)
+        => new() { Partition = partition, ErrorCode = error, HighWatermark = -1, RecordSet = ReadOnlyMemory<byte>.Empty };
+
+    // The leader a client is sent to with NOT_LEADER_OR_FOLLOWER, as Kafka names it from Produce v10 and Fetch v16 on
+    // (KIP-951): only where its address goes with it.
+    private PartitionLeader? LeaderToGoTo(TopicPartition partition, ref LeaderEndpoints endpoints)
+        => _partitionLeadership?.LeaderOf(partition) is { } leader && endpoints.Add(leader.BrokerId) ? leader : null;
+
+    private static NodeEndpoint ToNodeEndpoint(int brokerId, BrokerEndpoint endpoint)
+        => new() { NodeId = brokerId, Host = endpoint.Host, Port = endpoint.Port, Rack = endpoint.Rack };
 
     /// <summary>
     /// Whether <paramref name="section"/> holds exactly one Kafka v2 RecordBatch and nothing else.
@@ -1039,6 +1055,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
         FetchResponse response,
         CancellationToken cancellationToken)
     {
+        var leaderEndpoints = new LeaderEndpoints(_partitionLeadership);
         var responses = response.Responses;
         var isReadCommitted = request.IsolationLevel == FetchRequest.ReadCommitted;
         long totalBytesFetched = 0;
@@ -1054,8 +1071,23 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
             {
                 topic = _logManager.ResolveTopicId(topicRequest.TopicId);
             }
-            topic ??= string.Empty;
             var partitionResponses = new List<FetchResponse.PartitionResponse>(topicRequest.Partitions.Count);
+
+            // An id no topic has, or none any more: the topic was deleted. It was read as a topic without a name, and
+            // answered with nothing and no error, on which a consumer asks again with no end.
+            if (topic is null && topicRequest.TopicId != Guid.Empty)
+            {
+                foreach (var partitionData in topicRequest.Partitions)
+                    partitionResponses.Add(NotFetched(partitionData.Partition, ErrorCode.UnknownTopicId));
+                responses.Add(new FetchResponse.FetchableTopicResponse
+                {
+                    Topic = string.Empty,
+                    TopicId = topicRequest.TopicId,
+                    Partitions = partitionResponses
+                });
+                continue;
+            }
+            topic ??= string.Empty;
 
             // Check authorization for reading from this topic
             if (!AuthorizeTopic(connectionState, topic, AclOperation.Read))
@@ -1115,13 +1147,23 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                             Partition = partitionData.Partition,
                             ErrorCode = ErrorCode.NotLeaderForPartition,
                             HighWatermark = -1,
-                            RecordSet = ReadOnlyMemory<byte>.Empty
+                            RecordSet = ReadOnlyMemory<byte>.Empty,
+                            CurrentLeader = request.ApiVersion >= 16 && LeaderToGoTo(topicPartition, ref leaderEndpoints) is { } leader
+                                ? new FetchResponse.FetchLeaderInfo { LeaderId = leader.BrokerId, LeaderEpoch = leader.LeaderEpoch }
+                                : null
                         });
                         continue;
                     }
 
                     // Get log once for all operations
                     var log = _logManager.GetLog(topicPartition);
+
+                    // The same for a topic or partition that is not there, named by the topic's name.
+                    if (log is null && !(_logManager.KnownTopic(topic) is { } known && partitionData.Partition < known.PartitionCount))
+                    {
+                        partitionResponses.Add(NotFetched(partitionData.Partition, ErrorCode.UnknownTopicOrPartition));
+                        continue;
+                    }
 
                     // Debug: Log the state before fetch (Trace level - only when debugging)
                     FetchDebug(topic, partitionData.Partition, partitionData.FetchOffset,
@@ -1319,6 +1361,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
             });
         }
 
+        response.NodeEndpoints = leaderEndpoints.As(ToNodeEndpoint);
         return totalBytesFetched;
     }
 

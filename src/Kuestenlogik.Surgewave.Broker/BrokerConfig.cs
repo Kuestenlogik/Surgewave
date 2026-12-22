@@ -688,6 +688,14 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public int GroupCoordinatorBackgroundThreads { get; set; } = 2;
 
     /// <summary>
+    /// Kafka's <c>group.initial.rebalance.delay.ms</c> (#286): how long the first members of a group without any are
+    /// waited for, so consumers started together share the first assignment. Classic protocol over Kafka only; 0 for
+    /// no wait.
+    /// </summary>
+    [Range(0, int.MaxValue)]
+    public int GroupInitialRebalanceDelayMs { get; set; } = 3000;
+
+    /// <summary>
     /// KIP-1263 — interval between assignment recomputes for a consumer
     /// group. Upstream: <c>group.consumer.assignment.interval.ms</c>,
     /// default 1000 ms, lower bound 0. Prior to this KIP the effective
