@@ -193,7 +193,9 @@ public sealed partial class ClusterIdManager
         Directory.CreateDirectory(_dataDirectory);
         // Written beside the file and moved over it, as Kafka writes meta.properties: a reader, or a broker that
         // crashes mid-write, sees the old content or the new one, never a partial file or one still being written.
-        var temporary = ClusterIdFilePath + ".tmp";
+        // The name is this writer's own (#292): two brokers started on one directory at a time wrote the same one, and
+        // one of them failed to start.
+        var temporary = $"{ClusterIdFilePath}.{Guid.NewGuid():N}.tmp";
         File.WriteAllText(temporary, clusterId);
         File.Move(temporary, ClusterIdFilePath, overwrite: true);
         _persisted = true;

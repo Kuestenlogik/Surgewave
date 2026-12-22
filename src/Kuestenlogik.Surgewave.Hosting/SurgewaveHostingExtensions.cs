@@ -195,11 +195,14 @@ internal sealed class SurgewaveBrokerHostedService : IHostedService, IAsyncDispo
 
     private SurgewaveRuntimeOptions MapToRuntimeOptions(SurgewaveOptions options)
     {
-        return SurgewaveRuntime.CreateBuilder()
+        var builder = SurgewaveRuntime.CreateBuilder();
+        if (!options.UsesTemporaryDirectory)
+            builder.WithDataDirectory(options.DataDirectory ?? "");
+
+        return builder
             .WithHost(options.Host)
             .WithPort(options.Port)
             .WithBrokerId(options.BrokerId)
-            .WithDataDirectory(options.DataDirectory ?? "")
             .WithStorageEngine(options.GetStorageEngine())
             .WithAutoCreateTopics(options.AutoCreateTopics)
             .WithPartitions(options.Topics.DefaultPartitions)
@@ -207,7 +210,7 @@ internal sealed class SurgewaveBrokerHostedService : IHostedService, IAsyncDispo
             .WithRetentionHours(options.Retention.Hours)
             .WithRetentionBytes(options.Retention.Bytes)
             .WithClusterId(options.Cluster?.ClusterId)
-            .WithCleanup(false) // Production broker should not delete data
+            .WithCleanup(options.UsesTemporaryDirectory) // Only a temporary directory; a data directory is the operator's
             .WithLogging(_loggerFactory)
             .Build();
     }
