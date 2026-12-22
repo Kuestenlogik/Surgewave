@@ -45,13 +45,50 @@ jobs:
             echo "No benchmark report found"
             exit 1
           fi
-          status=0
+          regressed=()
           for report in "${reports[@]}"; do
             echo "::group::compare $(basename "$report")"
             dotnet run --project benchmarks/Kuestenlogik.Surgewave.Benchmarks.Regression -c Release -- \
               compare "$report" \
               benchmarks/baselines/unit-baseline.json \
               -o "artifacts/benchmarks/regression-$(basename "$report" .json).md" \
+              --config benchmarks/regression-config.json \
+              --fail-on-regression || regressed+=("$report")
+            echo "::endgroup::"
+          done
+          printf '%s\n' "${regressed[@]}" > artifacts/benchmarks/regressed.txt
+
+      # The baseline was measured on one processor and ubuntu-latest hands out several, some of them 40 % slower
+      # than others. A class that is slower than the baseline is measured once more as it was before the change, on this very
+      # runner, and only what is slower than that fails. Only those classes, so a run without a finding costs nothing.
+      - name: Measure what regressed before the change, on this runner
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mapfile -t regressed < <(grep . artifacts/benchmarks/regressed.txt || true)
+          if [ ${#regressed[@]} -eq 0 ]; then
+            echo "Nothing regressed"
+            exit 0
+          fi
+          filters=()
+          for report in "${regressed[@]}"; do
+            name=$(basename "$report" -report-full-compressed.json)
+            filters+=("*${name##*.}*")
+          done
+          artifacts="$PWD/artifacts/benchmarks/base"
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          (cd "$RUNNER_TEMP/base" && dotnet run --project benchmarks/Kuestenlogik.Surgewave.Benchmarks.Unit -c Release -- \
+            --filter "${filters[@]}" --exporters json --job short --buildTimeout 900 --artifacts "$artifacts")
+          status=0
+          for report in "${regressed[@]}"; do
+            name=$(basename "$report" .json)
+            echo "::group::compare $name with the base commit"
+            dotnet run --project benchmarks/Kuestenlogik.Surgewave.Benchmarks.Regression -c Release -- \
+              update-baseline "$artifacts/results/$name.json" "$artifacts/$name.baseline.json" || status=1
+            dotnet run --project benchmarks/Kuestenlogik.Surgewave.Benchmarks.Regression -c Release -- \
+              compare "$report" "$artifacts/$name.baseline.json" \
+              -o "artifacts/benchmarks/regression-$name-base.md" \
               --config benchmarks/regression-config.json \
               --fail-on-regression || status=1
             echo "::endgroup::"
