@@ -100,7 +100,7 @@ public sealed class SurgewaveNativeHandler
         var handlers = new List<INativeRequestHandler>
         {
             _dataHandler,
-            new NativeMetadataHandler(logManager),
+            new NativeMetadataHandler(logManager, () => Volatile.Read(ref _clusterView)),
             new NativeTopicHandler(logManager, () => Volatile.Read(ref _clusterView)),
             new NativeConsumerGroupHandler(groupCoordinator, lagCalculator),
             new NativeClusterHandler(logManager, reassignmentManager, () => Volatile.Read(ref _clusterView)),

@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Handlers;
 public sealed class NativeMetadataHandler : INativeRequestHandler
 {
     private readonly LogManager _logManager;
+    private readonly Func<Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView?>? _cluster;
 
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
@@ -18,8 +19,9 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
         SurgewaveOpCode.GetMetadata
     ];
 
-    public NativeMetadataHandler(LogManager logManager)
+    public NativeMetadataHandler(LogManager logManager, Func<Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView?>? cluster = null)
     {
+        _cluster = cluster;
         _logManager = logManager;
     }
 
@@ -51,7 +53,7 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
         List<TopicMetadata> topics;
         if (topicCount == 0)
         {
-            topics = _logManager.ListTopics().ToList();
+            topics = [.. _logManager.KnownTopics()];
         }
         else
         {
@@ -61,7 +63,7 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
                 var name = reader.ReadString();
                 if (name != null)
                 {
-                    var metadata = _logManager.GetTopicMetadata(name);
+                    var metadata = _logManager.KnownTopic(name);
                     if (metadata != null)
                     {
                         topics.Add(metadata);
@@ -70,11 +72,19 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
             }
         }
 
-        // Write broker info
-        writer.Write((short)1);
-        writer.Write(context.Config.BrokerId);
-        writer.WriteString(context.Config.Host);
-        writer.Write(context.Config.Port);
+        // The live brokers of the cluster and who leads each partition (#299). A broker that runs alone is the only one and
+        // leads everything, which is what this answered in a cluster of three as well.
+        var cluster = _cluster?.Invoke();
+        var brokers = cluster?.Brokers.Where(b => b.IsAlive).ToList() is { Count: > 0 } live
+            ? live.Select(b => (b.Broker.BrokerId, b.Broker.Host, b.Broker.Port)).ToList()
+            : [(context.Config.BrokerId, context.Config.Host, context.Config.Port)];
+        writer.Write((short)brokers.Count);
+        foreach (var (brokerId, host, port) in brokers)
+        {
+            writer.Write(brokerId);
+            writer.WriteString(host);
+            writer.Write(port);
+        }
 
         // Write topic metadata
         writer.Write((short)topics.Count);
@@ -88,7 +98,8 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
             {
                 writer.Write((short)0); // partition error
                 writer.Write(i); // partition id
-                writer.Write(context.Config.BrokerId); // leader id
+                var partition = cluster?.Partition(new TopicPartition { Topic = topic.Name, Partition = i });
+                writer.Write(partition?.Leader ?? context.Config.BrokerId); // leader id, -1 without one
             }
         }
 

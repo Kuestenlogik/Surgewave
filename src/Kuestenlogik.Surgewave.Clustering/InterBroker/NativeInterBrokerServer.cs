@@ -107,6 +107,9 @@ public sealed partial class NativeInterBrokerServer
             case SurgewaveOpCode.InterBrokerVerifyTxnPartition:
                 return await HandleVerifyTxnPartitionAsync(payload, ct).ConfigureAwait(false);
 
+            case SurgewaveOpCode.InterBrokerLeaderOffsets:
+                return HandleLeaderOffsets(payload);
+
             case SurgewaveOpCode.InterBrokerShareState:
                 return await HandleShareStateAsync(payload, ct).ConfigureAwait(false);
 
@@ -278,6 +281,28 @@ public sealed partial class NativeInterBrokerServer
 
         var response = await _service.ShareStateAsync(request, ct).ConfigureAwait(false);
         return InterBrokerFrameCodec.EncodeFrame(SurgewaveOpCode.InterBrokerShareState, response);
+    }
+
+    // #299 — the answer is offsets, or that this broker does not know the request.
+    private byte[] HandleLeaderOffsets(ReadOnlyMemory<byte> payload)
+    {
+        if (_service is null)
+            return ErrorFrame(ClusterRpcStatus.UnsupportedVersion);
+
+        LeaderOffsetsPayload request;
+        try
+        {
+            var reader = new SurgewavePayloadReader(payload.Span);
+            request = LeaderOffsetsPayload.Read(ref reader);
+        }
+        catch (Exception ex)
+        {
+            LogDecodeError(SurgewaveOpCode.InterBrokerLeaderOffsets, ex);
+            return ErrorFrame(ClusterRpcStatus.Unknown);
+        }
+
+        return InterBrokerFrameCodec.EncodeFrame(
+            SurgewaveOpCode.InterBrokerLeaderOffsets, new LeaderOffsetsResponsePayload(_service.LeaderOffsets(request)));
     }
 
     // #197 — the answer is a transaction status, not a cluster RPC status: its own response payload.

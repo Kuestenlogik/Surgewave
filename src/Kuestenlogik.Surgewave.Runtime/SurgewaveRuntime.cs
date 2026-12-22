@@ -741,7 +741,9 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // #272 — the native answers that describe the cluster describe it, not this broker alone.
         // The Raft node is made further down; its term is read when an answer is.
         var clusterView = new ClusterView(
-            _clusterState, clusteringConfig.BrokerId, _heartbeatManager.IsBrokerAlive, () => _raftNode?.CurrentTerm ?? 0);
+            _clusterState, clusteringConfig.BrokerId, _heartbeatManager.IsBrokerAlive, () => _raftNode?.CurrentTerm ?? 0,
+            new NativeLeaderOffsets(
+                _connectionPool, _clusterState, clusteringConfig.BrokerId, _loggerFactory.CreateLogger<NativeLeaderOffsets>()));
         _broker?.SetClusterView(clusterView);
 
         // #132 — the rack-aware assignor asks where the partitions' replicas are.

@@ -51,6 +51,13 @@ public sealed class ClusterAnswersDescribeTheClusterTests
             Assert.Equal(leaders, await LeadersKnownToAsync(second.KafkaPort, topic, ct));
             Assert.Equal([1, 2], leaders.Values.Order());
 
+            // One record to the first partition, two to the second.
+            using (var producer = new ProducerBuilder<Null, string>(new ProducerConfig { BootstrapServers = first.BootstrapServers }).Build())
+            {
+                foreach (var partition in new[] { 0, 1, 1 })
+                    await producer.ProduceAsync(new TopicPartition(topic, partition), new Message<Null, string> { Value = "v" }, ct);
+            }
+
             using var http = new HttpClient();
             int? controller = null;
             foreach (var broker in brokers)
@@ -91,6 +98,20 @@ public sealed class ClusterAnswersDescribeTheClusterTests
                     .GetProperty("partitions").EnumerateArray()
                     .ToDictionary(p => PartitionOf(p), p => p.GetProperty("leader").GetInt32());
                 Assert.True(leaders.SequenceEqual(partitions.OrderBy(p => p.Key)), $"GET /v3/metadata on broker {id}: {body}");
+
+                // The topic list and the topic's description (#299): the topic whose other partition the broker has no
+                // copy of, with the records each leader has of it.
+                var list = await http.GetStringAsync(new Uri($"http://127.0.0.1:{broker.RestPort}/v3/topics"), ct);
+                Assert.Contains(topic, list, StringComparison.Ordinal);
+                var description = await http.GetStringAsync(new Uri($"http://127.0.0.1:{broker.RestPort}/v3/topics/{topic}"), ct);
+                using var topics = JsonDocument.Parse(description);
+                var told = topics.RootElement.GetProperty("topics")[0].GetProperty("topicInfo").GetProperty("partitions").EnumerateArray()
+                    .OrderBy(PartitionOf)
+                    .Select(p => (Leader: p.GetProperty("leader").GetInt32(), Records: p.GetProperty("highWatermark").GetInt64()))
+                    .ToList();
+                Assert.True(
+                    told.SequenceEqual([(leaders[0], 1L), (leaders[1], 2L)]),
+                    $"GET /v3/topics/{topic} on broker {id}: {description}");
             }
         }
         finally
