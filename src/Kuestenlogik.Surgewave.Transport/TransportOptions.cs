@@ -70,7 +70,8 @@ public sealed class TransportOptions
     /// <see cref="KeepAliveRetryCount"/> probes <see cref="KeepAliveInterval"/> apart.</para>
     ///
     /// <para>It notices a peer that is gone, not one that is there and does not answer a request: the peer's
-    /// operating system answers the probes whatever its broker does.</para>
+    /// operating system answers the probes whatever its broker does. That is what <see cref="ResponseTimeout"/> is
+    /// for.</para>
     /// </summary>
     public TimeSpan KeepAliveTime { get; init; } = TimeSpan.FromSeconds(15);
 
@@ -85,6 +86,21 @@ public sealed class TransportOptions
     /// counts as lost after the time these probes take, <see cref="KeepAliveTime"/> included.
     /// </summary>
     public int KeepAliveRetryCount { get; init; } = 3;
+
+    /// <summary>
+    /// How long nothing may arrive while a request waits for its answer, or a subscription for its next record,
+    /// before the connection counts as lost. Default: 2 minutes.
+    /// <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> waits without an end.
+    ///
+    /// <para><b>It bounds the silence, not a request.</b> A fetch or a join may wait for longer than this: once half
+    /// of the time has passed without a sign of life the broker is sent a ping, and its answer is one. What the
+    /// broker carries out before it reads the ping, such as a write that waits for its replicas, has to be done
+    /// within this time.</para>
+    /// </summary>
+    public TimeSpan ResponseTimeout { get; init; } = DefaultResponseTimeout;
+
+    /// <summary>The <see cref="ResponseTimeout"/> of a connection that sets none.</summary>
+    public static readonly TimeSpan DefaultResponseTimeout = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// Custom server certificate validation callback for QUIC/TLS connections.

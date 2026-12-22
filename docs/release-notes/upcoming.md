@@ -582,6 +582,27 @@ consumer of committed records saw a batch that had failed halfway. They are part
 whose transaction fails is written again until it is committed, where it was dropped before; with a dead letter queue
 it goes there after `DlqMaxRetries` attempts. A record that names its partition is written there.
 
+### Native client: a broker that is there and does not answer
+
+A request to a broker whose process was halted, or whose handler never returned, waited for as long as the client ran:
+keep-alive is answered by the operating system. A connection now counts as lost once something has waited on it and
+nothing has arrived for two minutes (#301). `ResponseTimeout` on `SurgewaveNativeClient` and `ResponseTimeoutMs` on the
+producer and consumer options set another time. A wait the request asked for does not count: the client sends a ping
+after half of the time, and a working broker answers it while the fetch or the join goes on waiting.
+
+- **Several streaming consumers on one client** each get their own records. The second used to take the first one's
+  and drop them, and disposing one left the other without any.
+- Pushed records arrive in the order the broker sent them, and all of them before `Records` says why the connection
+  ended. They could overtake each other.
+- Subscribing on a connection without pipelining, which never delivered a record, fails with a `NotSupportedException`.
+- `SurgewavePrefetchingConsumer` tells its caller when the broker refuses a fetch: at once where asking again would not
+  help, such as a topic that does not exist, and after 30 seconds otherwise. It asked again every 100 ms, forever.
+- Without pipelining, an answer to another request ends the connection with an `IOException`. It was an
+  `InvalidOperationException` that left the connection standing, out of step.
+
+A handler registered with `ISurgewaveTransport.RegisterPushHandler` is now called by the connection's reader, in order,
+and must not block.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

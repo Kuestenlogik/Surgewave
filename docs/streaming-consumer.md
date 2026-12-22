@@ -91,6 +91,20 @@ await using var consumer = await SurgewaveStreamingConsumer.SubscribeAsync(...);
 Disposing the consumer sends an `Unsubscribe` frame to the broker, which stops the push stream
 and frees server-side resources.
 
+### Several Consumers on One Client
+
+Any number of streaming consumers may share a client. Each gets the records of its own subscription, in the order the
+broker sent them, and one that is not read does not hold up the others.
+
+### When the Connection Ends
+
+`Records` hands out everything that was received and then fails with an `IOException` that says why the connection
+ended. That includes a broker that is there and has stopped answering, after the client's `ResponseTimeout`; a quiet
+topic is not one, since the broker answers a ping meanwhile.
+
+A streaming consumer needs a pipelined connection, which is the default: with `enablePipelining: false`,
+`SubscribeAsync` fails with a `NotSupportedException`.
+
 ## Credit-Based Flow Control
 
 The streaming consumer uses a credit-based flow control mechanism to prevent the broker from

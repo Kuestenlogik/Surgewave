@@ -156,17 +156,21 @@ public sealed class ConnectionLossTests
         Assert.Contains($"127.0.0.1:{port}", failure.Message, StringComparison.Ordinal);
     }
 
-    private static void SkipWithout(SurgewaveTransportType type)
+    internal static void SkipWithout(SurgewaveTransportType type)
     {
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
         if (!DroppingNativeServer.Supports(type))
             Assert.Skip($"{type} is not available on this machine (QUIC needs msquic).");
     }
 
-    private static async Task<ISurgewaveTransport> ConnectAsync(SurgewaveTransportType type, int port, bool pipelining)
+    internal static async Task<ISurgewaveTransport> ConnectAsync(
+        SurgewaveTransportType type, int port, bool pipelining, TimeSpan? responseTimeout = null, TimeSpan? keepAlive = null)
     {
         var options = new TransportOptions
         {
+            ResponseTimeout = responseTimeout ?? TransportOptions.DefaultResponseTimeout,
+            KeepAliveTime = keepAlive ?? TimeSpan.FromSeconds(15),
+            KeepAliveInterval = keepAlive ?? TimeSpan.FromSeconds(5),
             Host = "127.0.0.1",
             Port = port,
             EnablePipelining = pipelining,

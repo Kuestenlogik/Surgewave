@@ -8,6 +8,7 @@ using Kuestenlogik.Surgewave.Client.Native.Operations.Topics;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Transactions;
 using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Protocol.Native;
+using Kuestenlogik.Surgewave.Protocol.Native.Payloads.Streaming;
 using Kuestenlogik.Surgewave.Transport;
 using Microsoft.Extensions.Logging;
 
@@ -158,6 +159,13 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
         set => _connectionManager.ConnectTimeout = value;
     }
 
+    /// <inheritdoc cref="SurgewaveConnectionManager.ResponseTimeout"/>
+    public TimeSpan ResponseTimeout
+    {
+        get => _connectionManager.ResponseTimeout;
+        set => _connectionManager.ResponseTimeout = value;
+    }
+
     /// <inheritdoc cref="SurgewaveConnectionManager.AutoReconnect"/>
     public bool AutoReconnect
     {
@@ -222,18 +230,13 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
         CancellationToken cancellationToken)
         => _connectionManager.SendRequestLeasedAsync(opCode, payload, cancellationToken);
 
-    /// <summary>
-    /// Register a handler for unsolicited server-push messages.
-    /// Used internally by SurgewaveStreamingConsumer.
-    /// </summary>
-    internal void RegisterPushHandler(SurgewaveOpCode opCode, Func<SurgewaveResponseHeader, ReadOnlyMemory<byte>, Task> handler)
-        => _connectionManager.RegisterPushHandler(opCode, handler);
+    /// <inheritdoc cref="Streaming.StreamSubscriptions.Add"/>
+    internal void AddSubscription(string subscriptionId, Action<StreamRecordPayload, int> onBatch)
+        => _connectionManager.AddSubscription(subscriptionId, onBatch);
 
-    /// <summary>
-    /// Remove a previously registered push handler.
-    /// </summary>
-    internal void UnregisterPushHandler(SurgewaveOpCode opCode)
-        => _connectionManager.UnregisterPushHandler(opCode);
+    /// <inheritdoc cref="Streaming.StreamSubscriptions.Remove"/>
+    internal void RemoveSubscription(string subscriptionId)
+        => _connectionManager.RemoveSubscription(subscriptionId);
 
     /// <summary>
     /// Completes when the connection has ended, with why. For what waits on the connection without a request of
