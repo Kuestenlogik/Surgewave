@@ -380,6 +380,12 @@ had counted two of three brokers for the first topic, the third arrived, the oth
 first never was, so no consumer group had a coordinator until another broker registered. It now looks once more when
 it was asked meanwhile. This is what `ControllerFailoverTests` failed on now and then.
 
+### A second broker's failure is found while the first is handled (#257)
+
+The failure detector waited for the controller to have dealt with a failed broker, one commit per partition, before it
+looked at the next peer. It now reports every failure when it finds it; the controller goes on handling them one after
+the other. A handler that throws is logged and does not end the detector.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
