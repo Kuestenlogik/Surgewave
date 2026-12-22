@@ -536,18 +536,34 @@ internal sealed class StreamImpl<TKey, TValue> : IStream<TKey, TValue>
         return new StreamImpl<TKey, TValue>(_builder, nodeName, node, _keySerde, _valueSerde);
     }
 
-    public void To(string topic)
+    public void To(string topic) => AddSink(topic, produced: null);
+
+    public void To(string topic, Produced<TKey, TValue> produced)
+    {
+        ArgumentNullException.ThrowIfNull(produced);
+        AddSink(topic, produced);
+    }
+
+    private void AddSink(string topic, Produced<TKey, TValue>? produced)
     {
         var sinkName = _builder.NextNodeName("SINK");
-        var sink = new SinkNode<TKey, TValue>(sinkName, topic, _keySerde, _valueSerde);
+        var sink = new SinkNode<TKey, TValue>(sinkName, topic, _keySerde, _valueSerde, produced);
         _sourceNode.AddChild(sink);
         _builder.AddSink(sink);
     }
 
-    public void To(Func<TKey, TValue, string> topicExtractor)
+    public void To(Func<TKey, TValue, string> topicExtractor) => AddSink(topicExtractor, produced: null);
+
+    public void To(Func<TKey, TValue, string> topicExtractor, Produced<TKey, TValue> produced)
+    {
+        ArgumentNullException.ThrowIfNull(produced);
+        AddSink(topicExtractor, produced);
+    }
+
+    private void AddSink(Func<TKey, TValue, string> topicExtractor, Produced<TKey, TValue>? produced)
     {
         var sinkName = _builder.NextNodeName("DYNAMIC-SINK");
-        var sink = new DynamicSinkNode<TKey, TValue>(sinkName, _keySerde, _valueSerde, topicExtractor);
+        var sink = new DynamicSinkNode<TKey, TValue>(sinkName, _keySerde, _valueSerde, topicExtractor, produced);
         _sourceNode.AddChild(sink);
     }
 
