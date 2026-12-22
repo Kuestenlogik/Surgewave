@@ -642,6 +642,25 @@ The answer to a Kafka produce request carried the broker's time as the append ti
 that for the record's timestamp, so `RecordMetadata` and delivery reports named a time the record does not have. It is
 -1 now, as Kafka's, unless the topic has `LogAppendTime`.
 
+### Log compaction no longer damages the segments it rewrites
+
+A compacted topic was damaged once a closed segment was compacted:
+
+- Records lost their headers, and got timestamps read from the wrong place in the batch header. The same wrong
+  timestamps decided how long a tombstone stays.
+- A batch that was compressed was read as if it were not, so its records were never compacted.
+- An aborted record could supersede a committed one.
+- The segment's file was swapped under the open segment. The broker went on with the old file's index, so reads could
+  return nothing or the wrong batch, and after a restart the end of the segment could be cut off.
+
+Records that stay are now copied as they are, transactions are honoured, and the segment is swapped with its indexes
+while reads go on. An offset in a gap reads on from the next record there is, also at the end of a segment. A follower
+of a compacted log ends at the same offset as its leader. The log start offset is kept across a restart, for compacted
+topics and after DeleteRecords alike.
+
+A segment that an earlier version compacted is not repaired: its headers are gone. See
+[Log Compaction](../features/compaction.md).
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

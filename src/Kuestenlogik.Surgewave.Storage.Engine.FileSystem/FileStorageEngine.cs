@@ -194,13 +194,14 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         var (batchBaseOffset, recordCount, maxTimestamp) = ParseBatchHeader(recordBatch);
+        var offsets = RecordBatchSpan.OffsetsOf(recordBatch);
         var filePosition = Volatile.Read(ref _writePosition);
 
         // Write synchronously using RandomAccess (span-friendly)
         RandomAccess.Write(_logFile.SafeFileHandle, recordBatch, filePosition);
         Volatile.Write(ref _writePosition, filePosition + recordBatch.Length);
 
-        UpdateIndexes(batchBaseOffset, filePosition, maxTimestamp, recordCount);
+        UpdateIndexes(batchBaseOffset, filePosition, maxTimestamp, offsets);
         QueueIndexWrite(batchBaseOffset, filePosition, maxTimestamp);
 
         return ValueTask.FromResult((batchBaseOffset, recordCount));
@@ -214,6 +215,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
 
         var length = recordBatch.Length;
         var (batchBaseOffset, recordCount, maxTimestamp) = ParseBatchHeader(recordBatch.Span);
+        var offsets = RecordBatchSpan.OffsetsOf(recordBatch.Span);
         var filePosition = Volatile.Read(ref _writePosition);
 
         if (recordBatch.TryGetMemory(out var memory))
@@ -227,7 +229,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         }
         Volatile.Write(ref _writePosition, filePosition + length);
 
-        UpdateIndexes(batchBaseOffset, filePosition, maxTimestamp, recordCount);
+        UpdateIndexes(batchBaseOffset, filePosition, maxTimestamp, offsets);
         QueueIndexWrite(batchBaseOffset, filePosition, maxTimestamp);
 
         return (batchBaseOffset, recordCount);
@@ -246,7 +248,13 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
             return EmptyStorageReadLease.Instance;
         }
 
-        var batchOffset = FindBatchOffsetForRead(startOffset);
+        var batchOffset = FindBatchOffsetForRead(startOffset, out var nextBatchOffset);
+        if (batchOffset is not { } found || (found != startOffset && startOffset >= EndOffsetOf(found)))
+        {
+            // The offset is in a gap, which compaction leaves: what is read is the next batch there is.
+            batchOffset = nextBatchOffset;
+        }
+
         if (batchOffset == null || !_offsetIndex.TryGetValue(batchOffset.Value, out var filePosition))
         {
             return EmptyStorageReadLease.Instance;
@@ -497,7 +505,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         File.Delete(LogFilePath);
     }
 
-    private void UpdateIndexes(long batchBaseOffset, long filePosition, long maxTimestamp, int recordCount)
+    private void UpdateIndexes(long batchBaseOffset, long filePosition, long maxTimestamp, int offsets)
     {
         // ConcurrentDictionary is thread-safe for writes
         _offsetIndex[batchBaseOffset] = filePosition;
@@ -519,7 +527,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
             }
 
             // Update current offset inside lock to ensure memory visibility
-            Volatile.Write(ref _currentOffset, batchBaseOffset + recordCount);
+            Volatile.Write(ref _currentOffset, batchBaseOffset + offsets);
         }
         finally
         {
@@ -620,8 +628,19 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         }
     }
 
-    private long? FindBatchOffsetForRead(long requestedOffset)
+    private long EndOffsetOf(long batchBaseOffset)
     {
+        if (!_offsetIndex.TryGetValue(batchBaseOffset, out var position))
+            return batchBaseOffset;
+
+        Span<byte> header = stackalloc byte[BatchHeaderSize];
+        var read = RandomAccess.Read(_logFile.SafeFileHandle, header, position);
+        return read < BatchHeaderSize ? batchBaseOffset : batchBaseOffset + RecordBatchSpan.OffsetsOf(header);
+    }
+
+    private long? FindBatchOffsetForRead(long requestedOffset, out long? next)
+    {
+        next = null;
         _orderedIndexLock.EnterReadLock();
         try
         {
@@ -644,6 +663,8 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
                 }
             }
 
+            if (result + 1 < _offsetsInOrder.Count)
+                next = _offsetsInOrder[result + 1];
             return result >= 0 ? _offsetsInOrder[result] : null;
         }
         finally
@@ -728,7 +749,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
                 break; // cut short: written in part when the broker stopped
 
             var maxTimestamp = BinaryPrimitives.ReadInt64BigEndian(header.Slice(35));
-            var recordCount = BinaryPrimitives.ReadInt32BigEndian(header.Slice(57));
+            var offsets = RecordBatchSpan.OffsetsOf(header);
             if (!_offsetIndex.ContainsKey(baseOffset))
             {
                 _offsetIndex[baseOffset] = position;
@@ -743,7 +764,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
             if (maxTimestamp > MaxTimestamp)
                 MaxTimestamp = maxTimestamp;
 
-            nextOffset = baseOffset + recordCount;
+            nextOffset = baseOffset + offsets;
             position = end;
         }
 
@@ -864,7 +885,14 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         _logFile?.Dispose();
         _indexFile?.Dispose();
         _timeIndexFile?.Dispose();
-        _orderedIndexLock?.Dispose();
+        try
+        {
+            _orderedIndexLock?.Dispose();
+        }
+        catch (SynchronizationLockException)
+        {
+            // A read is looking up its offset at this moment. It fails at the files, which are closed.
+        }
     }
 
     public ValueTask DisposeAsync()
