@@ -81,6 +81,7 @@ public sealed class ProtocolVersionsFlexibleTests
     [InlineData(ApiKey.AlterShareGroupOffsets, 0)]
     [InlineData(ApiKey.StreamsGroupHeartbeat, 0)]
     [InlineData(ApiKey.StreamsGroupDescribe, 0)]
+    [InlineData(ApiKey.StreamsGroupTopologyDescriptionUpdate, 0)]
     public void IsFlexible_FromTheVersionKafkaDeclares(ApiKey apiKey, int firstFlexibleVersion)
     {
         if (firstFlexibleVersion < 0)

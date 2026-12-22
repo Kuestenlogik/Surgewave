@@ -21,7 +21,7 @@ Section: `Surgewave`
 | `DataDirectory` | string | `./data` | Log segment storage path |
 | `LogDirectory` | string | `./logs` | Application log path |
 | `StorageMode` | enum | `File` | `File`, `Memory`, `Arrow`, `ArrowNoCompression`, `ArrowMmap`, `ArrowHighCompression`, `ArrowLowLatency`, `ZeroCopyWal`, `ZeroCopyMemory`, `ObjectStore` |
-| `AutoCreateTopics` | bool | `true` | Create topics on first produce |
+| `AutoCreateTopics` | bool | `true` | Create a topic a client asks for that is not there. A client that forbids it (`allow.auto.create.topics=false`, an admin client) never creates one |
 | `DefaultNumPartitions` | int | `1` | Default partition count for new topics |
 | `DefaultReplicationFactor` | short | `1` | Default replication factor |
 | `OffsetsTopicNumPartitions` | int | `50` | Partitions of `__consumer_offsets`, whose leaders coordinate groups; fixed once the topic exists |
@@ -34,6 +34,10 @@ Section: `Surgewave`
 | `ShareDeliveryCountLimit` | int | `5` | How often a share group's record is delivered before it is archived, for a group without its own `share.delivery.count.limit`; 2–10 (`group.share.delivery.count.limit`) |
 | `SharePartitionMaxRecordLocks` | int | `2000` | How many records of a share partition may be locked at once, for a group without its own `share.partition.max.record.locks`; 100–10000 (`group.share.partition.max.record.locks`) |
 | `ShareRenewAcknowledgeEnable` | bool | `true` | Whether a share-group member may renew a record's lock, for a group without its own `share.renew.acknowledge.enable` |
+| `StreamsGroupSessionTimeoutMs` | int | `45000` | How long a member of a streams group may stay silent before its tasks go to others (`group.streams.session.timeout.ms`) |
+| `StreamsGroupHeartbeatIntervalMs` | int | `5000` | How often a member of a streams group sends a heartbeat (`group.streams.heartbeat.interval.ms`) |
+| `StreamsGroupNumStandbyReplicas` | int | `0` | How many copies of a stateful task's state other instances of the application keep (`group.streams.num.standby.replicas`) |
+| `StreamsGroupRackAwareAssignmentTags` | string[] | `[]` | The client tags the copies are spread over (`group.streams.rack.aware.assignment.tags`) |
 | `LogRetentionHours` | int | `168` | Retention period (hours) |
 | `LogRetentionBytes` | long | `-1` | Retention size per partition (-1 = unlimited) |
 | `LogMessageTimestampBeforeMaxMs` | long | `9223372036854775807` | How far in the past the timestamp of a record a Kafka client produces may be, for a topic without `message.timestamp.before.max.ms` |

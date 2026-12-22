@@ -116,6 +116,20 @@ public sealed class NonControllerTopicCreationTests : IDisposable
         Assert.Null(_logManager.GetTopicMetadata("orders"));
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task ATopicIsNotCreatedUnlessBothTheClientAndTheBrokerAllowIt(bool clientAllows, bool brokerAllows)
+    {
+        _config.AutoCreateTopics = brokerAllows;
+
+        var response = await AutoCreateAsync("orders", clientAllows);
+
+        Assert.Equal(ErrorCode.UnknownTopicOrPartition, Assert.Single(response.Topics).ErrorCode);
+        Assert.Empty(_controller.Asked);
+        Assert.Null(_logManager.GetTopicMetadata("orders"));
+    }
+
     [Fact]
     public async Task MetadataNamesThisBrokerAsControllerWhileNoneIsElected()
     {
@@ -131,7 +145,7 @@ public sealed class NonControllerTopicCreationTests : IDisposable
         Assert.Empty(_controller.Asked);
     }
 
-    private async Task<MetadataResponse> AutoCreateAsync(string topic)
+    private async Task<MetadataResponse> AutoCreateAsync(string topic, bool allow = true)
     {
         var handler = new MetadataApiHandler(_config, _logManager, NullLogger<MetadataApiHandler>.Instance);
         handler.SetClusterState(_clusterState);
@@ -142,7 +156,7 @@ public sealed class NonControllerTopicCreationTests : IDisposable
             CorrelationId = 1,
             ClientId = "producer",
             Topics = [new MetadataRequest.MetadataRequestTopic { Name = topic }],
-            AllowAutoTopicCreation = true,
+            AllowAutoTopicCreation = allow,
         }, Context(), CancellationToken.None));
     }
 

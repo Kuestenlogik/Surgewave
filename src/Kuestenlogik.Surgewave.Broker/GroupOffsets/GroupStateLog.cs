@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Coordination.Consumer;
 using System.Collections.Concurrent;
 using Kuestenlogik.Surgewave.Broker.Coordination;
 
@@ -121,6 +122,25 @@ internal sealed class GroupStateLog<TState>(
             gate.Release();
         }
     }
+
+    /// <summary>
+    /// Removes the group with tombstones for its records, unless it has members; null when there is no such group.
+    /// </summary>
+    public Task<ConsumerGroupErrorStatus?> DeleteAsync(string groupId, Func<TState, int> membersOf, CancellationToken cancellationToken)
+        => ChangeAsync<ConsumerGroupErrorStatus?>(groupId, () =>
+        {
+            if (Current(groupId) is not { } group)
+                return null;
+            if (membersOf(group) > 0)
+                return ConsumerGroupErrorStatus.NonEmptyGroup;
+            Groups.Remove(groupId);
+            return ConsumerGroupErrorStatus.None;
+        }, written => written switch
+        {
+            StateWriteStatus.NotCoordinator => ConsumerGroupErrorStatus.NotCoordinator,
+            StateWriteStatus.LoadInProgress => ConsumerGroupErrorStatus.CoordinatorLoadInProgress,
+            _ => ConsumerGroupErrorStatus.CoordinatorNotAvailable,
+        }, cancellationToken);
 
     // Under SyncRoot: the records that differ from what the log has of the group — changed ones, and tombstones for
     // records gone.

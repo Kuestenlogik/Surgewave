@@ -450,17 +450,19 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         var consumerGroupV2Coordinator = new Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator(
             _loggerFactory.CreateLogger<Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator>(), _logManager, _offsetStore);
         _consumerGroupV2Coordinator = consumerGroupV2Coordinator;
+        var streamsGroupCoordinator = new Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator(
+            _loggerFactory.CreateLogger<Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator>(), _logManager, _offsetStore,
+            Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupSettings.From(config));
         // Classic coordinator gets the v2 reference so OffsetCommit/Fetch from a
         // KIP-848 consumer routes through v2 epoch validation when the group is not
         // in the classic state map.
         var consumerGroupCoordinator = new ConsumerGroupCoordinator(
             coordinatorLogger, _offsetStore,
-            v2Coordinator: consumerGroupV2Coordinator)
+            v2Coordinator: consumerGroupV2Coordinator,
+            streamsCoordinator: streamsGroupCoordinator)
         {
             InitialRebalanceDelay = TimeSpan.FromMilliseconds(config.GroupInitialRebalanceDelayMs),
         };
-        var streamsGroupCoordinator = new Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator(
-            _loggerFactory.CreateLogger<Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator>(), _logManager);
         var producerStateManager = new ProducerStateManager(new ProducerIdBlocks(_options.BrokerId, _dataDirectory));
         var transactionIndex = new TransactionIndex();
         // Transaction state lives in __transaction_state (#197), as the group offsets do.
@@ -506,7 +508,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
                 // (KIP-1071) APIs now route through the dispatcher (their broker fast-paths
                 // were removed when the coordinators went protocol-neutral, #59), so their
                 // adapters must be registered here too.
-                _consumerGroupApiHandler = new ConsumerGroupApiHandler(consumerGroupCoordinator, consumerGroupV2Coordinator, _loggerFactory.CreateLogger<ConsumerGroupApiHandler>()),
+                _consumerGroupApiHandler = new ConsumerGroupApiHandler(consumerGroupCoordinator, consumerGroupV2Coordinator, _loggerFactory.CreateLogger<ConsumerGroupApiHandler>(), streamsGroupCoordinator),
                 _consumerGroupV2ApiHandler = new ConsumerGroupV2ApiHandler(consumerGroupV2Coordinator, _logManager.ResolveTopicId, _loggerFactory.CreateLogger<ConsumerGroupV2ApiHandler>()),
                 new StreamsGroupApiHandler(streamsGroupCoordinator, _loggerFactory.CreateLogger<StreamsGroupApiHandler>()),
                 // Transaction + share-group (KIP-932) APIs also route through the dispatcher now

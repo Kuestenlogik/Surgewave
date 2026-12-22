@@ -32,7 +32,7 @@ Quick highlights:
 | 20 | DeleteTopics | 1-6 |
 | 68 | ConsumerGroupHeartbeat (KIP-848) | 0-1 |
 | 76 | ShareGroupHeartbeat (KIP-932) | 1 |
-| 88 | StreamsGroupHeartbeat (KIP-1071) | 0 |
+| 88 | StreamsGroupHeartbeat (KIP-1071) | 0-1 |
 
 For the full matrix and the complete KIP coverage list, see
 [Conformance / Kafka API matrix](../conformance/kafka-rpcs.md) and

@@ -257,6 +257,21 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
             Log.ProcessingMetadata(_logger, topic);
             var metadata = TopicOf(topic);
 
+            if (metadata == null && !(request.AllowAutoTopicCreation && _config.AutoCreateTopics))
+            {
+                // Neither a client that does not ask for it (an admin client, a consumer with
+                // allow.auto.create.topics=false) nor a broker told not to gets a topic by asking for its metadata.
+                topicMetadata.Add(new MetadataResponse.MetadataResponseTopic
+                {
+                    ErrorCode = ErrorCode.UnknownTopicOrPartition,
+                    Name = topic,
+                    TopicId = Guid.Empty,
+                    IsInternal = false,
+                    Partitions = [],
+                });
+                continue;
+            }
+
             if (metadata == null)
             {
                 // Auto-create topic

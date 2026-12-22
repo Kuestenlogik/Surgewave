@@ -47,12 +47,17 @@ public static class BrokerFeatureLevels
     public static readonly FeatureLevel ShareVersion = new("share.version", 0, 1, 1);
 
     /// <summary>
+    /// <c>streams.version</c>: supported 0–1, finalized 1. Level 1 is KIP-1071 streams groups. A Kafka Streams
+    /// application with <c>group.protocol=streams</c> asks for level 1 before its first heartbeat, and stops without it.
+    /// </summary>
+    public static readonly FeatureLevel StreamsVersion = new("streams.version", 0, 1, 1);
+
+    /// <summary>
     /// Every feature announced to Kafka clients, in the order ApiVersions lists them.
-    /// <c>kraft.version</c>, <c>eligible.leader.replicas.version</c> and <c>streams.version</c>
-    /// are not announced (<c>streams.version</c> is #239).
+    /// <c>kraft.version</c> and <c>eligible.leader.replicas.version</c> are not announced.
     /// </summary>
     public static IReadOnlyList<FeatureLevel> Announced { get; } =
-        [GroupVersion, TransactionVersion, MetadataVersion, ShareVersion];
+        [GroupVersion, TransactionVersion, MetadataVersion, ShareVersion, StreamsVersion];
 
     /// <summary>
     /// Kafka's hard dependencies between feature levels that touch the features in this table or

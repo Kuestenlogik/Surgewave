@@ -150,12 +150,9 @@ public static class ProtocolVersions
         new(ApiKey.DeleteShareGroupOffsets, 0, 0),  // Kafka: 0
 
         // Streams Group Protocol (KIP-1071)
-        // StreamsGroup stays at v0 (#133). Before offering v1 (KIP-1331, stable since Kafka be4d31c869):
-        // the heartbeat response's AcceptableRecoveryLag becomes an int64 in another slot, and the describe
-        // request gains IncludeTopologyDescription — both marked at the code. RequestSchemaConformanceTests
-        // and ResponseSchemaConformanceTests check every advertised version, so a bump without them fails.
-        new(ApiKey.StreamsGroupHeartbeat, 0, 0),  // Kafka: 0-1
-        new(ApiKey.StreamsGroupDescribe, 0, 0),  // Kafka: 0-1
+        new(ApiKey.StreamsGroupHeartbeat, 0, 1),  // Kafka: 0-1
+        new(ApiKey.StreamsGroupDescribe, 0, 1),  // Kafka: 0-1
+        new(ApiKey.StreamsGroupTopologyDescriptionUpdate, 0, 0),  // Kafka: 0
     ];
 
     /// <summary>
@@ -330,6 +327,7 @@ public static class ProtocolVersions
             // KIP-1071 Streams Group Protocol (always flexible)
             ApiKey.StreamsGroupHeartbeat => true,        // flexibleVersions: "0+"
             ApiKey.StreamsGroupDescribe => true,         // flexibleVersions: "0+"
+            ApiKey.StreamsGroupTopologyDescriptionUpdate => true, // flexibleVersions: "0+"
 
             // KIP-714 Client Telemetry (always flexible)
             ApiKey.GetTelemetrySubscriptions => true,    // flexibleVersions: "0+"

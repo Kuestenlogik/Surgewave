@@ -247,16 +247,24 @@ public class ProducerStateManagerTests
     }
 
     [Fact]
-    public void ValidateSequence_WrongEpoch_ReturnsEpochError()
+    public void ValidateSequence_NewerEpoch_StartsAtSequenceZero()
     {
+        // The leader of a partition is not told that the transaction coordinator, another broker, bumped the epoch: it
+        // was answered as an unknown producer id, and retried until the transaction timed out (#338, #358).
         var (id, _) = _manager.AllocateProducerId();
         Wrote(id, 0, baseSequence: 0, Tp0, baseOffset: 0);
+        Wrote(id, 0, baseSequence: 0, Tp1, baseOffset: 0);
 
-        // Request with future epoch
-        var check = _manager.ValidateSequence(id, epoch: 99, baseSequence: 0, lastOffsetDelta: 0, Tp0, partitionNeverWritten: false);
+        Assert.Equal(ProduceSequenceStatus.OutOfOrderSequence, Validate(1, 1, Tp0));
+        Assert.Equal(ProduceSequenceStatus.Ok, Validate(1, 0, Tp0));
+        Wrote(id, 1, baseSequence: 0, Tp0, baseOffset: 1);
 
-        // Future epoch is treated as UnknownProducerId
-        Assert.Equal(ProduceSequenceStatus.UnknownProducerId, check.Status);
+        Assert.Equal(ProduceSequenceStatus.Ok, Validate(1, 1, Tp0));
+        Assert.Equal(ProduceSequenceStatus.Ok, Validate(1, 0, Tp1));
+        Assert.Equal(ProduceSequenceStatus.InvalidProducerEpoch, Validate(0, 1, Tp0));
+
+        ProduceSequenceStatus Validate(short epoch, int sequence, TopicPartition partition)
+            => _manager.ValidateSequence(id, epoch, sequence, lastOffsetDelta: 0, partition, partitionNeverWritten: false).Status;
     }
 
     [Fact]

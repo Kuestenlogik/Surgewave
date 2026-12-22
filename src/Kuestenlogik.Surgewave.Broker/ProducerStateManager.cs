@@ -155,16 +155,20 @@ public sealed class ProducerStateManager(IProducerIdSource? producerIds = null)
             return FirstSequenceCheck(baseSequence, partitionNeverWritten);
         }
 
-        // Validate epoch
-        if (epoch != state.Epoch)
+        if (epoch < state.Epoch)
+            return ProduceSequenceCheck.Failed(ProduceSequenceStatus.InvalidProducerEpoch);
+
+        var written = state.GetLastWritten(topicPartition);
+        if (epoch > state.Epoch && written is not null)
         {
-            return ProduceSequenceCheck.Failed(epoch < state.Epoch
-                ? ProduceSequenceStatus.InvalidProducerEpoch
-                : ProduceSequenceStatus.UnknownProducerId);
+            // The transaction coordinator bumped the epoch, on another broker as a rule: the partition's leader hears
+            // of it with the first batch (#338, #358). The producer starts at sequence 0 with a new epoch.
+            return baseSequence == 0
+                ? ProduceSequenceCheck.Ok
+                : ProduceSequenceCheck.Failed(ProduceSequenceStatus.OutOfOrderSequence);
         }
 
         // Validate sequence
-        var written = state.GetLastWritten(topicPartition);
         if (written is null)
         {
             // First batch of this producer on this partition.
@@ -220,6 +224,12 @@ public sealed class ProducerStateManager(IProducerIdSource? producerIds = null)
             return;
 
         var state = _producers.GetOrAdd(producerId, id => new ProducerState(id, epoch));
+        lock (state)
+        {
+            // Once, however many partitions the new epoch's first batches go to at a time: each time drops the sequences.
+            if (epoch > state.Epoch)
+                UpdateEpoch(producerId, epoch);
+        }
         var lastSequence = (baseSequence + Math.Max(lastOffsetDelta, 0)) & int.MaxValue;
         state.RecordWritten(topicPartition, baseSequence, lastSequence, baseOffset);
     }

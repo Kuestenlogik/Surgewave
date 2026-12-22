@@ -5,7 +5,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 // ────────────────────────────────────────────────────────────────
 
 /// <summary>
-/// Kafka StreamsGroupHeartbeat request (API Key 88, v0-0).
+/// Kafka StreamsGroupHeartbeat request (API Key 88, v0-1).
 /// KIP-1071: Streams group protocol — heartbeat for Kafka Streams applications.
 /// </summary>
 public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
@@ -164,7 +164,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        // v0 is flexible
+        // Flexible from v0
         WriteHeader(writer);
 
         writer.WriteCompactString(GroupId);
@@ -543,7 +543,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
 }
 
 /// <summary>
-/// Kafka StreamsGroupHeartbeat response (API Key 88, v0-0).
+/// Kafka StreamsGroupHeartbeat response (API Key 88, v0-1).
 /// </summary>
 public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
 {
@@ -566,7 +566,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
     public int HeartbeatIntervalMs { get; init; }
 
     /// <summary>The maximal lag a warm-up task can have to be considered caught-up.</summary>
-    public int AcceptableRecoveryLag { get; init; }
+    public long AcceptableRecoveryLag { get; init; }
 
     /// <summary>The interval in which task changelog offsets are updated on the broker.</summary>
     public int TaskOffsetIntervalMs { get; init; }
@@ -582,6 +582,9 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
 
     /// <summary>Assigned warm-up tasks. Null if unchanged.</summary>
     public List<TaskIds>? WarmupTasks { get; init; }
+
+    /// <summary>Whether the client is to send the description of its topology (v1, KIP-1331).</summary>
+    public bool TopologyDescriptionRequired { get; init; }
 
     /// <summary>The endpoint epoch set in the response.</summary>
     public int EndpointInformationEpoch { get; init; }
@@ -650,10 +653,12 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         writer.WriteCompactString(MemberId);
         writer.WriteInt32(MemberEpoch);
         writer.WriteInt32(HeartbeatIntervalMs);
-        // v0 only: AcceptableRecoveryLagLegacy (int32). v1 (KIP-1331) moves it to an int64 AcceptableRecoveryLag
-        // elsewhere — see the checklist at the StreamsGroup entries in ApiVersionsResponse.
-        writer.WriteInt32(AcceptableRecoveryLag);
+        // v0 has the lag as an int32 before the interval, v1 (KIP-1331) as an int64 after it.
+        if (ApiVersion == 0)
+            writer.WriteInt32((int)Math.Min(AcceptableRecoveryLag, int.MaxValue));
         writer.WriteInt32(TaskOffsetIntervalMs);
+        if (ApiVersion >= 1)
+            writer.WriteInt64(AcceptableRecoveryLag);
 
         // Status (nullable array)
         if (Status == null)
@@ -674,6 +679,8 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         WriteNullableTaskIdsList(writer, ActiveTasks);
         WriteNullableTaskIdsList(writer, StandbyTasks);
         WriteNullableTaskIdsList(writer, WarmupTasks);
+        if (ApiVersion >= 1)
+            writer.WriteBoolean(TopologyDescriptionRequired);
 
         writer.WriteInt32(EndpointInformationEpoch);
 
@@ -742,8 +749,10 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         var memberId = reader.ReadCompactString() ?? "";
         var memberEpoch = reader.ReadInt32();
         var heartbeatIntervalMs = reader.ReadInt32();
-        var acceptableRecoveryLag = reader.ReadInt32();
+        long acceptableRecoveryLag = apiVersion == 0 ? reader.ReadInt32() : 0;
         var taskOffsetIntervalMs = reader.ReadInt32();
+        if (apiVersion >= 1)
+            acceptableRecoveryLag = reader.ReadInt64();
 
         // Status (nullable array)
         List<StatusInfo>? status = null;
@@ -763,6 +772,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         var activeTasks = ReadNullableTaskIdsList(reader);
         var standbyTasks = ReadNullableTaskIdsList(reader);
         var warmupTasks = ReadNullableTaskIdsList(reader);
+        var topologyDescriptionRequired = apiVersion >= 1 && reader.ReadBoolean();
 
         var endpointInformationEpoch = reader.ReadInt32();
 
@@ -810,6 +820,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
             ActiveTasks = activeTasks,
             StandbyTasks = standbyTasks,
             WarmupTasks = warmupTasks,
+            TopologyDescriptionRequired = topologyDescriptionRequired,
             EndpointInformationEpoch = endpointInformationEpoch,
             PartitionsByUserEndpoint = partitionsByUserEndpoint
         };
@@ -854,7 +865,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
 // ────────────────────────────────────────────────────────────────
 
 /// <summary>
-/// Kafka StreamsGroupDescribe request (API Key 89, v0-0).
+/// Kafka StreamsGroupDescribe request (API Key 89, v0-1).
 /// KIP-1071: Streams group protocol — describe streams groups.
 /// </summary>
 public sealed class StreamsGroupDescribeRequest : KafkaRequest
@@ -865,9 +876,12 @@ public sealed class StreamsGroupDescribeRequest : KafkaRequest
     /// <summary>Whether to include authorized operations.</summary>
     public bool IncludeAuthorizedOperations { get; init; }
 
+    /// <summary>Whether to include the description of the topology (v1, KIP-1331).</summary>
+    public bool IncludeTopologyDescription { get; init; }
+
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        // v0 is flexible
+        // Flexible from v0
         WriteHeader(writer);
 
         writer.WriteVarInt(GroupIds.Count + 1);
@@ -877,6 +891,8 @@ public sealed class StreamsGroupDescribeRequest : KafkaRequest
         }
 
         writer.WriteBoolean(IncludeAuthorizedOperations);
+        if (ApiVersion >= 1)
+            writer.WriteBoolean(IncludeTopologyDescription);
 
         writer.WriteVarInt(0); // Body tagged fields
     }
@@ -891,8 +907,7 @@ public sealed class StreamsGroupDescribeRequest : KafkaRequest
         }
 
         var includeAuthorizedOperations = reader.ReadBoolean();
-        // v1 (KIP-1331) appends IncludeTopologyDescription (bool) here — see the checklist at the StreamsGroup
-        // entries in ApiVersionsResponse.
+        var includeTopologyDescription = apiVersion >= 1 && reader.ReadBoolean();
 
         reader.SkipTaggedFields();
 
@@ -903,13 +918,14 @@ public sealed class StreamsGroupDescribeRequest : KafkaRequest
             CorrelationId = correlationId,
             ClientId = clientId,
             GroupIds = groupIds,
-            IncludeAuthorizedOperations = includeAuthorizedOperations
+            IncludeAuthorizedOperations = includeAuthorizedOperations,
+            IncludeTopologyDescription = includeTopologyDescription
         };
     }
 }
 
 /// <summary>
-/// Kafka StreamsGroupDescribe response (API Key 89, v0-0).
+/// Kafka StreamsGroupDescribe response (API Key 89, v0-1).
 /// </summary>
 public sealed class StreamsGroupDescribeResponse : KafkaResponse
 {
@@ -947,6 +963,24 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
 
         /// <summary>32-bit bitfield representing authorized operations.</summary>
         public int AuthorizedOperations { get; init; } = int.MinValue;
+
+        /// <summary>The description of the topology (v1); there exactly when the status says it is.</summary>
+        public StreamsTopologyDescriptionData? TopologyDescription { get; init; }
+
+        /// <summary>What <see cref="TopologyDescription"/> being there or not means (v1).</summary>
+        public TopologyDescriptionStatus TopologyDescriptionStatus { get; init; }
+
+        /// <summary>The assignor the next assignment is computed with (v1); null with an error.</summary>
+        public string? AssignorName { get; init; }
+    }
+
+    /// <summary>Whether a group's topology description is in the answer; the values are Kafka's.</summary>
+    public enum TopologyDescriptionStatus : sbyte
+    {
+        NotRequested = 0,
+        NotStored = 1,
+        Error = 2,
+        Available = 3,
     }
 
     public sealed class TopologyInfo
@@ -1182,6 +1216,20 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
             }
 
             writer.WriteInt32(group.AuthorizedOperations);
+            if (ApiVersion >= 1)
+            {
+                if (group.TopologyDescription is { } description)
+                {
+                    writer.WriteInt8(1); // Presence marker
+                    description.WriteTo(writer);
+                }
+                else
+                {
+                    writer.WriteInt8(-1); // Null struct marker
+                }
+                writer.WriteInt8((sbyte)group.TopologyDescriptionStatus);
+                writer.WriteCompactString(group.AssignorName);
+            }
 
             writer.WriteVarInt(0); // Group tagged fields
         }
@@ -1375,6 +1423,16 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
             }
 
             var authorizedOperations = reader.ReadInt32();
+            StreamsTopologyDescriptionData? topologyDescription = null;
+            var topologyDescriptionStatus = TopologyDescriptionStatus.NotRequested;
+            string? assignorName = null;
+            if (apiVersion >= 1)
+            {
+                if (reader.ReadInt8() >= 0)
+                    topologyDescription = StreamsTopologyDescriptionData.ReadFrom(reader);
+                topologyDescriptionStatus = (TopologyDescriptionStatus)reader.ReadInt8();
+                assignorName = reader.ReadCompactString();
+            }
 
             reader.SkipTaggedFields();
 
@@ -1388,7 +1446,10 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
                 AssignmentEpoch = assignmentEpoch,
                 Topology = topology,
                 Members = members,
-                AuthorizedOperations = authorizedOperations
+                AuthorizedOperations = authorizedOperations,
+                TopologyDescription = topologyDescription,
+                TopologyDescriptionStatus = topologyDescriptionStatus,
+                AssignorName = assignorName
             });
         }
 

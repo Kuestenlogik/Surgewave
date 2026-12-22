@@ -1,6 +1,7 @@
 using Kuestenlogik.Surgewave.Broker.Coordination;
 using Kuestenlogik.Surgewave.Broker.Security;
 using Kuestenlogik.Surgewave.Coordination.Consumer;
+using Kuestenlogik.Surgewave.Coordination.Streams;
 using Kuestenlogik.Surgewave.Core.Observability;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Microsoft.Extensions.Logging;
@@ -14,7 +15,8 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// envelope live in the <c>ConsumerGroupApiHandler</c> adapter (#59).
 /// When wired with an <see cref="IConsumerGroupV2Coordinator"/> reference,
 /// OffsetCommit requests that target a KIP-848 v2 group fall through to a server-side
-/// epoch validation against that coordinator.
+/// epoch validation against that coordinator; those of a streams group (KIP-1071) against
+/// the <see cref="IStreamsGroupCoordinator"/>.
 /// </summary>
 public sealed partial class ConsumerGroupCoordinator(
     ILogger logger,
@@ -23,7 +25,8 @@ public sealed partial class ConsumerGroupCoordinator(
     AclAuthorizer? aclAuthorizer = null,
     SurgewaveBrokerObservability? observability = null,
     IConsumerGroupV2Coordinator? v2Coordinator = null,
-    TimeProvider? timeProvider = null) : IConsumerGroupCoordinator
+    TimeProvider? timeProvider = null,
+    IStreamsGroupCoordinator? streamsCoordinator = null) : IConsumerGroupCoordinator
 {
     private readonly Dictionary<string, ConsumerGroupState> _consumerGroups = [];
     private readonly Lock _groupLock = new();
@@ -112,39 +115,43 @@ public sealed partial class ConsumerGroupCoordinator(
         if (_offsets.OwnershipOf(request.GroupId) != CoordinatorOwnership.Owned)
             return BuildOffsetCommitErrorResponse(request, ConsumerGroupErrorStatus.CoordinatorLoadInProgress);
 
-        bool isV2Group;
+        // Whether a member whose epoch is known may commit for the partition; null when there are no such epochs.
+        Func<string, Guid, int, bool>? mayCommit = null;
         lock (_groupLock)
         {
-            if (_consumerGroups.ContainsKey(request.GroupId))
-            {
-                isV2Group = false;
-            }
-            else
+            if (!_consumerGroups.ContainsKey(request.GroupId))
             {
                 // KIP-848 path: the group may live in the v2 coordinator. Validate the member and epoch there; v2
                 // groups have no entry here but share the offsets.
                 var v2Status = v2Coordinator?.ValidateMemberForOffsetOperation(
                     request.GroupId, request.MemberId, request.GenerationIdOrMemberEpoch) ?? ConsumerGroupFenceStatus.NotAV2Group;
+                if (v2Status == ConsumerGroupFenceStatus.Ok)
+                {
+                    mayCommit = (_, topicId, partition) => topicId == Guid.Empty || v2Coordinator!.IsPartitionAssignmentValid(
+                        request.GroupId, request.MemberId, request.GenerationIdOrMemberEpoch, topicId, partition);
+                }
+                else if (v2Status == ConsumerGroupFenceStatus.NotAV2Group && streamsCoordinator is not null)
+                {
+                    v2Status = streamsCoordinator.ValidateMemberForOffsetOperation(request.GroupId, request.MemberId, request.GenerationIdOrMemberEpoch);
+                    if (v2Status == ConsumerGroupFenceStatus.Ok)
+                    {
+                        mayCommit = (topic, _, partition) => streamsCoordinator.IsPartitionAssignmentValid(
+                            request.GroupId, request.MemberId, request.GenerationIdOrMemberEpoch, topic, partition);
+                    }
+                }
 
                 // A consumer that assigns its partitions itself commits outside any generation (-1) for a group nobody
                 // joined; Kafka takes such commits, and so does this coordinator.
-                if (v2Status == ConsumerGroupFenceStatus.NotAV2Group && request.GenerationIdOrMemberEpoch < 0)
+                var outsideGenerations = v2Status == ConsumerGroupFenceStatus.NotAV2Group && request.GenerationIdOrMemberEpoch < 0;
+                if (v2Status != ConsumerGroupFenceStatus.Ok && !outsideGenerations)
                 {
-                    isV2Group = false;
-                }
-                else if (v2Status != ConsumerGroupFenceStatus.Ok)
-                {
-                    // NotAV2Group: not a v2 group either, so the group is unknown. Anything else is the v2 fence.
+                    // NotAV2Group: neither a v2 nor a streams group, so the group is unknown. Anything else is the v2 fence.
                     return BuildOffsetCommitErrorResponse(request, v2Status switch
                     {
                         ConsumerGroupFenceStatus.FencedEpoch => ConsumerGroupErrorStatus.FencedMemberEpoch,
                         ConsumerGroupFenceStatus.StaleEpoch => ConsumerGroupErrorStatus.StaleMemberEpoch,
                         _ => ConsumerGroupErrorStatus.UnknownMember,
                     });
-                }
-                else
-                {
-                    isV2Group = true;
                 }
             }
         }
@@ -177,11 +184,10 @@ public sealed partial class ConsumerGroupCoordinator(
             {
                 // KIP-1251: a v2 member's epoch must be at least the per-partition assignment epoch. Older commits for
                 // partitions it still owns are accepted; for partitions assigned elsewhere since, STALE_MEMBER_EPOCH.
-                if (isV2Group && v2Coordinator is not null)
+                if (mayCommit is not null)
                 {
                     var partitionTopicId = topicId != Guid.Empty ? topicId : (logManager?.GetTopicId(topicName) ?? Guid.Empty);
-                    if (partitionTopicId != Guid.Empty && !v2Coordinator.IsPartitionAssignmentValid(
-                            request.GroupId, request.MemberId, request.GenerationIdOrMemberEpoch, partitionTopicId, partition.PartitionIndex))
+                    if (!mayCommit(topicName, partitionTopicId, partition.PartitionIndex))
                     {
                         partitions.Add((partition.PartitionIndex, ConsumerGroupErrorStatus.StaleMemberEpoch));
                         continue;
@@ -401,6 +407,16 @@ public sealed partial class ConsumerGroupCoordinator(
                 _consumerGroups.Remove(groupId);
             }
 
+            // The state of a KIP-848 or streams group goes first: one with members keeps its offsets too.
+            var state = v2Coordinator is null ? null : await v2Coordinator.DeleteGroupAsync(groupId, cancellationToken).ConfigureAwait(false);
+            if (state is null && streamsCoordinator is not null)
+                state = await streamsCoordinator.DeleteGroupAsync(groupId, cancellationToken).ConfigureAwait(false);
+            if (state is { } refused and not ConsumerGroupErrorStatus.None)
+            {
+                results.Add(new DeleteGroupResult(groupId, refused));
+                continue;
+            }
+
             // A group without members may still have offsets, from before a restart or a change of coordinator; they
             // go with it. Deleting a group that is not there is no error (an idempotent delete).
             var status = ToStatus(await _offsets.DeleteGroupAsync(groupId, cancellationToken).ConfigureAwait(false));
@@ -457,6 +473,9 @@ public sealed partial class ConsumerGroupCoordinator(
             foreach (var partitionIndex in topicReq.Partitions)
             {
                 var status = groupError;
+                if (status == ConsumerGroupErrorStatus.None && (v2Coordinator?.IsSubscribedTo(request.GroupId, topicReq.Name) == true
+                    || streamsCoordinator?.IsSubscribedTo(request.GroupId, topicReq.Name) == true))
+                    status = ConsumerGroupErrorStatus.GroupSubscribedToTopic;
                 if (status == ConsumerGroupErrorStatus.None)
                 {
                     status = ToStatus(await _offsets.DeleteOffsetAsync(request.GroupId, topicReq.Name, partitionIndex, cancellationToken)

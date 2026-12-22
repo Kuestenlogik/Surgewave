@@ -42,6 +42,22 @@ public sealed class ApiVersionsFeatureLevelsTests
         }
     }
 
+    /// <summary>
+    /// A Kafka broker serves a group protocol's RPCs from level 1 of its feature on: offered without the level, a client
+    /// or a tool sees an inconsistent broker (#239).
+    /// </summary>
+    [Theory]
+    [InlineData("group.version", new[] { ApiKey.ConsumerGroupHeartbeat, ApiKey.ConsumerGroupDescribe })]
+    [InlineData("share.version", new[] { ApiKey.ShareGroupHeartbeat, ApiKey.ShareGroupDescribe, ApiKey.ShareFetch, ApiKey.ShareAcknowledge })]
+    [InlineData("streams.version", new[] { ApiKey.StreamsGroupHeartbeat, ApiKey.StreamsGroupDescribe, ApiKey.StreamsGroupTopologyDescriptionUpdate })]
+    public void AGroupProtocolsRequestsAndItsFeatureAreOfferedTogether(string feature, ApiKey[] requests)
+    {
+        var offered = ApiVersionsResponse.CreateDefault(correlationId: 1, apiVersion: 3).ApiVersions.Select(k => (ApiKey)k.ApiKey).ToHashSet();
+        var level = BrokerFeatureLevels.Announced.SingleOrDefault(f => f.Name == feature)?.Finalized ?? 0;
+
+        Assert.All(requests, request => Assert.Equal(level >= 1, offered.Contains(request)));
+    }
+
     private sealed record DecodedFeatures(
         Dictionary<string, (short Min, short Max)> Supported,
         Dictionary<string, (short Min, short Max)> Finalized);
