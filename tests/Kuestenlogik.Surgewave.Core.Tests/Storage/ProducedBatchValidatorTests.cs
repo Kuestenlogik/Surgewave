@@ -153,6 +153,47 @@ public sealed class ProducedBatchValidatorTests
         Assert.Contains("decompressed", refusal.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(-1001, false)]
+    [InlineData(-1000, true)]
+    [InlineData(500, true)]
+    [InlineData(501, false)]
+    public void ATimestampIsTakenUpToTheTopicsBounds(long fromNow, bool taken)
+    {
+        const long now = TestRecordBatch.Timestamp;
+        var rules = new TimestampRules(false, BeforeMaxMs: 1000, AfterMaxMs: 500);
+        var batch = TestRecordBatch.Create(3, timestampDeltaOf: i => i == 1 ? fromNow : 0, compression: KafkaConstants.Compression.Lz4);
+
+        var refusal = ProducedBatchValidator.Validate(batch, compactedTopic: false, rules, now);
+
+        Assert.Equal(taken, refusal is null);
+        if (refusal is null)
+            return;
+        Assert.True(refusal.IsForTimestamps);
+        var error = Assert.Single(refusal.RecordErrors);
+        Assert.Equal(1, error.RecordIndex);
+        Assert.Contains($"[{now - 1000}, {now + 500}]", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WhereTheBrokerStampsTheBatch_AndForARecordWithoutATimestamp_NoBoundApplies()
+    {
+        var bounds = new TimestampRules(IsAppendTime: false, 0, 0);
+
+        Assert.Null(ProducedBatchValidator.Validate(TestRecordBatch.Create(), false, bounds with { IsAppendTime = true }, now: 5));
+        Assert.Null(ProducedBatchValidator.Validate(TestRecordBatch.Create(timestamp: -1), false, bounds, now: 5));
+        Assert.NotNull(ProducedBatchValidator.Validate(TestRecordBatch.Create(), false, bounds, now: 5));
+    }
+
+    [Fact]
+    public void ABatchThatClaimsTheAppendTimeIsRefused()
+    {
+        var refusal = ProducedBatchValidator.Validate(TestRecordBatch.Create(attributes: 0x08), compactedTopic: false);
+
+        Assert.NotNull(refusal);
+        Assert.True(refusal.IsForTimestamps);
+    }
+
     [Fact]
     public void AHeaderOverNoRecordsIsRefused()
     {

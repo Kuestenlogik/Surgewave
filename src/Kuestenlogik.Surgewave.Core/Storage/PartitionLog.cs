@@ -24,6 +24,7 @@ public sealed class PartitionLog : IPartitionLog
 #pragma warning disable CA2213 // _activeSegment is always a member of _segments and gets disposed with the collection
     private ILogSegment? _activeSegment;
 #pragma warning restore CA2213
+    private readonly Func<bool>? _stampsAppendTime;
     private long _nextOffset;
     private long _highWatermark;
     private long _dirtyBytes;  // Use Interlocked for thread-safe updates
@@ -85,13 +86,19 @@ public sealed class PartitionLog : IPartitionLog
     /// every append and read answers <see cref="LogDirOfflineException"/>. Null for a log outside any broker's log
     /// directory, whose failures are its caller's.
     /// </param>
+    /// <param name="stampsAppendTime">
+    /// Whether the topic has <c>message.timestamp.type=LogAppendTime</c> at the moment (#328): what a leader appends is
+    /// then stamped with the time. What a follower appends is not, it was by its leader.
+    /// </param>
     public PartitionLog(
         string dataDirectory,
         TopicPartition topicPartition,
         ILogSegmentFactory segmentFactory,
         long maxSegmentBytes = ILogSegment.DefaultMaxSegmentSize,
-        LogDirectory? logDirectory = null)
+        LogDirectory? logDirectory = null,
+        Func<bool>? stampsAppendTime = null)
     {
+        _stampsAppendTime = stampsAppendTime;
         _topicPartition = topicPartition;
         _maxSegmentBytes = maxSegmentBytes;
         _segmentFactory = segmentFactory;
@@ -201,7 +208,9 @@ public sealed class PartitionLog : IPartitionLog
         // 1. One CRC pass over bytes 21+ (CPU-intensive): Validate compares it against the
         //    producer's, Trusted skips it entirely, Recompute overwrites the field with it.
         //    Throws before any offset is claimed or anything is written.
-        var crc = RecordBatchValidator.PrepareAppendCrc(recordBatch, crcMode, _topicPartition.Topic, _topicPartition.Partition);
+        //    A batch the topic wants stamped with the append time is stamped here (#328).
+        var crc = RecordTimestamps.PrepareAppend(
+            recordBatch, _stampsAppendTime?.Invoke() == true, ref crcMode, _topicPartition.Topic, _topicPartition.Partition);
 
         // 2. Extract record count from batch header (bytes 57-60, big-endian)
         var recordCount = GetRecordCountFromBatch(recordBatch);

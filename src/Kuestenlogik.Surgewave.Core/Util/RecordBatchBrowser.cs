@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Core.Storage;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
@@ -45,7 +46,8 @@ public static class RecordBatchBrowser
         var baseOffset = BinaryPrimitives.ReadInt64BigEndian(batch);
         var batchLength = BinaryPrimitives.ReadInt32BigEndian(batch.Slice(8));
         var attributes = BinaryPrimitives.ReadInt16BigEndian(batch.Slice(21));
-        var firstTimestamp = BinaryPrimitives.ReadInt64BigEndian(batch.Slice(27));
+        var timestamps = RecordTimestamps.Of(batch);
+        var firstTimestamp = timestamps.At(0);
         var recordCount = BinaryPrimitives.ReadInt32BigEndian(batch.Slice(57));
         var compressionType = attributes & 0x07;
 
@@ -59,7 +61,7 @@ public static class RecordBatchBrowser
         {
             return new RecordBatchBrowseResult
             {
-                Records = ParseRecords(recordsSection, baseOffset, firstTimestamp, recordCount),
+                Records = ParseRecords(recordsSection, baseOffset, timestamps, recordCount),
                 IsCompressed = false,
                 CompressionType = compressionType,
                 HeaderRecordCount = recordCount,
@@ -102,7 +104,7 @@ public static class RecordBatchBrowser
 
             return new RecordBatchBrowseResult
             {
-                Records = ParseRecords(buffer.AsSpan(0, length), baseOffset, firstTimestamp, recordCount),
+                Records = ParseRecords(buffer.AsSpan(0, length), baseOffset, timestamps, recordCount),
                 IsCompressed = true,
                 CompressionType = compressionType,
                 HeaderRecordCount = recordCount,
@@ -139,7 +141,7 @@ public static class RecordBatchBrowser
     };
 
     private static List<BrowsedRecord> ParseRecords(
-        ReadOnlySpan<byte> records, long baseOffset, long firstTimestamp, int recordCount)
+        ReadOnlySpan<byte> records, long baseOffset, RecordTimestamps timestamps, int recordCount)
     {
         var result = new List<BrowsedRecord>(Math.Clamp(recordCount, 0, 1024));
         var pos = 0;
@@ -184,7 +186,7 @@ public static class RecordBatchBrowser
 
             result.Add(new BrowsedRecord(
                 Offset: baseOffset + offsetDelta,
-                TimestampMs: firstTimestamp + timestampDelta,
+                TimestampMs: timestamps.At(timestampDelta),
                 Key: key,
                 Value: value,
                 Headers: headers));

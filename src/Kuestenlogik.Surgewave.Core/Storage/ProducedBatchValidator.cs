@@ -11,8 +11,11 @@ public readonly record struct ProducedRecordError(int RecordIndex, string Messag
 /// What <see cref="ProducedBatchValidator"/> found: nothing, or why the batch is refused and, where single records
 /// are at fault, which.
 /// </summary>
-public sealed class ProducedBatchRefusal(string message, IReadOnlyList<ProducedRecordError> recordErrors)
+public sealed class ProducedBatchRefusal(string message, IReadOnlyList<ProducedRecordError> recordErrors, bool isForTimestamps = false)
 {
+    /// <summary>Whether a record's timestamp is the reason, which has an error code of its own (#328).</summary>
+    public bool IsForTimestamps { get; } = isForTimestamps;
+
     /// <summary>Why the batch is refused.</summary>
     public string Message { get; } = message;
 
@@ -35,7 +38,11 @@ public sealed class ProducedBatchRefusal(string message, IReadOnlyList<ProducedR
 /// The batch: magic 2, a count of at least one that is the last offset delta plus one, no control batch, and a
 /// sequence where there is a producer id. The records: each as long as it says, all of them and nothing after them,
 /// with the offset deltas 0 to count-1 in order, and a key where the topic is compacted. A compressed batch is
-/// decompressed for it, as Kafka's broker decompresses it. Timestamps are not checked here.
+/// decompressed for it, as Kafka's broker decompresses it.
+/// </para>
+/// <para>
+/// The timestamps (#328): each within what the topic takes, unless the broker stamps the batch itself. A producer does
+/// not write the append time, so a batch that claims to carry it is refused.
 /// </para>
 /// </remarks>
 public static class ProducedBatchValidator
@@ -48,11 +55,22 @@ public static class ProducedBatchValidator
 
     private const byte MagicV2 = 2;
 
+    // What a record without a timestamp carries.
+    private const long NoTimestamp = -1;
+
     /// <summary>
     /// Null where the batch may be appended, the refusal otherwise. <paramref name="batch"/> is exactly one batch
     /// of a codec the broker has.
     /// </summary>
     public static ProducedBatchRefusal? Validate(ReadOnlySpan<byte> batch, bool compactedTopic)
+        => Validate(batch, compactedTopic, TimestampRules.Unbounded, now: 0);
+
+    /// <inheritdoc cref="Validate(ReadOnlySpan{byte}, bool)"/>
+    /// <param name="batch">The batch.</param>
+    /// <param name="compactedTopic">Whether its records need a key.</param>
+    /// <param name="timestamps">What the topic takes for their timestamps.</param>
+    /// <param name="now">The time the timestamps are held against, in Unix milliseconds.</param>
+    public static ProducedBatchRefusal? Validate(ReadOnlySpan<byte> batch, bool compactedTopic, TimestampRules timestamps, long now)
     {
         if (batch.Length < KafkaConstants.RecordBatch.HeaderSize)
             return Refuse("The batch is shorter than a record batch header");
@@ -78,10 +96,15 @@ public static class ProducedBatchValidator
         if (producerId >= 0 && baseSequence < 0)
             return Refuse($"Invalid sequence number {baseSequence} in record batch with producerId {producerId}");
 
+        if (KafkaConstants.Attributes.IsLogAppendTime(attributes))
+            return new ProducedBatchRefusal("Producer should not set timestamp type to LogAppendTime.", [], isForTimestamps: true);
+
+        var baseTimestamp = BinaryPrimitives.ReadInt64BigEndian(batch[KafkaConstants.RecordBatch.BaseTimestampOffset..]);
+        var range = timestamps.IsAppendTime ? (long.MinValue, long.MaxValue) : timestamps.RangeAt(now);
         var records = batch[KafkaConstants.RecordBatch.HeaderSize..];
         var compression = attributes & KafkaConstants.Compression.Mask;
         if (compression == KafkaConstants.Compression.None)
-            return ValidateRecords(records, count, compactedTopic);
+            return ValidateRecords(records, count, compactedTopic, baseTimestamp, range);
 
         byte[]? rented = null;
         try
@@ -97,7 +120,7 @@ public static class ProducedBatchValidator
                 return Refuse($"The records of the batch cannot be decompressed: {ex.Message}");
             }
 
-            var refusal = ValidateRecords(rented.AsSpan(0, length), count, compactedTopic);
+            var refusal = ValidateRecords(rented.AsSpan(0, length), count, compactedTopic, baseTimestamp, range);
             if (!pooled)
                 rented = null;
             return refusal;
@@ -109,8 +132,10 @@ public static class ProducedBatchValidator
         }
     }
 
-    private static ProducedBatchRefusal? ValidateRecords(ReadOnlySpan<byte> records, int count, bool compactedTopic)
+    private static ProducedBatchRefusal? ValidateRecords(
+        ReadOnlySpan<byte> records, int count, bool compactedTopic, long baseTimestamp, (long Earliest, long Latest) range)
     {
+        var timestampOutOfRange = false;
         List<ProducedRecordError>? errors = null;
         var position = 0;
         for (var index = 0; index < count; index++)
@@ -122,7 +147,7 @@ public static class ProducedBatchValidator
 
             var end = position + (int)length;
             var at = position + 1;
-            if (!TryReadVarint(records[..end], ref at, out _)
+            if (!TryReadVarint(records[..end], ref at, out var timestampDelta)
                 || !TryReadVarint(records[..end], ref at, out var offsetDelta)
                 || !TryReadVarint(records[..end], ref at, out var keyLength))
             {
@@ -133,6 +158,13 @@ public static class ProducedBatchValidator
                 (errors ??= []).Add(new ProducedRecordError(index, $"Record {index} has offset delta {offsetDelta} but expected {index}"));
             else if (compactedTopic && keyLength < 0)
                 (errors ??= []).Add(new ProducedRecordError(index, CompactedTopicKeys.Refusal));
+            else if (baseTimestamp + timestampDelta is var timestamp && timestamp != NoTimestamp && (timestamp < range.Earliest || timestamp > range.Latest))
+            {
+                timestampOutOfRange = true;
+                (errors ??= []).Add(new ProducedRecordError(
+                    index,
+                    $"Timestamp {timestamp} of message with offset {index} is out of range. The timestamp should be within [{range.Earliest}, {range.Latest}]"));
+            }
 
             if (errors is { Count: >= MaxRecordErrors })
                 break;
@@ -142,6 +174,10 @@ public static class ProducedBatchValidator
 
         if (errors is not null)
         {
+            // Kafka reports a batch with one record like this under this error, whatever else is wrong with it.
+            if (timestampOutOfRange)
+                return new ProducedBatchRefusal("One or more records have been rejected due to invalid timestamp", errors, isForTimestamps: true);
+
             var total = errors.Count >= MaxRecordErrors ? $"at least {errors.Count}" : errors.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return new ProducedBatchRefusal(
                 $"One or more records have been rejected due to {total} record errors in total: {string.Join("; ", errors.Select(e => e.Message))}",

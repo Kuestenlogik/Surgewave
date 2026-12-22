@@ -289,12 +289,16 @@ public sealed class LogManager : IDisposable
                 return existingLog;
             }
 
+            // Asked at every append: the config of a topic changes while its log is open.
+            var topic = topicPartition.Topic;
+            bool StampsAppendTime() => _topics.TryGetValue(topic, out var current) && TimestampRules.WantsAppendTime(current.Config);
+
             IPartitionLog log;
             if (_topics.TryGetValue(topicPartition.Topic, out var metadata) &&
                 metadata.CleanupPolicy == CleanupPolicy.Ephemeral)
             {
                 var bufferBytes = Configuration.ConfigParser.GetEphemeralBufferBytes(metadata.Config);
-                log = new EphemeralPartitionLog(topicPartition, bufferBytes);
+                log = new EphemeralPartitionLog(topicPartition, bufferBytes, stampsAppendTime: StampsAppendTime);
             }
             else
             {
@@ -303,7 +307,7 @@ public sealed class LogManager : IDisposable
                 {
                     segmentBytes = GetSegmentBytesFromConfig(metadata.Config);
                 }
-                log = new PartitionLog(_dataDirectory, topicPartition, _segmentFactory, segmentBytes, LogDirectory);
+                log = new PartitionLog(_dataDirectory, topicPartition, _segmentFactory, segmentBytes, LogDirectory, StampsAppendTime);
             }
             _logs[topicPartition] = log;
             return log;

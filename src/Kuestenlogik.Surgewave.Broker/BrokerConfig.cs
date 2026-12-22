@@ -128,6 +128,21 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public long LogRetentionBytes { get; set; } = KafkaConstants.Retention.Unlimited;
 
     /// <summary>
+    /// How far in the past the timestamp of a record a Kafka client produces may be, for a topic without
+    /// <c>message.timestamp.before.max.ms</c>. Kafka's <c>log.message.timestamp.before.max.ms</c>; no bound by default,
+    /// as there.
+    /// </summary>
+    [Range(0, long.MaxValue)]
+    public long LogMessageTimestampBeforeMaxMs { get; set; } = long.MaxValue;
+
+    /// <summary>
+    /// How far in the future it may be, for a topic without <c>message.timestamp.after.max.ms</c>. Kafka's
+    /// <c>log.message.timestamp.after.max.ms</c>, which is one hour there since 4.0; no bound by default here.
+    /// </summary>
+    [Range(0, long.MaxValue)]
+    public long LogMessageTimestampAfterMaxMs { get; set; } = long.MaxValue;
+
+    /// <summary>
     /// Storage engine name: "file" (persistent disk storage), "memory" (in-memory, ephemeral), etc.
     /// See <see cref="Kuestenlogik.Surgewave.Core.Storage.StorageEngines"/> for well-known engine names.
     /// </summary>
