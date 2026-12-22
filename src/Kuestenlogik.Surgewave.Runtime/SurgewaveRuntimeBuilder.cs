@@ -3,6 +3,7 @@ using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage.Engine;
 using Kuestenlogik.Surgewave.Storage.Disaggregated.Read;
 using Kuestenlogik.Surgewave.Storage.Disaggregated.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Runtime;
@@ -58,6 +59,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     private int _shutdownTimeoutSeconds = 5;
     private bool _cleanupOnDispose = true;
     private ILoggerFactory? _loggerFactory;
+    private IConfiguration? _configuration;
     private IPartitionAppender? _partitionAppender;
     private DisaggregatedSegmentReader? _disaggregatedReader;
 
@@ -526,6 +528,71 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     // ==================== Configuration ====================
 
     /// <summary>
+    /// Configures the broker from a section of the host's configuration, by the names the settings have in the broker
+    /// application's section <c>Surgewave</c> (#206): every one of them, the users of SASL and the certificate of TLS as
+    /// the ports and the cluster.
+    /// </summary>
+    /// <remarks>
+    /// A setting the section does not name keeps what this builder has, so the broker still listens on a free port of
+    /// the loopback address where the section names no other. What is set on the builder after this call wins. The
+    /// broker is in a cluster where the section names <c>ClusterNodes</c> or <c>ControllerQuorumVoters</c>.
+    /// </remarks>
+    /// <param name="section">The section, e.g. <c>configuration.GetSection("Surgewave")</c>.</param>
+    public SurgewaveRuntimeBuilder WithConfiguration(IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        _configuration = section;
+
+        _host = Named(nameof(BrokerConfig.Host), _host);
+        _port = Named(nameof(BrokerConfig.Port), _port);
+        _replicationPort = Named(nameof(BrokerConfig.ReplicationPort), _replicationPort);
+        _enableDualMode = Named(nameof(BrokerConfig.EnableDualMode), _enableDualMode);
+        _brokerId = Named(nameof(BrokerConfig.BrokerId), _brokerId);
+        _rack = Named(nameof(BrokerConfig.Rack), _rack);
+        _messageMaxBytes = Named(nameof(BrokerConfig.MessageMaxBytes), _messageMaxBytes);
+        _initialRebalanceDelay = TimeSpan.FromMilliseconds(
+            Named(nameof(BrokerConfig.GroupInitialRebalanceDelayMs), (int)_initialRebalanceDelay.TotalMilliseconds));
+        _dataDirectory = Named(nameof(BrokerConfig.DataDirectory), _dataDirectory);
+        _storageEngine = Named(nameof(BrokerConfig.StorageEngine), _storageEngine);
+        _retentionHours = Named(nameof(BrokerConfig.LogRetentionHours), _retentionHours);
+        _retentionBytes = Named(nameof(BrokerConfig.LogRetentionBytes), _retentionBytes);
+        _autoCreateTopics = Named(nameof(BrokerConfig.AutoCreateTopics), _autoCreateTopics);
+        _defaultNumPartitions = Named(nameof(BrokerConfig.DefaultNumPartitions), _defaultNumPartitions);
+        _defaultReplicationFactor = Named(nameof(BrokerConfig.DefaultReplicationFactor), _defaultReplicationFactor);
+        _shutdownTimeoutSeconds = Named(nameof(BrokerConfig.ShutdownTimeoutSeconds), _shutdownTimeoutSeconds);
+        _enableKafka = Named("Kafka:Enabled", _enableKafka);
+
+        if (section[nameof(BrokerConfig.ClusterNodes)] is { Length: > 0 } nodes)
+            WithCluster(nodes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (section[nameof(BrokerConfig.ControllerQuorumVoters)] is { Length: > 0 } voters)
+        {
+            _enableCluster = true;
+            _controllerQuorumVoters = voters;
+        }
+
+        _processRoles = Named(nameof(BrokerConfig.ProcessRoles), _processRoles);
+        _clusterId = Named(nameof(BrokerConfig.ClusterId), _clusterId);
+        _offsetsTopicNumPartitions = Named(nameof(BrokerConfig.OffsetsTopicNumPartitions), _offsetsTopicNumPartitions);
+        _transactionStateLogNumPartitions = Named(nameof(BrokerConfig.TransactionStateLogNumPartitions), _transactionStateLogNumPartitions);
+        _shareStateTopicNumPartitions = Named(nameof(BrokerConfig.ShareStateTopicNumPartitions), _shareStateTopicNumPartitions);
+        _raftElectionTimeoutMinMs = Named(nameof(BrokerConfig.RaftElectionTimeoutMinMs), _raftElectionTimeoutMinMs);
+        _raftElectionTimeoutMaxMs = Named(nameof(BrokerConfig.RaftElectionTimeoutMaxMs), _raftElectionTimeoutMaxMs);
+        _raftHeartbeatIntervalMs = Named(nameof(BrokerConfig.RaftHeartbeatIntervalMs), _raftHeartbeatIntervalMs);
+        _raftPeerDiscoveryTimeoutSeconds = Named(nameof(BrokerConfig.RaftPeerDiscoveryTimeoutSeconds), _raftPeerDiscoveryTimeoutSeconds);
+        _raftSnapshotEntries = Named(nameof(BrokerConfig.RaftSnapshotEntries), _raftSnapshotEntries);
+        _raftSnapshotRetainedEntries = Named(nameof(BrokerConfig.RaftSnapshotRetainedEntries), _raftSnapshotRetainedEntries);
+        _heartbeatIntervalMs = Named(nameof(BrokerConfig.HeartbeatIntervalMs), _heartbeatIntervalMs);
+        _heartbeatTimeoutMs = Named(nameof(BrokerConfig.HeartbeatTimeoutMs), _heartbeatTimeoutMs);
+
+        _enableSasl = Named("Security:SaslEnabled", _enableSasl);
+        _enableTls = Named("Security:TlsEnabled", _enableTls);
+        _enableAcl = Named("Security:AclEnabled", _enableAcl);
+        return this;
+
+        T Named<T>(string key, T otherwise) => section[key] is null ? otherwise : section.GetValue(key, otherwise)!;
+    }
+
+    /// <summary>
     /// Applies configuration from a BrokerConfig instance.
     /// </summary>
     public SurgewaveRuntimeBuilder ConfigureFrom(BrokerConfig config)
@@ -597,6 +664,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
         ShutdownTimeoutSeconds = _shutdownTimeoutSeconds,
         CleanupOnDispose = _cleanupOnDispose,
         LoggerFactory = _loggerFactory,
+        Configuration = _configuration,
         PartitionAppender = _partitionAppender,
         DisaggregatedReader = _disaggregatedReader,
     };

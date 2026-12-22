@@ -1,7 +1,9 @@
+using Microsoft.Extensions.Logging;
+
 namespace Kuestenlogik.Surgewave.Broker.Lifecycle;
 
 /// <summary>
-/// Stops the services of the shipped broker once its host has stopped, one after the other in the order they were
+/// Stops the services of a broker once its host has stopped, one after the other in the order they were
 /// given (#311). This is the one place that decides that order.
 /// </summary>
 /// <remarks>
