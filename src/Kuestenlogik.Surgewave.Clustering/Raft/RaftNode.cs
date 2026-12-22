@@ -701,7 +701,7 @@ public sealed partial class RaftNode : IAsyncDisposable
                 if (prevEntry == null || prevEntry.Term != request.PrevLogTerm)
                 {
                     // Log doesn't contain matching entry
-                    response = new AppendEntriesResponse(_currentTerm, false, 0);
+                    response = AppendEntriesResponse.Mismatch(_currentTerm, LastIndexThatMayMatch(request.PrevLogIndex));
                     logChanged = false;
                     logWritten = _persistence.LogWritten;
                     goto PersistAndReturn;
@@ -2035,8 +2035,10 @@ public sealed partial class RaftNode : IAsyncDisposable
                 }
                 else
                 {
-                    // Decrement nextIndex and retry
-                    _nextIndex[peerId] = Math.Max(1, _nextIndex[peerId] - 1);
+                    // Go back to where the peer says its log may match, and retry with the next heartbeat. One entry
+                    // at a time, as it was, a peer behind by a thousand entries was sent none for a thousand of them.
+                    var before = _nextIndex[peerId] - 1;
+                    _nextIndex[peerId] = Math.Max(1, Math.Min(before, (response.MayMatchUpTo ?? before) + 1));
                 }
             }
 
@@ -2061,6 +2063,20 @@ public sealed partial class RaftNode : IAsyncDisposable
                 LogEntryApplied(entry.Index, entry.CommandType);
             }
         }
+    }
+
+    // Under the lock. The last index up to which this log may be the leader's, whose entry before `prevLogIndex + 1` it
+    // does not have: its own end where it is shorter, else the end of the term before the one it holds there — a term
+    // the leader has another one for is taken back whole.
+    private long LastIndexThatMayMatch(long prevLogIndex)
+    {
+        if (GetLogEntry(prevLogIndex) is not { } conflicting)
+            return Math.Min(prevLogIndex - 1, LastLogIndex);
+
+        var index = prevLogIndex - 1;
+        while (GetLogEntry(index) is { } entry && entry.Term == conflicting.Term)
+            index--;
+        return index;
     }
 
     private RaftLogEntry? GetLogEntry(long index)

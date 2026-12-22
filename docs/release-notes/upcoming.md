@@ -201,6 +201,10 @@ says that it has no effect. See `docs/clustering/replication.md`.
 A topic's deletion in the metadata log is final for its partitions: a leadership change of the topic that was still
 being carried out when the deletion was applied could bring a partition of it back.
 
+A broker that has missed many changes catches up with a new controller at once. The controller used to look for the
+point where their metadata logs part by one entry with each heartbeat, so a broker behind by a thousand entries got none
+for a thousand heartbeats.
+
 ### A new consumer group waits for its members before the first assignment
 
 The first consumer of an empty group got every partition, and gave most of them back seconds later when the second one
