@@ -378,13 +378,20 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
         {
             try
             {
-                _aclAuthorizer.AddAcl(new AclEntry
+                var acl = new AclEntry
                 {
                     Principal = creation.Principal, Host = creation.Host,
                     ResourceType = (AclResourceType)(int)creation.ResourceType, ResourceName = creation.ResourceName,
                     PatternType = (AclPatternType)(int)creation.PatternType,
                     Operation = (AclOperation)(int)creation.Operation, Permission = (AclPermission)(int)creation.PermissionType
-                });
+                };
+                if (acl.Validate() is { } invalid)
+                {
+                    results.Add(new CreateAclsResponse.AclCreationResult { ErrorCode = ErrorCode.InvalidRequest, ErrorMessage = invalid });
+                    continue;
+                }
+
+                _aclAuthorizer.AddAcl(acl);
 
                 // Audit log the ACL creation
                 _auditLogger?.LogAclEvent(

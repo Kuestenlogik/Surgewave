@@ -122,7 +122,7 @@ public sealed class NativeSecurityHandler : INativeRequestHandler
                     var operation = (AclOperation)reader.ReadUInt8();
                     var permission = (AclPermission)reader.ReadUInt8();
 
-                    _aclAuthorizer.AddAcl(new AclEntry
+                    var acl = new AclEntry
                     {
                         Principal = principal,
                         Host = host,
@@ -131,7 +131,14 @@ public sealed class NativeSecurityHandler : INativeRequestHandler
                         PatternType = patternType,
                         Operation = operation,
                         Permission = permission
-                    });
+                    };
+                    if (acl.Validate() is { } invalid)
+                    {
+                        results.Add((SurgewaveErrorCode.InvalidRequest, invalid));
+                        continue;
+                    }
+
+                    _aclAuthorizer.AddAcl(acl);
                     results.Add((SurgewaveErrorCode.None, null));
                 }
                 catch (Exception ex)
