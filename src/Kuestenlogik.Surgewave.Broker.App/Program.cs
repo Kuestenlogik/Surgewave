@@ -1080,6 +1080,7 @@ clusterController.SetTopicCreationRequester(nativeControllerClient);
 clusterController.SetGroupConfigRequester(nativeControllerClient);
 clusterController.SetQuorumRequester(nativeControllerClient);
 clusterController.SetTopicConfigRequester(nativeControllerClient);
+clusterController.SetLeaderElectionRequester(nativeControllerClient);
 // #162 — a broker's heartbeat reports a failed log directory; the controller moves the partitions off it.
 clusterController.SetMembership(membershipService);
 app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>()
@@ -1098,6 +1099,7 @@ replicationServer.SetNativeInterBrokerServer(new NativeInterBrokerServer(
         groupConfigs: clusterController,
         topicConfigs: clusterController,
         quorum: clusterController,
+        leaderElector: clusterController,
         transactionVerifier: app.Services.GetRequiredService<TransactionCoordinator>(),
         commitGate: app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate>(),
         shareState: app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareStateStore>())));
@@ -1228,11 +1230,12 @@ AdminServiceImplHolder.Instance = new AdminServiceImpl(
     },
     setBrokerConfig: (key, value) =>
         app.Services.GetRequiredService<DynamicBrokerConfig>().SetConfig(key, value),
-    electLeader: (topic, partition) =>
-        clusterController.ElectLeaderAsync(
+    // Through the controller from a broker that is not it (#297).
+    electLeader: async (topic, partition) =>
+        await clusterController.ElectLeaderOnRequestAsync(
             new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = topic, Partition = partition },
-            preferredLeader: null,
-            CancellationToken.None));
+            unclean: false,
+            CancellationToken.None) is ClusterRpcStatus.None or ClusterRpcStatus.ElectionNotNeeded);
 
 var queueViewManager = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Queue.IQueueViewManager>();
 var shareGroupCoordinator = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>();
@@ -1809,6 +1812,8 @@ surgewaveBroker.SetPartitionLeadership(app.Services.GetRequiredService<Kuestenlo
 
 // #272 — the native answers that describe the cluster describe it, not this broker alone.
 surgewaveBroker.SetClusterView(clusterView);
+// #297 — an election asked for over the native protocol is held by the controller.
+surgewaveBroker.SetLeaderElector(clusterController);
 
 // Publish the broker as the Surgewave stream handler so alternative transports
 // (QUIC, shared memory, ...) can pump connections into the shared pipeline.

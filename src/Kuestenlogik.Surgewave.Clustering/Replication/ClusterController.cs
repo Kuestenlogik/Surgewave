@@ -51,6 +51,28 @@ public interface IClusterTopicCreator
 }
 
 /// <summary>
+/// Elects a partition's leader where an operator asks for it (#297): directly on the controller, through it from any
+/// other broker.
+/// </summary>
+public interface IClusterLeaderElector
+{
+    /// <summary>Whether this broker is the controller now.</summary>
+    bool IsController { get; }
+
+    /// <summary>
+    /// A preferred election has the partition's preferred replica, its first, lead again. An unclean one gives a
+    /// partition without a leader one, from the in-sync replicas or, where none can lead, from any live replica (#253).
+    /// </summary>
+    /// <returns>
+    /// <see cref="ClusterRpcStatus.None"/> once the new leader is committed;
+    /// <see cref="ClusterRpcStatus.ElectionNotNeeded"/> where the preferred replica, or any live one, leads already;
+    /// <see cref="ClusterRpcStatus.PreferredLeaderNotAvailable"/> and
+    /// <see cref="ClusterRpcStatus.EligibleLeadersNotAvailable"/> where nobody could be elected.
+    /// </returns>
+    Task<ClusterRpcStatus> ElectLeaderOnRequestAsync(TopicPartition tp, bool unclean, CancellationToken ct);
+}
+
+/// <summary>
 /// Changes a group's configs in the metadata log (#228): directly on the controller, through it from any other broker.
 /// </summary>
 public interface IClusterGroupConfigWriter
@@ -86,7 +108,7 @@ public interface IClusterTopicConfigWriter
 /// In a multi-broker setup, one broker becomes the controller.
 /// Supports both simple "lowest broker ID" strategy and Raft consensus.
 /// </summary>
-public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicCreator, IClusterGroupConfigWriter, IClusterTopicConfigWriter, IIsrUpdateApplier, IBrokerRegistrar, IControlledShutdownCoordinator, IQuorumDescriber
+public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicCreator, IClusterGroupConfigWriter, IClusterTopicConfigWriter, IClusterLeaderElector, IIsrUpdateApplier, IBrokerRegistrar, IControlledShutdownCoordinator, IQuorumDescriber
 {
     private readonly ILogger<ClusterController> _logger;
     private readonly ClusterState _clusterState;
@@ -104,6 +126,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     private ITopicCreationRequester? _topicCreationRequester;
     private IGroupConfigRequester? _groupConfigRequester;
     private ITopicConfigRequester? _topicConfigRequester;
+    private ILeaderElectionRequester? _leaderElectionRequester;
 
     private CancellationTokenSource? _cts;
     private Task? _controllerTask;

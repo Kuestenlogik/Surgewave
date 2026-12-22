@@ -27,6 +27,7 @@ public class NativeControllerClientTests : IAsyncLifetime
     private ReplicaManager _receiverReplicas = null!;
     private readonly NativeInterBrokerServerTests.StubIsrApplier _receiverIsrApplier = new();
     private readonly StubTopicCreator _receiverTopicCreator = new();
+    private readonly StubLeaderElector _receiverElector = new();
     private Kuestenlogik.Surgewave.Transport.IPeerListener _listener = null!;
     private Task? _serverTask;
 
@@ -50,7 +51,7 @@ public class NativeControllerClientTests : IAsyncLifetime
             new ClusterStateInterBrokerService(
                 NullLogger<ClusterStateInterBrokerService>.Instance,
                 _receiverState, _receiverReplicas, receiverLogs, localBrokerId: 2, _receiverIsrApplier,
-                topicCreator: _receiverTopicCreator));
+                topicCreator: _receiverTopicCreator, leaderElector: _receiverElector));
 
         _listener = transport.CreateListener(new IPEndPoint(IPAddress.Loopback, 0));
         await _listener.StartAsync();
@@ -136,6 +137,50 @@ public class NativeControllerClientTests : IAsyncLifetime
 
         Assert.Equal(TopicCreationAnswer.NotController, await _client.RequestCreatePartitionsAsync("orders", 5, replicaAssignment: null, _cts.Token));
         Assert.Empty(_receiverTopicCreator.Grown);
+    }
+
+    // #297 — an election is the controller's to hold: a broker asked for one hands the request on and gets the
+    // controller's own answer back, not only whether it did.
+    [Theory]
+    [InlineData(ClusterRpcStatus.None)]
+    [InlineData(ClusterRpcStatus.ElectionNotNeeded)]
+    [InlineData(ClusterRpcStatus.PreferredLeaderNotAvailable)]
+    [InlineData(ClusterRpcStatus.EligibleLeadersNotAvailable)]
+    public async Task RequestElectLeader_TheControllersAnswerComesBack(ClusterRpcStatus answer)
+    {
+        _senderState.ControllerId = 2;
+        _receiverElector.IsController = true;
+        _receiverElector.Answer = answer;
+        var tp = new TopicPartition { Topic = "orders", Partition = 3 };
+
+        Assert.Equal(answer, await _client.RequestElectLeaderAsync(tp, unclean: true, _cts.Token));
+        Assert.Equal((tp, true), Assert.Single(_receiverElector.Asked));
+    }
+
+    [Fact]
+    public async Task RequestElectLeader_ABrokerThatIsNoLongerTheControllerElectsNobody()
+    {
+        _senderState.ControllerId = 2;
+        _receiverElector.IsController = false;
+
+        Assert.Equal(ClusterRpcStatus.NotController,
+            await _client.RequestElectLeaderAsync(new TopicPartition { Topic = "orders", Partition = 0 }, unclean: false, _cts.Token));
+        Assert.Empty(_receiverElector.Asked);
+    }
+
+    private sealed class StubLeaderElector : IClusterLeaderElector
+    {
+        public bool IsController { get; set; }
+
+        public ClusterRpcStatus Answer { get; set; }
+
+        public List<(TopicPartition Tp, bool Unclean)> Asked { get; } = [];
+
+        public Task<ClusterRpcStatus> ElectLeaderOnRequestAsync(TopicPartition tp, bool unclean, CancellationToken ct)
+        {
+            Asked.Add((tp, unclean));
+            return Task.FromResult(Answer);
+        }
     }
 
     // #202 — a client's own placement reaches the controller as the client chose it, in its order: the first replica is

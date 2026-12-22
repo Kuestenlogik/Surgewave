@@ -723,6 +723,9 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         _broker?.SetClusterView(new ClusterView(
             _clusterState, clusteringConfig.BrokerId, _heartbeatManager.IsBrokerAlive, () => _raftNode?.CurrentTerm ?? 0));
 
+        // #297 — an election asked for over the native protocol is held by the controller.
+        _broker?.SetLeaderElector(_clusterController);
+
         // #228 — a share partition is served by its partition's leader.
         _shareGroupCoordinator?.SetPartitionLeadership(partitionLeadership);
 
@@ -770,6 +773,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         _clusterController.SetGroupConfigRequester(nativeControllerClient);
         _clusterController.SetQuorumRequester(nativeControllerClient);
         _clusterController.SetTopicConfigRequester(nativeControllerClient);
+        _clusterController.SetLeaderElectionRequester(nativeControllerClient);
         _shareGroupCoordinator?.SetGroupConfigStore(new ClusterGroupConfigStore(_clusterState, _clusterController));
 
         // #60 Inc4/Inc5/Inc6b — wire the native SRWV inter-broker receive server onto the
@@ -799,6 +803,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
                 groupConfigs: _clusterController,
                 topicConfigs: _clusterController,
                 quorum: _clusterController,
+                leaderElector: _clusterController,
                 transactionVerifier: _transactionCoordinator,
                 commitGate: new ReplicaCommitGate(_clusterState, _replicaManager),
                 shareState: _shareStateStore)));

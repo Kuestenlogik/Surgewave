@@ -346,6 +346,7 @@ REST interface is not reached, `cluster raft` and `cluster status` say so and sh
 surgewave partitions elect-leader --topic my-topic
 surgewave partitions elect-leader --all
 surgewave partitions elect-leader --topic my-topic --partitions 0,1,2
+surgewave partitions elect-leader --topic my-topic --partitions 0 --election-type unclean
 ```
 
 ---

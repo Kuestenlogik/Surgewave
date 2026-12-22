@@ -75,6 +75,13 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
     /// </summary>
     public void SetClusterView(Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView? cluster)
         => _nativeHandler.SetClusterView(cluster);
+
+    /// <summary>
+    /// Hands an election asked for over the native protocol to the cluster (#297). A broker without a cluster never
+    /// calls this: it leads every partition it has, and no election is needed.
+    /// </summary>
+    public void SetLeaderElector(Kuestenlogik.Surgewave.Clustering.Replication.IClusterLeaderElector? elector)
+        => _nativeHandler.SetLeaderElector(elector);
     private readonly ILoggerFactory _nativeLoggerFactory;
     private readonly ConnectorRepositoryManager _connectorRepositoryManager;
 
