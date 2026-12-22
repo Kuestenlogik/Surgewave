@@ -8,22 +8,26 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service QuotaService {
+  // The default limits of what a client may produce and consume per second.
   rpc GetQuotaConfig(GetQuotaConfigRequest) returns (GetQuotaConfigResponse) {
     option (google.api.http) = {
       get: "/v3/quotas/config"
     };
   }
+  // Replaces the default limits of what a client may produce and consume per second.
   rpc SetQuotaConfig(SetQuotaConfigRequest) returns (SetQuotaConfigResponse) {
     option (google.api.http) = {
       put: "/v3/quotas/config"
       body: "*"
     };
   }
+  // What a client has produced and consumed, how often it was throttled and what it has left.
   rpc DescribeClientQuotas(DescribeClientQuotasRequest) returns (DescribeClientQuotasResponse) {
     option (google.api.http) = {
       get: "/v3/quotas/clients/{client_id}"
     };
   }
+  // What every client has produced and consumed, how often it was throttled and what it has left.
   rpc ListClientQuotas(ListClientQuotasRequest) returns (ListClientQuotasResponse) {
     option (google.api.http) = {
       get: "/v3/quotas/clients"

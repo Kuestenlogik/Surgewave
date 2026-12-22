@@ -13,6 +13,9 @@
     - name: Qdrant
       href: qdrant.md
 
+- name: MCP Server
+  href: mcp-server.md
+
 - name: Guardrails
   href: guardrails.md
 

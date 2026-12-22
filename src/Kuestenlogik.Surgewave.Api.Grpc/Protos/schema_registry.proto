@@ -8,48 +8,58 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service SchemaRegistryService {
+  // The subjects of the schema registry.
   rpc ListSubjects(ListSubjectsRequest) returns (ListSubjectsResponse) {
     option (google.api.http) = {
       get: "/v3/schema-registry/subjects"
     };
   }
+  // The versions of the schemas of a subject.
   rpc GetSubjectVersions(GetSubjectVersionsRequest) returns (GetSubjectVersionsResponse) {
     option (google.api.http) = {
       get: "/v3/schema-registry/subjects/{subject}/versions"
     };
   }
+  // Registers a schema as a new version of a subject; one that is not compatible is refused.
   rpc RegisterSchema(RegisterSchemaRequest) returns (RegisterSchemaResponse) {
     option (google.api.http) = {
       post: "/v3/schema-registry/subjects/{subject}/versions"
       body: "*"
     };
   }
+  // A schema by its id.
   rpc GetSchemaById(GetSchemaByIdRequest) returns (GetSchemaByIdResponse) {
     option (google.api.http) = {
       get: "/v3/schema-registry/schemas/ids/{id}"
     };
   }
+  // A schema by its subject and version.
   rpc GetSchemaByVersion(GetSchemaByVersionRequest) returns (GetSchemaByVersionResponse) {
     option (google.api.http) = {
       get: "/v3/schema-registry/subjects/{subject}/versions/{version}"
     };
   }
+  // Deletes a subject with all its versions; only with permanent are they gone for good.
   rpc DeleteSubject(DeleteSubjectRequest) returns (DeleteSubjectResponse) {
     option (google.api.http) = {
       delete: "/v3/schema-registry/subjects/{subject}"
     };
   }
+  // Deletes one version of a subject; only with permanent is it gone for good.
   rpc DeleteSchemaVersion(DeleteSchemaVersionRequest) returns (DeleteSchemaVersionResponse) {
     option (google.api.http) = {
       delete: "/v3/schema-registry/subjects/{subject}/versions/{version}"
     };
   }
+  // Checks whether a schema is compatible with a version of a subject, without registering it.
   rpc CheckCompatibility(CheckCompatibilityRequest) returns (CheckCompatibilityResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (google.api.http) = {
       post: "/v3/schema-registry/compatibility/subjects/{subject}/versions/{version}"
       body: "*"
     };
   }
+  // The compatibility a new schema must have, of a subject or by default.
   rpc GetCompatibilityConfig(GetCompatibilityConfigRequest) returns (GetCompatibilityConfigResponse) {
     option (google.api.http) = {
       get: "/v3/schema-registry/config"
@@ -58,6 +68,7 @@ service SchemaRegistryService {
       }
     };
   }
+  // Sets the compatibility a new schema must have, for a subject or by default.
   rpc SetCompatibilityConfig(SetCompatibilityConfigRequest) returns (SetCompatibilityConfigResponse) {
     option (google.api.http) = {
       put: "/v3/schema-registry/config"
@@ -68,6 +79,7 @@ service SchemaRegistryService {
       }
     };
   }
+  // The schema types the registry knows.
   rpc GetSchemaTypes(GetSchemaTypesRequest) returns (GetSchemaTypesResponse) {
     option (google.api.http) = {
       get: "/v3/schema-registry/schemas/types"

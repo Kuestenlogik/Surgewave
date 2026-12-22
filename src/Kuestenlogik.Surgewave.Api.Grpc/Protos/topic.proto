@@ -8,6 +8,7 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service TopicService {
+  // Creates a topic.
   rpc CreateTopic(CreateTopicRequest) returns (CreateTopicResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/topics"
@@ -18,6 +19,7 @@ service TopicService {
       }
     };
   }
+  // Deletes a topic with its records.
   rpc DeleteTopic(DeleteTopicRequest) returns (DeleteTopicResponse) {
     option (google.api.http) = {
       delete: "/v3/clusters/{cluster_id}/topics/{topic}"
@@ -26,6 +28,7 @@ service TopicService {
       }
     };
   }
+  // The topics with their partition count and replication factor, on request with the internal ones.
   rpc ListTopics(ListTopicsRequest) returns (ListTopicsResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/topics"
@@ -34,6 +37,7 @@ service TopicService {
       }
     };
   }
+  // Topics with their configuration, and the leader, replicas and offsets of each partition.
   rpc DescribeTopic(DescribeTopicRequest) returns (DescribeTopicResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/topics/{topic}"
@@ -42,6 +46,7 @@ service TopicService {
       }
     };
   }
+  // Changes configuration keys of a topic.
   rpc AlterConfig(AlterConfigRequest) returns (AlterConfigResponse) {
     option (google.api.http) = {
       put: "/v3/clusters/{cluster_id}/topics/{resource.name}/configs"
@@ -52,6 +57,7 @@ service TopicService {
       }
     };
   }
+  // The configuration of topics: every key, or those named.
   rpc DescribeConfig(DescribeConfigRequest) returns (DescribeConfigResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/topics/{topic}/configs"

@@ -195,6 +195,29 @@ public sealed class GrpcApiTests : IDisposable
 
     #region Produce Tests
 
+    [Theory]
+    [InlineData(-2, 0)]
+    [InlineData(-1, 3)]
+    [InlineData(0, 0)]
+    [InlineData(1500, 1)]
+    [InlineData(3000, 2)]
+    [InlineData(9000, 3)]
+    public async Task ListOffsets_FindsTheOffsetAtATimestamp(long timestamp, long offset)
+    {
+        for (var written = 1000; written <= 3000; written += 1000)
+        {
+            await _producerService.Produce(
+                new ProduceRequest { Topic = "timed", Record = new Record { Value = ByteString.CopyFromUtf8("v"), Timestamp = written } },
+                new TestServerCallContext());
+        }
+
+        var answer = await _consumerService.ListOffsets(
+            new ListOffsetsRequest { Partitions = { new TopicPartitionTimestamp { Topic = "timed", Timestamp = timestamp } } },
+            new TestServerCallContext());
+
+        Assert.Equal(offset, Assert.Single(answer.Results).Offset);
+    }
+
     [Fact]
     public async Task Produce_ToNonExistentTopic_AutoCreatesLog()
     {

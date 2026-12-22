@@ -8,16 +8,19 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service ConsumerService {
-  // Streaming RPCs (gRPC only, no REST)
+  // The records of one partition from an offset on, sent as they arrive until the caller ends the call. Offset -1 is
+  // the end of the partition, -2 its start.
   rpc Consume(ConsumeRequest) returns (stream ConsumeResponse) {
     option (google.api.http) = {
       get: "/v3/topics/{topic}/partitions/{partition}/records"
     };
   }
+  // The records of one partition, with the caller pausing, resuming and seeking over the same call.
   rpc ConsumeStream(stream ConsumeStreamControl) returns (stream ConsumeResponse);
 
-  // REST-compatible RPCs
+  // The records of one or more partitions from the offsets named, as many as there are now up to max_bytes.
   rpc Fetch(FetchRequest) returns (FetchResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/consumers/fetch"
       body: "*"
@@ -27,6 +30,7 @@ service ConsumerService {
       }
     };
   }
+  // Commits the offsets of a consumer group.
   rpc Commit(CommitRequest) returns (CommitResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/consumer-groups/{consumer_group}/offsets"
@@ -37,6 +41,7 @@ service ConsumerService {
       }
     };
   }
+  // The offsets a consumer group has committed.
   rpc FetchOffsets(FetchOffsetsRequest) returns (FetchOffsetsResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/consumer-groups/{consumer_group}/offsets"
@@ -45,7 +50,10 @@ service ConsumerService {
       }
     };
   }
+  // The offset of each partition at a timestamp: -1 for the end, -2 for the start, otherwise the first record at or
+  // after that many milliseconds since the epoch, and the end where there is none.
   rpc ListOffsets(ListOffsetsRequest) returns (ListOffsetsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/topics/-/partitions/-/offsets"
       body: "*"
@@ -55,6 +63,7 @@ service ConsumerService {
       }
     };
   }
+  // The partitions of the topics named. The broker keeps nothing of it: a member joins with JoinGroup.
   rpc Subscribe(SubscribeRequest) returns (SubscribeResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/consumer-groups/{consumer_group}/subscribe"
@@ -65,6 +74,7 @@ service ConsumerService {
       }
     };
   }
+  // Always answers NONE: the broker keeps no subscription of Subscribe that could end.
   rpc Unsubscribe(UnsubscribeRequest) returns (UnsubscribeResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/consumer-groups/{consumer_group}/unsubscribe"

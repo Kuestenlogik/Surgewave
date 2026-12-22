@@ -73,6 +73,7 @@
     <Project Path="src/Kuestenlogik.Surgewave.Api.Grpc/Kuestenlogik.Surgewave.Api.Grpc.csproj" />
     <Project Path="src/Kuestenlogik.Surgewave.Api.Grpc.Client/Kuestenlogik.Surgewave.Api.Grpc.Client.csproj" />
     <Project Path="src/Kuestenlogik.Surgewave.Api.Grpc.Server/Kuestenlogik.Surgewave.Api.Grpc.Server.csproj" />
+    <Project Path="src/Kuestenlogik.Surgewave.Api.Mcp/Kuestenlogik.Surgewave.Api.Mcp.csproj" />
     <Project Path="src/Kuestenlogik.Surgewave.Schema.Registry/Kuestenlogik.Surgewave.Schema.Registry.csproj" />
     <Project Path="src/Kuestenlogik.Surgewave.Schema.Registry.Hosting/Kuestenlogik.Surgewave.Schema.Registry.Hosting.csproj" />
     <Project Path="src/Kuestenlogik.Surgewave.Schema.Registry.App/Kuestenlogik.Surgewave.Schema.Registry.App.csproj" />
@@ -130,6 +131,7 @@
     <Project Path="tests/Kuestenlogik.Surgewave.Gateway.Tests/Kuestenlogik.Surgewave.Gateway.Tests.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.Api.GraphQL.Tests/Kuestenlogik.Surgewave.Api.GraphQL.Tests.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.Api.Grpc.Tests/Kuestenlogik.Surgewave.Api.Grpc.Tests.csproj" />
+    <Project Path="tests/Kuestenlogik.Surgewave.Api.Mcp.Tests/Kuestenlogik.Surgewave.Api.Mcp.Tests.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.Schema.Registry.Tests/Kuestenlogik.Surgewave.Schema.Registry.Tests.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.Connect.Eos.Tests/Kuestenlogik.Surgewave.Connect.Eos.Tests.csproj" />
     <Project Path="tests/Kuestenlogik.Surgewave.IntegrationTests/Kuestenlogik.Surgewave.IntegrationTests.csproj" />

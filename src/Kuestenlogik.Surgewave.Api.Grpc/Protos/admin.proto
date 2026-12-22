@@ -8,12 +8,14 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service AdminService {
+  // Elects the leaders of the partitions named.
   rpc ElectLeader(ElectLeaderRequest) returns (ElectLeaderResponse) {
     option (google.api.http) = {
       post: "/v3/elections"
       body: "*"
     };
   }
+  // The configuration of a broker: every key, or those named.
   rpc DescribeBrokerConfig(DescribeBrokerConfigRequest) returns (DescribeBrokerConfigResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/brokers/{broker_id}/configs"
@@ -22,6 +24,7 @@ service AdminService {
       }
     };
   }
+  // Changes configuration keys of a broker while it runs.
   rpc AlterBrokerConfig(AlterBrokerConfigRequest) returns (AlterBrokerConfigResponse) {
     option (google.api.http) = {
       put: "/v3/clusters/{cluster_id}/brokers/{broker_id}/configs"
@@ -32,11 +35,13 @@ service AdminService {
       }
     };
   }
+  // The broker that answers: its id, address, ports, version and start time.
   rpc GetBrokerInfo(GetBrokerInfoRequest) returns (GetBrokerInfoResponse) {
     option (google.api.http) = {
       get: "/v3/broker"
     };
   }
+  // One partition of a topic: its leader, replicas, in-sync replicas and offsets.
   rpc GetPartitionInfo(GetPartitionInfoRequest) returns (GetPartitionInfoResponse) {
     option (google.api.http) = {
       get: "/v3/topics/{topic}/partitions/{partition}"

@@ -379,6 +379,18 @@ Section: `Surgewave`
 
 ---
 
+## Surgewave:Mcp
+
+The [MCP server](../ai/mcp-server.md) of the broker.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `Enabled` | bool | `false` | Enable the MCP server |
+| `Path` | string | `/mcp` | HTTP path of the MCP server |
+| `AllowedOrigins` | string[] | `[]` | Web origins whose pages may call it; a browser's request for any other page is refused |
+
+---
+
 ## Surgewave:ML
 
 | Key | Type | Default | Description |

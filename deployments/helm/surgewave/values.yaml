@@ -126,6 +126,9 @@ features:
     enabled: false
   graphql:
     enabled: false
+  # The calls of the broker as tools for AI agents, at /mcp
+  mcp:
+    enabled: false
   dataMesh:
     enabled: false
   privacy:

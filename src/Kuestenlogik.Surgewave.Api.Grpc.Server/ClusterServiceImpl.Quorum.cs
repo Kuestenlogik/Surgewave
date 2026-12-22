@@ -1,5 +1,6 @@
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Api.Grpc;
+using Microsoft.AspNetCore.Http;
 
 namespace Kuestenlogik.Surgewave.Api.Grpc.Server;
 
@@ -163,10 +164,24 @@ public partial class ClusterServiceImpl
     // test makes of the service — has neither.
     private static QuorumCallerDto CallerOf(ServerCallContext context)
     {
-        var http = context.UserState.ContainsKey("__HttpContext") ? context.GetHttpContext() : null;
+        var http = HttpContextOf(context);
         return new QuorumCallerDto(
             http?.User.Identity is { IsAuthenticated: true } identity ? identity.Name : null,
             http?.Connection.RemoteIpAddress?.ToString());
+    }
+
+    // GetHttpContext knows a gRPC call by its type and a transcoded one by its user state, and throws for any other:
+    // there is no way to ask first that holds for both.
+    private static HttpContext? HttpContextOf(ServerCallContext context)
+    {
+        try
+        {
+            return context.GetHttpContext();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private async Task<ChangeRaftVoterResponse> ChangeAsync(VoterChangeDto change, ServerCallContext context)

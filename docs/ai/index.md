@@ -10,6 +10,7 @@ Surgewave's AI connectors enable:
 - **LLM Processing** - Enrich messages with AI-generated content
 - **Vector Storage** - Store embeddings in vector databases (Qdrant, pgvector)
 - **Agent Communication** - Event-driven multi-agent architectures
+- **[MCP Server](mcp-server.md)** - The calls of the broker as tools for AI agents
 
 ## Available Connectors
 

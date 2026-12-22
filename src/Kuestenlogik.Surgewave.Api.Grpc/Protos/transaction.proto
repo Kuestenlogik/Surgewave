@@ -8,6 +8,7 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service TransactionService {
+  // Gives a producer its id and epoch; an earlier producer with the same transactional id is fenced.
   rpc InitProducerId(InitProducerIdRequest) returns (InitProducerIdResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/transactions/producer-id"
@@ -18,6 +19,7 @@ service TransactionService {
       }
     };
   }
+  // Adds the partitions a transaction is about to write to.
   rpc AddPartitionsToTxn(AddPartitionsToTxnRequest) returns (AddPartitionsToTxnResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/transactions/{transactional_id}/partitions"
@@ -28,6 +30,7 @@ service TransactionService {
       }
     };
   }
+  // Adds the offsets of a consumer group to a transaction.
   rpc AddOffsetsToTxn(AddOffsetsToTxnRequest) returns (AddOffsetsToTxnResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/transactions/{transactional_id}/offsets"
@@ -38,6 +41,7 @@ service TransactionService {
       }
     };
   }
+  // Commits the offsets of a consumer group with a transaction.
   rpc TxnOffsetCommit(TxnOffsetCommitRequest) returns (TxnOffsetCommitResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/transactions/{transactional_id}/offset-commit"
@@ -48,6 +52,7 @@ service TransactionService {
       }
     };
   }
+  // Commits or aborts a transaction.
   rpc EndTxn(EndTxnRequest) returns (EndTxnResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/transactions/{transactional_id}/end"
@@ -58,6 +63,7 @@ service TransactionService {
       }
     };
   }
+  // The transactions with their state: all, or those in the states or of the producers named.
   rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/transactions"
@@ -66,7 +72,9 @@ service TransactionService {
       }
     };
   }
+  // Transactions with their state, producer, timeout and partitions.
   rpc DescribeTransactions(DescribeTransactionsRequest) returns (DescribeTransactionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/transactions/describe"
       body: "*"

@@ -102,6 +102,7 @@ jobs:
             tests/Kuestenlogik.Surgewave.Analyzers.Tests/Kuestenlogik.Surgewave.Analyzers.Tests.csproj
             tests/Kuestenlogik.Surgewave.Api.GraphQL.Tests/Kuestenlogik.Surgewave.Api.GraphQL.Tests.csproj
             tests/Kuestenlogik.Surgewave.Api.Grpc.Tests/Kuestenlogik.Surgewave.Api.Grpc.Tests.csproj
+            tests/Kuestenlogik.Surgewave.Api.Mcp.Tests/Kuestenlogik.Surgewave.Api.Mcp.Tests.csproj
             tests/Kuestenlogik.Surgewave.Benchmarks.Comparison.Tests/Kuestenlogik.Surgewave.Benchmarks.Comparison.Tests.csproj
             tests/Kuestenlogik.Surgewave.Build.Tests/Kuestenlogik.Surgewave.Build.Tests.csproj
             tests/Kuestenlogik.Surgewave.Cdc.Tests/Kuestenlogik.Surgewave.Cdc.Tests.csproj

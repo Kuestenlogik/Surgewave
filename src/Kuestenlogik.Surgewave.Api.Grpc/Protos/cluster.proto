@@ -8,11 +8,13 @@ import "Protos/common.proto";
 import "google/api/annotations.proto";
 
 service ClusterService {
+  // Answers with the time of the broker, to see that it serves calls.
   rpc Ping(PingRequest) returns (PingResponse) {
     option (google.api.http) = {
       get: "/v3/ping"
     };
   }
+  // The brokers of the cluster and the topics with their partitions and leaders: every topic, or those named.
   rpc GetMetadata(GetMetadataRequest) returns (GetMetadataResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/metadata"
@@ -21,6 +23,7 @@ service ClusterService {
       }
     };
   }
+  // The cluster at a glance: its id, controller, brokers and how many topics and partitions it has.
   rpc GetClusterInfo(GetClusterInfoRequest) returns (GetClusterInfoResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}"
@@ -29,6 +32,7 @@ service ClusterService {
       }
     };
   }
+  // The brokers of the cluster, each with its address and whether it is alive or fenced.
   rpc ListBrokers(ListBrokersRequest) returns (ListBrokersResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/brokers"
@@ -37,6 +41,7 @@ service ClusterService {
       }
     };
   }
+  // Moves partitions to other brokers: the replicas named become those of the partition, once they hold its records.
   rpc AlterPartitionReassignments(AlterReassignmentsRequest) returns (AlterReassignmentsResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/reassignments"
@@ -47,6 +52,7 @@ service ClusterService {
       }
     };
   }
+  // The reassignments of partitions that are under way.
   rpc ListPartitionReassignments(ListReassignmentsRequest) returns (ListReassignmentsResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/reassignments"
@@ -55,6 +61,7 @@ service ClusterService {
       }
     };
   }
+  // Starts the compaction of the partitions named, or of every compacted topic where none is named.
   rpc TriggerLogCompaction(TriggerCompactionRequest) returns (TriggerCompactionResponse) {
     option (google.api.http) = {
       post: "/v3/clusters/{cluster_id}/compaction"
@@ -65,6 +72,7 @@ service ClusterService {
       }
     };
   }
+  // How far the compaction of partitions has come, and when it last ran.
   rpc GetCompactionStatus(GetCompactionStatusRequest) returns (GetCompactionStatusResponse) {
     option (google.api.http) = {
       get: "/v3/clusters/{cluster_id}/compaction"
@@ -103,6 +111,7 @@ service ClusterService {
       }
     };
   }
+  // The figures of the cluster, sent anew every interval_seconds until the caller ends the call.
   rpc WatchHealth(WatchHealthRequest) returns (stream HealthUpdate) {
     option (google.api.http) = {
       get: "/v3/health/watch"

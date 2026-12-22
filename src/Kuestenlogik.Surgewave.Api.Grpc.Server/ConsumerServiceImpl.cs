@@ -321,7 +321,8 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
                 {
                     -1 => log.HighWatermark,
                     -2 => log.LogStartOffset,
-                    _ => log.LogStartOffset
+                    < 0 => log.LogStartOffset,
+                    var timestamp => log.FindOffsetByTimestamp(timestamp) ?? log.HighWatermark,
                 };
                 result.Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 result.Status = ResponseStatusFactory.Success;

@@ -344,6 +344,18 @@ on `SurgewaveNativeClient` and on the producers' options; see
 Connect asks for it for everything it writes: the records of source connectors, their offsets, and
 the stored connectors and pipelines.
 
+### The broker is an MCP server for AI agents (#355)
+
+With `Surgewave:Mcp:Enabled` an AI agent uses the broker over the Model Context Protocol, at `/mcp`. Every call of the
+gRPC API is a tool: topics, records, consumer groups, transactions, the schema registry, Connect, quotas, ACLs and the
+quorum. The tools are read from the definitions of the API, so a new call is one as well; only the two calls that are
+a conversation in both directions have none. A tool sends its gRPC call through the broker with the token and the
+address of the caller, so rights, audit log and errors are those of the call; where the REST API asks for a role, the
+tool does. Long lists come in pages (`pageSize`, `pageToken`), and the calls that stream listen for a number of
+messages or a time. See `docs/ai/mcp-server.md`.
+
+The calls of the gRPC API now say in their `.proto` files what they do.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1248,6 +1260,18 @@ way, when two of them ended on a partition at once.
   fails the worker's start. The worker went on without the connectors and pipelines in it before.
 - The nodes of a pipeline are stored with the pipeline only. A broker that had crashed started them
   twice, and marked the pipeline as failed.
+
+### The quorum calls know their caller over gRPC (#355)
+
+`DescribeQuorum`, `AddRaftVoter` and `RemoveRaftVoter` took every caller over gRPC for `User:anonymous` without an
+address, in the question for its rights and in the audit log; only the REST form saw the user of the token. A user with
+the right was refused over gRPC, and the audit log did not name who had asked.
+
+### ListOffsets over gRPC and REST finds the offset at a timestamp (#355)
+
+`ConsumerService.ListOffsets` answered a timestamp with the start of the partition, whatever the timestamp was. It
+answers with the first record at or after it, and with the end of the partition where there is none, as Kafka's
+`ListOffsets` does.
 
 ### <Grouped fix headline> (#issue, #issue)
 
