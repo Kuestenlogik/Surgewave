@@ -31,15 +31,15 @@ public sealed class JoinGroupOperation : IOperationHandler<JoinGroupRequestPaylo
 
     public void ValidateRequest(in JoinGroupRequestPayload request) { }
 
-    public Task<JoinGroupResult> ExecuteAsync(JoinGroupRequestPayload request, CancellationToken cancellationToken)
+    public async Task<JoinGroupResult> ExecuteAsync(JoinGroupRequestPayload request, CancellationToken cancellationToken)
     {
         var protocols = new List<Coordination.GroupProtocol>(request.Protocols.Length);
         foreach (var p in request.Protocols)
             protocols.Add(new Coordination.GroupProtocol(p.Name, p.Metadata));
 
-        var result = _groupCoordinator.JoinGroup(
+        var result = await _groupCoordinator.JoinGroupAsync(
             request.GroupId, request.MemberId, request.GroupInstanceId, request.ClientId,
-            request.ProtocolType, request.SessionTimeoutMs, request.RebalanceTimeoutMs, protocols);
+            request.ProtocolType, request.SessionTimeoutMs, request.RebalanceTimeoutMs, protocols, cancellationToken).ConfigureAwait(false);
 
         var members = new JoinGroupMemberPayload[result.Members.Count];
         for (int i = 0; i < result.Members.Count; i++)
@@ -62,11 +62,11 @@ public sealed class JoinGroupOperation : IOperationHandler<JoinGroupRequestPaylo
             Members = members
         };
 
-        return Task.FromResult(new JoinGroupResult
+        return new JoinGroupResult
         {
             Response = response,
             ErrorCode = (SurgewaveErrorCode)result.ErrorCode
-        });
+        };
     }
 
     public void WriteResponse(IPayloadWriter writer, in JoinGroupResult response)
@@ -98,13 +98,14 @@ public sealed class SyncGroupOperation : IOperationHandler<SyncGroupRequestPaylo
 
     public void ValidateRequest(in SyncGroupRequestPayload request) { }
 
-    public Task<SyncGroupResult> ExecuteAsync(SyncGroupRequestPayload request, CancellationToken cancellationToken)
+    public async Task<SyncGroupResult> ExecuteAsync(SyncGroupRequestPayload request, CancellationToken cancellationToken)
     {
         var assignments = new List<MemberAssignment>(request.Assignments.Length);
         foreach (var a in request.Assignments)
             assignments.Add(new MemberAssignment(a.MemberId, a.Assignment));
 
-        var result = _groupCoordinator.SyncGroup(request.GroupId, request.MemberId, request.GenerationId, assignments);
+        var result = await _groupCoordinator.SyncGroupAsync(
+            request.GroupId, request.MemberId, request.GenerationId, assignments, cancellationToken).ConfigureAwait(false);
 
         var response = new SyncGroupResponsePayload
         {
@@ -112,11 +113,11 @@ public sealed class SyncGroupOperation : IOperationHandler<SyncGroupRequestPaylo
             Assignment = result.Assignment
         };
 
-        return Task.FromResult(new SyncGroupResult
+        return new SyncGroupResult
         {
             Response = response,
             ErrorCode = (SurgewaveErrorCode)result.ErrorCode
-        });
+        };
     }
 
     public void WriteResponse(IPayloadWriter writer, in SyncGroupResult response)

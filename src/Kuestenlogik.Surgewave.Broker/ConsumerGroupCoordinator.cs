@@ -17,7 +17,7 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// epoch validation against that coordinator.
 /// </summary>
 public sealed partial class ConsumerGroupCoordinator(
-    ILogger<ConsumerGroupCoordinator> logger,
+    ILogger logger,
     OffsetStore? offsetStore = null,
     LogManager? logManager = null,
     AclAuthorizer? aclAuthorizer = null,

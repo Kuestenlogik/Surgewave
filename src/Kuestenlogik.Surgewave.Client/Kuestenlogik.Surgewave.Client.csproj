@@ -10,6 +10,9 @@
     <!-- #59: the Kafka wire client was extracted into Kuestenlogik.Surgewave.Client.Kafka; it
          still constructs internal core-client types, so it keeps a friend grant. -->
     <InternalsVisibleTo Include="Kuestenlogik.Surgewave.Client.Kafka" />
+    <!-- #42: Streams shares a group's partitions out with an assignor of its own. -->
+    <InternalsVisibleTo Include="Kuestenlogik.Surgewave.Streams" />
+    <InternalsVisibleTo Include="Kuestenlogik.Surgewave.Streams.Tests" />
   </ItemGroup>
 
   <ItemGroup>

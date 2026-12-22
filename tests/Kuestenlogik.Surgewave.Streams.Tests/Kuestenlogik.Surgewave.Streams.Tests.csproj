@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Streams\Kuestenlogik.Surgewave.Streams.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Streams.InteractiveQueries\Kuestenlogik.Surgewave.Streams.InteractiveQueries.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Streams.InteractiveQueries.Hosting\Kuestenlogik.Surgewave.Streams.InteractiveQueries.Hosting.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Runtime\Kuestenlogik.Surgewave.Runtime.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Testing\Kuestenlogik.Surgewave.Testing.csproj" />
   </ItemGroup>
 

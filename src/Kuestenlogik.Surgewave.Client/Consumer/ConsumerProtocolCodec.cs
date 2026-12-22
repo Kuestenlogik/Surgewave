@@ -46,6 +46,28 @@ public static class ConsumerProtocolCodec
     }
 
     /// <summary>
+    /// The topics of a member's metadata, as <see cref="BuildConsumerMetadata"/> writes them; null if it holds none
+    /// that can be read. What newer versions append is left alone.
+    /// </summary>
+    public static IReadOnlyList<string>? ParseSubscription(ReadOnlySpan<byte> metadata)
+    {
+        if (metadata.Length < 4)
+            return null;
+
+        var count = BinaryPrimitives.ReadInt16BigEndian(metadata[2..]);
+        var rest = metadata[4..];
+        var topics = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            if (rest.Length < 2 || BinaryPrimitives.ReadInt16BigEndian(rest) is var length && (length < 0 || rest.Length < 2 + length))
+                return null;
+            topics.Add(Encoding.UTF8.GetString(rest.Slice(2, length)));
+            rest = rest[(2 + length)..];
+        }
+        return topics;
+    }
+
+    /// <summary>
     /// Build assignment bytes.
     /// Format: version (2) + topic count (2) + [topic + partition count + partitions]... + user data length (4)
     /// </summary>

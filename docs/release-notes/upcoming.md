@@ -124,6 +124,21 @@ of proposals. `RaftSafetyChecker` holds what the nodes were seen to do against w
 one leader per term, one log applied by all, nothing acknowledged lost, the voters changed one at a time. The runs
 over voter changes found #344 and #345. See `docs/testing/chaos-testing.md`.
 
+### Several instances of a Streams application share its partitions (#42)
+
+A Streams application read every partition of its topics in every instance, so a second instance processed everything a
+second time. Instances with the same `ApplicationId` now form a consumer group: the broker shares the partitions out,
+moves them when an instance comes, closes or goes silent, and partitions of the same number stay together over the
+topics, so that joins find both of their sides. Only partitions that change hands are taken away, after the records in
+hand are finished and committed. `SessionTimeoutMs` and `HeartbeatIntervalMs` of `StreamsConfig` say when a silent
+instance is given up.
+
+An application now also commits its offsets every `CommitIntervalMs` and when it closes. Until now it did only when
+`Commit()` was called, and started from the beginning otherwise.
+
+Close every instance of an earlier version before starting one of this version: the earlier ones know nothing of the
+group and read every partition.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -481,6 +496,18 @@ it from `--timeout`, which it used to ignore while connecting.
 
 A client builder left to detect the protocol waits for a broker that is not there yet, up to the same limit. It used to
 return a Kafka client in that case. It still falls back to Kafka where something answers that does not speak the native protocol.
+
+### Groups over the native protocol rebalance as Kafka's do (#42, #310)
+
+- A join is answered once every member of the group has joined again, and a sync once the leader has distributed the
+  partitions. Until now both were answered at once, and two consumers that started together could both read a partition.
+  A member that goes silent is dropped after its session timeout.
+- While a request waits for the rebalance, or for records in a long poll, the other requests of its connection are
+  carried out. Heartbeats no longer wait behind a fetch.
+- `SurgewaveConsumer` joins beside the consumer's own loop: a `ConsumeAsync` with a short timeout returns in time and the
+  next one goes on with the same join. A member without a partition waits for one instead of failing, a consumer comes
+  back into its group after a broker restart, and the group takes on partitions a topic is given later.
+- Disposing a consumer whose broker does not answer takes five seconds at most.
 
 ### <Grouped fix headline> (#issue, #issue)
 
