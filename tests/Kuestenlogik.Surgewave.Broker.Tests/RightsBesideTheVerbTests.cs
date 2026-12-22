@@ -63,6 +63,7 @@ public sealed class RightsBesideTheVerbTests : IAsyncLifetime
         _app.UseWebSockets();
         _app.MapGrpcService<Topics>();
         _app.MapGrpcService<Records>();
+        _app.MapGrpcService<Readings>();
         _app.MapGrpcOverWebSocket([]);
         _app.MapSurgewaveMcp(new McpConfig());
         // As the WebSocket adapter maps the one it writes with.
@@ -174,5 +175,15 @@ public sealed class RightsBesideTheVerbTests : IAsyncLifetime
         public override Task<ProduceBatchResponse> ProduceBatch(
             IAsyncStreamReader<ProduceRequest> requestStream, ServerCallContext context) =>
             Task.FromResult(new ProduceBatchResponse());
+    }
+
+    // Reads until the caller ends the call, as a broker does.
+    private sealed class Readings : ConsumerService.ConsumerServiceBase
+    {
+        public override Task ConsumeStream(
+            IAsyncStreamReader<ConsumeStreamControl> requestStream,
+            IServerStreamWriter<ConsumeResponse> responseStream,
+            ServerCallContext context) =>
+            Task.Delay(Timeout.Infinite, context.CancellationToken);
     }
 }
