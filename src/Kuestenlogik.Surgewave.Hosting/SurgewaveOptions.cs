@@ -77,7 +77,7 @@ public sealed class SurgewaveOptions
 
     /// <summary>
     /// Storage backend to use. Default: "File".
-    /// Options: "File", "Memory", "ZeroCopyWal", "Arrow".
+    /// Options: "File", "Memory", "ZeroCopyWal", "ZeroCopyMemory".
     /// </summary>
     public string Storage { get; set; } = "File";
 

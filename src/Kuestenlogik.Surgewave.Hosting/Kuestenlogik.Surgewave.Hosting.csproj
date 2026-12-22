@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Description>ASP.NET Core hosting extensions for Surgewave broker. Provides AddSurgewave() extension methods and appsettings.json configuration binding.</Description>
+    <Description>ASP.NET Core hosting extensions for Surgewave broker. Provides AddSurgewave() extension methods appsettings.json configuration binding, and the gRPC and REST API of an embedded broker.</Description>
     <PackageTags>surgewave;kafka;messaging;hosting;aspnetcore;di;dependency-injection</PackageTags>
     <!-- Carries the embedded broker, which offers the Kafka protocol as well (#130) -->
     <CarriesKafkaProtocol>true</CarriesKafkaProtocol>
@@ -21,8 +21,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Broker\Kuestenlogik.Surgewave.Broker.csproj" />
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Broker.Api\Kuestenlogik.Surgewave.Broker.Api.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Client\Kuestenlogik.Surgewave.Client.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Client.Hosting\Kuestenlogik.Surgewave.Client.Hosting.csproj" />
+    <ProjectReference Include="..\Kuestenlogik.Surgewave.Plugins.Packaging.Hosting\Kuestenlogik.Surgewave.Plugins.Packaging.Hosting.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Runtime\Kuestenlogik.Surgewave.Runtime.csproj" />
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Schema.Registry.Hosting\Kuestenlogik.Surgewave.Schema.Registry.Hosting.csproj" />
   </ItemGroup>

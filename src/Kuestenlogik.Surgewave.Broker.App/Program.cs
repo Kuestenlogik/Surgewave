@@ -9,6 +9,7 @@ using Kuestenlogik.Surgewave.Broker.Queue;
 using Kuestenlogik.Surgewave.Broker.Startup;
 using Kuestenlogik.Surgewave.Broker.Composition;
 using Kuestenlogik.Surgewave.Broker.Configuration;
+using Kuestenlogik.Surgewave.Broker.Hosting;
 using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Clustering;
 using Kuestenlogik.Surgewave.Clustering.Replication;
@@ -192,54 +193,14 @@ builder.Services.AddSingleton<ILogSegmentFactory>(sp =>
 // Prod HTTPS: add Certificate:Path + Password to the endpoint
 // HTTP/3: set Protocols to "Http1AndHttp2AndHttp3" (requires HTTPS)
 
-builder.Services.AddGrpc().AddJsonTranscoding();
-builder.Services.AddGrpcReflection();
-builder.Services.AddInnerGrpcCalls();
-
-// gRPC services are registered with late-bound dependencies via holders
-builder.Services.AddSingleton(_ => ProducerServiceImplHolder.Instance
-    ?? throw new InvalidOperationException("ProducerServiceImpl not initialized"));
-builder.Services.AddSingleton(_ => ConsumerServiceImplHolder.Instance
-    ?? throw new InvalidOperationException("ConsumerServiceImpl not initialized"));
-builder.Services.AddSingleton(_ => TopicServiceImplHolder.Instance
-    ?? throw new InvalidOperationException("TopicServiceImpl not initialized"));
-builder.Services.AddSingleton(_ => AdminServiceImplHolder.Instance
-    ?? throw new InvalidOperationException("AdminServiceImpl not initialized"));
-builder.Services.AddSingleton(_ => ConsumerGroupServiceImplHolder.Instance
-    ?? throw new InvalidOperationException("ConsumerGroupServiceImpl not initialized"));
-builder.Services.AddSingleton(_ => ClusterServiceImplHolder.Instance
-    ?? throw new InvalidOperationException("ClusterServiceImpl not initialized"));
-builder.Services.AddSingleton(_ => TransactionServiceImplHolder.Instance
-    ?? throw new InvalidOperationException("TransactionServiceImpl not initialized"));
-builder.Services.AddSingleton(_ => QuotaServiceImplHolder.Instance
-    ?? throw new InvalidOperationException("QuotaServiceImpl not initialized"));
-builder.Services.AddSingleton(_ => SecurityServiceImplHolder.Instance
-    ?? throw new InvalidOperationException("SecurityServiceImpl not initialized"));
+// The broker's gRPC and REST API (#206), as a program that embeds a broker has it. The Schema Registry and Connect are
+// this host's plugins, which make their services when they are configured.
+builder.Services.AddSurgewaveBrokerApi(builder.Configuration);
 builder.Services.AddSingleton(_ => SchemaRegistryServiceImplHolder.Instance
     ?? throw new InvalidOperationException("SchemaRegistryServiceImpl not initialized"));
 builder.Services.AddSingleton(_ => ConnectServiceImplHolder.Instance
     ?? throw new InvalidOperationException("ConnectServiceImpl not initialized"));
 builder.Services.AddSingleton<ClientListenerSignal>();
-
-// Add health checks
-builder.Services.AddHealthChecks()
-    // Not ready before the metadata log is applied (#250); the liveness probe runs no check.
-    .AddCheck<Kuestenlogik.Surgewave.Broker.Health.MetadataCaughtUpHealthCheck>("metadata");
-
-// JWT auth for the HTTP REST surface (#37). Config-gated (default off) so
-// existing deployments keep their open admin API; when enabled, management
-// endpoints require a valid bearer token. Reuses the OAuth2 issuer/audience.
-var restApiAuthConfig = builder.Configuration
-    .GetSection($"{BrokerConfig.SectionName}:Security:RestApiAuth").Get<RestApiAuthConfig>() ?? new RestApiAuthConfig();
-var restApiOAuth2Config = builder.Configuration
-    .GetSection($"{BrokerConfig.SectionName}:Security:OAuth2").Get<OAuth2Config>() ?? new OAuth2Config();
-builder.Services.AddSurgewaveRestApiAuth(restApiAuthConfig, restApiOAuth2Config);
-
-// SQL Query Service
-builder.Services.Configure<Kuestenlogik.Surgewave.Broker.Sql.SqlServiceConfig>(
-    builder.Configuration.GetSection(Kuestenlogik.Surgewave.Broker.Sql.SqlServiceConfig.SectionName));
-builder.Services.AddSingleton<Kuestenlogik.Surgewave.Broker.Sql.SurgewaveSqlService>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<Kuestenlogik.Surgewave.Broker.Sql.SurgewaveSqlService>());
 
 // Add Schema Registry if enabled (done early so config is available)
 // The actual services will be registered after BrokerConfig is available
@@ -504,25 +465,14 @@ if (DataDirectoryAccess.Problem(config.DataDirectory) is { } dataDirectoryProble
 
 var logManager = app.Services.GetRequiredService<LogManager>();
 
-// REST auth gate must sit ahead of the endpoint mappings below (#37).
-app.UseSurgewaveRestApiAuth(config.Security.RestApiAuth, config.Security.OAuth2, logger);
-
-// Second, narrower gate for the case the one above stands down: with auth
-// disabled (the default), writes to the privilege-granting management
-// endpoints — plugin trust store, package repositories, cluster links — are
-// accepted from loopback only. See GHSA-2fv9-qr54-gjhp.
-app.UseSurgewavePrivilegedWriteGuard(config.Security.RestApiAuth, logger);
-
-// No API request is answered from metadata the broker has not applied yet (#250); health and metrics are.
-app.UseSurgewaveMetadataCatchUpGate(app.Services.GetRequiredService<ClusterController>());
+// The gates of the API, ahead of the endpoint mappings below.
+app.UseSurgewaveBrokerApi();
 
 // Apply SIMD configuration from appsettings
 SimdBigEndian.MinBatchSize = config.SimdBatchThreshold;
 
 logger.LogInformation("Surgewave Broker v{Version} — event streaming platform for .NET",
     Kuestenlogik.Surgewave.Clustering.Upgrades.BrokerVersion.Current);
-
-
 
 logger.LogInformation("SIMD BigEndian: {Implementation} (threshold: {Threshold})",
     SimdBigEndian.Implementation, config.SimdBatchThreshold);
@@ -559,544 +509,16 @@ if (kafkaProperties is not null)
 var engine = app.Services.GetRequiredService<BrokerEngine>();
 var cluster = engine.Cluster!;
 var clusterController = cluster.Controller;
-var raftNode = cluster.MetadataLog;
 var clusterView = cluster.View;
 logger.LogInformation("Raft consensus initialized (BrokerId={BrokerId}, DataDir={DataDir})",
     config.BrokerId, config.ResolvedRaftDataDirectory);
 
 // Initialize rolling upgrade infrastructure
-var rollingUpgradeConfig = new RollingUpgradeConfig
-{
-    GracefulShutdownTimeout = TimeSpan.FromSeconds(config.ShutdownTimeoutSeconds),
-};
-var versionCompatibilityChecker = new VersionCompatibilityChecker();
-var leadershipTransferLogger = app.Services.GetRequiredService<ILogger<LeadershipTransfer>>();
-var leadershipTransfer = new LeadershipTransfer(
-    leadershipTransferLogger, clusterState, clusterController, clusteringConfig, rollingUpgradeConfig);
-var shutdownOrchestratorLogger = app.Services.GetRequiredService<ILogger<GracefulShutdownOrchestrator>>();
-var shutdownOrchestrator = new GracefulShutdownOrchestrator(
-    shutdownOrchestratorLogger, clusteringConfig, rollingUpgradeConfig,
-    clusterState, leadershipTransfer, raftNode);
+var shutdownOrchestrator = app.Services.GetRequiredService<GracefulShutdownOrchestrator>();
 
 logger.LogInformation("Rolling upgrade infrastructure initialized (version={Version})", BrokerVersion.Current);
 
-// Start Surgewave broker (Kafka wire protocol over TCP)
-var brokerLogger = app.Services.GetRequiredService<ILogger<SurgewaveBroker>>();
-var recordBatchSerializer = app.Services.GetRequiredService<RecordBatchSerializer>();
-var offsetStore = app.Services.GetRequiredService<OffsetStore>();
-
-// Register gRPC service implementations with required dependencies
-var payloadProducer = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Storage.IPayloadProducer>();
-ProducerServiceImplHolder.Instance = new ProducerServiceImpl(payloadProducer);
-// Offsets through the group's coordinator, as the Kafka path's OffsetCommit and OffsetFetch (#221).
-var grpcGroupOffsets = new Kuestenlogik.Surgewave.Api.Grpc.Server.GroupOffsets(
-    app.Services.GetRequiredService<Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupCoordinator>(),
-    app.Services.GetRequiredService<Kuestenlogik.Surgewave.Coordination.Coordinators.ICoordinatorLocator>());
-ConsumerServiceImplHolder.Instance = new ConsumerServiceImpl(
-    logManager,
-    recordBatchSerializer.ParseRecordBatch,
-    grpcGroupOffsets.CommitAsync,
-    grpcGroupOffsets.Fetch,
-    grpcGroupOffsets.CoordinatorOf);
-AdminServiceImplHolder.Instance = new AdminServiceImpl(
-    config.BrokerId,
-    config.Host,
-    config.Port,
-    config.GrpcPort,
-    getPartitionInfo: (topic, partition) =>
-    {
-        var tp = new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = topic, Partition = partition };
-        var log = logManager.GetLog(tp);
-        if (log == null) return null;
-        return new PartitionInfoDto(
-            partition,
-            config.BrokerId,
-            [config.BrokerId],
-            [config.BrokerId],
-            log.HighWatermark,
-            log.LogStartOffset);
-    },
-    describeBrokerConfig: () =>
-    {
-        // Effective broker config from DynamicBrokerConfig (static values +
-        // persisted dynamic overrides) instead of the former in-memory fake. By Kafka's names, and on a broker without
-        // the Kafka protocol by the settings' own (#70).
-        var dyn = app.Services.GetRequiredService<DynamicBrokerConfig>();
-        IReadOnlySet<string> dynamicKeys = kafkaProtocolActive ? DynamicBrokerConfig.DynamicConfigKeys : DynamicBrokerConfig.DynamicSettings;
-        IReadOnlySet<string> readOnly = kafkaProtocolActive ? DynamicBrokerConfig.ReadOnlyConfigKeys : DynamicBrokerConfig.ReadOnlySettings;
-        var entries = new List<BrokerConfigEntryDto>();
-        foreach (var key in dynamicKeys
-                     .Concat(readOnly)
-                     .Distinct(StringComparer.OrdinalIgnoreCase)
-                     .OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
-        {
-            var value = dyn.GetConfig(key) ?? "";
-            var isSensitive = key.Contains("password", StringComparison.OrdinalIgnoreCase)
-                || key.Contains("secret", StringComparison.OrdinalIgnoreCase)
-                || key.Contains("token", StringComparison.OrdinalIgnoreCase);
-            entries.Add(new BrokerConfigEntryDto(
-                key,
-                isSensitive && value.Length > 0 ? "********" : value,
-                IsDefault: !dyn.IsDynamicallySet(key),
-                IsReadOnly: readOnly.Contains(key),
-                IsSensitive: isSensitive));
-        }
-        return entries;
-    },
-    setBrokerConfig: (key, value) =>
-        app.Services.GetRequiredService<DynamicBrokerConfig>().SetConfig(key, value),
-    // Through the controller from a broker that is not it (#297).
-    electLeader: async (topic, partition) =>
-        await clusterController.ElectLeaderOnRequestAsync(
-            new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = topic, Partition = partition },
-            unclean: false,
-            CancellationToken.None) is ClusterRpcStatus.None or ClusterRpcStatus.ElectionNotNeeded);
-
-var queueViewManager = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Queue.IQueueViewManager>();
-var shareGroupCoordinator = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupCoordinator>();
-
-var consumerGroupV2Coordinator = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.ConsumerGroupV2.ConsumerGroupV2Coordinator>();
-
-// Classic coordinator resolves the v2 coordinator (DI-wired) so OffsetCommit/Fetch
-// from a KIP-848 consumer falls through to v2 epoch validation when the group is
-// not in the classic state map.
-var consumerGroupCoordinator = app.Services.GetRequiredService<ConsumerGroupCoordinator>();
-
-var streamsGroupCoordinator = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Broker.StreamsGroups.StreamsGroupCoordinator>();
-
 var nativeGroupCoordinator = app.Services.GetRequiredService<NativeGroupCoordinator>();
-
-// Register ConsumerGroupServiceImpl with delegates wired to NativeGroupCoordinator
-ConsumerGroupServiceImplHolder.Instance = new ConsumerGroupServiceImpl(
-    joinGroup: async (groupId, memberId, groupInstanceId, clientId, protocolType, sessionTimeoutMs, rebalanceTimeoutMs, protocols, cancellationToken) =>
-    {
-        var protoList = protocols.Select(p => new GroupProtocol(p.Name, p.Metadata)).ToList();
-        var result = await nativeGroupCoordinator.JoinGroupAsync(groupId, memberId, groupInstanceId, clientId, protocolType, sessionTimeoutMs, rebalanceTimeoutMs, protoList, cancellationToken);
-        return new JoinGroupResultDto(
-            result.ErrorCode,
-            result.GenerationId,
-            result.ProtocolName,
-            result.LeaderId,
-            result.MemberId,
-            result.Members.Select(m => new JoinGroupMemberDto(m.MemberId, m.GroupInstanceId, m.Metadata)).ToList());
-    },
-    syncGroup: async (groupId, memberId, generationId, assignments, cancellationToken) =>
-    {
-        var assignList = assignments.Select(a => new MemberAssignment(a.MemberId, a.Assignment)).ToList();
-        var result = await nativeGroupCoordinator.SyncGroupAsync(groupId, memberId, generationId, assignList, cancellationToken);
-        return new SyncGroupResultDto(result.ErrorCode, result.Assignment);
-    },
-    heartbeat: (groupId, memberId, generationId) =>
-    {
-        var result = nativeGroupCoordinator.Heartbeat(groupId, memberId, generationId);
-        return new HeartbeatResultDto(result.ErrorCode);
-    },
-    leaveGroup: (groupId, memberId) =>
-    {
-        var result = nativeGroupCoordinator.LeaveGroup(groupId, memberId);
-        return new LeaveGroupResultDto(result.ErrorCode);
-    },
-    listGroups: () => nativeGroupCoordinator.ListGroups()
-        .Select(g => new GroupInfoDto(g.GroupId, g.ProtocolType, g.State)).ToList(),
-    describeGroup: (groupId) =>
-    {
-        var result = nativeGroupCoordinator.DescribeGroup(groupId);
-        return new DescribeGroupResultDto(
-            result.ErrorCode,
-            result.GroupId,
-            result.State,
-            result.ProtocolType,
-            result.ProtocolName,
-            result.GenerationId,
-            result.Members.Select(m => new GroupMemberInfoDto(m.MemberId, m.GroupInstanceId, m.ClientId, m.Metadata, m.Assignment)).ToList());
-    },
-    deleteGroup: (groupId) =>
-    {
-        var result = nativeGroupCoordinator.DeleteGroup(groupId);
-        return new DeleteGroupResultDto(result.ErrorCode);
-    },
-    findCoordinator: (key, keyType) =>
-    {
-        var result = nativeGroupCoordinator.FindCoordinator(key, (byte)keyType);
-        return new FindCoordinatorResultDto(result.ErrorCode, result.CoordinatorId, result.Host, result.Port);
-    });
-
-TopicServiceImplHolder.Instance = new TopicServiceImpl(logManager, clusterView);
-
-// Register ClusterServiceImpl with delegates
-// The rights to the quorum of the metadata log and the record of its changes (#347): the authorizer and the audit
-// log Kafka's requests are held against, where the broker has them.
-var quorumAccess = new Kuestenlogik.Surgewave.Broker.Security.QuorumAccess(
-    app.Services.GetService<Kuestenlogik.Surgewave.Broker.Security.IAuthorizer>(),
-    app.Services.GetService<Kuestenlogik.Surgewave.Broker.Audit.IAuditLogger>());
-ClusterServiceImplHolder.Instance = new ClusterServiceImpl(
-    getClusterInfo: () =>
-    {
-        // The cluster's topics, controller and id (#272): the broker asked counted the topics it holds a replica of
-        // and named itself the controller.
-        var topics = clusterView.Topics;
-        return new ClusterInfoDto(
-            config.BrokerId, config.Host, config.Port, topics.Count, topics.Sum(t => t.PartitionCount),
-            ControllerId: clusterView.ControllerId, ClusterId: clusterState.ClusterId);
-    },
-    listBrokers: () =>
-    {
-        // Real broker list from the ClusterState instead of a hard-coded
-        // single-broker entry; in single-node operation the
-        // ClusterController registers this broker itself.
-        // IsAlive was hardcoded true because nothing in this process knew any better. With the
-        // failure detector wired (#121) it can answer honestly — and must, since a dead broker now
-        // stays in Brokers while its health record says otherwise.
-        var brokers = clusterView.Brokers
-            .Select(b => new BrokerInfoDto(
-                b.Broker.BrokerId, b.Broker.Host, b.Broker.Port,
-                b.IsController,
-                b.IsAlive,
-                b.Broker.Rack,
-                PeerTransport: clusteringConfig.InterBrokerTransport,
-                b.IsFenced))
-            .ToList();
-
-        return brokers.Count > 0
-            ? brokers
-            : [new BrokerInfoDto(config.BrokerId, config.Host, config.Port, true, true, null,
-                PeerTransport: clusteringConfig.InterBrokerTransport)];
-    },
-    getMetadata: (topicNames) =>
-    {
-        // The cluster's topics, and who leads and replicates each partition as the cluster knows it (#272): the
-        // broker asked named itself the leader and the only replica of every partition of the topics it holds.
-        var allTopics = clusterView.Topics.OrderBy(t => t.Name, StringComparer.Ordinal).ToList();
-        var filteredTopics = topicNames != null && topicNames.Count > 0
-            ? allTopics.Where(t => topicNames.Contains(t.Name)).ToList()
-            : allTopics;
-
-        return filteredTopics.Select(t => new TopicMetadataDto(
-            t.Name,
-            t.PartitionCount,
-            Enumerable.Range(0, t.PartitionCount)
-                .Select(p => clusterView.Partition(new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = t.Name, Partition = p }) is { } partition
-                    ? new PartitionMetadataDto(p, partition.Leader, [.. partition.Replicas], [.. partition.Isr])
-                    : new PartitionMetadataDto(p, config.BrokerId, [config.BrokerId], [config.BrokerId]))
-                .ToList(),
-            t.ReplicationFactor
-        )).ToList();
-    },
-    alterReassignments: (reassignments) =>
-    {
-        // Real execution through the PartitionReassignmentManager (the same
-        // path as the Kafka wire ClusterAdminHandler) instead of a fake success.
-        var manager = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager>();
-        var results = new List<ReassignmentResultDto>();
-        foreach (var r in reassignments)
-        {
-            var tp = new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = r.Topic, Partition = r.Partition };
-            var status = manager.ReassignAsync(tp, r.Replicas, CancellationToken.None).GetAwaiter().GetResult();
-            var done = status == Kuestenlogik.Surgewave.Clustering.Replication.ClusterRpcStatus.None;
-            results.Add(new ReassignmentResultDto(r.Topic, r.Partition, done,
-                done ? null : manager.GetReassignment(tp)?.ErrorMessage ?? $"The reassignment was refused: {status}"));
-        }
-
-        return results;
-    },
-    listReassignments: () =>
-    {
-        var manager = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager>();
-        return [.. manager.GetActiveReassignments().Select(s => new OngoingReassignmentDto(
-            s.Topic, s.Partition, s.TargetReplicas, s.AddingReplicas, s.RemovingReplicas))];
-    },
-    triggerCompaction: async (partitions) =>
-    {
-        var result = await logManager.ApplyCompactionAsync(CancellationToken.None);
-        return new CompactionResultDto(true, (int)result.RecordsRemoved, result.BytesRemoved, result.SegmentsCompacted);
-    },
-    getCompactionStatus: (partitions) =>
-    {
-        var topics = logManager.ListTopics()
-            .Where(t => t.CleanupPolicy.HasFlag(CleanupPolicy.Compact))
-            .ToList();
-
-        var result = new List<CompactionStatusDto>();
-        foreach (var topic in topics)
-        {
-            for (int p = 0; p < topic.PartitionCount; p++)
-            {
-                var tp = new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = topic.Name, Partition = p };
-                var stats = logManager.GetCompactionStats(tp);
-                var dirtyRatio = logManager.GetDirtyRatio(tp) ?? 0.0;
-                result.Add(new CompactionStatusDto(
-                    topic.Name, p,
-                    CompactionEnabled: true,
-                    LastCompactionTime: stats?.LastCompaction.ToUnixTimeMilliseconds() ?? 0,
-                    CompactionRatio: dirtyRatio));
-            }
-        }
-        return result;
-    },
-    // The quorum of the metadata log and the changes of its voters (#343): the leader's, whichever broker is asked.
-    // Asked for the right and recorded as Kafka's requests are (#347).
-    describeQuorum: (caller, ct) =>
-        Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.DescribeAsync(clusterController, clusterState, quorumAccess, caller, ct),
-    changeVoter: (change, caller, ct) =>
-        Kuestenlogik.Surgewave.Broker.Hosting.QuorumApi.ChangeAsync(clusterController, clusterState, quorumAccess, change, caller, ct));
-
-var producerStateManager = app.Services.GetRequiredService<ProducerStateManager>();
-var transactionIndex = app.Services.GetRequiredService<TransactionIndex>();
-var transactionCoordinator = app.Services.GetRequiredService<TransactionCoordinator>();
-
-// #59 b5: the native gRPC transaction service returns Kafka-numbered txn error codes; map the
-// neutral TxnErrorStatus here rather than reaching into the Kafka plugin's TransactionApiHandler.
-// Values are the standard Kafka error codes (INVALID_PRODUCER_EPOCH=47, INVALID_TXN_STATE=48,
-// UNKNOWN_PRODUCER_ID=59, UNKNOWN_TOPIC_ID=100) — identical to the former ToErrorCode mapping.
-static int TxnStatusToWireCode(Kuestenlogik.Surgewave.Coordination.Transactions.TxnErrorStatus status) => status switch
-{
-    Kuestenlogik.Surgewave.Coordination.Transactions.TxnErrorStatus.InvalidProducerEpoch => 47,
-    Kuestenlogik.Surgewave.Coordination.Transactions.TxnErrorStatus.InvalidTxnState => 48,
-    Kuestenlogik.Surgewave.Coordination.Transactions.TxnErrorStatus.UnknownProducerId => 59,
-    Kuestenlogik.Surgewave.Coordination.Transactions.TxnErrorStatus.UnknownTopicId => 100,
-    _ => 0,
-};
-
-// Register TransactionServiceImpl with delegates wired to TransactionCoordinator
-TransactionServiceImplHolder.Instance = new TransactionServiceImpl(
-    initProducerId: async (transactionalId, transactionTimeoutMs, producerId, producerEpoch, ct) =>
-    {
-        var command = new Kuestenlogik.Surgewave.Coordination.Transactions.InitProducerIdCommand
-        {
-            TransactionalId = transactionalId,
-            TransactionTimeoutMs = transactionTimeoutMs,
-            ProducerId = producerId,
-            ProducerEpoch = (short)producerEpoch
-        };
-        var response = await transactionCoordinator.InitProducerIdAsync(command, ct);
-        return new InitProducerIdResultDto(TxnStatusToWireCode(response.Status), response.ProducerId, response.ProducerEpoch);
-    },
-    addPartitionsToTxn: async (transactionalId, producerId, producerEpoch, partitions, ct) =>
-    {
-        var commandTopics = partitions.GroupBy(p => p.Topic)
-            .Select(g => new Kuestenlogik.Surgewave.Coordination.Transactions.AddPartitionsTopic(g.Key, g.Select(p => p.Partition).ToList()))
-            .ToList();
-        var command = new Kuestenlogik.Surgewave.Coordination.Transactions.AddPartitionsToTxnCommand
-        {
-            TransactionalId = transactionalId,
-            ProducerId = producerId,
-            ProducerEpoch = (short)producerEpoch,
-            Topics = commandTopics
-        };
-        var response = await transactionCoordinator.AddPartitionsToTxnAsync(command, ct);
-        var results = response.Topics.SelectMany(t =>
-            t.Partitions.Select(p => (t.Topic, p.Partition, TxnStatusToWireCode(p.Status)))).ToList();
-        return new AddPartitionsToTxnResultDto(results);
-    },
-    addOffsetsToTxn: async (transactionalId, producerId, producerEpoch, groupId, ct) =>
-    {
-        var command = new Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand
-        {
-            TransactionalId = transactionalId,
-            ProducerId = producerId,
-            ProducerEpoch = (short)producerEpoch,
-            GroupId = groupId
-        };
-        var response = await transactionCoordinator.AddOffsetsToTxnAsync(command, ct);
-        return new AddOffsetsToTxnResultDto(TxnStatusToWireCode(response.Status));
-    },
-    txnOffsetCommit: async (transactionalId, groupId, producerId, producerEpoch, generationId, memberId, offsets, ct) =>
-    {
-        // gRPC path is name-keyed; v6 (TopicId) is a wire-only concern.
-        var topicEntries = offsets.GroupBy(o => o.Topic)
-            .Select(g => new Kuestenlogik.Surgewave.Coordination.Transactions.TxnOffsetCommitTopic
-            {
-                Name = g.Key,
-                TopicId = Guid.Empty,
-                Partitions = g.Select(o => new Kuestenlogik.Surgewave.Coordination.Transactions.TxnOffsetCommitPartition(o.Partition, o.Offset, o.Metadata)).ToList()
-            })
-            .ToList();
-        var command = new Kuestenlogik.Surgewave.Coordination.Transactions.TxnOffsetCommitCommand
-        {
-            TransactionalId = transactionalId,
-            GroupId = groupId,
-            ProducerId = producerId,
-            ProducerEpoch = (short)producerEpoch,
-            Topics = topicEntries
-        };
-        var response = await transactionCoordinator.TxnOffsetCommitAsync(command, ct);
-        var results = response.Topics.SelectMany(t =>
-            t.Partitions.Select(p => (t.Name ?? string.Empty, p.Partition, TxnStatusToWireCode(p.Status)))).ToList();
-        return new TxnOffsetCommitResultDto(results);
-    },
-    endTxn: async (transactionalId, producerId, producerEpoch, commit, ct) =>
-    {
-        var command = new Kuestenlogik.Surgewave.Coordination.Transactions.EndTxnCommand
-        {
-            TransactionalId = transactionalId,
-            ProducerId = producerId,
-            ProducerEpoch = (short)producerEpoch,
-            Committed = commit
-        };
-        var response = await transactionCoordinator.EndTxnAsync(command, ct);
-        return new EndTxnResultDto(TxnStatusToWireCode(response.Status));
-    },
-    listTransactions: (statesFilter, producerIdFilter) =>
-    {
-        var results = transactionCoordinator.ListTransactions(statesFilter, producerIdFilter);
-        return results.Select(t => new TransactionListingDto(t.TransactionalId, t.ProducerId, t.State)).ToList();
-    },
-    describeTransactions: (transactionalIds) =>
-    {
-        var results = transactionCoordinator.DescribeTransactions(transactionalIds);
-        return results.Select(t => new TransactionDescriptionDto(
-            t.TransactionalId,
-            t.State,
-            t.ProducerId,
-            t.ProducerEpoch,
-            t.TransactionTimeoutMs,
-            t.TransactionStartTimeMs,
-            t.Partitions,
-            t.ErrorCode)).ToList();
-    });
-
-var quotaManager = app.Services.GetRequiredService<QuotaManager>();
-
-// Bandwidth quota manager — DI singleton (always-on, toggle is internal)
-var bandwidthQuotaManager = app.Services.GetRequiredService<BandwidthQuotaManager>();
-
-var delegationTokenManager = app.Services.GetRequiredService<DelegationTokenManager>();
-
-// Register QuotaServiceImpl with delegates wired to QuotaManager
-QuotaServiceImplHolder.Instance = new QuotaServiceImpl(
-    getQuotaConfig: () =>
-    {
-        var cfg = quotaManager.Config;
-        return new QuotaConfigDto(
-            cfg.Enabled,
-            cfg.ProducerBytesPerSecond,
-            cfg.ProducerBurstBytes,
-            cfg.ConsumerBytesPerSecond,
-            cfg.ConsumerBurstBytes,
-            cfg.MaxThrottleTimeMs,
-            cfg.ClientInactivityTimeoutMinutes);
-    },
-    setQuotaConfig: (enabled, producerBytesPerSecond, producerBurstBytes, consumerBytesPerSecond, consumerBurstBytes, maxThrottleTimeMs, clientInactivityTimeoutMinutes) =>
-    {
-        quotaManager.UpdateConfig(
-            enabled,
-            producerBytesPerSecond,
-            producerBurstBytes,
-            consumerBytesPerSecond,
-            consumerBurstBytes,
-            maxThrottleTimeMs,
-            clientInactivityTimeoutMinutes);
-    },
-    describeClientQuotas: (clientId) =>
-    {
-        var stats = quotaManager.GetClientStats(clientId);
-        if (stats == null) return null;
-        return new ClientQuotaStatsDto(
-            clientId,
-            stats.TotalProducedBytes,
-            stats.TotalFetchedBytes,
-            stats.ProduceThrottleCount,
-            stats.FetchThrottleCount,
-            stats.AvailableProduceTokens,
-            stats.AvailableFetchTokens,
-            new DateTimeOffset(stats.LastActivity).ToUnixTimeMilliseconds());
-    },
-    listClientQuotas: () =>
-    {
-        return quotaManager.GetAllClientStats()
-            .Select(x => new ClientQuotaStatsDto(
-                x.ClientId,
-                x.Stats.TotalProducedBytes,
-                x.Stats.TotalFetchedBytes,
-                x.Stats.ProduceThrottleCount,
-                x.Stats.FetchThrottleCount,
-                x.Stats.AvailableProduceTokens,
-                x.Stats.AvailableFetchTokens,
-                new DateTimeOffset(x.Stats.LastActivity).ToUnixTimeMilliseconds()))
-            .ToList();
-    });
-
-// AclAuthorizer (DI, #59 phase 2b) — a SHARED broker-core service resolved here for the
-// native gRPC SecurityServiceImpl delegates + the REST /admin/acls surface below, which
-// consume it even when Kafka is off. SASL + the SCRAM stores are Kafka-only and now flow
-// straight into the SecurityApiHandler DI factory, so they need no locals here.
-var aclAuthorizer = app.Services.GetService<AclAuthorizer>();
-
-// Register SecurityServiceImpl with delegates wired to AclAuthorizer
-// Note: aclAuthorizer may be null if ACL is disabled, so we handle this in the delegates
-SecurityServiceImplHolder.Instance = new SecurityServiceImpl(
-    describeAcls: (filter) =>
-    {
-        if (aclAuthorizer == null)
-            return [];
-
-        var aclFilter = filter != null ? AclEnumMapper.CreateAclFilter(filter) : null;
-        return aclAuthorizer.ListAcls(aclFilter)
-            .Select(AclEnumMapper.ConvertToAclBindingDto)
-            .ToList();
-    },
-    createAcls: (acls) =>
-    {
-        if (aclAuthorizer == null)
-            // Honest instead of a fake success — the same semantics as SecurityApiHandler (SECURITY_DISABLED).
-            return acls.Select(_ => AclErrorCodes.SecurityDisabled).ToList();
-
-        var errorCodes = new List<int>();
-        foreach (var acl in acls)
-        {
-            try
-            {
-                aclAuthorizer.AddAcl(new AclEntry
-                {
-                    Principal = acl.Principal,
-                    Host = acl.Host,
-                    ResourceType = AclEnumMapper.MapProtoToInternalResourceType(acl.ResourceType),
-                    ResourceName = acl.ResourceName,
-                    PatternType = AclEnumMapper.MapProtoToInternalPatternType(acl.PatternType),
-                    Operation = AclEnumMapper.MapProtoToInternalOperation(acl.Operation),
-                    Permission = AclEnumMapper.MapProtoToInternalPermission(acl.Permission)
-                });
-                errorCodes.Add(0); // Success
-            }
-            catch
-            {
-                errorCodes.Add(-1); // Unknown error
-            }
-        }
-        return errorCodes;
-    },
-    deleteAcls: (filters) =>
-    {
-        if (aclAuthorizer == null)
-            return filters.Select(_ => (new List<AclBindingDto>(), AclErrorCodes.SecurityDisabled)).ToList();
-
-        var results = new List<(List<AclBindingDto> MatchingAcls, int ErrorCode)>();
-        foreach (var filter in filters)
-        {
-            try
-            {
-                var aclFilter = AclEnumMapper.CreateAclFilter(filter);
-
-                // Find matching ACLs before deletion
-                var matchingAcls = aclAuthorizer.ListAcls(aclFilter)
-                    .Select(AclEnumMapper.ConvertToAclBindingDto)
-                    .ToList();
-
-                // Remove matching ACLs
-                aclAuthorizer.RemoveAcls(aclFilter);
-
-                results.Add((matchingAcls, 0));
-            }
-            catch
-            {
-                results.Add(([], -1));
-            }
-        }
-        return results;
-    });
-
-// Create dynamic broker config for runtime config modifications
-var dynamicBrokerConfig = app.Services.GetRequiredService<DynamicBrokerConfig>();
 
 // Auto-tuning: now activated as an IBrokerPlugin (SurgewaveAutoTuningBrokerPlugin) via
 // BrokerPluginActivator.ActivatePlugins + ConfigureBrokerPlugins. The plugin's
@@ -1186,7 +608,7 @@ if (activatedFeatures.Contains("Surgewave.Api.GraphQL"))
     var graphqlBrokerServiceLogger = app.Services.GetRequiredService<ILogger<Kuestenlogik.Surgewave.Api.GraphQL.Services.GraphQLBrokerService>>();
     var graphqlBrokerService = new Kuestenlogik.Surgewave.Api.GraphQL.Services.GraphQLBrokerService(
         logManager,
-        payloadProducer,
+        app.Services.GetRequiredService<IPayloadProducer>(),
         listGroups: () => nativeGroupCoordinator.ListGroups()
             .Select(g => new Kuestenlogik.Surgewave.Api.GraphQL.Services.GroupInfoDto(g.GroupId, g.State, 0, g.ProtocolType))
             .ToList(),
@@ -1248,19 +670,24 @@ else
     logger.LogInformation("Native-only listener on {Host}:{Port} (Kafka wire disabled)", config.Host, config.Port);
 }
 
-app.MapGrpcService<ProducerServiceImpl>();
-app.MapGrpcService<ConsumerServiceImpl>();
-app.MapGrpcService<TopicServiceImpl>();
-app.MapGrpcService<AdminServiceImpl>();
-app.MapGrpcService<ConsumerGroupServiceImpl>();
-app.MapGrpcService<ClusterServiceImpl>();
-app.MapGrpcService<TransactionServiceImpl>();
-app.MapGrpcService<QuotaServiceImpl>();
-app.MapGrpcService<SecurityServiceImpl>();
-app.MapGrpcReflectionService().WithMetadata(new ActsAs(HttpMethods.Get));
-// The calls that take a stream from the client, which JSON transcoding does not carry (#352).
-app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
-app.MapGrpcOverWebSocket(config.Security.WebSocketOrigins);
+app.MapSurgewaveBrokerApi();
+LogApi("Audit API:          ", "/admin/audit");
+if (app.Services.GetService<AclAuthorizer>() is not null)
+    LogApi("ACL API:            ", "/admin/acls");
+LogApi("Quota API:          ", "/admin/quotas");
+LogApi("Bandwidth Quota API:", config.BandwidthQuota.Enabled ? "/api/quotas/bandwidth" : "/api/quotas/bandwidth (disabled)");
+LogApi("Message Browser:    ", "/admin/messages");
+LogApi("Queue API:          ", "/api/queue");
+LogApi("Consumer Lag API:   ", "/api/consumer-groups/lag");
+LogApi("SQL Query API:      ", "/api/sql");
+LogApi("Reassignment API:   ", "/api/partitions/reassign, /balance, /decommission/*");
+LogApi("Rolling Upgrade API:", "/api/cluster/version, /api/cluster/upgrade/*");
+LogApi("Config Validate API:", "/api/config/validate");
+LogApi("Intent Config API:  ", "/api/intent");
+LogApi("KV Store API:       ", "/api/kv/buckets, /api/kv/objects");
+void LogApi(string name, string path) =>
+    logger.LogInformation("  - {Name} {Host}:{GrpcPort}{Path}", name, config.Host, config.GrpcPort, path);
+
 // The Bowire workbench is deliberately NOT mapped here. It ships as the
 // Surgewave.Diagnostics.Bowire plugin, which brings Bowire itself plus the
 // surgewave:// protocol adapter and maps /bowire from its own Configure().
@@ -1314,108 +741,8 @@ if (!config.Connect.Enabled)
     app.MapGrpcService<ConnectServiceImpl>();
 }
 
-// Health check endpoints (Kubernetes ready/live probes)
-app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
-{
-    ResponseWriter = async (context, report) =>
-    {
-        context.Response.ContentType = "application/json";
-        var response = new
-        {
-            status = report.Status.ToString(),
-            timestamp = DateTime.UtcNow,
-            broker_id = config.BrokerId,
-            topics_count = clusterState.Topics.Count,
-            brokers_count = clusterState.Brokers.Count,
-            raft_state = raftNode?.State.ToString(),
-            raft_leader_id = raftNode?.LeaderId
-        };
-        await context.Response.WriteAsJsonAsync(response);
-    }
-});
-
-// Liveness probe - just checks if the app is running
-app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
-{
-    Predicate = _ => false // Don't run any checks, just return healthy if app is running
-});
-
-// Readiness probe - checks if the app is ready to serve traffic
-app.MapHealthChecks("/health/ready");
-
 // Configure activated protocol plugins (endpoint mapping, middleware)
 BrokerPluginActivator.ConfigureProtocols(app, app.Services, activatedProtocols);
-
-// Map Audit REST API
-app.MapSurgewaveAudit(app.Services.GetRequiredService<AuditLogger>());
-logger.LogInformation("  - Audit API:           {Host}:{GrpcPort}/admin/audit", config.Host, config.GrpcPort);
-
-// Map ACL REST API
-if (aclAuthorizer != null)
-{
-    app.MapSurgewaveAcl(aclAuthorizer);
-    logger.LogInformation("  - ACL API:             {Host}:{GrpcPort}/admin/acls", config.Host, config.GrpcPort);
-}
-
-// Map Quota REST API
-app.MapSurgewaveQuota(quotaManager);
-logger.LogInformation("  - Quota API:           {Host}:{GrpcPort}/admin/quotas", config.Host, config.GrpcPort);
-
-// Map Bandwidth Quota REST API (always-on — the manager handles the enabled/disabled toggle internally)
-app.MapSurgewaveBandwidthQuota(bandwidthQuotaManager);
-logger.LogInformation("  - Bandwidth Quota API: {Host}:{GrpcPort}/api/quotas/bandwidth{Suffix}",
-    config.Host, config.GrpcPort, config.BandwidthQuota.Enabled ? "" : " (disabled)");
-
-// Map Message Browser REST API (read + produce + offset-for-timestamp)
-app.MapMessageBrowser(logManager, payloadProducer);
-logger.LogInformation("  - Message Browser:     {Host}:{GrpcPort}/admin/messages", config.Host, config.GrpcPort);
-
-// Map Queue Inspector REST API (QueueViewManager is always-on)
-app.MapSurgewaveQueue(app.Services.GetRequiredService<QueueViewManager>());
-logger.LogInformation("  - Queue API:           {Host}:{GrpcPort}/api/queue", config.Host, config.GrpcPort);
-
-// Map Consumer-Lag REST API (Lag-Dashboard + Offset-Reset in Control)
-int GetActiveMemberCount(string groupId)
-{
-    var kafkaMembers = consumerGroupCoordinator.GetGroupSummaries()
-        .FirstOrDefault(g => g.GroupId == groupId).MemberCount;
-    var nativeGroup = nativeGroupCoordinator.DescribeGroup(groupId);
-    return kafkaMembers + (nativeGroup?.Members.Count ?? 0);
-}
-app.MapConsumerLag(app.Services.GetRequiredService<Kuestenlogik.Surgewave.Core.Monitoring.ILagCalculator>(), offsetStore, logManager, GetActiveMemberCount);
-logger.LogInformation("  - Consumer Lag API:    {Host}:{GrpcPort}/api/consumer-groups/lag", config.Host, config.GrpcPort);
-
-// Map SQL Query REST API
-Kuestenlogik.Surgewave.Broker.Sql.SqlRestApi.MapSqlRestApi(app);
-logger.LogInformation("  - SQL Query API:       {Host}:{GrpcPort}/api/sql", config.Host, config.GrpcPort);
-
-// Cross-Topic Transaction REST API: mapped by SurgewaveCrossTopicTransactionsBrokerPlugin.Configure()
-
-// Map Online Partition Reassignment REST API — all components from DI
-var reassignmentConfig = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentConfig>();
-var reassignmentPlanner = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentPlanner>();
-var reassignmentManagerForApi = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Cluster.PartitionReassignmentManager>();
-var reassignmentExecutor = app.Services.GetRequiredService<Kuestenlogik.Surgewave.Clustering.Reassignment.ReassignmentExecutor>();
-app.MapSurgewaveReassignment(reassignmentExecutor, reassignmentPlanner, reassignmentConfig);
-logger.LogInformation("  - Reassignment API:    {Host}:{GrpcPort}/api/partitions/reassign, /balance, /decommission/*", config.Host, config.GrpcPort);
-
-// Map Rolling Upgrade REST API
-app.MapRollingUpgrade(clusterState, clusteringConfig, shutdownOrchestrator, versionCompatibilityChecker);
-logger.LogInformation("  - Rolling Upgrade API: {Host}:{GrpcPort}/api/cluster/version, /api/cluster/upgrade/*", config.Host, config.GrpcPort);
-
-// Auto-Tuning: REST API mapping is handled by SurgewaveAutoTuningBrokerPlugin.Configure()
-// via the BrokerPluginActivator.ConfigureBrokerPlugins call below.
-
-// Cruise Control: now activated as an IBrokerPlugin (SurgewaveCruiseControlBrokerPlugin)
-// via BrokerPluginActivator.ActivatePlugins + ConfigureBrokerPlugins. The plugin's
-// Configure() resolves ClusterState, ReassignmentPlanner, ReassignmentExecutor from
-// DI, builds CruiseControlService, starts the background loop, and maps the REST API.
-
-// Live config validation endpoint — answers 'does the config the broker is actually
-// running on still validate?' against every IValidatableConfig type discoverable in
-// the loaded assemblies (broker + protocol plugins + broker plugins).
-app.MapConfigValidation();
-logger.LogInformation("  - Config Validate API: {Host}:{GrpcPort}/api/config/validate", config.Host, config.GrpcPort);
 
 app.MapLicenseApi(license, activatedPlugins);
 logger.LogInformation("  - License API:        {Host}:{GrpcPort}/api/license", config.Host, config.GrpcPort);
@@ -1424,15 +751,6 @@ logger.LogInformation("  - License API:        {Host}:{GrpcPort}/api/license", c
 await BrokerPluginActivator.ConfigureBrokerPluginsAsync(app, app.Services, activatedPlugins);
 foreach (var bp in activatedPlugins)
     logger.LogInformation("  - {Plugin} API:  active", bp.DisplayName);
-
-// Map Intent-Based Configuration REST API
-var intentEngine = new Kuestenlogik.Surgewave.Broker.IntentConfig.IntentConfigEngine();
-app.MapIntentConfig(intentEngine);
-logger.LogInformation("  - Intent Config API:   {Host}:{GrpcPort}/api/intent", config.Host, config.GrpcPort);
-
-// Map KV Store & Object Store REST API
-app.MapSurgewaveKv(app.Services.GetRequiredService<KvBucketManager>());
-logger.LogInformation("  - KV Store API:        {Host}:{GrpcPort}/api/kv/buckets, /api/kv/objects", config.Host, config.GrpcPort);
 
 // Map Plugin REST API (upload, download, list)
 var pluginPackageManager = new Kuestenlogik.Surgewave.Plugins.Packaging.PluginPackageManager();
