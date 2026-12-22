@@ -1457,6 +1457,13 @@ that is removed is no longer backward compatible, and one that is added is no lo
 Confluent's registry; `BACKWARD` is the default. Also read now: comments, map fields, and fields of a `oneof` in a
 version that is compared. A field number used twice and a block that is not closed are refused.
 
+### A record for a topic created a moment before is not an internal error
+
+A native client that produced to, fetched from or asked for the offsets of a topic another client had just created could be
+answered `InternalError`: the broker did not know the topic yet, asked for its creation, and took the answer that it
+exists for a failure of its own. The broker now waits for the topic, which is on its way through the metadata log, and
+answers `NotLeader`, which clients ask again on, where it does not come.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
