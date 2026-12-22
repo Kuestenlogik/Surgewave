@@ -100,6 +100,17 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
                     continue;
                 }
 
+                if (topic.Configs?.Select(c => c.Value is null ? null : TimestampRules.Refusal(c.Key, c.Value)).FirstOrDefault(r => r is not null) is { } invalidConfig)
+                {
+                    results.Add(new CreateTopicsResponse.TopicResult
+                    {
+                        Name = topic.Name,
+                        ErrorCode = ErrorCode.InvalidConfig,
+                        ErrorMessage = invalidConfig
+                    });
+                    continue;
+                }
+
                 // A client's own placement (#202) is checked as Kafka's controller checks it, and then honoured.
                 IReadOnlyList<IReadOnlyList<int>>? replicaAssignment = null;
                 if (topic.Assignments is { Count: > 0 } requested)

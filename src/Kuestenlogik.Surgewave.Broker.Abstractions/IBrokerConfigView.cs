@@ -27,6 +27,12 @@ public interface IBrokerConfigView
     int LogRetentionHours { get; }
     long LogRetentionBytes { get; }
 
+    /// <summary>How far in the past a produced record's timestamp may be, where the topic does not say.</summary>
+    long LogMessageTimestampBeforeMaxMs { get; }
+
+    /// <summary>How far in the future.</summary>
+    long LogMessageTimestampAfterMaxMs { get; }
+
     // Topic defaults
     bool AutoCreateTopics { get; }
     short DefaultReplicationFactor { get; }

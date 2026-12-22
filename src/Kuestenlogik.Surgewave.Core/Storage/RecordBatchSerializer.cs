@@ -315,6 +315,7 @@ public sealed class RecordBatchSerializer(ILogger<RecordBatchSerializer> logger)
         }
 
         var messages = new List<Message>(recordCount);
+        var timestamps = RecordTimestamps.Of(recordBatch);
         var recordsPos = 0;
 
         // Parse individual records inline (no KafkaProtocolReader allocation per record)
@@ -386,7 +387,7 @@ public sealed class RecordBatchSerializer(ILogger<RecordBatchSerializer> logger)
             var message = new Message
             {
                 Offset = baseOffset + offsetDelta,
-                Timestamp = baseTimestamp + timestampDelta,
+                Timestamp = timestamps.At(timestampDelta),
                 Key = key,
                 Value = value,
                 Headers = headers

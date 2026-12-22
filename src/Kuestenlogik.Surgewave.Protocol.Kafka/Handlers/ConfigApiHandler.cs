@@ -24,7 +24,8 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
         "segment.bytes", "segment.ms", "min.insync.replicas", "max.message.bytes",
         "compression.type", "delete.retention.ms", "file.delete.delay.ms",
         "flush.messages", "flush.ms", "index.interval.bytes",
-        "message.timestamp.type", "message.timestamp.difference.max.ms",
+        TimestampRules.TypeConfig, TimestampRules.BeforeMaxConfig, TimestampRules.AfterMaxConfig,
+        "message.timestamp.difference.max.ms",
         "preallocate", "unclean.leader.election.enable"
     ];
 
@@ -128,6 +129,12 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
                     continue;
                 }
 
+                if (resource.Configs.Select(c => c.Value is null ? null : TimestampRules.Refusal(c.Name, c.Value)).FirstOrDefault(r => r is not null) is { } refusal)
+                {
+                    results.Add(new AlterConfigsResponse.AlterConfigsResult { ErrorCode = ErrorCode.InvalidConfig, ErrorMessage = refusal, ResourceType = resource.ResourceType, ResourceName = resource.ResourceName });
+                    continue;
+                }
+
                 if (!request.ValidateOnly)
                 {
                     var configUpdates = new Dictionary<string, string>();
@@ -225,6 +232,8 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             // Message limits
             ["max.message.bytes"] = "1048576",
             ["message.timestamp.type"] = "CreateTime",
+            [TimestampRules.BeforeMaxConfig] = _config.LogMessageTimestampBeforeMaxMs.ToString(),
+            [TimestampRules.AfterMaxConfig] = _config.LogMessageTimestampAfterMaxMs.ToString(),
             ["message.timestamp.difference.max.ms"] = "9223372036854775807",
 
             // Replication
@@ -293,6 +302,9 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             ["log.retention.hours"] = (_config.LogRetentionHours.ToString(), ConfigSource.StaticBrokerConfig, false),
             ["log.retention.ms"] = (retentionMs.ToString(), ConfigSource.StaticBrokerConfig, false),
             ["log.retention.bytes"] = (_config.LogRetentionBytes.ToString(), ConfigSource.StaticBrokerConfig, false),
+
+            ["log.message.timestamp.before.max.ms"] = (_config.LogMessageTimestampBeforeMaxMs.ToString(), ConfigSource.StaticBrokerConfig, false),
+            ["log.message.timestamp.after.max.ms"] = (_config.LogMessageTimestampAfterMaxMs.ToString(), ConfigSource.StaticBrokerConfig, false),
 
             // Topic defaults
             ["num.partitions"] = (_config.DefaultNumPartitions.ToString(), ConfigSource.StaticBrokerConfig, false),
@@ -424,6 +436,19 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
                     {
                         ErrorCode = ErrorCode.UnknownTopicOrPartition,
                         ErrorMessage = $"Topic '{resource.ResourceName}' does not exist",
+                        ResourceType = resource.ResourceType,
+                        ResourceName = resource.ResourceName
+                    });
+                    continue;
+                }
+
+                if (resource.Configs.Where(c => c.ConfigOperation == 0 && c.Value is not null)
+                        .Select(c => TimestampRules.Refusal(c.Name, c.Value!)).FirstOrDefault(r => r is not null) is { } refusal)
+                {
+                    responses.Add(new IncrementalAlterConfigsResponse.AlterConfigsResourceResponse
+                    {
+                        ErrorCode = ErrorCode.InvalidConfig,
+                        ErrorMessage = refusal,
                         ResourceType = resource.ResourceType,
                         ResourceName = resource.ResourceName
                     });
@@ -675,7 +700,8 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
             or "min.insync.replicas" or "broker.id" or "node.id" or "num.partitions" or "default.replication.factor"
             or "socket.send.buffer.bytes" or "socket.receive.buffer.bytes" or "socket.request.max.bytes"
             or "max.connections.per.ip" or "log.segment.bytes" or "log.retention.hours" or "log.retention.ms"
-            or "log.retention.bytes" or "message.max.bytes" or "replica.fetch.max.bytes"
+            or "log.retention.bytes" or TimestampRules.BeforeMaxConfig or TimestampRules.AfterMaxConfig
+            or "log.message.timestamp.before.max.ms" or "log.message.timestamp.after.max.ms" or "message.max.bytes" or "replica.fetch.max.bytes"
             or "replica.lag.time.max.ms" or "replica.lag.max.messages" or "replica.fetch.wait.max.ms"
             or "leader.imbalance.check.interval.seconds" or "controlled.shutdown.max.retries"
             or "group.initial.rebalance.delay.ms" or "group.min.session.timeout.ms" or "group.max.session.timeout.ms"

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Core;
 using Kuestenlogik.Surgewave.Core.Util;
 
@@ -58,7 +59,7 @@ internal static class RecordBatchStreamer
         var baseOffset = BinaryPrimitives.ReadInt64BigEndian(recordBatch);
         var batchLength = BinaryPrimitives.ReadInt32BigEndian(recordBatch.Slice(8, 4));
         var attributes = BinaryPrimitives.ReadInt16BigEndian(recordBatch.Slice(21, 2));
-        var baseTimestamp = BinaryPrimitives.ReadInt64BigEndian(recordBatch.Slice(27, 8));
+        var timestamps = RecordTimestamps.Of(recordBatch);
         var recordCount = BinaryPrimitives.ReadInt32BigEndian(recordBatch.Slice(57, 4));
         var compressionType = attributes & KafkaConstants.Compression.Mask;
 
@@ -69,7 +70,7 @@ internal static class RecordBatchStreamer
 
         if (compressionType == KafkaConstants.Compression.None)
         {
-            return StreamRecords(records, writer, recordCount, baseOffset, baseTimestamp);
+            return StreamRecords(records, writer, recordCount, baseOffset, timestamps);
         }
 
         // DecompressPooled's contract: if IsPooled, the CALLER must return the buffer to the pool — the streamed
@@ -78,7 +79,7 @@ internal static class RecordBatchStreamer
         var (buffer, length, isPooled) = CompressionCodec.DecompressPooled(records, compressionType);
         try
         {
-            return StreamRecords(buffer.AsSpan(0, length), writer, recordCount, baseOffset, baseTimestamp);
+            return StreamRecords(buffer.AsSpan(0, length), writer, recordCount, baseOffset, timestamps);
         }
         finally
         {
@@ -90,7 +91,7 @@ internal static class RecordBatchStreamer
     }
 
     private static int StreamRecords(
-        ReadOnlySpan<byte> recordsSpan, BigEndianWriter writer, int recordCount, long baseOffset, long baseTimestamp)
+        ReadOnlySpan<byte> recordsSpan, BigEndianWriter writer, int recordCount, long baseOffset, RecordTimestamps timestamps)
     {
         var recordsPos = 0;
 
@@ -116,7 +117,7 @@ internal static class RecordBatchStreamer
 
             // Write offset + timestamp
             writer.Write(baseOffset + offsetDelta);
-            writer.Write(baseTimestamp + timestampDelta);
+            writer.Write(timestamps.At(timestampDelta));
 
             // Write key
             if (keyLength <= 0)

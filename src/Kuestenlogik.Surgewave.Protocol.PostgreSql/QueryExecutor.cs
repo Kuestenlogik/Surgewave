@@ -320,7 +320,7 @@ internal sealed class QueryExecutor
 
             var baseOffset = BinaryPrimitives.ReadInt64BigEndian(span);
             var attributes = BinaryPrimitives.ReadInt16BigEndian(span[21..]);
-            var firstTimestamp = BinaryPrimitives.ReadInt64BigEndian(span[27..]);
+            var timestamps = RecordTimestamps.Of(span);
             var recordCount = BinaryPrimitives.ReadInt32BigEndian(span[57..]);
 
             var compression = attributes & 0x07;
@@ -377,7 +377,7 @@ internal sealed class QueryExecutor
                     messages.Add(new RawTopicMessage(
                         Offset: baseOffset + offsetDelta,
                         Partition: partition,
-                        Timestamp: DateTimeOffset.FromUnixTimeMilliseconds(firstTimestamp + timestampDelta),
+                        Timestamp: DateTimeOffset.FromUnixTimeMilliseconds(timestamps.At(timestampDelta)),
                         Key: key,
                         Value: value,
                         Headers: headers.Count > 0 ? headers : null));

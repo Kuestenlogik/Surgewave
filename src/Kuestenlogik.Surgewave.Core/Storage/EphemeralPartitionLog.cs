@@ -16,6 +16,7 @@ public sealed class EphemeralPartitionLog : IPartitionLog
     private int _entryHead;   // Next write position in _batchEntries (circular)
     private int _entryCount;  // Current number of valid entries
     private int _writePosition; // Current write position in _ringBuffer
+    private readonly Func<bool>? _stampsAppendTime;
     private long _nextOffset;
     private long _highWatermark;
     private long _logStartOffset;
@@ -41,8 +42,9 @@ public sealed class EphemeralPartitionLog : IPartitionLog
     /// <param name="topicPartition">The topic-partition this log belongs to</param>
     /// <param name="bufferBytes">Size of the ring buffer in bytes (default 64MB)</param>
     /// <param name="maxEntries">Maximum number of batch index entries (default 1M)</param>
-    public EphemeralPartitionLog(TopicPartition topicPartition, long bufferBytes = 64 * 1024 * 1024, int maxEntries = 1_048_576)
+    public EphemeralPartitionLog(TopicPartition topicPartition, long bufferBytes = 64 * 1024 * 1024, int maxEntries = 1_048_576, Func<bool>? stampsAppendTime = null)
     {
+        _stampsAppendTime = stampsAppendTime;
         TopicPartition = topicPartition;
         _ringBuffer = new byte[bufferBytes];
         _maxEntries = maxEntries;
@@ -69,8 +71,9 @@ public sealed class EphemeralPartitionLog : IPartitionLog
 
         var recordBatch = buffer.AsSpan(offset, length);
 
-        // Single CRC pass, outside the lock (#85)
-        var crc = RecordBatchValidator.PrepareAppendCrc(recordBatch, crcMode, TopicPartition.Topic, TopicPartition.Partition);
+        // Single CRC pass, outside the lock (#85); the append time where the topic wants it (#328)
+        var crc = RecordTimestamps.PrepareAppend(
+            recordBatch, _stampsAppendTime?.Invoke() == true, ref crcMode, TopicPartition.Topic, TopicPartition.Partition);
         var recordCount = GetRecordCountFromBatch(recordBatch);
 
         long baseOffset;

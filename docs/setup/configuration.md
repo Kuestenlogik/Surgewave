@@ -86,6 +86,22 @@ await using var runtime = await SurgewaveRuntime.CreateBuilder()
 | `DefaultNumPartitions` | int | 1 | Default partition count |
 | `DefaultReplicationFactor` | int | 1 | Default replication factor |
 
+### Record Timestamps
+
+Three topic configs, as in Kafka, set at creation or with `kafka-configs`:
+
+| Topic config | Default | Description |
+|--------------|---------|-------------|
+| `message.timestamp.type` | `CreateTime` | `LogAppendTime` has the broker stamp every batch with the time it appends it, whoever writes it; the producer's timestamps are not kept |
+| `message.timestamp.before.max.ms` | `LogMessageTimestampBeforeMaxMs` | How far in the past a record's timestamp may be |
+| `message.timestamp.after.max.ms` | `LogMessageTimestampAfterMaxMs` | How far in the future |
+
+A Kafka client's batch with a record outside the bounds is refused with `INVALID_TIMESTAMP`, which names the record.
+The bounds do not apply with `LogAppendTime`. The broker defaults are no bounds; Kafka refuses timestamps more than
+an hour ahead since 4.0, which `LogMessageTimestampAfterMaxMs: 3600000` gives. `message.timestamp.difference.max.ms`,
+which Kafka 4.0 removed, is accepted and has no effect. Topics with `storage.mode=disaggregated-stateless` are not
+stamped.
+
 ### Per-Topic Configuration (via `cleanup.policy`)
 
 | Policy | Description |

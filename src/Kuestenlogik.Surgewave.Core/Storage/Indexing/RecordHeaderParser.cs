@@ -281,7 +281,7 @@ public ref struct RecordEnumerator
 {
     private readonly ReadOnlySpan<byte> _batchData;
     private readonly long _baseOffset;
-    private readonly long _baseTimestamp;
+    private readonly RecordTimestamps _timestamps;
     private readonly int _recordCount;
     private int _currentRecord;
     private int _position;
@@ -293,7 +293,7 @@ public ref struct RecordEnumerator
         {
             _batchData = default;
             _baseOffset = 0;
-            _baseTimestamp = 0;
+            _timestamps = default;
             _recordCount = 0;
             _currentRecord = 0;
             _position = 0;
@@ -303,7 +303,7 @@ public ref struct RecordEnumerator
 
         _batchData = batchData;
         _baseOffset = BinaryPrimitives.ReadInt64BigEndian(batchData);
-        _baseTimestamp = BinaryPrimitives.ReadInt64BigEndian(batchData.Slice(27));
+        _timestamps = RecordTimestamps.Of(batchData);
         _recordCount = BinaryPrimitives.ReadInt32BigEndian(batchData.Slice(57));
         _currentRecord = -1;
         _position = 61; // Records start after the 61-byte header
@@ -384,7 +384,7 @@ public ref struct RecordEnumerator
 
             _current = new ParsedRecord(
                 _baseOffset + offsetDelta,
-                _baseTimestamp + timestampDelta,
+                _timestamps.At(timestampDelta),
                 key,
                 value,
                 _batchData,

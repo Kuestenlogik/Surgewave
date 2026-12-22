@@ -33,6 +33,8 @@ public static class TestRecordBatch
     /// <param name="countInHeader">The count the header claims, where it is not <paramref name="recordCount"/>.</param>
     /// <param name="lastOffsetDelta">The last offset delta the header claims, where it is not the count less one.</param>
     /// <param name="magic">The magic byte.</param>
+    /// <param name="timestamp">The timestamp of the first record.</param>
+    /// <param name="timestampDeltaOf">How much later the record at an index is.</param>
     public static byte[] Create(
         int recordCount = 1,
         long baseOffset = 0,
@@ -45,13 +47,15 @@ public static class TestRecordBatch
         Func<int, int>? offsetDeltaOf = null,
         int? countInHeader = null,
         int? lastOffsetDelta = null,
-        byte magic = 2)
+        byte magic = 2,
+        long timestamp = Timestamp,
+        Func<int, long>? timestampDeltaOf = null)
     {
         var records = new List<byte>();
         for (var index = 0; index < recordCount; index++)
         {
             var record = new List<byte> { 0 }; // attributes
-            WriteVarint(record, 0); // timestamp delta
+            WriteVarint(record, timestampDeltaOf?.Invoke(index) ?? 0);
             WriteVarint(record, offsetDeltaOf?.Invoke(index) ?? index);
             if (withKeys)
                 WriteBytes(record, $"k{index}");
@@ -74,8 +78,8 @@ public static class TestRecordBatch
         batch[KafkaConstants.RecordBatch.MagicOffset] = magic;
         BinaryPrimitives.WriteInt16BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.AttributesOffset), (short)((ushort)attributes | (uint)compression));
         BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.LastOffsetDeltaOffset), lastOffsetDelta ?? recordCount - 1);
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.BaseTimestampOffset), Timestamp);
-        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.MaxTimestampOffset), Timestamp);
+        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.BaseTimestampOffset), timestamp);
+        BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.MaxTimestampOffset), timestamp + Enumerable.Range(0, recordCount).Select(i => timestampDeltaOf?.Invoke(i) ?? 0).DefaultIfEmpty().Max());
         BinaryPrimitives.WriteInt64BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.ProducerIdOffset), producerId);
         BinaryPrimitives.WriteInt16BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.ProducerEpochOffset), producerEpoch);
         BinaryPrimitives.WriteInt32BigEndian(batch.AsSpan(KafkaConstants.RecordBatch.BaseSequenceOffset), baseSequence);
@@ -102,9 +106,9 @@ public static class TestRecordBatch
     }
 
     // A zigzag varint, as a record's fields are written.
-    private static void WriteVarint(List<byte> to, int value)
+    private static void WriteVarint(List<byte> to, long value)
     {
-        var raw = (uint)((value << 1) ^ (value >> 31));
+        var raw = (ulong)((value << 1) ^ (value >> 63));
         while (raw >= 0x80)
         {
             to.Add((byte)(raw | 0x80));
