@@ -661,6 +661,11 @@ topics and after DeleteRecords alike.
 A segment that an earlier version compacted is not repaired: its headers are gone. See
 [Log Compaction](../features/compaction.md).
 
+### A broker with MQTT enabled starts on a host without IPv6
+
+The MQTT listener opened an IPv6 socket on every host. Where IPv6 is switched off, as in many containers, that failed
+and took the whole broker down with it. Such a host now gets the IPv4 listener alone.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
