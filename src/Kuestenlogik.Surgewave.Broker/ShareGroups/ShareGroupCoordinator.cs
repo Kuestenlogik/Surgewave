@@ -3,6 +3,7 @@ using Kuestenlogik.Surgewave.Broker.GroupOffsets;
 using Kuestenlogik.Surgewave.Coordination.ShareGroups;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Broker.Abstractions.Routing;
+using Kuestenlogik.Surgewave.Clustering.InterBroker;
 using Kuestenlogik.Surgewave.Coordination.Coordinators;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Microsoft.Extensions.Logging;
@@ -26,6 +27,7 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
     private readonly TimeProvider _time;
     private readonly ShareGroupDefaults _defaults;
     private IPartitionLeadership? _leadership;
+    private readonly DeadLetterQueue _deadLetters;
     // The groups' configs, as every broker knows them (#228).
     private IGroupConfigStore _groupConfigs;
     // The groups' records live in their partitions of __consumer_offsets (#219).
@@ -51,6 +53,7 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
         _groupConfigs = groupConfigs ?? new InMemoryGroupConfigStore();
         _time = timeProvider ?? TimeProvider.System;
         _defaults = defaults ?? new ShareGroupDefaults();
+        _deadLetters = new DeadLetterQueue(logManager, _defaults, _time, logger);
         _sessions = new ShareSessions(StaleHeartbeatTimeout, timeProvider);
         _sharePartitions = new SharePartitionManager(
             shareState ?? ShareStateStore.InMemory(), _defaults.RecordLockDuration, timeProvider);
@@ -66,6 +69,13 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
     /// broker on its own — every partition is this broker's.
     /// </summary>
     public void SetPartitionLeadership(IPartitionLeadership? leadership) => _leadership = leadership;
+
+    /// <summary>
+    /// How a group's dead letters reach the partitions of its dead letter topic in a cluster (#193): those this broker
+    /// leads, and those another one does.
+    /// </summary>
+    public void SetDeadLetterAppenders(IPartitionLeadership leadership, IDeadLetterAppender local, IDeadLetterAppender remote) =>
+        _deadLetters.JoinCluster(leadership, local, remote);
 
     /// <summary>
     /// Where the groups' configs are (#228): the metadata log once this broker is in a cluster, so a partition's leader
@@ -533,7 +543,7 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
         try
         {
             var acquired = maxRecords > 0
-                ? await share.AcquireAsync(memberId, maxRecords, settings.DeliveryLimit, settings.MaxRecordLocks, cancellationToken)
+                ? await share.AcquireAsync(memberId, maxRecords, settings.DeliveryLimit, settings.HasDeadLetters, settings.MaxRecordLocks, cancellationToken)
                 : ShareAcquisition.Empty;
 
             var persisted = await PersistAsync(share, tp, cancellationToken);
@@ -548,6 +558,7 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
                     AcquiredRecords = []
                 }, false);
             }
+            Bury(share, tp, settings);
 
             return (new ShareFetchPartitionResult
             {
@@ -629,7 +640,11 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
                     : share is null ? ShareGroupErrorStatus.InvalidRecordState
                     : Acknowledge(share, request.MemberId, ackPartition.AcknowledgementBatches, settings);
                 if (status == ShareGroupErrorStatus.None && share is not null)
+                {
                     status = await PersistAsync(share, tp, cancellationToken);
+                    if (status == ShareGroupErrorStatus.None)
+                        Bury(share, tp, settings);
+                }
                 partitions.Add(new ShareAcknowledgePartitionResult
                 {
                     PartitionIndex = ackPartition.PartitionIndex,
@@ -650,7 +665,7 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
     {
         if (RenewForbidden(batches, settings))
             return ShareGroupErrorStatus.InvalidRequest;
-        return share.Acknowledge(memberId, [.. batches.Select(b => (b.FirstOffset, b.LastOffset, b.AcknowledgeTypes))], settings.DeliveryLimit) switch
+        return share.Acknowledge(memberId, [.. batches.Select(b => (b.FirstOffset, b.LastOffset, b.AcknowledgeTypes))], settings.DeliveryLimit, settings.HasDeadLetters) switch
         {
             ShareGroupAckOutcome.Ok => ShareGroupErrorStatus.None,
             _ => ShareGroupErrorStatus.InvalidRecordState,
@@ -677,9 +692,51 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
     // The group's limits from its configs, which every broker knows (#228); the broker's defaults where it set none (#229).
     private ShareSettings SettingsOf(string? groupId)
     {
-        var (deliveryLimit, maxRecordLocks, renewEnabled) = ShareGroupConfigs.Of(
-            string.IsNullOrEmpty(groupId) ? new Dictionary<string, string>() : _groupConfigs.ConfigsOf(groupId), _defaults);
-        return new ShareSettings(deliveryLimit, maxRecordLocks, renewEnabled);
+        var configs = string.IsNullOrEmpty(groupId) ? new Dictionary<string, string>() : _groupConfigs.ConfigsOf(groupId);
+        var (deliveryLimit, maxRecordLocks, renewEnabled) = ShareGroupConfigs.Of(configs, _defaults);
+        var (deadLetterTopic, copyRecords) = ShareGroupConfigs.DeadLettersOf(configs);
+        return new ShareSettings(deliveryLimit, maxRecordLocks, renewEnabled, deadLetterTopic, copyRecords);
+    }
+
+    // Writes the records the group gave up to its dead letter topic, and archives them after (KIP-1191, #193). Called once
+    // the share coordinator has them as on their way, so a leader that takes over before they are archived goes on with
+    // them: a letter may be there twice, and is not lost. No request waits for it.
+    private void Bury(SharePartition share, TopicPartition tp, ShareSettings settings)
+    {
+        if (share.TakeDeadLetters(settings.DeliveryLimit) is { Count: > 0 } letters)
+            _ = Task.Run(() => BuryAsync(share, tp, letters, settings), CancellationToken.None);
+    }
+
+    private async Task BuryAsync(SharePartition share, TopicPartition tp, List<DeadLetters> letters, ShareSettings settings)
+    {
+        foreach (var range in letters)
+        {
+            try
+            {
+                await _deadLetters.WriteAsync(share.Key.GroupId, tp, range, settings.DeadLetterTopic, settings.CopyRecords, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException)
+            {
+                return; // the broker stops: the partition's next leader writes them
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "ShareGroup {GroupId}: {Partition} offsets {First} to {Last} were not written to dead letter topic {Topic}",
+                    share.Key.GroupId, tp, range.FirstOffset, range.LastOffset, settings.DeadLetterTopic);
+            }
+            // Written or lost, the records are done: one that stayed would hold the group's start offset for good.
+            share.Archive(range);
+        }
+
+        try
+        {
+            // Refused, it goes with the share partition's next write, or its next leader finds them on their way.
+            await PersistAsync(share, tp, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "ShareGroup {GroupId}: the dead letters of {Partition} could not be recorded as archived", share.Key.GroupId, tp);
+        }
     }
 
     // Writes the share partition's state with the share coordinator; a fenced write leaves it stale, read again next time.
@@ -708,7 +765,10 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
         _ => ShareGroupErrorStatus.CoordinatorNotAvailable,
     };
 
-    private readonly record struct ShareSettings(int DeliveryLimit, int MaxRecordLocks, bool RenewEnabled);
+    private readonly record struct ShareSettings(int DeliveryLimit, int MaxRecordLocks, bool RenewEnabled, string? DeadLetterTopic, bool CopyRecords)
+    {
+        public bool HasDeadLetters => DeadLetterTopic is not null;
+    }
 
     // ─────────────────────────────────────────────────────────────
     // DescribeShareGroupOffsets (API Key 90)
@@ -787,11 +847,19 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
 
     /// <remarks>
     /// Starts each share partition afresh at its new start offset with its share coordinator (#228): under a new state
-    /// epoch, so the partition's leader finds its share partition stale on its next write and reads it again.
+    /// epoch, so the partition's leader finds its share partition stale on its next write and reads it again. The group's
+    /// epoch moves on first (KAFKA-20910), as with every other change of the group.
     /// </remarks>
     public async Task<AlterShareOffsetsResult> AlterOffsetsAsync(AlterShareOffsetsCommand request, CancellationToken cancellationToken)
     {
-        if (EmptyGroupStatus(request.GroupId) is { } refused)
+        var refusal = await _state.ChangeAsync<(ShareGroupErrorStatus Status, string Message)?>(request.GroupId, () =>
+        {
+            if (EmptyGroupStatus(request.GroupId) is { } notNow)
+                return notNow;
+            _state.Current(request.GroupId)!.GroupEpoch++;
+            return null;
+        }, written => (StatusOf(written), $"The epoch of share group {request.GroupId} could not be written now; retry."), cancellationToken);
+        if (refusal is { } refused)
             return new AlterShareOffsetsResult { Status = refused.Status, ErrorMessage = refused.Message, Responses = [] };
 
         var responses = new List<AlterShareOffsetsTopicResult>(request.Topics.Count);
@@ -874,6 +942,8 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
     ///   <item><c>share.delivery.count.limit</c> — int, clamp [2, 10]</item>
     ///   <item><c>share.partition.max.record.locks</c> — int, clamp [100, 10000]</item>
     ///   <item><c>share.renew.acknowledge.enable</c> — bool</item>
+    ///   <item><c>errors.deadletterqueue.topic.name</c> — a topic name, empty for none (KIP-1191)</item>
+    ///   <item><c>errors.deadletterqueue.copy.record.enable</c> — bool (KIP-1191)</item>
     /// </list>
     /// </summary>
     /// <remarks>
@@ -893,6 +963,10 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
             ? null
             : $"The config of share group {groupId} could not be written to the metadata log now; retry.";
     }
+
+    /// <inheritdoc />
+    public IReadOnlyList<ShareGroupConfigEntry> DescribeShareGroupConfigs(string groupId) =>
+        ShareGroupConfigs.Describe(_groupConfigs.ConfigsOf(groupId), _defaults);
 
     /// <summary>
     /// Removes members whose last heartbeat exceeds the stale timeout.
@@ -915,6 +989,16 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
                     CleanStaleMembers(group);
                 return true;
             }, _ => false, cancellationToken).ConfigureAwait(false);
+        }
+
+        // The members of a group with a dead letter topic may all be gone, with the last delivery of a record: its lock
+        // runs out here, and the record goes to the topic (#193).
+        foreach (var (groupId, partition, share) in _sharePartitions.All)
+        {
+            var settings = SettingsOf(groupId);
+            if (settings.HasDeadLetters && NotLeaderHere(partition) is null && share.ReleaseExpired(settings.DeliveryLimit, deadLetters: true)
+                && await PersistAsync(share, partition, cancellationToken).ConfigureAwait(false) == ShareGroupErrorStatus.None)
+                Bury(share, partition, settings);
         }
     }
 

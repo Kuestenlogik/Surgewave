@@ -49,6 +49,10 @@ internal sealed class SharePartitionManager(IShareStatePersister persister, Time
     public SharePartition? Get(string groupId, TopicPartition partition) =>
         _partitions.GetValueOrDefault((groupId, partition));
 
+    /// <summary>Every share partition this broker has, with its group and partition.</summary>
+    public IReadOnlyList<(string GroupId, TopicPartition Partition, SharePartition Share)> All =>
+        [.. _partitions.Select(p => (p.Key.GroupId, p.Key.Partition, p.Value))];
+
     /// <summary>This broker no longer leads the partition: its share partitions go, every group's.</summary>
     public void Drop(TopicPartition partition)
     {
@@ -60,12 +64,12 @@ internal sealed class SharePartitionManager(IShareStatePersister persister, Time
     public void Drop(string groupId, TopicPartition partition) => _partitions.TryRemove((groupId, partition), out _);
 
     /// <summary>A member left its group: what it holds goes back to the group, on every partition here.</summary>
-    public void ReleaseMember(string groupId, string memberId, int deliveryLimit)
+    public void ReleaseMember(string groupId, string memberId, int deliveryLimit, bool deadLetters)
     {
         foreach (var (key, partition) in _partitions)
         {
             if (string.Equals(key.GroupId, groupId, StringComparison.Ordinal))
-                partition.ReleaseAll(memberId, deliveryLimit);
+                partition.ReleaseAll(memberId, deliveryLimit, deadLetters);
         }
     }
 }

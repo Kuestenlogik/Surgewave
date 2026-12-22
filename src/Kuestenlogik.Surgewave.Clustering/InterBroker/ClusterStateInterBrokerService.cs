@@ -33,6 +33,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
     private readonly IClusterGroupConfigWriter? _groupConfigs;
     private readonly IQuorumDescriber? _quorum;
     private readonly Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate? _commitGate;
+    private readonly IDeadLetterAppender? _deadLetters;
 
     public ClusterStateInterBrokerService(
         ILogger<ClusterStateInterBrokerService> logger,
@@ -52,8 +53,10 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         IClusterGroupConfigWriter? groupConfigs = null,
         IClusterTopicConfigWriter? topicConfigs = null,
         IQuorumDescriber? quorum = null,
-        IClusterLeaderElector? leaderElector = null)
+        IClusterLeaderElector? leaderElector = null,
+        IDeadLetterAppender? deadLetters = null)
     {
+        _deadLetters = deadLetters;
         _logger = logger;
         _quorum = quorum;
         _clusterState = clusterState;
@@ -82,6 +85,15 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return await _topicConfigs.ChangeTopicConfigAsync(payload.Topic, payload.Set, payload.Removed, ct).ConfigureAwait(false)
             ? ClusterRpcStatus.None
             : ClusterRpcStatus.Unknown;
+    }
+
+    public async ValueTask<ClusterRpcStatus> AppendDeadLettersAsync(DeadLettersPayload payload, CancellationToken ct = default)
+    {
+        // The appender here writes to this broker's own log and never asks on.
+        if (_deadLetters is null)
+            return ClusterRpcStatus.NotLeaderForPartition;
+        return await _deadLetters.AppendAsync(
+            new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = payload.Topic, Partition = payload.Partition }, payload.RecordBatch, ct).ConfigureAwait(false);
     }
 
     public async ValueTask<VoterChangeResponsePayload> ChangeVoterAsync(VoterChangePayload payload, CancellationToken ct = default)

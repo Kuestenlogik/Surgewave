@@ -46,6 +46,42 @@ public sealed class JavaShareConsumerClusterTests(JavaClusterFixture fixture, IT
         Assert.Equal(Records, all.Count);
         Assert.Equal(Enumerable.Range(1, Records), all.Order());
     }
+
+    [Fact(Timeout = 240_000)]
+    public async Task RejectedRecordsAreInTheDeadLetterTopicWhoeverLeadsItsPartitions()
+    {
+        const int rejected = 60;
+        var cluster = fixture.ClusterOrSkip();
+        var share = new ShareClient(fixture, TestContext.Current.CancellationToken);
+        var (topic, group) = ShareClient.Names("reject");
+        var deadLetters = "dlq." + topic;
+        var broker = cluster.Running.First();
+        await share.RunOkAsync($"kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --topic {topic} --partitions 3 --replication-factor 3", broker);
+        // Fewer partitions than the source has, so the leader of source partition 2 writes to a partition led elsewhere.
+        await share.RunOkAsync($"kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --topic {deadLetters} --partitions 2 --replication-factor 3", broker);
+        await share.RunOkAsync(
+            $"kafka-configs.sh --bootstrap-server $BOOTSTRAP --alter --entity-type topics --entity-name {deadLetters} --add-config errors.deadletterqueue.group.enable=true", broker);
+        await share.RunOkAsync(
+            $"kafka-configs.sh --bootstrap-server $BOOTSTRAP --alter --entity-type groups --entity-name {group} " +
+            $"--add-config errors.deadletterqueue.topic.name={deadLetters},errors.deadletterqueue.copy.record.enable=true", broker);
+
+        var rejecting = share.ConsumeAsync(topic, group, broker, "--reject");
+        await share.WaitForMembersAsync(group, 1, broker);
+        await share.RunOkAsync(
+            $"seq 1 {rejected} | sed 's/.*/&:&/' | kafka-console-producer.sh --bootstrap-server $BOOTSTRAP --topic {topic} " +
+            "--property parse.key=true --property key.separator=:", broker);
+        Assert.Equal(Enumerable.Range(1, rejected), ShareClient.Values(await rejecting).Order());
+
+        var letters = await fixture.RunAsync(
+            $"kafka-console-consumer.sh --bootstrap-server $BOOTSTRAP --topic {deadLetters} --from-beginning --max-messages {rejected} --timeout-ms 30000 " +
+            "--property print.headers=true --property print.partition=true", broker, TestContext.Current.CancellationToken);
+        var lines = letters.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        output.WriteLine($"{lines.Length} letters, the first: {lines.FirstOrDefault()}\n{letters.Stderr}");
+        Assert.Equal(Enumerable.Range(1, rejected), lines.Select(l => int.Parse(l.Split('\t')[^1], System.Globalization.CultureInfo.InvariantCulture)).Order());
+        Assert.All(lines, l => Assert.Contains($"__dlq.errors.topic:{topic},", l, StringComparison.Ordinal));
+        Assert.All(lines, l => Assert.Contains("__dlq.errors.message:Offset rejected by client.", l, StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("__dlq.errors.partition:2,", StringComparison.Ordinal) && l.Contains("Partition:0", StringComparison.Ordinal));
+    }
 }
 
 /// <summary>
@@ -104,8 +140,8 @@ internal sealed class ShareClient(JavaClusterFixture fixture, CancellationToken 
     }
 
     // A share consumer that prints each record's value and stops once nothing came for a while; it accepts what it got.
-    public Task<ExecResult> ConsumeAsync(string topic, string group, SurgewaveRuntime bootstrap) => fixture.RunAsync(
-        $"kafka-console-share-consumer.sh --bootstrap-server $BOOTSTRAP --topic {topic} --group {group} --timeout-ms 20000",
+    public Task<ExecResult> ConsumeAsync(string topic, string group, SurgewaveRuntime bootstrap, string options = "") => fixture.RunAsync(
+        $"kafka-console-share-consumer.sh --bootstrap-server $BOOTSTRAP --topic {topic} --group {group} --timeout-ms 20000 {options}",
         bootstrap, cancellationToken);
 
     public async Task WaitForMembersAsync(string group, int members, SurgewaveRuntime bootstrap) =>

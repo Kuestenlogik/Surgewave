@@ -12,7 +12,8 @@ namespace Kuestenlogik.Surgewave.Broker.ShareGroups;
 /// members hold, which wait for a member, which are done. Records from the share-partition start offset (SPSO) up to the
 /// end offset (SPEO) are in flight, each <see cref="RecordState.Available"/>, <see cref="RecordState.Acquired"/> by a
 /// member until its lock runs out, <see cref="RecordState.Acknowledged"/> or <see cref="RecordState.Archived"/>; the
-/// start offset moves past the records that are done.
+/// start offset moves past the records that are done. In a group with a dead letter topic, a record given up is
+/// <see cref="RecordState.Archiving"/> until it was written there (KIP-1191, #193).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -60,6 +61,7 @@ internal sealed class SharePartition
                     {
                         ShareRecordState.Acknowledged => RecordState.Acknowledged,
                         ShareRecordState.Archived => RecordState.Archived,
+                        ShareRecordState.Archiving => RecordState.Archiving,
                         _ => RecordState.Available,
                     },
                     DeliveryCount = batch.DeliveryCount,
@@ -82,13 +84,13 @@ internal sealed class SharePartition
     /// <summary>The share-partition end offset: no record from here on has been offered yet.</summary>
     public long EndOffset { get; private set; }
 
-    /// <summary>The records a member holds or that wait for one.</summary>
+    /// <summary>The records a member holds, that wait for one, or that are on their way to the dead letter topic.</summary>
     public int InFlightCount
     {
         get
         {
             lock (_lock)
-                return _records.Values.Count(r => r.State is RecordState.Acquired or RecordState.Available);
+                return LockedCount();
         }
     }
 
@@ -129,14 +131,14 @@ internal sealed class SharePartition
     /// <paramref name="maxRecordLocks"/> records. Returns the acquired offset ranges and the batches that hold them.
     /// </summary>
     public async Task<ShareAcquisition> AcquireAsync(
-        string memberId, int maxRecords, int deliveryLimit, int maxRecordLocks, CancellationToken cancellationToken)
+        string memberId, int maxRecords, int deliveryLimit, bool deadLetters, int maxRecordLocks, CancellationToken cancellationToken)
     {
         var acquired = new List<(long Offset, short DeliveryCount)>();
         long readFrom;
         int budget;
         lock (_lock)
         {
-            ExpireLocks(deliveryLimit);
+            ExpireLocks(deliveryLimit, deadLetters);
             var now = _time.GetUtcNow();
             foreach (var (offset, record) in _records)
             {
@@ -247,11 +249,11 @@ internal sealed class SharePartition
     /// 1 accept, 2 release, 3 reject, 4 renew. Only records the member holds can be acknowledged; nothing is applied
     /// when one of them is not.
     /// </summary>
-    public ShareGroupAckOutcome Acknowledge(string? memberId, IReadOnlyList<(long FirstOffset, long LastOffset, IReadOnlyList<sbyte> Types)> batches, int deliveryLimit)
+    public ShareGroupAckOutcome Acknowledge(string? memberId, IReadOnlyList<(long FirstOffset, long LastOffset, IReadOnlyList<sbyte> Types)> batches, int deliveryLimit, bool deadLetters)
     {
         lock (_lock)
         {
-            ExpireLocks(deliveryLimit);
+            ExpireLocks(deliveryLimit, deadLetters);
             foreach (var (first, last, types) in batches)
             {
                 for (var offset = first; offset <= last; offset++)
@@ -284,10 +286,12 @@ internal sealed class SharePartition
                             record.State = RecordState.Acknowledged;
                             break;
                         case 2:
-                            Release(record, deliveryLimit);
+                            Release(record, deliveryLimit, deadLetters);
                             break;
                         case 3:
-                            record.State = RecordState.Archived;
+                            record.State = GivenUp(deadLetters);
+                            record.Rejected = true;
+                            record.MemberId = null;
                             break;
                         case 4:
                             record.LockedUntil = now + _lockDuration;
@@ -331,6 +335,7 @@ internal sealed class SharePartition
             {
                 RecordState.Acknowledged => ShareRecordState.Acknowledged,
                 RecordState.Archived => ShareRecordState.Archived,
+                RecordState.Archiving => ShareRecordState.Archiving,
                 _ => ShareRecordState.Available,
             };
             if (batches.Count > 0 && batches[^1] is var last && last.LastOffset == offset - 1 && last.State == state && last.DeliveryCount == record.DeliveryCount)
@@ -342,16 +347,68 @@ internal sealed class SharePartition
     }
 
     /// <summary>The records a member holds go back to the group — the member left or was fenced.</summary>
-    public void ReleaseAll(string memberId, int deliveryLimit)
+    public void ReleaseAll(string memberId, int deliveryLimit, bool deadLetters)
     {
         lock (_lock)
         {
             foreach (var record in _records.Values.Where(r => r.State == RecordState.Acquired && r.MemberId == memberId))
-                Release(record, deliveryLimit);
+                Release(record, deliveryLimit, deadLetters);
             AdvanceStart();
             SignalFreed();
         }
     }
+
+    /// <summary>Releases the records whose locks ran out, without a fetch or an acknowledgement; whether dead letters wait (#193).</summary>
+    public bool ReleaseExpired(int deliveryLimit, bool deadLetters)
+    {
+        lock (_lock)
+        {
+            ExpireLocks(deliveryLimit, deadLetters);
+            return _records.Values.Any(r => r is { State: RecordState.Archiving, Taken: false });
+        }
+    }
+
+    /// <summary>
+    /// The records given up that are to be written to the group's dead letter topic, each taken once (#193). A state
+    /// read from the share coordinator does not say why a record was given up: the number of its deliveries tells.
+    /// </summary>
+    public List<DeadLetters> TakeDeadLetters(int deliveryLimit)
+    {
+        lock (_lock)
+        {
+            var letters = new List<DeadLetters>();
+            foreach (var (offset, record) in _records)
+            {
+                if (record.State != RecordState.Archiving || record.Taken)
+                    continue;
+                record.Taken = true;
+                var rejected = record.Rejected || record.DeliveryCount < deliveryLimit;
+                if (letters.Count > 0 && letters[^1] is var last && last.LastOffset == offset - 1
+                    && last.DeliveryCount == record.DeliveryCount && last.Rejected == rejected)
+                    letters[^1] = last with { LastOffset = offset };
+                else
+                    letters.Add(new DeadLetters(offset, offset, record.DeliveryCount, rejected));
+            }
+            return letters;
+        }
+    }
+
+    /// <summary>The letters are in the dead letter topic, or lost: their records are done.</summary>
+    public void Archive(DeadLetters letters)
+    {
+        lock (_lock)
+        {
+            for (var offset = letters.FirstOffset; offset <= letters.LastOffset; offset++)
+            {
+                if (_records.TryGetValue(offset, out var record) && record.State == RecordState.Archiving)
+                    record.State = RecordState.Archived;
+            }
+            AdvanceStart();
+            SignalFreed();
+        }
+    }
+
+    private static RecordState GivenUp(bool deadLetters) => deadLetters ? RecordState.Archiving : RecordState.Archived;
 
     // Under the lock.
     private void Acquire(InFlightRecord record, string memberId, DateTimeOffset now)
@@ -362,15 +419,15 @@ internal sealed class SharePartition
         record.LockedUntil = now + _lockDuration;
     }
 
-    // Under the lock: back to the group, or archived once delivered as often as the group allows.
-    private static void Release(InFlightRecord record, int deliveryLimit)
+    // Under the lock: back to the group, or given up once delivered as often as the group allows.
+    private static void Release(InFlightRecord record, int deliveryLimit, bool deadLetters)
     {
-        record.State = record.DeliveryCount >= deliveryLimit ? RecordState.Archived : RecordState.Available;
+        record.State = record.DeliveryCount >= deliveryLimit ? GivenUp(deadLetters) : RecordState.Available;
         record.MemberId = null;
     }
 
     // Under the lock: a lock that ran out releases its record.
-    private void ExpireLocks(int deliveryLimit)
+    private void ExpireLocks(int deliveryLimit, bool deadLetters)
     {
         var now = _time.GetUtcNow();
         var released = false;
@@ -378,7 +435,7 @@ internal sealed class SharePartition
         {
             if (record.State == RecordState.Acquired && record.LockedUntil <= now)
             {
-                Release(record, deliveryLimit);
+                Release(record, deliveryLimit, deadLetters);
                 released = true;
             }
         }
@@ -394,7 +451,8 @@ internal sealed class SharePartition
         _freed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    private int LockedCount() => _records.Values.Count(r => r.State is RecordState.Acquired or RecordState.Available);
+    // Under the lock. Dead letters on their way count, so a dead letter topic that is slow slows the group down.
+    private int LockedCount() => _records.Values.Count(r => r.State is RecordState.Acquired or RecordState.Available or RecordState.Archiving);
 
     // Under the lock: the start offset moves past every record that is done; an offset without a record — compacted
     // away — is done too.
@@ -495,6 +553,9 @@ internal sealed class SharePartition
         Acquired,
         Acknowledged,
         Archived,
+
+        /// <summary>Given up, and to be written to the dead letter topic before it is archived.</summary>
+        Archiving,
     }
 
     private sealed class InFlightRecord
@@ -503,6 +564,12 @@ internal sealed class SharePartition
         public short DeliveryCount { get; set; }
         public string? MemberId { get; set; }
         public DateTimeOffset LockedUntil { get; set; }
+
+        /// <summary>A member rejected the record.</summary>
+        public bool Rejected { get; set; }
+
+        /// <summary>The record is being written to the dead letter topic.</summary>
+        public bool Taken { get; set; }
     }
 }
 
