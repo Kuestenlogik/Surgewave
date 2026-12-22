@@ -443,6 +443,18 @@ buckets, consumer lag, the sweep of expired groups and partition reassignment.
 password. They have one now, so the users and rules have to be configured. See
 [Embedded Broker](../setup/embedded.md#configuration-section).
 
+### The gRPC and REST API and plugins in an embedded broker (#206)
+
+`WithHttpApi()`, from `Kuestenlogik.Surgewave.Hosting`, has a `SurgewaveRuntime` serve the gRPC and REST API of the broker
+application: topics, groups, quotas, ACLs, messages, SQL, reassignment, health probes and the rest, with the same rules for
+tokens. `RestAddress` and `GrpcAddress` say where; ports and certificate come from the call or from the broker's
+configuration section. `PluginsDirectory` activates installed protocols, storage engines and broker plugins, and only
+those of that directory. Several brokers in one process have an API and plugins each.
+
+The API was code of the `surgewave-broker` executable. It is now the package `Kuestenlogik.Surgewave.Broker.Api`, which
+both hosts use. Without `WithHttpApi` an embedded broker opens no HTTP port, as before. The Schema Registry, GraphQL and
+Connect stay with the broker application. See `docs/setup/embedded.md`.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1577,6 +1589,12 @@ warning in the log. It does not start any more. Set `Surgewave:Security:RestApiA
 
 Control does not start either with `Auth:Enabled` and no provider in `Auth:Providers`, where it used to answer some pages
 with an error 500.
+
+### An embedded broker with an unknown storage engine does not start (#206)
+
+`SurgewaveRuntime` wrote files where `WithStorageEngine` or `AddSurgewave`'s `Storage` named an engine it does not have, and
+for `zerocopy-memory` too. It now uses `zerocopy-memory`, and stops the start for a name nobody brought, as the
+broker application does. Name `file` where files were meant, pass a log segment factory, or install the plugin of the engine.
 
 ### <Title of the breaking change> (#issue)
 

@@ -176,8 +176,61 @@ A setting the section does not name keeps the default of the embedded broker, wh
 and a temporary data directory. A call after `WithConfiguration` wins over the section. `ClusterNodes` or
 `ControllerQuorumVoters` in the section turn the cluster on.
 
-`Grpc`, the REST endpoints, the Schema Registry, Connect and the plugins of the `plugins` directory belong to the broker
-application. Their settings have no effect here.
+The gRPC and REST API and plugins are served on request, see [below](#grpc-and-rest-api). The Schema Registry, GraphQL and
+Connect belong to the broker application; their settings have no effect here. A storage engine nobody brought stops the
+start: `file`, `memory`, `zerocopy-wal` and `zerocopy-memory` are there, others come with a plugin.
+
+## gRPC and REST API
+
+`WithHttpApi`, from the package `Kuestenlogik.Surgewave.Hosting`, serves the gRPC and REST API of the broker application
+beside the client port. Without it an embedded broker opens no HTTP port.
+
+```csharp
+using Kuestenlogik.Surgewave.Hosting;
+
+await using var broker = await SurgewaveRuntime.CreateBuilder()
+    .WithMemoryStorage()
+    .WithHttpApi(api =>
+    {
+        api.Port = 9093;        // REST, /health, /health/live, /health/ready
+        api.GrpcPort = 9094;    // gRPC
+    })
+    .Build()
+    .StartAsync();
+
+using var channel = GrpcChannel.ForAddress(broker.GrpcAddress!);
+var topics = await httpClient.GetStringAsync(new Uri(broker.RestAddress!, "/v3/topics"));
+```
+
+- **Ports.** A port left out is a free one; `RestAddress` and `GrpcAddress` say where the API is. It is bound to the
+  address of the broker, so to loopback unless `WithHost` says otherwise.
+- **TLS.** gRPC needs HTTP/2, which an endpoint without TLS serves only alone, hence two ports. With
+  `api.Certificate` one port, `api.Port`, serves both over TLS.
+- **From the section.** What the call leaves out comes from the broker's section: `GrpcPort`, `GrpcUseTls` with
+  `GrpcCertificatePath`, `GrpcCertificateKeyPath` and `GrpcCertificatePassword`, and `PluginsDirectory`. A `Kestrel`
+  section is the host's own and is not read.
+- **Access.** `Security:RestApiAuth` of the section asks for tokens as in the
+  [broker application](../reference/rest-api-reference.md). Without it every caller that reaches the port may manage the
+  broker.
+- **A cluster of one.** The API needs a controller. The broker becomes a cluster of one unless it is part of a larger one,
+  and with that also binds a replication port, on loopback where the client port is.
+- **Several brokers.** Each has an API of its own; nothing is shared between the brokers of a process.
+
+### Plugins
+
+`api.PluginsDirectory` names a directory of installed plugins, laid out as the `plugins` directory of the broker
+application: one directory with a `plugin.json` for each. Protocols, storage engines and broker plugins found there are
+activated when their settings enable them, and map their endpoints on the REST port.
+
+```csharp
+.WithConfiguration(configuration.GetSection("Messaging"))    // "WebSocket": { "Enabled": true }
+.WithHttpApi(api => api.PluginsDirectory = "/opt/shop/plugins")
+```
+
+A plugin reads its settings under `Surgewave`, whatever the host calls its section. Only plugins of this directory are
+activated, not those the process happens to have loaded. The Kafka plugin is passed over, since the embedded broker brings
+Kafka itself. A directory that does not exist stops the start. A plugin is code that runs in the process: whoever can
+write to the directory can run code there.
 
 ## Generic Host and ASP.NET Core
 
@@ -205,7 +258,7 @@ What a section cannot say goes into the second argument:
   caught up with the metadata log, for which a majority of the voters has to run, and while it is fenced or cut off from
   the controller. The host's start does not wait for the other brokers.
 - **The running broker.** `SurgewaveRuntime` is in the services once the host has started: `BootstrapServers`, `Port`,
-  `LogManager`, `ClusterState`.
+  `LogManager`, `ClusterState`, and with `WithHttpApi` also `RestAddress` and `GrpcAddress`.
 - **Logging.** The broker logs to the host's `ILoggerFactory`.
 - **Metrics.** The broker measures with the meter `Kuestenlogik.Surgewave.Broker`; add it to the host's OpenTelemetry
   with `metrics.AddMeter(BrokerMetrics.MeterName)`.

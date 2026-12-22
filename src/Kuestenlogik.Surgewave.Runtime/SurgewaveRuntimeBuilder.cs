@@ -62,6 +62,7 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     private IConfiguration? _configuration;
     private IPartitionAppender? _partitionAppender;
     private DisaggregatedSegmentReader? _disaggregatedReader;
+    private BrokerHttpHostFactory? _httpHost;
 
     internal SurgewaveRuntimeBuilder() { }
 
@@ -621,6 +622,17 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
     // ==================== Build ====================
 
     /// <summary>
+    /// Has the broker served over HTTP by what <paramref name="factory"/> makes. The API is that of a broker with a
+    /// controller and a metadata log, so the broker becomes a cluster of one unless it is part of a larger one.
+    /// </summary>
+    internal SurgewaveRuntimeBuilder WithHttpHost(BrokerHttpHostFactory factory)
+    {
+        _httpHost = factory;
+        _enableCluster = true;
+        return this;
+    }
+
+    /// <summary>
     /// Builds the runtime options without starting the broker.
     /// </summary>
     public SurgewaveRuntimeOptions Build() => new()
@@ -667,5 +679,6 @@ public sealed class SurgewaveRuntimeBuilder : IStorageConfigurableBuilder
         Configuration = _configuration,
         PartitionAppender = _partitionAppender,
         DisaggregatedReader = _disaggregatedReader,
+        HttpHost = _httpHost,
     };
 }

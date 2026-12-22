@@ -41,11 +41,19 @@ public sealed partial class QuicBrokerAdapter : BackgroundService
 
     private readonly QuicConfig _config;
     private readonly ILogger<QuicBrokerAdapter> _logger;
+    private readonly ISurgewaveStreamHandler? _handler;
     private QuicListener? _listener;
     private int _activeConnections;
 
-    public QuicBrokerAdapter(IOptions<QuicConfig> config, ILogger<QuicBrokerAdapter> logger)
+    /// <param name="config">The settings of the endpoint.</param>
+    /// <param name="logger">Where the adapter reports.</param>
+    /// <param name="handler">
+    /// The broker of the container the adapter is in. Without one it is <see cref="SurgewaveStreamHandlerHolder.Instance"/>,
+    /// which is one per process.
+    /// </param>
+    public QuicBrokerAdapter(IOptions<QuicConfig> config, ILogger<QuicBrokerAdapter> logger, ISurgewaveStreamHandler? handler = null)
     {
+        _handler = handler;
         _config = config.Value;
         _logger = logger;
     }
@@ -68,7 +76,7 @@ public sealed partial class QuicBrokerAdapter : BackgroundService
             return;
         }
 
-        var handler = SurgewaveStreamHandlerHolder.Instance;
+        var handler = _handler ?? SurgewaveStreamHandlerHolder.Instance;
         if (handler is null)
         {
             LogNoHandler(_logger);

@@ -287,6 +287,13 @@ public sealed record SurgewaveRuntimeOptions
     internal ILoggerFactory? LoggerFactory { get; init; }
 
     /// <summary>
+    /// Makes what serves the broker over HTTP from the broker's services, its configuration and the section
+    /// <c>Surgewave</c> its parts read. Null for a broker without that. Set by <c>WithHttpApi</c> of the hosting package,
+    /// which has ASP.NET Core; this one does without.
+    /// </summary>
+    internal BrokerHttpHostFactory? HttpHost { get; init; }
+
+    /// <summary>
     /// Starts the Surgewave broker with these options.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token for startup.</param>

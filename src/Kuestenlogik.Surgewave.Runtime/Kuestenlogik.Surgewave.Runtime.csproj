@@ -23,4 +23,8 @@
     <ProjectReference Include="..\Kuestenlogik.Surgewave.Transport.Tcp\Kuestenlogik.Surgewave.Transport.Tcp.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kuestenlogik.Surgewave.Hosting" />
+  </ItemGroup>
+
 </Project>

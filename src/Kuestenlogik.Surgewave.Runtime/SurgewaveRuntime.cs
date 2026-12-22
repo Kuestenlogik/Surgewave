@@ -12,6 +12,7 @@ using Kuestenlogik.Surgewave.Clustering.Replication;
 using Kuestenlogik.Surgewave.Core.Configuration;
 using Kuestenlogik.Surgewave.Core.Observability;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Protocol;
 using Kuestenlogik.Surgewave.Protocol.Kafka;
 using Kuestenlogik.Surgewave.Storage.Disaggregated.Read;
@@ -60,8 +61,11 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     private readonly ILoggerFactory _loggerFactory;
 
     // The broker's parts, owned by these services; the engine starts and stops them.
-    private ServiceProvider? _services;
+    private IServiceProvider? _services;
     private BrokerEngine? _engine;
+
+    // What serves the broker over HTTP, where a package that can was asked for it; it owns the services then.
+    private IBrokerHttpHost? _http;
     private KafkaConnectionHandler? _kafka;
 
     // Taken from the services at the start: a runtime that has stopped still says what it was, its services do not.
@@ -91,6 +95,17 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     /// Bootstrap servers string for Kafka clients (host:port).
     /// </summary>
     public string BootstrapServers => $"{Host}:{Port}";
+
+    /// <summary>
+    /// Where this broker serves its REST API and its health probes; null for a broker without one, which is the default.
+    /// <c>WithHttpApi</c> of the package <c>Kuestenlogik.Surgewave.Hosting</c> asks for it.
+    /// </summary>
+    public Uri? RestAddress => _http?.RestAddress;
+
+    /// <summary>
+    /// Where this broker serves its gRPC API, for a <c>GrpcChannel</c>; null where <see cref="RestAddress"/> is.
+    /// </summary>
+    public Uri? GrpcAddress => _http?.GrpcAddress;
 
     /// <summary>
     /// The data directory where logs are stored.
@@ -314,7 +329,10 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         _actualReplicationPort = _options.ReplicationPort == 0 ? dynamicPorts[nextDynamic++] : _options.ReplicationPort;
 
         var config = CreateBrokerConfig();
-        _services = BuildServices(config);
+        var configuration = BrokerConfiguration();
+        var services = AddServices(config, configuration);
+        _http = _options.HttpHost?.Invoke(services, config, configuration, _loggerFactory);
+        _services = _http?.Services ?? services.BuildServiceProvider();
 
         // #170 — an invalid configuration stops the runtime here rather than surfacing later as a cluster that will not
         // form. Both configs together, so a caller fixing one sees all of it.
@@ -343,6 +361,11 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // A metadata log that cannot be read and a replication port that cannot be bound stop the start.
         await _engine.StartAsync(stopping);
         _ = LetClientsInOnceReadyAsync(stopping);
+
+        // Its health probes answer from here on, and everything else once the metadata log is applied, as with the
+        // broker application.
+        if (_http is not null)
+            await _http.StartAsync(cancellationToken);
 
         // The startup handshake (#250), where this broker can complete it on its own: a broker that is its whole quorum
         // elects itself and applies its own log, so it is returned to the caller caught up — a topic created before a
@@ -428,15 +451,14 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
     /// The services of this broker, its own and not the host's: what differs from the broker application is registered
     /// here, the broker itself by <see cref="SurgewaveBrokerServices.AddSurgewaveBroker"/>.
     /// </summary>
-    private ServiceProvider BuildServices(BrokerConfig config)
+    private ServiceCollection AddServices(BrokerConfig config, IConfigurationRoot configuration)
     {
         var services = new ServiceCollection();
         services.AddSingleton(_loggerFactory);
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
         services.AddSingleton(config);
-        services.AddSingleton(_ => CreateSegmentFactory());
+        services.AddSingleton(sp => CreateSegmentFactory(sp.GetServices<IStorageEnginePlugin>(), configuration));
 
-        var configuration = BrokerConfiguration();
         var queueViews = new QueueViewConfig();
         configuration.GetSection(QueueViewConfig.SectionName).Bind(queueViews);
         services.AddSingleton(queueViews);
@@ -459,7 +481,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
             SurgewaveKafkaProtocolPlugin.AddKafkaProtocol(services, configuration, _options.EnableCluster);
 
         services.AddSurgewaveBroker(config, new BrokerComposition { Clustered = _options.EnableCluster });
-        return services.BuildServiceProvider();
+        return services;
     }
 
     /// <summary>
@@ -475,13 +497,19 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         return new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
     }
 
-    private ILogSegmentFactory CreateSegmentFactory()
+    // The engines this package brings, and those of the plugins the host installed. A name none of them has stops the start,
+    // as it does the broker application's: it used to write files where another engine was asked for.
+    private ILogSegmentFactory CreateSegmentFactory(IEnumerable<IStorageEnginePlugin> installed, IConfiguration configuration)
     {
         if (_options.CustomLogSegmentFactory is { } custom)
             return custom();
-        return string.Equals(_options.StorageEngine, StorageEngines.Memory, StringComparison.OrdinalIgnoreCase)
-            ? new MemoryLogSegmentFactory()
-            : FileLogSegmentFactory.Create(useMmap: true);
+
+        IStorageEnginePlugin[] engines = [new FileStoragePlugin(), new MemoryStoragePlugin(), new ZeroCopyMemoryStoragePlugin(), .. installed];
+        var engine = engines.FirstOrDefault(e => e.SupportedModes.Contains(_options.StorageEngine, StringComparer.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException(
+                $"There is no storage engine '{_options.StorageEngine}'. Available: {string.Join(", ", engines.SelectMany(e => e.SupportedModes))}. "
+                + "Give the broker a log segment factory of its own, or install the plugin of the engine and name its directory in WithHttpApi.");
+        return engine.CreateFactory(_options.StorageEngine, configuration);
     }
 
     private string BuildClusterNodesString()
@@ -595,6 +623,10 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         if (_disposed) return;
         _disposed = true;
 
+        // The API is a client of everything below and goes first.
+        if (_http is not null)
+            await _http.StopAsync();
+
         // Phase 1: Graceful shutdown (if in cluster mode)
         if (Cluster is not null)
         {
@@ -623,8 +655,10 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // Each part after those that use it, and then the services, which find everything stopped.
         if (_engine is not null)
             await _engine.StopAsync();
-        if (_services is not null)
-            await _services.DisposeAsync();
+        if (_http is not null)
+            await _http.DisposeAsync();
+        else if (_services is IAsyncDisposable services)
+            await services.DisposeAsync();
 
         // Clean up data directory if we created it and cleanup is enabled
         if (_ownsDataDirectory && _options.CleanupOnDispose)
