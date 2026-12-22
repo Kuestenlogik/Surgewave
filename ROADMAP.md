@@ -39,12 +39,9 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 
 - [#24](https://github.com/Kuestenlogik/Surgewave/issues/24) **QUIC transport benchmark on real LAN/WAN** `area:broker` `track:transport`
 - [#25](https://github.com/Kuestenlogik/Surgewave/issues/25) **QUIC retransmit statistics** `area:observability` `track:transport`
-- [#62](https://github.com/Kuestenlogik/Surgewave/issues/62) **Surgewave.Client schema introspection for Bowire discovery (adopt Client.SchemaRegistry, drop Confluent)** 
 - [#70](https://github.com/Kuestenlogik/Surgewave/issues/70) **Config decoupling: native IConfiguration canonical, Kafka-style properties as an optional compat mapping layer** 
-- [#65](https://github.com/Kuestenlogik/Surgewave/issues/65) **Normalize schema-registry package naming (SchemaRegistry vs Schema.Registry) + fill placeholder descriptions** 
 - [#81](https://github.com/Kuestenlogik/Surgewave/issues/81) **perf(transport): sendfile (SendFileAsync) for closed-segment fetch via the dormant DataSource seam** 
 - [#115](https://github.com/Kuestenlogik/Surgewave/issues/115) **Split the Surgewave client SDK into a stable contract layer + separable impl (so downstream plugins bind only to the contract)** 
-- [#130](https://github.com/Kuestenlogik/Surgewave/issues/130) **chore(api): declare and enforce the public contract surface for the plugin ecosystem** 
 
 ### v0.10 — Multi-tenancy & data mesh
 
