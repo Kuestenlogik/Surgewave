@@ -1,5 +1,5 @@
 @page "/tenants"
-@inject HttpClient Http
+@inject ITenantApiClient Tenants
 @inject IDialogService DialogService
 @inject NotificationState Notification
 
@@ -9,7 +9,7 @@
           Subtitle="Manage tenants, namespaces, and quota usage.">
     <Actions>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                   StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateTenantDialog">
+                   StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateTenantDialog" Disabled="_missing">
             Create tenant
         </MudButton>
         <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Default"
@@ -17,7 +17,10 @@
     </Actions>
 </PageHead>
 
-<PreviewBanner Text="Tenants and namespaces are stored in this browser only — the broker has no /api/tenants backend yet." />
+@if (_missing)
+{
+    <PreviewBanner Text="The broker has no tenants: it needs the plugin for multi-tenancy, and Surgewave:Tenancy:Enabled set to true." />
+}
 
 @if (_loading)
 {
@@ -42,7 +45,7 @@ else if (_error != null)
             @_tenants.Count(t => !t.Enabled)
         </span>
     </Stat>
-    <Stat Label="Namespaces" Value="@_tenants.Sum(t => t.NamespaceCount).ToString()" />
+    <Stat Label="Namespaces" Value="@_tenants.Sum(t => t.NamespaceCount ?? 0).ToString()" />
 </SummaryStrip>
 
 @* Tenant Table *@
@@ -58,30 +61,30 @@ else if (_error != null)
     <RowTemplate>
         <MudTd DataLabel="Name"><MudText Typo="Typo.body2"><strong>@context.Name</strong></MudText></MudTd>
         <MudTd DataLabel="ID"><code>@context.Id</code></MudTd>
-        <MudTd DataLabel="Namespaces">@context.NamespaceCount</MudTd>
+        <MudTd DataLabel="Namespaces">@(context.NamespaceCount?.ToString() ?? "?")@(context.Quota is { } limits ? $" of {limits.MaxNamespaces}" : "")</MudTd>
         <MudTd DataLabel="Enabled">
             <MudChip T="string" Size="Size.Small" Color="@(context.Enabled ? Color.Success : Color.Default)">
                 @(context.Enabled ? "Yes" : "No")
             </MudChip>
         </MudTd>
         <MudTd DataLabel="Admin Principals">
-            @foreach (var p in context.AdminPrincipals.Take(3))
+            @foreach (var p in (context.AdminPrincipals ?? []).Take(3))
             {
                 <MudChip T="string" Size="Size.Small" Color="Color.Default">@p</MudChip>
             }
-            @if (context.AdminPrincipals.Count > 3)
+            @if (context.AdminPrincipals is { Count: > 3 })
             {
                 <MudText Typo="Typo.caption">+@(context.AdminPrincipals.Count - 3) more</MudText>
             }
         </MudTd>
         <MudTd DataLabel="Actions">
-            <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small"
+            <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" aria-label="Show namespaces"
                            OnClick="() => ShowNamespaces(context)" />
-            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" aria-label="Delete tenant"
                            OnClick="() => DeleteTenantAsync(context.Id)" />
         </MudTd>
     </RowTemplate>
-    <NoRecordsContent><MudText>No tenants found. Enable multi-tenancy to get started.</MudText></NoRecordsContent>
+    <NoRecordsContent><MudText>No tenants yet.</MudText></NoRecordsContent>
 </MudTable>
 
 @* Namespace Panel *@
@@ -98,15 +101,22 @@ else if (_error != null)
         <MudTable Items="_namespaces" Hover="true" Dense="true">
             <HeaderContent>
                 <MudTh>Name</MudTh>
-                <MudTh>Max Topics</MudTh>
-                <MudTh>Max Partitions</MudTh>
+                <MudTh>Default Partitions</MudTh>
+                <MudTh>Default Replicas</MudTh>
                 <MudTh>Retention</MudTh>
+                <MudTh>Allowed Principals</MudTh>
+                <MudTh>Actions</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Name"><strong>@context.Name</strong></MudTd>
-                <MudTd DataLabel="Max Topics">@(context.Policy?.MaxTopics?.ToString() ?? "Unlimited")</MudTd>
-                <MudTd DataLabel="Max Partitions">@(context.Policy?.MaxPartitionsPerTopic?.ToString() ?? "Unlimited")</MudTd>
-                <MudTd DataLabel="Retention">@(context.Policy?.MaxRetentionHours != null ? $"{context.Policy.MaxRetentionHours}h" : "Default")</MudTd>
+                <MudTd DataLabel="Default Partitions">@context.Policy?.DefaultPartitions</MudTd>
+                <MudTd DataLabel="Default Replicas">@context.Policy?.DefaultReplicationFactor</MudTd>
+                <MudTd DataLabel="Retention">@(context.Policy?.RetentionPeriod is { } retention ? $"{retention.TotalHours:0.#} h" : "Default")</MudTd>
+                <MudTd DataLabel="Allowed Principals">@string.Join(", ", context.Policy?.AllowedPrincipals ?? [])</MudTd>
+                <MudTd DataLabel="Actions">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" aria-label="Delete namespace"
+                                   OnClick="() => DeleteNamespaceAsync(context.Name)" />
+                </MudTd>
             </RowTemplate>
             <NoRecordsContent><MudText>No namespaces in this tenant.</MudText></NoRecordsContent>
         </MudTable>
@@ -118,6 +128,10 @@ else if (_error != null)
             <MudChip T="string" Size="Size.Small" Color="@(_quotaUsage.Allowed ? Color.Success : Color.Error)">
                 @(_quotaUsage.Allowed ? "Within Quota" : "Quota Exceeded")
             </MudChip>
+            @if (_quotaUsage.Usage is { } usage)
+            {
+                <MudText Typo="Typo.body2" Class="mt-1">@usage.NamespaceCount namespace(s), @usage.TopicCount topic(s)</MudText>
+            }
             @if (_quotaUsage.Reason != null)
             {
                 <MudText Typo="Typo.body2" Class="mt-1">@_quotaUsage.Reason</MudText>
@@ -127,11 +141,12 @@ else if (_error != null)
 }
 
 @code {
-    private List<TenantInfo> _tenants = [];
-    private List<NamespaceInfo> _namespaces = [];
+    private IReadOnlyList<TenantInfo> _tenants = [];
+    private IReadOnlyList<NamespaceInfo> _namespaces = [];
     private TenantInfo? _selectedTenant;
-    private QuotaUsageInfo? _quotaUsage;
+    private TenantQuotaInfo? _quotaUsage;
     private bool _loading = true;
+    private bool _missing;
     private string? _error;
 
     protected override async Task OnInitializedAsync() => await LoadDataAsync();
@@ -143,7 +158,9 @@ else if (_error != null)
         StateHasChanged();
         try
         {
-            _tenants = await Http.GetFromJsonAsync<List<TenantInfo>>("/api/tenants") ?? [];
+            var tenants = await Tenants.ListAsync();
+            _missing = tenants is null;
+            _tenants = tenants ?? [];
         }
         catch (Exception ex) { _error = $"Failed to load tenants: {ex.Message}"; }
         finally { _loading = false; StateHasChanged(); }
@@ -152,10 +169,12 @@ else if (_error != null)
     private async Task ShowNamespaces(TenantInfo tenant)
     {
         _selectedTenant = tenant;
+        _namespaces = [];
+        _quotaUsage = null;
         try
         {
-            _namespaces = await Http.GetFromJsonAsync<List<NamespaceInfo>>($"/api/tenants/{tenant.Id}/namespaces") ?? [];
-            _quotaUsage = await Http.GetFromJsonAsync<QuotaUsageInfo>($"/api/tenants/{tenant.Id}/quota");
+            _namespaces = await Tenants.ListNamespacesAsync(tenant.Id);
+            _quotaUsage = await Tenants.GetQuotaAsync(tenant.Id);
         }
         catch (Exception ex) { _error = $"Failed to load namespaces: {ex.Message}"; }
         StateHasChanged();
@@ -163,65 +182,56 @@ else if (_error != null)
 
     private async Task OpenCreateTenantDialog()
     {
-        var parameters = new DialogParameters<CreateTenantDialog>();
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
-        var dialog = await DialogService.ShowAsync<CreateTenantDialog>("Create Tenant", parameters, options);
+        var dialog = await DialogService.ShowAsync<CreateTenantDialog>("Create Tenant", options);
         var result = await dialog.Result;
         if (result is { Canceled: false }) { Notification.ShowSuccess("Tenant created"); await LoadDataAsync(); }
     }
 
     private async Task OpenCreateNamespaceDialog()
     {
-        if (_selectedTenant == null) return;
-        var parameters = new DialogParameters<CreateNamespaceDialog> { { x => x.TenantId, _selectedTenant.Id } };
+        if (_selectedTenant is not { } tenant) return;
+        var parameters = new DialogParameters<CreateNamespaceDialog> { { x => x.TenantId, tenant.Id } };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
         var dialog = await DialogService.ShowAsync<CreateNamespaceDialog>("Create Namespace", parameters, options);
         var result = await dialog.Result;
-        if (result is { Canceled: false }) { Notification.ShowSuccess("Namespace created"); await ShowNamespaces(_selectedTenant); }
+        if (result is { Canceled: false }) { Notification.ShowSuccess("Namespace created"); await RefreshAsync(tenant); }
     }
 
     private async Task DeleteTenantAsync(string id)
     {
         var confirmed = await DialogService.ShowMessageBoxAsync("Delete Tenant",
             $"Delete tenant '{id}' and all its namespaces?", yesText: "Delete", cancelText: "Cancel");
-        if (confirmed == true)
+        if (confirmed != true) return;
+        try
         {
-            try
-            {
-                await Http.DeleteAsync($"/api/tenants/{id}");
-                Notification.ShowSuccess("Tenant deleted");
-                _selectedTenant = null;
-                await LoadDataAsync();
-            }
-            catch (Exception ex) { Notification.ShowError($"Delete failed: {ex.Message}"); }
+            await Tenants.DeleteAsync(id);
+            Notification.ShowSuccess("Tenant deleted");
+            _selectedTenant = null;
+            await LoadDataAsync();
         }
+        catch (Exception ex) { Notification.ShowError($"Delete failed: {ex.Message}"); }
     }
 
-    private sealed class TenantInfo
+    private async Task DeleteNamespaceAsync(string name)
     {
-        public string Id { get; set; } = "";
-        public string Name { get; set; } = "";
-        public bool Enabled { get; set; } = true;
-        public int NamespaceCount { get; set; }
-        public List<string> AdminPrincipals { get; set; } = [];
+        if (_selectedTenant is not { } tenant) return;
+        var confirmed = await DialogService.ShowMessageBoxAsync("Delete Namespace",
+            $"Delete namespace '{name}' of tenant '{tenant.Id}'? Its topics stay.", yesText: "Delete", cancelText: "Cancel");
+        if (confirmed != true) return;
+        try
+        {
+            await Tenants.DeleteNamespaceAsync(tenant.Id, name);
+            Notification.ShowSuccess("Namespace deleted");
+            await RefreshAsync(tenant);
+        }
+        catch (Exception ex) { Notification.ShowError($"Delete failed: {ex.Message}"); }
     }
 
-    private sealed class NamespaceInfo
+    // The table of tenants counts the namespaces as well.
+    private async Task RefreshAsync(TenantInfo tenant)
     {
-        public string Name { get; set; } = "";
-        public NamespacePolicyInfo? Policy { get; set; }
-    }
-
-    private sealed class NamespacePolicyInfo
-    {
-        public int? MaxTopics { get; set; }
-        public int? MaxPartitionsPerTopic { get; set; }
-        public int? MaxRetentionHours { get; set; }
-    }
-
-    private sealed class QuotaUsageInfo
-    {
-        public bool Allowed { get; set; }
-        public string? Reason { get; set; }
+        await LoadDataAsync();
+        await ShowNamespaces(tenant);
     }
 }

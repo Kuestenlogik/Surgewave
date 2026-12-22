@@ -1,11 +1,18 @@
-@inject HttpClient Http
+@inject ITenantApiClient Tenants
 
 <MudDialog>
     <DialogContent>
-        <MudTextField @bind-Value="_name" Label="Namespace Name" Variant="Variant.Outlined" Required="true" Class="mb-3" />
-        <MudNumericField T="int?" @bind-Value="_maxTopics" Label="Max Topics" Variant="Variant.Outlined" Class="mb-3" />
-        <MudNumericField T="int?" @bind-Value="_maxPartitions" Label="Max Partitions per Topic" Variant="Variant.Outlined" Class="mb-3" />
-        <MudNumericField T="int?" @bind-Value="_maxRetentionHours" Label="Max Retention (hours)" Variant="Variant.Outlined" Class="mb-3" />
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@_error</MudAlert>
+        }
+        <MudTextField @bind-Value="_name" Label="Namespace Name" Variant="Variant.Outlined" Required="true" Immediate="true" Class="mb-3" />
+        <MudNumericField @bind-Value="_partitions" Label="Default Partitions" Min="1" Variant="Variant.Outlined" Class="mb-3" />
+        <MudNumericField @bind-Value="_replicas" Label="Default Replication Factor" Min="1" Variant="Variant.Outlined" Class="mb-3" />
+        <MudNumericField T="int?" @bind-Value="_retentionHours" Label="Retention (hours)" Min="1" Variant="Variant.Outlined" Class="mb-3"
+                         HelperText="The broker's default, if empty" />
+        <MudTextField @bind-Value="_allowedPrincipals" Label="Allowed Principals" Variant="Variant.Outlined"
+                      HelperText="Comma-separated, e.g. User:alice, User:bob" Class="mb-3" />
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancel</MudButton>
@@ -19,20 +26,25 @@
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
     [Parameter] public string TenantId { get; set; } = "";
     private string _name = "";
-    private int? _maxTopics;
-    private int? _maxPartitions;
-    private int? _maxRetentionHours;
+    private int _partitions = 1;
+    private int _replicas = 1;
+    private int? _retentionHours;
+    private string _allowedPrincipals = "";
+    private string? _error;
 
     private async Task Submit()
     {
-        var payload = new
+        var policy = new NewNamespacePolicy(
+            _retentionHours is { } hours ? TimeSpan.FromHours(hours) : null,
+            _partitions,
+            _replicas,
+            _allowedPrincipals.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        try
         {
-            name = _name,
-            policy = new { maxTopics = _maxTopics, maxPartitionsPerTopic = _maxPartitions, maxRetentionHours = _maxRetentionHours }
-        };
-        var response = await Http.PostAsJsonAsync($"/api/tenants/{TenantId}/namespaces", payload);
-        if (response.IsSuccessStatusCode)
+            await Tenants.CreateNamespaceAsync(TenantId, _name.Trim(), policy);
             MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception ex) { _error = ex.Message; }
     }
 
     private void Cancel() => MudDialog.Cancel();

@@ -26,7 +26,7 @@ Set via `appsettings.json`, environment variable (`Surgewave__X__Enabled=true`),
 | `Surgewave:ML:Enabled` | `false` | ONNX ML scoring API (`/api/ml/models`). Loads `.onnx` files from `ModelsDirectory`. |
 | `Surgewave:DataMesh:Enabled` | `false` | Data Mesh product registry with quality metrics, lineage, and contract validation. |
 | `Surgewave:Privacy:Enabled` | `false` | Privacy-by-design: PII field encryption, right-to-erasure, compliance reports. |
-| `Surgewave:MultiTenancy:Enabled` | `false` | Multi-tenant topic namespacing (`tenant/namespace/topic`). Tenant and namespace CRUD API. |
+| `Surgewave:Tenancy:Enabled` | `false` | Multi-tenant topic namespacing (`tenant/namespace/topic`). Tenant and namespace CRUD API. |
 | `Surgewave:Amqp:Enabled` | `false` | AMQP 0-9-1 protocol adapter (port `5672`). RabbitMQ-compatible client support. |
 | `Surgewave:TieredStorage:Enabled` | `false` | Tiered storage — offload cold segments to S3/Azure/GCP/local. |
 | `Surgewave:Audit:Enabled` | `false` | Audit logging of produce, consume, authentication, and ACL events to an internal topic. |
