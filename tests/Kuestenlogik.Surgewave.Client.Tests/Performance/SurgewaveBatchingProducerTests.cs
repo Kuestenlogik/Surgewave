@@ -50,6 +50,9 @@ public class SurgewaveBatchingProducerTests
         Assert.Equal(20, log.Count);
         for (int i = 0; i < 20; i++)
             Assert.Equal($"v{i}", Encoding.UTF8.GetString(log[i].Value));
+
+        // The dispose at the end of this method is the second one, which does nothing (#311).
+        await producer.DisposeAsync();
     }
 
     [Fact]

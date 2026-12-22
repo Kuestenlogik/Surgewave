@@ -941,6 +941,16 @@ While every broker is fenced, creating a topic answers `INVALID_REPLICATION_FACT
 as Kafka does, instead of asking the client to retry. On the controller, an older fence entry of the metadata log no
 longer takes back a newer decision for a moment.
 
+### The shipped broker stops its services in one place, and in one order (#311)
+
+Several services of the shipped broker were stopped by two owners: the cleanup at the end of the host, and the container
+that created them. The cleanup is now the one place that decides the order, and it runs before the host is disposed, so
+the container finds each service stopped. A service that fails to stop is reported, the services after it are stopped
+all the same, and the process ends with exit code 1; before, the first failure ended the process with the logs still
+open. The replica fetchers, the geo-replication services, the tiered storage manager, the Connect worker, the streams
+runtime and the native client's batching producer and prefetching consumer can be disposed a second time without an
+exception.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

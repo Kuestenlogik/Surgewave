@@ -218,8 +218,13 @@ public sealed partial class GeoReplicaFetcher : IAsyncDisposable
     [LoggerMessage(Level = LogLevel.Warning, Message = "Rejected corrupt remote batch for {Topic}-{Partition}; kept the good prefix, will re-fetch")]
     private partial void LogCorruptRemoteBatch(string topic, int partition, Exception ex);
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         _cts?.Cancel();
 
         if (_fetchTasks != null)

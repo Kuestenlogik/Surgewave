@@ -174,5 +174,6 @@ public class SurgewavePrefetchingConsumerTests
         await pending.WaitAsync(TestTimeout, ct);
         release.SetResult();
         await disposing;
+        await disposed.DisposeAsync(); // once more does nothing (#311)
     }
 }

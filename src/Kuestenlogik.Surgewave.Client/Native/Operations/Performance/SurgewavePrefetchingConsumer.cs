@@ -377,8 +377,13 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
         }
     }
 
+    private int _disposedOnce;
+
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
+            return;
+
         await _cts.CancelAsync();
         _batchChannel.Writer.TryComplete();
         // Said here and not only by the fetcher: a fetch under way may take its time to notice.
