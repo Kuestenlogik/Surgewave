@@ -809,4 +809,65 @@ public sealed class NativeProtocolIntegrationTests : IAsyncLifetime
     }
 
     #endregion
+
+    /// <summary>
+    /// A send with <c>RequiredAcks = -1</c> is confirmed once the in-sync replicas have its records, and refused where
+    /// they do not (#282). The option was taken and not sent: a record that was confirmed was gone with its leader.
+    /// </summary>
+    [Fact]
+    public async Task ASendThatAsksForAllReplicasIsAnsweredWhenTheyHaveIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var gate = new ScriptedGate();
+        _broker!.SetCommitGate(gate);
+        await using var client = new SurgewaveNativeClient("127.0.0.1", _port) { RequiredAcks = -1 };
+        await client.ConnectAsync(ct);
+        await client.Topics.Create("orders").WithPartitions(1).ExecuteAsync(ct);
+
+        var sending = client.Messaging.SendAsync("orders", 0, "key", "value", ct);
+        Assert.Equal(1, await gate.Asked.Task.WaitAsync(TimeSpan.FromSeconds(30), ct));
+        Assert.False(sending.IsCompleted);
+        gate.Replicated.SetResult(true);
+        Assert.Equal(0, await sending);
+
+        // Appended, and not confirmed in time.
+        gate.Replicated = new();
+        gate.Replicated.SetResult(false);
+        var unconfirmed = await Assert.ThrowsAsync<Kuestenlogik.Surgewave.Client.ProtocolException>(() =>
+            client.Messaging.SendBatchAsync("orders", 0, [((byte[]?)null, "value"u8.ToArray())], ct));
+        Assert.Equal(Kuestenlogik.Surgewave.Protocol.Native.SurgewaveErrorCode.NotEnoughReplicasAfterAppend, unconfirmed.ErrorCode);
+        Assert.Equal(2, await client.Messaging.GetLatestOffsetAsync("orders", 0, ct));
+
+        // Not appended at all.
+        gate.Admits = false;
+        var refused = await Assert.ThrowsAsync<Kuestenlogik.Surgewave.Client.ProtocolException>(() =>
+            client.Messaging.SendAsync("orders", 0, null, "value"u8.ToArray(), ct));
+        Assert.Equal(Kuestenlogik.Surgewave.Protocol.Native.SurgewaveErrorCode.NotEnoughReplicas, refused.ErrorCode);
+
+        // A producer passes its option on; one that did not ask waits for the leader alone.
+        await using var surgewave = await SurgewaveClient.Create($"127.0.0.1:{_port}").UseSurgewaveProtocol().BuildAsync(ct);
+        await using (var durable = surgewave.CreateProducer<string, string>(options => options.RequiredAcks = -1))
+            await Assert.ThrowsAsync<Kuestenlogik.Surgewave.Client.ProtocolException>(() => durable.ProduceAsync("orders", 0, "key", "value", ct));
+        await using (var plain = surgewave.CreateProducer<string, string>())
+            Assert.Equal(2, (await plain.ProduceAsync("orders", 0, "key", "value", ct)).Offset);
+    }
+
+    private sealed class ScriptedGate : Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate
+    {
+        public bool Admits { get; set; } = true;
+
+        public TaskCompletionSource<bool> Replicated { get; set; } = new();
+
+        /// <summary>The end offset the first produce waited for.</summary>
+        public TaskCompletionSource<long> Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool CanAdmitDurableWrite(in Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) => Admits;
+
+        public async ValueTask<bool> WaitForDurableCommitAsync(
+            Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long committedThroughOffset, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult(committedThroughOffset);
+            return await Replicated.Task.WaitAsync(cancellationToken);
+        }
+    }
 }

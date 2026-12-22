@@ -264,7 +264,7 @@ Section: `Surgewave`
 | `StatusTopic` | string | `surgewave-connect-status` | Connector status topic |
 | `OffsetsTopicPartitions` | int | `25` | Partitions of the offsets topic when the worker creates it |
 | `StatusTopicPartitions` | int | `5` | Partitions of the status topic when the worker creates it |
-| `InternalTopicReplicationFactor` | short | `1` | Replication factor of the config, offsets and status topics when the worker creates them |
+| `InternalTopicReplicationFactor` | short | `DefaultReplicationFactor` in a cluster, else `1` | Replication factor of the config, offsets and status topics, the pipeline store and the topics between the nodes of a pipeline when the worker creates them. A standalone worker has `1` |
 | `PluginsDirectory` | string | `plugins` | Directory to scan for connector DLLs |
 
 ---

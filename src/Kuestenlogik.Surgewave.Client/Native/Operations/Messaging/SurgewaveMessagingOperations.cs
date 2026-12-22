@@ -17,6 +17,13 @@ public sealed class SurgewaveMessagingOperations
 
     internal SurgewaveMessagingOperations(SurgewaveNativeClient client) => _client = client;
 
+    // Only where it is not what a broker does anyway: one of a version before this ignores what is behind the records.
+    private void WriteAcks(ref SurgewavePayloadWriter writer)
+    {
+        if (_client.RequiredAcks == NativeAcks.AllInSyncReplicas)
+            writer.WriteInt16(NativeAcks.AllInSyncReplicas);
+    }
+
     /// <summary>
     /// Send a single message. For high-throughput, use SendBatchAsync or SurgewaveBatchingProducer.
     /// </summary>
@@ -50,6 +57,7 @@ public sealed class SurgewaveMessagingOperations
             writer.WriteBytes(value);
             var headerWritten = NativeMessageHeaderCodec.Encode(headers, payloadBuffer.AsSpan(writer.Position));
             writer.Advance(headerWritten);
+            WriteAcks(ref writer);
 
             using var response = await _client.SendToLeaderAsync(
                 topic, partition,
@@ -109,6 +117,7 @@ public sealed class SurgewaveMessagingOperations
             // the server reads position-shifted garbage as the header count
             // and the producer hangs waiting for the ack).
             writer.WriteInt32(0);
+            WriteAcks(ref writer);
 
             using var response = await _client.SendToLeaderAsync(
                 topic, partition,
@@ -199,6 +208,7 @@ public sealed class SurgewaveMessagingOperations
                 var headerBytes = NativeMessageHeaderCodec.Encode(headers, payloadBuffer.AsSpan(writer.Position));
                 writer.Advance(headerBytes);
             }
+            WriteAcks(ref writer);
 
             var request = payloadBuffer.AsMemory(0, writer.Position);
             using var response = transaction is null

@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 using Kuestenlogik.Surgewave.Core.Models;
+using Kuestenlogik.Surgewave.Core.Replication;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Protocol.Native;
@@ -47,6 +48,17 @@ public sealed class NativeDataHandler : INativeRequestHandler
     /// </summary>
     public void SetPartitionLeadership(IPartitionLeadership? leadership)
         => _partitionLeadership = leadership;
+
+    private IPartitionCommitGate? _commitGate;
+
+    /// <summary>
+    /// Supplies what knows which records the in-sync replicas have, for a produce that asks for that (#282). Unset, the
+    /// broker's own log is all there is.
+    /// </summary>
+    public void SetCommitGate(IPartitionCommitGate? commitGate) => _commitGate = commitGate;
+
+    // As long as a Kafka producer that names no timeout of its own waits.
+    private static readonly TimeSpan ReplicationTimeout = TimeSpan.FromSeconds(30);
 
     public NativeDataHandler(
         BrokerConfig config,
@@ -317,6 +329,18 @@ public sealed class NativeDataHandler : INativeRequestHandler
                 return;
             }
 
+            // What the request is answered after, behind the records; a client that names nothing waits for the leader.
+            var commitGate = payload.Length >= position + sizeof(short)
+                && BinaryPrimitives.ReadInt16BigEndian(payload.Span[position..]) == NativeAcks.AllInSyncReplicas
+                    ? _commitGate
+                    : null;
+            if (commitGate?.CanAdmitDurableWrite(topicPartition) == false)
+            {
+                await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                    SurgewaveErrorCode.NotEnoughReplicas, $"{topicPartition} has fewer in-sync replicas than min.insync.replicas", cancellationToken);
+                return;
+            }
+
             // Serialize to RecordBatch using pooled buffer (zero-allocation hot path)
             var (recordBatch, recordBatchLength) = _recordBatchSerializer.SerializeMessagesPooled(messages);
             try
@@ -335,6 +359,15 @@ public sealed class NativeDataHandler : INativeRequestHandler
                 // a second pass over every byte (#85).
                 var actualBaseOffset = await _logManager.AppendBatchAsync(
                     topicPartition, recordBatch.AsMemory(0, recordBatchLength), BatchCrcMode.Trusted, cancellationToken);
+
+                if (commitGate is not null && !await commitGate.WaitForDurableCommitAsync(
+                        topicPartition, actualBaseOffset + messageCount, ReplicationTimeout, cancellationToken))
+                {
+                    await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                        SurgewaveErrorCode.NotEnoughReplicasAfterAppend,
+                        $"The in-sync replicas of {topicPartition} did not confirm the records in time", cancellationToken);
+                    return;
+                }
 
                 // Response: baseOffset(8) + messageCount(4) - use pooled buffer to avoid allocation
                 var responsePayload = ArrayPool<byte>.Shared.Rent(12);

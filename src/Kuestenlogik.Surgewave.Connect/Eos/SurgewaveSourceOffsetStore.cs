@@ -176,7 +176,7 @@ public sealed class SurgewaveSourceOffsetStore : ISourceOffsetStore, IAsyncDispo
         if (_producer is not null) return;
         lock (_producerLock)
         {
-            _producer ??= _client.CreateProducer<string, string?>();
+            _producer ??= _client.CreateProducer<string, string?>(options => options.RequiredAcks = -1);
         }
     }
 

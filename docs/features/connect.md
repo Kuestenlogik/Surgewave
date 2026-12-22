@@ -38,6 +38,17 @@ The following connectors ship in-tree:
 | Connector Plugin System | Implemented |
 | Distributed mode | Implemented |
 
+## Where Connectors Run
+
+| Setup | Where the connectors run | When that goes |
+|-------|--------------------------|----------------|
+| Broker with `Surgewave:Connect:Enabled` | In the broker | They start again with the broker |
+| Cluster with `Surgewave:Connect:Enabled` on every broker | In one broker, which the others pass the Connect and pipeline API on to | Another broker starts them ([Embedded Connect](../deployment/docker.md#embedded-connect)) |
+| Worker application | In its process | They start again with the worker |
+
+What connectors write is confirmed once every in-sync replica has it, and so is what the worker
+stores: configurations, offsets and pipelines.
+
 ## Connector Plugin System
 
 Surgewave's Connector Plugin System enables distributed connector discovery, task assignment, and pipeline editor integration across a cluster of Connect workers.

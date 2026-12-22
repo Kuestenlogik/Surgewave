@@ -112,7 +112,7 @@ await client.Messaging.Send("orders")
 | `LowLatency` | Immediate send, no batching |
 | `Balanced` | Moderate batching (default) |
 | `HighThroughput` | Large batches, high linger |
-| `Reliable` | Wait for all acks |
+| `Reliable` | Five retries with growing pauses, compressed |
 
 ## Client Construction
 
@@ -148,6 +148,23 @@ This covers producing, fetching, offsets, nacks and the operations of consumer g
   because the broker may have carried it out.
 - Transactions stay with the broker that began them, and a streaming subscription with the broker
   the client is connected to: use the leader of the partition for both.
+
+## Acknowledgements
+
+A send is answered once the partition's leader has the record. If that broker fails before a replica
+has fetched it, the record is lost. With `RequiredAcks = -1` the answer comes once every in-sync
+replica has it:
+
+```csharp
+await using var native = new SurgewaveNativeClient("localhost", 9092) { RequiredAcks = -1 };
+
+await using var producer = client.CreateProducer<string, string>(options => options.RequiredAcks = -1);
+```
+
+How many replicas that are at least is the topic's `min.insync.replicas`. With fewer in sync the
+send fails with `NotEnoughReplicas` and nothing is appended; if they do not confirm within 30
+seconds it fails with `NotEnoughReplicasAfterAppend`. A broker that does not know the option yet
+answers as without it.
 
 ## Error Handling
 

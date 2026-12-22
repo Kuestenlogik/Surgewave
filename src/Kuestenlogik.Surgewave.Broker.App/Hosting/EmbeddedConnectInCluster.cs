@@ -1,14 +1,9 @@
 namespace Kuestenlogik.Surgewave.Broker.Hosting;
 
 /// <summary>
-/// Whether this broker runs the embedded Connect worker as one broker of several.
+/// What is different for the embedded Connect worker of a broker that is one of several (#282): one broker of the
+/// cluster runs it, the leader of the config topic's partition, and what it stores is to outlive that broker.
 /// </summary>
-/// <remarks>
-/// The embedded worker reads and writes its stores — the connector configs and the pipeline definitions — through its
-/// own broker, and the workers of a cluster's brokers do not form a group (#282). Only the worker on the broker that
-/// leads the stores' partitions has the stored connectors and pipelines; the others start without them and answer a
-/// change with an error. That is to be something the operator has seen, so the broker says it at every start.
-/// </remarks>
 public static class EmbeddedConnectInCluster
 {
     /// <summary>
@@ -22,6 +17,13 @@ public static class EmbeddedConnectInCluster
         return config.Connect.Enabled
             && (Count(config.ClusterNodes) > 1 || Count(config.ControllerQuorumVoters) > 1);
     }
+
+    /// <summary>
+    /// The replicas of the topics the embedded worker creates: as configured, else as many as any topic of a cluster
+    /// has, and one on a single broker.
+    /// </summary>
+    public static short StoreReplicationFactor(BrokerConfig config) =>
+        config.Connect.InternalTopicReplicationFactor ?? (Applies(config) ? config.DefaultReplicationFactor : (short)1);
 
     private static int Count(string? list) =>
         string.IsNullOrWhiteSpace(list)

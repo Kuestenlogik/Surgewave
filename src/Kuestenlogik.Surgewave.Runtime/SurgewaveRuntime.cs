@@ -788,6 +788,7 @@ public sealed class SurgewaveRuntime : IAsyncDisposable
         // only the Kafka compatibility surface would protect the wrong one. It lives on
         // SurgewaveBroker, which owns the native handler.
         _broker?.SetPartitionLeadership(partitionLeadership);
+        _broker?.SetCommitGate(new ReplicaCommitGate(_clusterState, _replicaManager));
 
         // #272 — the native answers that describe the cluster describe it, not this broker alone.
         // The Raft node is made further down; its term is read when an answer is.

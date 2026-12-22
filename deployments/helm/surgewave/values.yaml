@@ -94,9 +94,8 @@ schemaRegistry:
 
 # ─── Kafka Connect ────────────────────────────────────────────────────────────
 
-# The Connect worker embedded in each broker. Each worker reads and writes its stores through
-# its own broker: with more than one broker, only the worker on the broker that leads the
-# stores' partitions has the stored connectors and pipelines.
+# The Connect worker embedded in the brokers. One broker runs the connectors and pipelines, the
+# others pass requests on to it, and another takes over when it fails.
 connect:
   enabled: false
   groupId: surgewave-connect

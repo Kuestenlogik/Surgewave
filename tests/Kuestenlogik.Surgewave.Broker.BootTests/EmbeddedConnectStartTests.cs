@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 
 namespace Kuestenlogik.Surgewave.Broker.BootTests;
@@ -44,8 +45,8 @@ public sealed class EmbeddedConnectStartTests
         var brokers = new[] { cluster.Launch(1), cluster.Launch(2), cluster.Launch(3) };
         foreach (var broker in brokers)
             await cluster.ReadyAsync(broker, ct);
-        foreach (var broker in brokers)
-            await cluster.SaidAsync(broker, BrokerProcess.ConnectStartedLine, ct);
+        await ConnectAnswersOnAsync(cluster, http, brokers, ct);
+        Assert.Single(brokers, b => b.Log.Contains(BrokerProcess.ConnectStartedLine, StringComparison.Ordinal));
 
         var controller = (await KafkaWire.MetadataAsync(brokers[0].KafkaPort, ConnectTopics[0], ct)).ControllerId;
         Assert.True(controller is >= 1 and <= 3, $"broker 1, ready, names controller {controller}\n{brokers[0].Dump()}");
@@ -101,13 +102,13 @@ public sealed class EmbeddedConnectStartTests
         // is the Raft node's and not what is asked here.
         var others = new[] { cluster.Launch(2), cluster.Launch(3) };
         await cluster.ReadyAsync(first, ct);
-        await cluster.SaidAsync(first, BrokerProcess.ConnectStartedLine, ct);
         foreach (var other in others)
             await cluster.ReadyAsync(other, ct);
+        await ConnectAnswersOnAsync(cluster, http, [first], ct);
 
         pipelines = await StatusAsync(http, first, "/api/pipelines", ct);
         Assert.True(pipelines == HttpStatusCode.OK,
-            $"broker 1, ready and with its worker started, answered /api/pipelines with {(int)pipelines}\n{first.Dump()}");
+            $"broker 1, ready and with a worker started in the cluster, answered /api/pipelines with {(int)pipelines}\n{first.Dump()}");
     }
 
     [Fact(Timeout = 300_000)]
@@ -169,6 +170,17 @@ public sealed class EmbeddedConnectStartTests
         }
     }
 
+    // One of the brokers runs the worker (#282); each answers once that has started.
+    private static async Task ConnectAnswersOnAsync(ConnectCluster cluster, HttpClient http, BrokerProcess[] brokers, CancellationToken ct)
+    {
+        foreach (var broker in brokers)
+        {
+            var answers = await ClientDrive.UntilAsync(
+                async () => await StatusAsync(http, broker, "/api/pipelines", ct) == HttpStatusCode.OK, TimeSpan.FromSeconds(90), ct);
+            Assert.True(answers, $"no answer to GET /api/pipelines\n{cluster.Dump()}");
+        }
+    }
+
     private static async Task<HttpStatusCode> StatusAsync(HttpClient http, BrokerProcess broker, string path, CancellationToken ct)
     {
         using var response = await http.GetAsync(new Uri($"http://127.0.0.1:{broker.RestPort}{path}"), ct);
@@ -214,12 +226,8 @@ public sealed class EmbeddedConnectStartTests
         public Task ReadyAsync(BrokerProcess broker, CancellationToken ct) =>
             WithTheOthersAsync(broker, () => broker.WaitUntilReadyAsync(ct));
 
-        /// <summary>
-        /// Waits until <paramref name="broker"/> has written <paramref name="line"/>; a failure carries what the other
-        /// brokers said too.
-        /// </summary>
-        public Task SaidAsync(BrokerProcess broker, string line, CancellationToken ct) =>
-            WithTheOthersAsync(broker, () => broker.WaitForLineAsync(line, ct));
+        /// <summary>What every broker of the cluster has said.</summary>
+        public string Dump() => string.Join("\n", _running.Select((b, i) => $"--- broker {i + 1} ---\n{b?.Dump()}"));
 
         // A broker that does not get there is waiting for the others.
         private async Task WithTheOthersAsync(BrokerProcess broker, Func<Task> wait)

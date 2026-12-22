@@ -5,9 +5,8 @@ using Xunit;
 namespace Kuestenlogik.Surgewave.Broker.Tests;
 
 /// <summary>
-/// The embedded Connect workers of a cluster's brokers do not form a group: only the one on the broker that leads the
-/// stores' partitions has the stored connectors and pipelines (#282). A broker that runs the worker as one of several
-/// says so at every start; a single broker, and a broker without the worker, have nothing to say.
+/// What the embedded Connect worker stores has as many replicas as the cluster's other topics, so that another broker
+/// takes it over with the worker (#282); on a single broker there is one.
 /// </summary>
 [Trait("Category", TestCategories.Unit)]
 public sealed class EmbeddedConnectInClusterTests
@@ -16,7 +15,7 @@ public sealed class EmbeddedConnectInClusterTests
     [InlineData("1@broker-1:10092,2@broker-2:10092,3@broker-3:10092", "")]
     [InlineData("", "1@broker-1:10092,2@broker-2:10092,3@broker-3:10092")]
     [InlineData("1@broker-1:10092, 2@broker-2:10092", "1@broker-1:10092")]
-    public void TheWorkerOnABrokerOfSeveral_IsSaid(string clusterNodes, string voters)
+    public void TheWorkerOnABrokerOfSeveral_IsOneOfSeveral(string clusterNodes, string voters)
     {
         var config = new BrokerConfig { ClusterNodes = clusterNodes, ControllerQuorumVoters = voters };
         config.Connect.Enabled = true;
@@ -28,7 +27,7 @@ public sealed class EmbeddedConnectInClusterTests
     [InlineData("", "")]
     [InlineData("1@broker-1:10092", "1@broker-1:10092")]
     [InlineData(" , ", "")]
-    public void TheWorkerOnASingleBroker_IsNot(string clusterNodes, string voters)
+    public void TheWorkerOnASingleBroker_IsAlone(string clusterNodes, string voters)
     {
         var config = new BrokerConfig { ClusterNodes = clusterNodes, ControllerQuorumVoters = voters };
         config.Connect.Enabled = true;
@@ -47,5 +46,19 @@ public sealed class EmbeddedConnectInClusterTests
         config.Connect.Enabled = false;
 
         Assert.False(EmbeddedConnectInCluster.Applies(config));
+    }
+
+    [Theory]
+    [InlineData("1@broker-1:10092,2@broker-2:10092,3@broker-3:10092", null, 3)]
+    [InlineData("1@broker-1:10092,2@broker-2:10092,3@broker-3:10092", 2, 2)]
+    [InlineData("", null, 1)]
+    [InlineData("", 2, 2)]
+    public void TheStoresHaveTheReplicasOfTheCluster(string voters, int? configured, int expected)
+    {
+        var config = new BrokerConfig { ControllerQuorumVoters = voters, DefaultReplicationFactor = 3 };
+        config.Connect.Enabled = true;
+        config.Connect.InternalTopicReplicationFactor = (short?)configured;
+
+        Assert.Equal(expected, EmbeddedConnectInCluster.StoreReplicationFactor(config));
     }
 }

@@ -78,7 +78,8 @@ public sealed class SurgewaveProducer<TKey, TValue> : IProducer<TKey, TValue>
         {
             ConnectTimeout = TimeSpan.FromMilliseconds(options.ConnectTimeoutMs),
             ResponseTimeout = TimeSpan.FromMilliseconds(options.ResponseTimeoutMs),
-            AutoReconnect = options.EnableAutoReconnect
+            AutoReconnect = options.EnableAutoReconnect,
+            RequiredAcks = options.RequiredAcks
         };
 
     private SurgewaveProducer(SurgewaveProducerOptions<TKey, TValue> options, SurgewaveNativeClient client)
@@ -385,6 +386,9 @@ public sealed class SurgewaveProducerOptions<TKey, TValue>
     /// Request timeout in milliseconds.
     /// </summary>
     public int RequestTimeoutMs { get; set; } = 30000;
+
+    /// <inheritdoc cref="SurgewaveNativeClient.RequiredAcks"/>
+    public short RequiredAcks { get; set; } = 1;
 
     /// <summary>
     /// How long to try for a connection in milliseconds, over all attempts and brokers, before giving up with a

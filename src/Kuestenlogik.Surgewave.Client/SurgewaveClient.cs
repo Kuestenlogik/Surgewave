@@ -81,6 +81,7 @@ public sealed class SurgewaveClient : ISurgewaveClient
             producerOpts.BatchSize = options.BatchSize;
             producerOpts.LingerMs = options.LingerMs;
             producerOpts.RequestTimeoutMs = options.RequestTimeoutMs;
+            producerOpts.RequiredAcks = options.RequiredAcks;
             producerOpts.ConnectTimeoutMs = (int)_connectTimeout.TotalMilliseconds;
 
             if (options.KeySerializer != null)

@@ -164,20 +164,27 @@ the brokers have a second listener for them, whose advertised port is 19091 plus
 ### Embedded Connect
 
 The cluster file switches the embedded Connect worker off (`Surgewave__Connect__Enabled=false`);
-the image's `appsettings.json` has it on. Run Connect as its own worker against the cluster.
+the image's `appsettings.json` has it on. Switch it on for every broker or for none.
 
-The reason: the workers of a cluster's brokers do not form a group yet. Each worker reads and
-writes its stores through its own broker: the connector configs (`surgewave-connect-configs`) and
-the pipeline definitions (`_surgewave-pipelines`), one partition with one replica each. Only the
-worker on the broker that leads those partitions has them. On the other brokers the worker starts
-without the stored connectors and pipelines (it logs "starting fresh"), lists none and answers a
-change to a pipeline with 500.
+With it on, one broker of the cluster runs the connectors and pipelines: the leader of the
+partition of `surgewave-connect-configs`. Every other broker passes the requests of the Connect API
+(`/v3/connectors`, `/v3/clusters/{id}/connectors`, gRPC) and of `/api/pipelines` on to it, so any
+broker can be asked. When that broker stops or fails, the partition's next leader starts the
+connectors and pipelines that are stored. Until it has, and while the cluster starts, these requests
+are answered with 503; the readiness of a broker does not wait for it.
 
-A broker of a cluster that is started with the worker on runs it all the same and says so in a
-warning at every start. The worker is a client of its own broker and starts once that broker
-accepts clients; until it has, `/api/pipelines` and the connector API answer 503. The broker's
-readiness does not wait for it. Use the Connect and pipeline API of the broker that leads the two
-partitions.
+- What is stored has to be on more than one broker for that. The worker creates its topics with
+  `DefaultReplicationFactor` replicas on a broker of a cluster, or with
+  `Surgewave__Connect__InternalTopicReplicationFactor`. Topics that an earlier version created have one
+  replica each: raise it with a reassignment of `surgewave-connect-configs`,
+  `surgewave-connect-offsets`, `surgewave-connect-status` and `_surgewave-pipelines`.
+- The brokers reach each other at `Surgewave__Host` and the port of the REST endpoint. Over HTTPS a
+  broker trusts what its host trusts, its own certificate, and certificates of
+  `Surgewave__InterBrokerCaCertificatePath`. The credentials of the caller are checked by both brokers.
+- The connectors move as a whole; they are not spread over the brokers. For that, run Connect as its
+  own worker against the cluster.
+- A broker that has lost the partition and does not know it yet still runs its connectors for that
+  moment. A record can be delivered twice then.
 
 ## Health checks
 

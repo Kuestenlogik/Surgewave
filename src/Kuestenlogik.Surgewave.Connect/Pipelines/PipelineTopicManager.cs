@@ -58,7 +58,7 @@ public sealed class PipelineTopicManager : IAsyncDisposable
             {
                 await _client!.Topics.Create(topicName)
                     .WithPartitions(1)
-                    .WithReplicationFactor(1)
+                    .WithReplicationFactor(_config.InternalTopicReplicationFactor)
                     .WithConfig("cleanup.policy", "delete")
                     .WithConfig("retention.ms", "86400000") // 24 hours
                     .ExecuteAsync(cancellationToken);
