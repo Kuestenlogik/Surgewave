@@ -13,6 +13,7 @@ public sealed class SaslHandshakeRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
+        WriteHeader(writer);
         writer.WriteString(Mechanism);
     }
 

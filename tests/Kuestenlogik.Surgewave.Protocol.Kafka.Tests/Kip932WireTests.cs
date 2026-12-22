@@ -37,7 +37,7 @@ public sealed class Kip932WireTests
         Assert.Equal((short)ApiKey.ShareGroupHeartbeat, reader.ReadInt16());
         Assert.Equal(0, reader.ReadInt16());
         Assert.Equal(11, reader.ReadInt32());
-        Assert.Equal("share-c1", reader.ReadCompactString());
+        Assert.Equal("share-c1", reader.ReadString());
         reader.SkipTaggedFields();
 
         var parsed = ShareGroupHeartbeatRequest.ReadFrom(reader, apiVersion: 0, correlationId: 11, clientId: "share-c1");
@@ -73,7 +73,7 @@ public sealed class Kip932WireTests
 
         var reader = new KafkaProtocolReader(bytes);
         _ = reader.ReadInt16(); _ = reader.ReadInt16(); _ = reader.ReadInt32();
-        _ = reader.ReadCompactString(); reader.SkipTaggedFields();
+        _ = reader.ReadString(); reader.SkipTaggedFields();
 
         var parsed = ShareGroupHeartbeatRequest.ReadFrom(reader, apiVersion: 0, correlationId: 1, clientId: "c");
 
@@ -135,7 +135,7 @@ public sealed class Kip932WireTests
 
         var reader = new KafkaProtocolReader(bytes);
         _ = reader.ReadInt16(); _ = reader.ReadInt16(); _ = reader.ReadInt32();
-        _ = reader.ReadCompactString(); reader.SkipTaggedFields();
+        _ = reader.ReadString(); reader.SkipTaggedFields();
 
         var parsed = ShareFetchRequest.ReadFrom(reader, apiVersion: 1, correlationId: 5, clientId: "share-fetch");
 
@@ -198,7 +198,7 @@ public sealed class Kip932WireTests
 
         var reader = new KafkaProtocolReader(bytes);
         _ = reader.ReadInt16(); _ = reader.ReadInt16(); _ = reader.ReadInt32();
-        _ = reader.ReadCompactString(); reader.SkipTaggedFields();
+        _ = reader.ReadString(); reader.SkipTaggedFields();
 
         var parsed = ShareAcknowledgeRequest.ReadFrom(reader, apiVersion: 0, correlationId: 3, clientId: "share-ack");
 

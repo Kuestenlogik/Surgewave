@@ -37,6 +37,8 @@ public sealed class Kip1242ApiVersionsV5Tests
         var payload = writer.ToArray();
 
         var reader = new KafkaProtocolReader(payload);
+        reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
+        reader.ReadString(); reader.SkipTaggedFields(); // header
         var parsed = ApiVersionsRequest.ReadFrom(reader, apiVersion: 5, correlationId: 42, clientId: "surgewave-kip1242-test");
 
         Assert.Equal("confluent-kafka-dotnet", parsed.ClientSoftwareName);
@@ -67,6 +69,8 @@ public sealed class Kip1242ApiVersionsV5Tests
         var writer = new KafkaProtocolWriter();
         original.WriteTo(writer);
         var reader = new KafkaProtocolReader(writer.ToArray());
+        reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
+        reader.ReadString(); reader.SkipTaggedFields(); // header
         var parsed = ApiVersionsRequest.ReadFrom(reader, apiVersion: 5, correlationId: 1, clientId: "first-connect");
 
         Assert.Null(parsed.ClusterId);
@@ -95,6 +99,8 @@ public sealed class Kip1242ApiVersionsV5Tests
         var writer = new KafkaProtocolWriter();
         original.WriteTo(writer);
         var reader = new KafkaProtocolReader(writer.ToArray());
+        reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
+        reader.ReadString(); reader.SkipTaggedFields(); // header
         var parsed = ApiVersionsRequest.ReadFrom(reader, apiVersion: 4, correlationId: 7, clientId: "v4-client");
 
         Assert.Null(parsed.ClusterId);

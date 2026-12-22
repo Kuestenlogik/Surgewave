@@ -74,7 +74,7 @@ public sealed class Kip1222ShareAckRenewTests
         reader.ReadInt16(); // ApiKey
         reader.ReadInt16(); // ApiVersion
         reader.ReadInt32(); // CorrelationId
-        reader.ReadCompactString(); // ClientId
+        reader.ReadString(); // ClientId
         reader.SkipTaggedFields(); // header tagged fields
         var parsed = ShareAcknowledgeRequest.ReadFrom(reader, apiVersion: 2, correlationId: 17, clientId: "kip1222-client");
 
@@ -131,7 +131,7 @@ public sealed class Kip1222ShareAckRenewTests
         original.WriteTo(writer);
         var reader = new KafkaProtocolReader(writer.ToArray());
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         var parsed = ShareAcknowledgeRequest.ReadFrom(reader, apiVersion: 1, correlationId: 17, clientId: "kip1222-client");
 
         Assert.False(parsed.IsRenewAck); // default — never on the v1 wire

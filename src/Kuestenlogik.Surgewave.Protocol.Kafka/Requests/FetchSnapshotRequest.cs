@@ -54,11 +54,7 @@ public sealed class FetchSnapshotRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         if (ApiVersion >= 1)
         {

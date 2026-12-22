@@ -11,16 +11,17 @@ public sealed class DescribeGroupsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteInt32(GroupIds.Count);
-        foreach (var groupId in GroupIds)
+        WriteHeader(writer);
+        writer.WriteArray(GroupIds, flexible, groupId => writer.WriteString(groupId, flexible));
+
+        if (ApiVersion >= 3)
         {
-            writer.WriteString(groupId);
+            writer.WriteBoolean(IncludeAuthorizedOperations);
         }
+
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static DescribeGroupsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)

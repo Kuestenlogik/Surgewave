@@ -90,7 +90,7 @@ public sealed class AdminConfigWireRoundTripTests
     {
         // v2+ is flexible: COMPACT_ARRAY for resource/config lists + per-
         // element tagged-fields varints (=0). The header is also flexible
-        // (CompactString ClientId + header tagged-fields varint).
+        // (classic ClientId + header tagged-fields varint).
         var original = new AlterConfigsRequest
         {
             ApiKey = ApiKey.AlterConfigs,
@@ -124,17 +124,16 @@ public sealed class AdminConfigWireRoundTripTests
         var writer = new KafkaProtocolWriter();
         original.WriteTo(writer);
         // For v2+ the request header is flexible: skip [ApiKey(2)][ApiVersion(2)]
-        // [CorrelationId(4)][ClientId compact-string][header tagged-fields varint].
+        // [CorrelationId(4)][ClientId classic string][header tagged-fields varint].
         var bytes = writer.ToArray();
         using var ms = new MemoryStream(bytes);
         using var br = new BinaryReader(ms);
         br.ReadInt16(); br.ReadInt16(); br.ReadInt32();
         // The body's flexible path is read via KafkaProtocolReader; the
-        // ReadFrom switches into it after our header skip. For the flexible
-        // header, ClientId is a compact-string (varint length + bytes) and
-        // there's a trailing header tagged-fields varint. Read both inline.
-        var clientIdLenPlus1 = ReadVarInt(br);
-        if (clientIdLenPlus1 > 0) br.ReadBytes(clientIdLenPlus1 - 1);
+        // ReadFrom switches into it after our header skip. ClientId is a classic
+        // string in every header version (#248); the flexible header only adds a
+        // trailing tagged-fields varint.
+        br.ReadBytes(System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(br.ReadInt16()));
         ReadVarInt(br); // header tagged fields varint
         var parsed = AlterConfigsRequest.ReadFrom(br, apiVersion: 2, correlationId: 7, clientId: "admin-flex");
 
@@ -309,10 +308,10 @@ public sealed class AdminConfigWireRoundTripTests
 
         var writer = new KafkaProtocolWriter();
         original.WriteTo(writer);
-        // v1 flexible: ClientId is compact-string; header has tagged-fields varint
+        // v1 flexible: ClientId is a classic string (#248); header has tagged-fields varint
         var reader = new KafkaProtocolReader(writer.ToArray());
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         var parsed = DescribeClientQuotasRequest.ReadFrom(reader, apiVersion: 1, correlationId: 1, clientId: "quotas-admin");
 
         Assert.False(parsed.Strict);
@@ -366,7 +365,7 @@ public sealed class AdminConfigWireRoundTripTests
         original.WriteTo(writer);
         var reader = new KafkaProtocolReader(writer.ToArray());
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         var parsed = AlterClientQuotasRequest.ReadFrom(reader, apiVersion: 1, correlationId: 1, clientId: "quotas-admin");
 
         Assert.False(parsed.ValidateOnly);
@@ -418,7 +417,7 @@ public sealed class AdminConfigWireRoundTripTests
         original.WriteTo(writer);
         var reader = new KafkaProtocolReader(writer.ToArray());
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         var parsed = AlterClientQuotasRequest.ReadFrom(reader, apiVersion: 1, correlationId: 1, clientId: "admin");
 
         Assert.True(parsed.ValidateOnly);
@@ -459,7 +458,7 @@ public sealed class AdminConfigWireRoundTripTests
         original.WriteTo(writer);
         var reader = new KafkaProtocolReader(writer.ToArray());
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         var parsed = AlterClientQuotasRequest.ReadFrom(reader, apiVersion: 1, correlationId: 1, clientId: "admin");
 
         Assert.Equal(2, parsed.Entries[0].Entity.Count);

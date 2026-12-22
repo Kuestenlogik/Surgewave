@@ -22,7 +22,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Tests;
 [Trait("Category", TestCategories.Unit)]
 public sealed class TransactionalWireRoundTripTests
 {
-    private static BinaryReader SkipRequestHeader(byte[] payload)
+    private static BinaryReader SkipRequestHeader(byte[] payload, bool flexible = false)
     {
         // KafkaRequest.WriteTo prefixes every request body with
         // [ApiKey int16][ApiVersion int16][CorrelationId int32][ClientId int16+UTF8].
@@ -35,6 +35,8 @@ public sealed class TransactionalWireRoundTripTests
         br.ReadInt32();
         var clientIdLen = BinaryPrimitives.ReverseEndianness(br.ReadInt16());
         br.ReadBytes(clientIdLen);
+        if (flexible)
+            Assert.Equal(0, br.ReadByte()); // header tagged fields: none
         return br;
     }
 
@@ -63,7 +65,7 @@ public sealed class TransactionalWireRoundTripTests
 
         var writer = new KafkaProtocolWriter();
         original.WriteTo(writer);
-        using var br = SkipRequestHeader(writer.ToArray());
+        using var br = SkipRequestHeader(writer.ToArray(), flexible: apiVersion >= 3);
         var parsed = AddOffsetsToTxnRequest.ReadFrom(br, apiVersion, correlationId: 42, clientId: "txn-test-client");
 
         Assert.Equal("tx-1", parsed.TransactionalId);
@@ -148,7 +150,7 @@ public sealed class TransactionalWireRoundTripTests
 
         var writer = new KafkaProtocolWriter();
         original.WriteTo(writer);
-        using var br = SkipRequestHeader(writer.ToArray());
+        using var br = SkipRequestHeader(writer.ToArray(), flexible: apiVersion >= 3);
         var parsed = AddPartitionsToTxnRequest.ReadFrom(br, apiVersion, correlationId: 11, clientId: "partitions-test");
 
         Assert.Equal("tx-multi", parsed.TransactionalId);
@@ -214,7 +216,7 @@ public sealed class TransactionalWireRoundTripTests
 
         var writer = new KafkaProtocolWriter();
         original.WriteTo(writer);
-        using var br = SkipRequestHeader(writer.ToArray());
+        using var br = SkipRequestHeader(writer.ToArray(), flexible: true);
         var parsed = AddPartitionsToTxnRequest.ReadFrom(br, apiVersion: 3, correlationId: 1, clientId: "");
         Assert.Empty(parsed.Topics);
         Assert.Equal("tx-empty", parsed.TransactionalId);

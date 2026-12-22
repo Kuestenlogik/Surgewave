@@ -19,29 +19,28 @@ public sealed class DescribeConfigsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteInt32(Resources.Count);
-        foreach (var resource in Resources)
+        WriteHeader(writer);
+        writer.WriteArray(Resources, flexible, resource =>
         {
             writer.WriteInt8((sbyte)resource.ResourceType);
-            writer.WriteString(resource.ResourceName);
-            if (resource.ConfigurationKeys == null)
-            {
-                writer.WriteInt32(-1); // null array
-            }
-            else
-            {
-                writer.WriteInt32(resource.ConfigurationKeys.Count);
-                foreach (var key in resource.ConfigurationKeys)
-                {
-                    writer.WriteString(key);
-                }
-            }
+            writer.WriteString(resource.ResourceName, flexible);
+            writer.WriteArray(resource.ConfigurationKeys, flexible, key => writer.WriteString(key, flexible)); // null = all keys
+            writer.WriteNoTaggedFields(flexible);
+        });
+
+        if (ApiVersion >= 1)
+        {
+            writer.WriteBoolean(IncludeSynonyms);
         }
+
+        if (ApiVersion >= 3)
+        {
+            writer.WriteBoolean(IncludeDocumentation);
+        }
+
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static DescribeConfigsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)

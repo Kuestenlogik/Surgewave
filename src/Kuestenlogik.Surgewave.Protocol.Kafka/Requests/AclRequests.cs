@@ -16,18 +16,21 @@ public sealed class DescribeAclsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
+        WriteHeader(writer);
         writer.WriteInt8((sbyte)ResourceTypeFilter);
-        writer.WriteString(ResourceNameFilter);
-        writer.WriteInt8((sbyte)PatternTypeFilter);
-        writer.WriteString(PrincipalFilter);
-        writer.WriteString(HostFilter);
+        writer.WriteString(ResourceNameFilter, flexible);
+        if (ApiVersion >= 1)
+        {
+            writer.WriteInt8((sbyte)PatternTypeFilter);
+        }
+
+        writer.WriteString(PrincipalFilter, flexible);
+        writer.WriteString(HostFilter, flexible);
         writer.WriteInt8((sbyte)OperationFilter);
         writer.WriteInt8((sbyte)PermissionTypeFilter);
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static DescribeAclsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
@@ -114,22 +117,25 @@ public sealed class CreateAclsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteInt32(Creations.Count);
-        foreach (var creation in Creations)
+        WriteHeader(writer);
+        writer.WriteArray(Creations, flexible, creation =>
         {
             writer.WriteInt8((sbyte)creation.ResourceType);
-            writer.WriteString(creation.ResourceName);
-            writer.WriteInt8((sbyte)creation.PatternType);
-            writer.WriteString(creation.Principal);
-            writer.WriteString(creation.Host);
+            writer.WriteString(creation.ResourceName, flexible);
+            if (ApiVersion >= 1)
+            {
+                writer.WriteInt8((sbyte)creation.PatternType);
+            }
+
+            writer.WriteString(creation.Principal, flexible);
+            writer.WriteString(creation.Host, flexible);
             writer.WriteInt8((sbyte)creation.Operation);
             writer.WriteInt8((sbyte)creation.PermissionType);
-        }
+            writer.WriteNoTaggedFields(flexible);
+        });
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static CreateAclsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
@@ -227,22 +233,25 @@ public sealed class DeleteAclsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteInt32(Filters.Count);
-        foreach (var filter in Filters)
+        WriteHeader(writer);
+        writer.WriteArray(Filters, flexible, filter =>
         {
             writer.WriteInt8((sbyte)filter.ResourceTypeFilter);
-            writer.WriteString(filter.ResourceNameFilter);
-            writer.WriteInt8((sbyte)filter.PatternTypeFilter);
-            writer.WriteString(filter.PrincipalFilter);
-            writer.WriteString(filter.HostFilter);
+            writer.WriteString(filter.ResourceNameFilter, flexible);
+            if (ApiVersion >= 1)
+            {
+                writer.WriteInt8((sbyte)filter.PatternTypeFilter);
+            }
+
+            writer.WriteString(filter.PrincipalFilter, flexible);
+            writer.WriteString(filter.HostFilter, flexible);
             writer.WriteInt8((sbyte)filter.OperationFilter);
             writer.WriteInt8((sbyte)filter.PermissionTypeFilter);
-        }
+            writer.WriteNoTaggedFields(flexible);
+        });
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static DeleteAclsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)

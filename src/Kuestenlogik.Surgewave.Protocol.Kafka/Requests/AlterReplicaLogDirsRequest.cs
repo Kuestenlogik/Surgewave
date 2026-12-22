@@ -32,19 +32,7 @@ public sealed class AlterReplicaLogDirsRequest : KafkaRequest
     {
         var isFlexible = ApiVersion >= 2;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-
-        if (isFlexible)
-        {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-        }
-        else
-        {
-            writer.WriteString(ClientId);
-        }
+        WriteHeader(writer);
 
         // Dirs array
         if (isFlexible)

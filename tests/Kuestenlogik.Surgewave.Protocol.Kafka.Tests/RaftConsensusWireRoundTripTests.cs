@@ -40,13 +40,13 @@ public sealed class RaftConsensusWireRoundTripTests
 
     /// <summary>
     /// Skip the v1+ flexible request header
-    /// ([ApiKey(2)][ApiVersion(2)][CorrelationId(4)][ClientId compact-string][tagged-fields varint]).
+    /// ([ApiKey(2)][ApiVersion(2)][CorrelationId(4)][ClientId classic string][tagged-fields varint]).
     /// </summary>
     private static KafkaProtocolReader SkipFlexibleHeader(byte[] payload)
     {
         var reader = new KafkaProtocolReader(payload);
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         return reader;
     }
 

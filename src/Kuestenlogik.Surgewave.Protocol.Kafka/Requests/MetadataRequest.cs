@@ -24,19 +24,7 @@ public sealed class MetadataRequest : KafkaRequest
         bool isFlexible = ApiVersion >= 9;
 
         // Header
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-
-        if (isFlexible)
-        {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-        }
-        else
-        {
-            writer.WriteString(ClientId);
-        }
+        WriteHeader(writer);
 
         // Topics array
         if (Topics == null)

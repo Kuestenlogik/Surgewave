@@ -29,11 +29,7 @@ public sealed class DescribeClusterRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Request Header v2 (flexible)
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         // IncludeClusterAuthorizedOperations
         writer.WriteInt8((sbyte)(IncludeClusterAuthorizedOperations ? 1 : 0));

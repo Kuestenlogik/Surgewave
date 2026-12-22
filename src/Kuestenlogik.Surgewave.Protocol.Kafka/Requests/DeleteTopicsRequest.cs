@@ -11,17 +11,26 @@ public sealed class DeleteTopicsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteInt32(TopicNames.Count);
-        foreach (var topic in TopicNames)
+        WriteHeader(writer);
+        if (ApiVersion >= 6)
         {
-            writer.WriteString(topic);
+            // v6+: a topic is named by its name or its id; the id is left empty because the name is given
+            writer.WriteArray(TopicNames, flexible, topic =>
+            {
+                writer.WriteString(topic, flexible);
+                writer.WriteUuid(Guid.Empty);
+                writer.WriteNoTaggedFields(flexible);
+            });
         }
+        else
+        {
+            writer.WriteArray(TopicNames, flexible, topic => writer.WriteString(topic, flexible));
+        }
+
         writer.WriteInt32(TimeoutMs);
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static DeleteTopicsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)

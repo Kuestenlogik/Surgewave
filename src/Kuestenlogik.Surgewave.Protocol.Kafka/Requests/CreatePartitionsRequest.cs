@@ -20,37 +20,24 @@ public sealed class CreatePartitionsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteInt32(Topics.Count);
-        foreach (var topic in Topics)
+        WriteHeader(writer);
+        writer.WriteArray(Topics, flexible, topic =>
         {
-            writer.WriteString(topic.Name);
+            writer.WriteString(topic.Name, flexible);
             writer.WriteInt32(topic.Count);
-
-            if (topic.Assignments == null)
+            writer.WriteArray(topic.Assignments ?? [], flexible, assignment =>
             {
-                writer.WriteInt32(0);
-            }
-            else
-            {
-                writer.WriteInt32(topic.Assignments.Count);
-                foreach (var assignment in topic.Assignments)
-                {
-                    writer.WriteInt32(assignment.Count);
-                    foreach (var brokerId in assignment)
-                    {
-                        writer.WriteInt32(brokerId);
-                    }
-                }
-            }
-        }
+                writer.WriteArray(assignment, flexible, writer.WriteInt32);
+                writer.WriteNoTaggedFields(flexible);
+            });
+            writer.WriteNoTaggedFields(flexible);
+        });
 
         writer.WriteInt32(TimeoutMs);
-        writer.WriteInt8(ValidateOnly ? (sbyte)1 : (sbyte)0);
+        writer.WriteBoolean(ValidateOnly);
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static CreatePartitionsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)

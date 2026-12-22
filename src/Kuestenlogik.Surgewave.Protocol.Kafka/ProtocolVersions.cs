@@ -300,6 +300,20 @@ public static class ProtocolVersions
             ApiKey.AddRaftVoter => true,                 // flexibleVersions: "0+"
             ApiKey.RemoveRaftVoter => true,              // flexibleVersions: "0+"
             ApiKey.UpdateRaftVoter => true,              // flexibleVersions: "0+"
+            ApiKey.Vote => true,                         // flexibleVersions: "0+"
+            ApiKey.BeginQuorumEpoch => apiVersion >= 1,  // flexibleVersions: "1+"
+            ApiKey.EndQuorumEpoch => apiVersion >= 1,    // flexibleVersions: "1+"
+            ApiKey.FetchSnapshot => true,                // flexibleVersions: "0+"
+            ApiKey.ControllerRegistration => true,       // flexibleVersions: "0+"
+
+            // Between brokers and controller, and cluster administration
+            ApiKey.OffsetForLeaderEpoch => apiVersion >= 4, // flexibleVersions: "4+"
+            ApiKey.WriteTxnMarkers => apiVersion >= 1,   // flexibleVersions: "1+"
+            ApiKey.UpdateFeatures => true,               // flexibleVersions: "0+"
+            ApiKey.Envelope => true,                     // flexibleVersions: "0+"
+            ApiKey.UnregisterBroker => true,             // flexibleVersions: "0+"
+            ApiKey.AllocateProducerIds => true,          // flexibleVersions: "0+"
+            ApiKey.AssignReplicasToDirs => true,         // flexibleVersions: "0+"
 
             _ => false
         };

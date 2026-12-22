@@ -12,19 +12,19 @@ public sealed class HeartbeatRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteString(GroupId);
+        WriteHeader(writer);
+        writer.WriteString(GroupId, flexible);
         writer.WriteInt32(GenerationId);
-        writer.WriteString(MemberId);
+        writer.WriteString(MemberId, flexible);
 
         if (ApiVersion >= 3)
         {
-            writer.WriteString(GroupInstanceId);
+            writer.WriteString(GroupInstanceId, flexible);
         }
+
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static HeartbeatRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)

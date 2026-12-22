@@ -31,10 +31,7 @@ public sealed class OffsetDeleteRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is non-flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        WriteHeader(writer);
 
         writer.WriteString(GroupId);
 

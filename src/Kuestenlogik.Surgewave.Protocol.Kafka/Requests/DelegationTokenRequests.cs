@@ -29,64 +29,25 @@ public sealed class CreateDelegationTokenRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        bool isFlexible = ApiVersion >= 2;
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-
-        if (isFlexible)
+        WriteHeader(writer);
+        // v3+: the owner's principal comes first, before the renewers (KIP-373)
+        if (ApiVersion >= 3)
         {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-
-            // Renewers array
-            if (Renewers == null)
-            {
-                writer.WriteVarInt(0);
-            }
-            else
-            {
-                writer.WriteVarInt(Renewers.Count + 1);
-                foreach (var renewer in Renewers)
-                {
-                    writer.WriteCompactString(renewer.PrincipalType);
-                    writer.WriteCompactString(renewer.PrincipalName);
-                    writer.WriteVarInt(0); // Renewer tagged fields
-                }
-            }
-
-            writer.WriteInt64(MaxLifetimeMs);
-
-            // v3+ owner fields
-            if (ApiVersion >= 3)
-            {
-                writer.WriteCompactString(OwnerPrincipalType);
-                writer.WriteCompactString(OwnerPrincipalName);
-            }
-
-            writer.WriteVarInt(0); // Body tagged fields
+            writer.WriteString(OwnerPrincipalType, flexible);
+            writer.WriteString(OwnerPrincipalName, flexible);
         }
-        else
+
+        writer.WriteArray(Renewers ?? [], flexible, renewer =>
         {
-            writer.WriteString(ClientId);
+            writer.WriteString(renewer.PrincipalType, flexible);
+            writer.WriteString(renewer.PrincipalName, flexible);
+            writer.WriteNoTaggedFields(flexible);
+        });
 
-            if (Renewers == null)
-            {
-                writer.WriteInt32(0);
-            }
-            else
-            {
-                writer.WriteInt32(Renewers.Count);
-                foreach (var renewer in Renewers)
-                {
-                    writer.WriteString(renewer.PrincipalType);
-                    writer.WriteString(renewer.PrincipalName);
-                }
-            }
-
-            writer.WriteInt64(MaxLifetimeMs);
-        }
+        writer.WriteInt64(MaxLifetimeMs);
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static CreateDelegationTokenRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
@@ -326,21 +287,16 @@ public sealed class RenewDelegationTokenRequest : KafkaRequest
     {
         bool isFlexible = ApiVersion >= 2;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
+        WriteHeader(writer);
 
         if (isFlexible)
         {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
             writer.WriteCompactBytes(Hmac);
             writer.WriteInt64(RenewPeriodMs);
             writer.WriteVarInt(0); // Body tagged fields
         }
         else
         {
-            writer.WriteString(ClientId);
             writer.WriteBytes(Hmac);
             writer.WriteInt64(RenewPeriodMs);
         }
@@ -462,21 +418,16 @@ public sealed class ExpireDelegationTokenRequest : KafkaRequest
     {
         bool isFlexible = ApiVersion >= 2;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
+        WriteHeader(writer);
 
         if (isFlexible)
         {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
             writer.WriteCompactBytes(Hmac);
             writer.WriteInt64(ExpiryTimePeriodMs);
             writer.WriteVarInt(0); // Body tagged fields
         }
         else
         {
-            writer.WriteString(ClientId);
             writer.WriteBytes(Hmac);
             writer.WriteInt64(ExpiryTimePeriodMs);
         }
@@ -603,15 +554,10 @@ public sealed class DescribeDelegationTokenRequest : KafkaRequest
     {
         bool isFlexible = ApiVersion >= 2;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
+        WriteHeader(writer);
 
         if (isFlexible)
         {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-
             if (Owners == null)
             {
                 writer.WriteVarInt(0); // Null compact array
@@ -631,8 +577,6 @@ public sealed class DescribeDelegationTokenRequest : KafkaRequest
         }
         else
         {
-            writer.WriteString(ClientId);
-
             if (Owners == null)
             {
                 writer.WriteInt32(-1); // Null array

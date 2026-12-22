@@ -112,7 +112,7 @@ public sealed class Kip994ListTransactionsWireTests
         Assert.Equal((short)ApiKey.ListTransactions, reader.ReadInt16());
         Assert.Equal(original.ApiVersion, reader.ReadInt16());
         Assert.Equal(original.CorrelationId, reader.ReadInt32());
-        Assert.Equal(original.ClientId, reader.ReadCompactString());
+        Assert.Equal(original.ClientId, reader.ReadString());
         reader.SkipTaggedFields();
 
         return ListTransactionsRequest.ReadFrom(

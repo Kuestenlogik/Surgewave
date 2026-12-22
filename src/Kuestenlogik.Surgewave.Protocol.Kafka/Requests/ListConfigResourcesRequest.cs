@@ -12,14 +12,15 @@ public sealed class ListConfigResourcesRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteCompactString(ClientId);
-        writer.WriteVarInt(0); // Header tagged fields
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteVarInt(0); // Body tagged fields
+        WriteHeader(writer);
+        if (ApiVersion >= 1)
+        {
+            writer.WriteArray(ResourceTypes, flexible, writer.WriteInt8);
+        }
+
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static ListConfigResourcesRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)

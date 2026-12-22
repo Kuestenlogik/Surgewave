@@ -31,15 +31,10 @@ public sealed class DescribeClientQuotasRequest : KafkaRequest
     {
         bool isFlexible = ApiVersion >= 1;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
+        WriteHeader(writer);
 
         if (isFlexible)
         {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-
             writer.WriteVarInt(Components.Count + 1);
             foreach (var component in Components)
             {
@@ -54,8 +49,6 @@ public sealed class DescribeClientQuotasRequest : KafkaRequest
         }
         else
         {
-            writer.WriteString(ClientId);
-
             writer.WriteInt32(Components.Count);
             foreach (var component in Components)
             {
@@ -382,15 +375,10 @@ public sealed class AlterClientQuotasRequest : KafkaRequest
     {
         bool isFlexible = ApiVersion >= 1;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
+        WriteHeader(writer);
 
         if (isFlexible)
         {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-
             writer.WriteVarInt(Entries.Count + 1);
             foreach (var entry in Entries)
             {
@@ -419,8 +407,6 @@ public sealed class AlterClientQuotasRequest : KafkaRequest
         }
         else
         {
-            writer.WriteString(ClientId);
-
             writer.WriteInt32(Entries.Count);
             foreach (var entry in Entries)
             {

@@ -262,7 +262,7 @@ public sealed class ClusterMembershipFeatureNegotiationTests
         onTheWire.WriteTo(writer);
         var reader = new KafkaProtocolReader(writer.ToArray());
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         var parsed = BrokerHeartbeatRequest.ReadFrom(reader, 1, 8, "broker-2");
 
         var response = (BrokerHeartbeatResponse)await handler.HandleAsync(parsed, Ctx, CancellationToken.None);

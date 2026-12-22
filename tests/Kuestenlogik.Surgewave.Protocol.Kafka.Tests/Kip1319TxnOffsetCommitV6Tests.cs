@@ -78,6 +78,7 @@ public sealed class Kip1319TxnOffsetCommitV6Tests
         // surgewave protocol (length-prefixed int16 + UTF-8 body).
         var clientIdLen = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(br.ReadInt16());
         br.ReadBytes(clientIdLen);
+        br.ReadByte(); // header tagged fields: none
         var parsed = TxnOffsetCommitRequest.ReadFrom(br, apiVersion: 6, correlationId: 11, clientId: "kip1319-test");
 
         Assert.Single(parsed.Topics);
@@ -101,6 +102,7 @@ public sealed class Kip1319TxnOffsetCommitV6Tests
         br.ReadInt16(); br.ReadInt16(); br.ReadInt32();
         var clientIdLen = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(br.ReadInt16());
         br.ReadBytes(clientIdLen);
+        br.ReadByte(); // header tagged fields: none
         var parsed = TxnOffsetCommitRequest.ReadFrom(br, apiVersion: 5, correlationId: 11, clientId: "kip1319-test");
 
         var topic = parsed.Topics[0];

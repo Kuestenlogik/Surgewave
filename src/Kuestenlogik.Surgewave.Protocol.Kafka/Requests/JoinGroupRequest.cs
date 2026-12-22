@@ -24,12 +24,10 @@ public sealed class JoinGroupRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
 
-        writer.WriteString(GroupId);
+        WriteHeader(writer);
+        writer.WriteString(GroupId, flexible);
         writer.WriteInt32(SessionTimeoutMs);
 
         if (ApiVersion >= 1)
@@ -37,20 +35,27 @@ public sealed class JoinGroupRequest : KafkaRequest
             writer.WriteInt32(RebalanceTimeoutMs);
         }
 
-        writer.WriteString(MemberId);
+        writer.WriteString(MemberId, flexible);
 
         if (ApiVersion >= 5)
         {
-            writer.WriteString(GroupInstanceId);
+            writer.WriteString(GroupInstanceId, flexible);
         }
 
-        writer.WriteString(ProtocolType);
-
-        writer.WriteArray(Protocols, protocol =>
+        writer.WriteString(ProtocolType, flexible);
+        writer.WriteArray(Protocols, flexible, protocol =>
         {
-            writer.WriteString(protocol.Name);
-            writer.WriteBytes(protocol.Metadata);
+            writer.WriteString(protocol.Name, flexible);
+            writer.WriteBytes(protocol.Metadata, flexible);
+            writer.WriteNoTaggedFields(flexible);
         });
+
+        if (ApiVersion >= 8)
+        {
+            writer.WriteString(Reason, flexible);
+        }
+
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static JoinGroupRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)

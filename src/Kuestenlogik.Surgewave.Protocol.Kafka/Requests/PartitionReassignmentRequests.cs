@@ -38,13 +38,12 @@ public sealed class AlterPartitionReassignmentsRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId); // a classic string in every request header version
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteInt32(TimeoutMs);
+
+        if (ApiVersion >= 1)
+            writer.WriteBoolean(AllowReplicationFactorChange);
 
         writer.WriteVarInt(Topics.Count + 1);
         foreach (var topic in Topics)
@@ -296,11 +295,7 @@ public sealed class ListPartitionReassignmentsRequest : KafkaRequest
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId); // a classic string in every request header version
-        writer.WriteVarInt(0); // Header tagged fields
+        WriteHeader(writer);
 
         writer.WriteInt32(TimeoutMs);
 

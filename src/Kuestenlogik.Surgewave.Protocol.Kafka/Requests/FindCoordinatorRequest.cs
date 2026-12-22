@@ -16,19 +16,7 @@ public sealed class FindCoordinatorRequest : KafkaRequest
     {
         bool isFlexible = ApiVersion >= 3;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-
-        if (isFlexible)
-        {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-        }
-        else
-        {
-            writer.WriteString(ClientId);
-        }
+        WriteHeader(writer);
 
         // Key field (v0-3 only, ignored in v4+ when CoordinatorKeys is used)
         if (ApiVersion < 4)

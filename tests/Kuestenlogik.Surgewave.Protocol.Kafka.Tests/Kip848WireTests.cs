@@ -53,7 +53,7 @@ public sealed class Kip848WireTests
         Assert.Equal((short)ApiKey.ConsumerGroupHeartbeat, reader.ReadInt16());
         Assert.Equal(0, reader.ReadInt16());
         Assert.Equal(42, reader.ReadInt32());
-        Assert.Equal("kip848-test", reader.ReadCompactString());
+        Assert.Equal("kip848-test", reader.ReadString());
         reader.SkipTaggedFields();
 
         var parsed = ConsumerGroupHeartbeatRequest.ReadFrom(reader, apiVersion: 0, correlationId: 42, clientId: "kip848-test");
@@ -101,7 +101,7 @@ public sealed class Kip848WireTests
         var reader = new KafkaProtocolReader(bytes);
         // Skip the request header so the body parser starts at the right spot.
         _ = reader.ReadInt16(); _ = reader.ReadInt16(); _ = reader.ReadInt32();
-        _ = reader.ReadCompactString(); reader.SkipTaggedFields();
+        _ = reader.ReadString(); reader.SkipTaggedFields();
 
         var parsed = ConsumerGroupHeartbeatRequest.ReadFrom(reader, apiVersion: 0, correlationId: 1, clientId: "c");
 
@@ -210,7 +210,7 @@ public sealed class Kip848WireTests
 
         var reader = new KafkaProtocolReader(bytes);
         _ = reader.ReadInt16(); _ = reader.ReadInt16(); _ = reader.ReadInt32();
-        _ = reader.ReadCompactString(); reader.SkipTaggedFields();
+        _ = reader.ReadString(); reader.SkipTaggedFields();
 
         var parsed = ConsumerGroupDescribeRequest.ReadFrom(reader, apiVersion: 0, correlationId: 7, clientId: "describe-client");
 

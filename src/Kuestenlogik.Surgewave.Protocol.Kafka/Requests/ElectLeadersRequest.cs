@@ -35,19 +35,7 @@ public sealed class ElectLeadersRequest : KafkaRequest
     {
         bool isFlexible = ApiVersion >= 2;
 
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-
-        if (isFlexible)
-        {
-            writer.WriteCompactString(ClientId);
-            writer.WriteVarInt(0); // Header tagged fields
-        }
-        else
-        {
-            writer.WriteString(ClientId);
-        }
+        WriteHeader(writer);
 
         // ElectionType (v1+)
         if (ApiVersion >= 1)

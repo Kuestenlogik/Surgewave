@@ -46,12 +46,12 @@ public sealed class KRaftAdminWireRoundTripTests
         var writer = new KafkaProtocolWriter();
         original.WriteTo(writer);
         // WriteTo emits [ApiKey(2)][ApiVersion(2)][CorrelationId(4)]
-        // [ClientId compact-string][header tagged-fields varint(=0)]
+        // [ClientId classic string][header tagged-fields varint(=0)]
         // before the body. ReadFrom expects a KafkaProtocolReader at the
         // body — slice the header off by walking past it.
         var reader = new KafkaProtocolReader(writer.ToArray());
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         var parsed = AllocateProducerIdsRequest.ReadFrom(reader, apiVersion: 0, correlationId: 1, clientId: "broker-7");
 
         Assert.Equal(7, parsed.BrokerId);
@@ -114,7 +114,7 @@ public sealed class KRaftAdminWireRoundTripTests
         original.WriteTo(writer);
         var reader = new KafkaProtocolReader(writer.ToArray());
         reader.ReadInt16(); reader.ReadInt16(); reader.ReadInt32();
-        reader.ReadCompactString(); reader.SkipTaggedFields();
+        reader.ReadString(); reader.SkipTaggedFields();
         return read(reader, apiVersion, correlationId, clientId);
     }
 

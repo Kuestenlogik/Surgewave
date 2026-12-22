@@ -16,11 +16,25 @@ public sealed class ListGroupsRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
-        writer.WriteInt16((short)ApiKey);
-        writer.WriteInt16(ApiVersion);
-        writer.WriteInt32(CorrelationId);
-        writer.WriteString(ClientId);
-        // No body for v0-v3
+        var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
+
+        WriteHeader(writer);
+        if (ApiVersion >= 4)
+        {
+            writer.WriteArray(StatesFilter ?? [], flexible, state => writer.WriteString(state, flexible));
+        }
+
+        if (ApiVersion >= 5)
+        {
+            writer.WriteArray(TypesFilter, flexible, type => writer.WriteString(type, flexible));
+        }
+
+        if (ApiVersion >= 6)
+        {
+            writer.WriteBoolean(RequireCommittedOffsets);
+        }
+
+        writer.WriteNoTaggedFields(flexible);
     }
 
     public static ListGroupsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)

@@ -14,11 +14,12 @@ public sealed class SaslAuthenticateRequest : KafkaRequest
 
     public override void WriteTo(KafkaProtocolWriter writer)
     {
+        WriteHeader(writer);
+
         if (ApiVersion >= 2)
         {
             // Flexible version
-            writer.WriteVarInt(AuthBytes.Length + 1);
-            writer.WriteBytes(AuthBytes);
+            writer.WriteCompactBytes(AuthBytes);
             writer.WriteVarInt(0); // tagged fields
         }
         else
