@@ -93,6 +93,19 @@ public sealed class OfflineLogDirControllerTests : IAsyncLifetime
         Assert.True(
             await _controller.WaitForOfficeAsync(TimeSpan.FromSeconds(10)),
             "the single-node Raft never became leader, so the controller path was never reached");
+
+        // The controller registers and unfences itself once it is in office, and is no place for a replica before.
+        var unfenced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnFenceApplied(int brokerId, bool fenced)
+        {
+            if (brokerId == SelfBrokerId && !fenced)
+                unfenced.TrySetResult();
+        }
+
+        _membership.FenceApplied += OnFenceApplied;
+        if (_membership.IsKnownFenced(SelfBrokerId) || !_membership.TryGetBrokerEpoch(SelfBrokerId, out _))
+            await unfenced.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        _membership.FenceApplied -= OnFenceApplied;
     }
 
     public async ValueTask DisposeAsync()
