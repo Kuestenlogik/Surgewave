@@ -113,7 +113,7 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         _insertBatchCmd.Parameters.Add("$data", SqliteType.Blob);
 
         _insertTimestampIdxCmd = _connection.CreateCommand();
-        _insertTimestampIdxCmd.CommandText = "INSERT OR REPLACE INTO timestamp_index (timestamp, offset) VALUES ($ts, $offset)";
+        _insertTimestampIdxCmd.CommandText = "INSERT OR IGNORE INTO timestamp_index (timestamp, offset) VALUES ($ts, $offset)";
         _insertTimestampIdxCmd.Parameters.Add("$ts", SqliteType.Integer);
         _insertTimestampIdxCmd.Parameters.Add("$offset", SqliteType.Integer);
 

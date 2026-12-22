@@ -116,7 +116,10 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
             {
                 Span<byte> tsKey = stackalloc byte[8];
                 BinaryPrimitives.WriteInt64BigEndian(tsKey, maxTimestamp);
-                _db.Put(tsKey.ToArray(), _keyBuffer, _timestampIdxCf);
+                var timestampKey = tsKey.ToArray();
+                // The first batch of a timestamp: a lookup must not skip it for a later one of the same millisecond.
+                if (_db.Get(timestampKey, _timestampIdxCf) is null)
+                    _db.Put(timestampKey, _keyBuffer, _timestampIdxCf);
 
                 if (maxTimestamp > _maxTimestamp)
                 {

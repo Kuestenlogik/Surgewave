@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Kuestenlogik.Surgewave.Broker.Native.Assignors;
 
 namespace Kuestenlogik.Surgewave.Broker.ConsumerGroupV2;
 
@@ -18,8 +19,8 @@ public sealed class ConsumerGroupV2State
     /// <summary>The epoch of the current assignment. Tracks when the last assignment was computed.</summary>
     public int AssignmentEpoch { get; set; } = 1;
 
-    /// <summary>The server-side assignor name.</summary>
-    public string AssignorName { get; set; } = "range";
+    /// <summary>The server-side assignor in use: the one most members ask for.</summary>
+    public string AssignorName { get; set; } = PartitionAssignorFactory.DefaultAssignorName;
 
     /// <summary>
     /// Rebalance timeout sourced from the founding member's first heartbeat (KIP-955).
@@ -44,6 +45,20 @@ public sealed class ConsumerGroupV2State
 
     /// <summary>Members keyed by MemberId.</summary>
     public Dictionary<string, ConsumerGroupV2Member> Members { get; set; } = [];
+
+    /// <summary>
+    /// The assignor most members ask for (KAFKA-21566). Among several with as many votes the one in use stays, so that a
+    /// tie moves no partitions; the default where no member asks for one.
+    /// </summary>
+    internal string VotedAssignor() => Members.Values
+        .Select(m => m.ServerAssignor)
+        .OfType<string>()
+        .GroupBy(name => name, StringComparer.OrdinalIgnoreCase)
+        .OrderByDescending(votes => votes.Count())
+        .ThenByDescending(votes => string.Equals(votes.Key, AssignorName, StringComparison.OrdinalIgnoreCase))
+        .ThenBy(votes => votes.Key, StringComparer.Ordinal)
+        .Select(votes => votes.Key)
+        .FirstOrDefault() ?? PartitionAssignorFactory.DefaultAssignorName;
 }
 
 /// <summary>
@@ -61,6 +76,9 @@ public sealed class ConsumerGroupV2Member
     public int MemberEpoch { get; set; }
     public List<string> SubscribedTopicNames { get; set; } = [];
     public string? SubscribedTopicRegex { get; set; }
+
+    /// <summary>The server assignor the member asks for; null for one that leaves it to the broker.</summary>
+    public string? ServerAssignor { get; set; }
 
     /// <summary>
     /// Current assignment as the broker has revealed it to this member. Equivalent to the

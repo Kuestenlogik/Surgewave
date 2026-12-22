@@ -5,12 +5,12 @@ namespace Kuestenlogik.Surgewave.Storage.Engine.Tests;
 /// </summary>
 internal static class TestRecordBatch
 {
-    public static byte[] Create(long baseOffset, int recordCount, int valueSize = 100)
+    public static byte[] Create(long baseOffset, int recordCount, int valueSize = 100, long? timestampMs = null)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
 
-        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var timestamp = timestampMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var valueData = new byte[valueSize];
         System.Security.Cryptography.RandomNumberGenerator.Fill(valueData);
 

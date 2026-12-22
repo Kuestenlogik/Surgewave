@@ -1147,19 +1147,24 @@ public sealed partial class PartitionLog : IPartitionLog
     /// Find the offset of the first batch with timestamp >= targetTimestamp
     /// Searches across all segments in chronological order
     /// </summary>
+    /// <remarks>
+    /// Never an offset below <see cref="LogStartOffset"/> (KAFKA-21317): DeleteRecords moves the start into a segment
+    /// that keeps its records, and a consumer sent there is told OFFSET_OUT_OF_RANGE.
+    /// </remarks>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
         _appendLock.EnterReadLock();
         try
         {
+            // Everything was deleted.
+            if (LogStartOffset >= NextOffset)
+                return null;
+
             // Search segments in order (oldest to newest)
             foreach (var segment in _segments)
             {
-                var offset = segment.FindOffsetByTimestamp(targetTimestamp);
-                if (offset != null)
-                {
-                    return offset;
-                }
+                if (segment.FindOffsetByTimestamp(targetTimestamp) is { } offset)
+                    return Math.Max(offset, LogStartOffset);
             }
 
             return null;

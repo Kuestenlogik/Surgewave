@@ -140,11 +140,6 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
 
             bool targetNeedsRecompute = false;
 
-            if (TryUpdateAssignor(group, command.ServerAssignor))
-            {
-                targetNeedsRecompute = true;
-            }
-
             CleanStaleMembers(group, ref targetNeedsRecompute);
 
             var memberId = command.MemberId;
@@ -182,6 +177,13 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
                 }
             }
 
+            // Null is "unchanged since last heartbeat", as for the other fields; the name was checked above.
+            if (!string.IsNullOrEmpty(command.ServerAssignor)
+                && PartitionAssignorFactory.TryGetAssignor(command.ServerAssignor, out var preferred))
+            {
+                member.ServerAssignor = preferred.Name;
+            }
+
             if (command.SubscribedTopicNames != null
                 && !AreSubscriptionsEqual(member.SubscribedTopicNames, command.SubscribedTopicNames))
             {
@@ -196,6 +198,13 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
             if (command.OwnedTopicPartitions != null)
             {
                 member.OwnedTopicPartitions = ToInternalAssignment(command.OwnedTopicPartitions);
+            }
+
+            if (UpdateAssignor(group))
+            {
+                if (!targetNeedsRecompute)
+                    group.GroupEpoch++;
+                targetNeedsRecompute = true;
             }
 
             // A topic that was created, deleted or given more partitions since, or whose replicas moved to other racks
@@ -237,6 +246,7 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
             if (group.Members.Remove(command.MemberId))
             {
                 group.GroupEpoch++;
+                UpdateAssignor(group);
                 _assignmentComputer.Compute(group);
                 _logger.LogInformation("ConsumerGroupV2 {GroupId}: member {MemberId} left (epoch={Epoch})",
                     command.GroupId, command.MemberId, group.GroupEpoch);
@@ -338,11 +348,6 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
     // ─────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Applies the requested <c>ServerAssignor</c> if the broker recognises it. Unknown
-    /// names are ignored so a stale or hostile client cannot stall the coordinator.
-    /// Returns true if the assignor changed and the group needs a recomputation.
-    /// </summary>
-    /// <summary>
     /// KIP-955: seed group metadata on the very first heartbeat, and apply
     /// monotonically-tightening updates on subsequent heartbeats (rebalance timeout
     /// can only shrink). Idempotent — safe to call from every heartbeat.
@@ -367,32 +372,15 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
     }
 
     /// <summary>
-    /// KAFKA-20434: Updates <see cref="ConsumerGroupV2State.AssignorName"/> when the
-    /// <paramref name="serverAssignor"/> reported by the heartbeat differs from the current group value,
-    /// and bumps <c>GroupEpoch</c> accordingly. In Java/Kafka the PreferredServerAssignor is
-    /// per member; Surgewave keeps only one group-level value. That is stricter — every
-    /// member heartbeat with a different assignor triggers a recompute, so by design we do not
-    /// have the Java problem "static members rejoin with different assignor is not
-    /// recomputed".
+    /// Takes the server assignor most of the group's members ask for (KAFKA-21566); whether it changed, and the target
+    /// assignment is to be computed anew (KAFKA-20434).
     /// </summary>
-    private static bool TryUpdateAssignor(ConsumerGroupV2State group, string? serverAssignor)
+    private static bool UpdateAssignor(ConsumerGroupV2State group)
     {
-        if (string.IsNullOrEmpty(serverAssignor)) return false;
-
-        // An unknown name never reaches this point — the heartbeat rejects it before any mutation.
-        if (!PartitionAssignorFactory.TryGetAssignor(serverAssignor, out var assignor))
-        {
+        var voted = group.VotedAssignor();
+        if (string.Equals(voted, group.AssignorName, StringComparison.OrdinalIgnoreCase))
             return false;
-        }
-
-        // Compare the canonical name so only a real change counts as a recompute.
-        if (string.Equals(assignor.Name, group.AssignorName, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        group.AssignorName = assignor.Name;
-        group.GroupEpoch++;
+        group.AssignorName = voted;
         return true;
     }
 
@@ -580,7 +568,10 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
                 bool needsRecompute = false;
                 CleanStaleMembers(group, ref needsRecompute);
                 if (needsRecompute)
+                {
+                    UpdateAssignor(group);
                     _assignmentComputer.Compute(group);
+                }
                 return needsRecompute;
             }, _ => false, cancellationToken).ConfigureAwait(false);
         }

@@ -101,7 +101,7 @@ internal sealed class WriteBuffer : IDisposable
 
             if (maxTimestamp > 0)
             {
-                _timestampIndex[maxTimestamp] = batchBaseOffset;
+                _timestampIndex.TryAdd(maxTimestamp, batchBaseOffset);
                 _timestampsInOrder.Add(maxTimestamp);
                 if (maxTimestamp > _maxTimestamp)
                 {
