@@ -42,6 +42,7 @@ await using var producer = new SurgewaveProducer<string, Order>(options =>
 | `LingerMs` | int | 5 | Wait time before sending batch |
 | `RequestTimeoutMs` | int | 30000 | Request timeout |
 | `ConnectTimeoutMs` | int | 60000 | How long to try for a connection, over all attempts and brokers, before a `BrokerUnreachableException` |
+| `ResponseTimeoutMs` | int | 120000 | How long the broker may stay silent while a request waits for its answer before the connection counts as lost, see [Troubleshooting](../operations/troubleshooting.md#a-broker-that-does-not-answer) |
 | `EnableAutoReconnect` | bool | true | Connect again on the first send after the connection was lost, to the next broker of the list |
 | `Transport` | SurgewaveTransportType | Auto | Transport type (Auto, Tcp, SharedMemory) |
 

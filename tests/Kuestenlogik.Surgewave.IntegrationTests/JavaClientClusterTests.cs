@@ -31,9 +31,11 @@ public sealed class JavaClientClusterTests(JavaClusterFixture fixture, ITestOutp
         // Both hold partitions before anything is produced, so neither takes every record before the other has its
         // share. Being members is not enough: the first to join holds every partition until it rejoins, a heartbeat
         // interval after the second one joined, and takes every record produced until then. And both read from the
-        // beginning: a record produced before a consumer has found the end of its partition is not lost to it.
+        // beginning: a record produced before a consumer has found the end of its partition is not lost to it. The
+        // tool ends after its timeout without a record, which starts with the consumer: until the first one it has
+        // to last over the looks at the group below, each a Java start of its own, and the producer's.
         var consumers = new[] { first, second }.Select(b => fixture.RunAsync(
-            $"kafka-console-consumer.sh --bootstrap-server $BOOTSTRAP --topic {topic} --group {group} --from-beginning --timeout-ms 20000",
+            $"kafka-console-consumer.sh --bootstrap-server $BOOTSTRAP --topic {topic} --group {group} --from-beginning --timeout-ms 45000",
             b, TestContext.Current.CancellationToken)).ToArray();
         Assert.True(await ClientDrive.UntilAsync(
                 async () => (await MemberPartitionsAsync(group, first)) is { Count: 2 } held && held.All(partitions => partitions > 0),

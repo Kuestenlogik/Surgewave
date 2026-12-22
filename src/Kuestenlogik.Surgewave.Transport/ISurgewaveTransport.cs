@@ -78,8 +78,13 @@ public interface ISurgewaveTransport : IAsyncDisposable
     /// <summary>
     /// Register a handler for unsolicited server-push messages identified by op-code.
     /// Push messages arrive with RequestId == 0 and are dispatched to the handler
-    /// instead of completing a pending request.
+    /// instead of completing a pending request. One handler per op-code: a second one takes the place of the first.
     /// </summary>
+    /// <remarks>
+    /// The handler is called in the order the frames arrive, by what reads the connection, and must not block. The
+    /// task it returns is not waited for.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">The connection reads only the answers to its requests.</exception>
     void RegisterPushHandler(SurgewaveOpCode opCode, Func<SurgewaveResponseHeader, ReadOnlyMemory<byte>, Task> handler);
 
     /// <summary>

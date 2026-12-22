@@ -67,6 +67,7 @@ await using var consumer = new SurgewaveConsumer<string, Order>(options =>
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `ConnectTimeoutMs` | int | 60000 | How long to try for a connection, over all attempts and brokers, before a `BrokerUnreachableException`; a reconnection attempt has the same limit |
+| `ResponseTimeoutMs` | int | 120000 | How long the broker may stay silent while a request waits for its answer before the connection counts as lost, see [Troubleshooting](../operations/troubleshooting.md#a-broker-that-does-not-answer) |
 | `EnableAutoReconnect` | bool | true | Auto-reconnect on connection loss, to the next broker of the list |
 | `MaxReconnectAttempts` | int | 10 | Max reconnection attempts |
 | `ReconnectBackoffMs` | int | 100 | Initial backoff between retries |
