@@ -127,27 +127,5 @@ else
         ? "surgewave-status--info"
         : "surgewave-status--idle";
 
-    private string ExpiryValueClass
-    {
-        get
-        {
-            if (_status?.ExpiresAt is null) return "surgewave-stat-value--muted";
-            return ""; // colored via status-dot variant below if we add one later
-        }
-    }
-
-    private string ExpiryDisplay
-    {
-        get
-        {
-            if (_status?.ExpiresAt is null) return "—";
-            var d = _status.ExpiresAt.Value;
-            var days = (d - DateTimeOffset.UtcNow).TotalDays;
-            return days < 0
-                ? $"{d:yyyy-MM-dd} (expired)"
-                : days < 30
-                    ? $"{d:yyyy-MM-dd} (in {(int)days}d)"
-                    : $"{d:yyyy-MM-dd}";
-        }
-    }
+    private string ExpiryDisplay => LicenseExpiry.Display(_status?.ExpiresAt, DateTimeOffset.UtcNow);
 }

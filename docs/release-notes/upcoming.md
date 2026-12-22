@@ -446,6 +446,12 @@ APIs that had a reader and no handler are not read any more, and neither are Vot
 and FetchSnapshot: no broker sends them, and the layouts were not Kafka's. The connection is closed, as for any API the
 broker does not have. Their request and response types are gone from `Kuestenlogik.Surgewave.Protocol.Kafka`.
 
+### The License page shows the broker's edition (#136)
+
+`GET /api/license/status` sent the edition as a number, which Control does not read, so the page showed the Community
+edition without a provider whatever the broker had. The edition goes out by its name, `Community` or `Enterprise`. A
+licence provider is found behind a type of its assembly that cannot be created; such a type hid it before.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

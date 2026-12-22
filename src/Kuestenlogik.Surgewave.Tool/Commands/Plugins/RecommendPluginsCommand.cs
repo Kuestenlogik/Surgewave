@@ -34,9 +34,18 @@ public sealed class RecommendPluginsCommand : CommandBase
         Description = "Install missing recommended plugins. Prompts for confirmation per plugin unless --yes is set.",
     };
 
+    private readonly Func<string[], CancellationToken, Task<int>> _runSurgewave;
+
     public RecommendPluginsCommand()
+        : this(RunSurgewaveAsync)
+    {
+    }
+
+    /// <param name="runSurgewave">Runs the CLI with the arguments given and returns its exit code.</param>
+    internal RecommendPluginsCommand(Func<string[], CancellationToken, Task<int>> runSurgewave)
         : base("recommend", "List curated plugin recommendations and (optionally) install the missing ones.")
     {
+        _runSurgewave = runSurgewave;
         Options.Add(_directoryOpt);
         Options.Add(_categoryOpt);
         Options.Add(_applyOpt);
@@ -106,8 +115,8 @@ public sealed class RecommendPluginsCommand : CommandBase
             var missing = rows.Where(r => !r.IsInstalled).ToList();
             if (missing.Count > 0)
             {
-                AnsiConsole.WriteLine();
-                AnsiConsole.MarkupLine($"[dim]{missing.Count} recommended plugin(s) missing. Re-run with [bold]--apply[/] to install.[/]");
+                Console.WriteLine();
+                Console.MarkupLine($"[dim]{missing.Count} recommended plugin(s) missing. Re-run with [bold]--apply[/] to install.[/]");
             }
             return 0;
         }
@@ -135,7 +144,7 @@ public sealed class RecommendPluginsCommand : CommandBase
                 Markup.Escape(r.Plugin.WhyRecommended));
         }
 
-        AnsiConsole.Write(table);
+        Console.Write(table);
     }
 
     private async Task<int> ApplyAsync(
@@ -146,7 +155,7 @@ public sealed class RecommendPluginsCommand : CommandBase
         var missing = rows.Where(r => !r.IsInstalled).ToList();
         if (missing.Count == 0)
         {
-            AnsiConsole.WriteLine();
+            Console.WriteLine();
             WriteSuccess("All recommended plugins are already installed.");
             return 0;
         }
@@ -154,18 +163,18 @@ public sealed class RecommendPluginsCommand : CommandBase
         var failed = 0;
         foreach (var row in missing)
         {
-            AnsiConsole.WriteLine();
+            Console.WriteLine();
             var question = $"Install [bold]{Markup.Escape(row.Plugin.DisplayName)}[/] ([dim]{Markup.Escape(row.Plugin.Id)}[/])?";
             if (!ConfirmDestructive(parseResult, question))
             {
-                AnsiConsole.MarkupLine($"  [dim]skipped[/]");
+                Console.MarkupLine($"  [dim]skipped[/]");
                 continue;
             }
 
             var args = BuildInstallArgs(row.Plugin);
-            AnsiConsole.MarkupLine($"  [dim]→ surgewave {string.Join(" ", args)}[/]");
+            Console.MarkupLine($"  [dim]→ surgewave {string.Join(" ", args)}[/]");
 
-            var exit = await RunSurgewaveAsync(args, ct);
+            var exit = await _runSurgewave(args, ct);
             if (exit != 0)
             {
                 WriteError($"Install failed for {row.Plugin.Id} (exit {exit}).");
@@ -173,7 +182,7 @@ public sealed class RecommendPluginsCommand : CommandBase
             }
         }
 
-        AnsiConsole.WriteLine();
+        Console.WriteLine();
         if (failed == 0)
         {
             WriteSuccess("All missing recommendations installed.");
@@ -184,7 +193,7 @@ public sealed class RecommendPluginsCommand : CommandBase
         return 1;
     }
 
-    private static string[] BuildInstallArgs(RecommendedPlugin plugin)
+    internal static string[] BuildInstallArgs(RecommendedPlugin plugin)
     {
         var args = new List<string> { "plugins", "install", plugin.Id };
         if (!string.IsNullOrWhiteSpace(plugin.Source))
