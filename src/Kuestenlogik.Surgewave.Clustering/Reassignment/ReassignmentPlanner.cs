@@ -7,12 +7,20 @@ namespace Kuestenlogik.Surgewave.Clustering.Reassignment;
 /// balancing partitions across brokers, decommissioning a broker,
 /// and changing replication factors.
 /// </summary>
-public sealed class ReassignmentPlanner
+public sealed class ReassignmentPlanner(Func<int, bool>? isFenced = null)
 {
+    // A fenced broker replicates nothing until it is back (#336): a replica planned onto it leaves the partition without
+    // that copy for as long.
+    private bool IsFenced(int brokerId) => isFenced?.Invoke(brokerId) ?? false;
+
     /// <summary>
     /// Generate a plan to balance partitions evenly across the given brokers.
     /// Uses round-robin assignment to distribute partitions.
     /// </summary>
+    /// <remarks>
+    /// Fenced brokers get nothing, and a partition with a replica on one is left where it is (#336): a broker that
+    /// restarts is fenced for a moment, and copying everything it holds elsewhere is no balancing.
+    /// </remarks>
     public OnlineReassignmentPlan GenerateBalancePlan(
         IReadOnlyList<TopicPartitionInfo> currentAssignments,
         IReadOnlyList<int> brokerIds)
@@ -25,10 +33,9 @@ public sealed class ReassignmentPlanner
             Description = $"Balance partitions across {brokerIds.Count} brokers"
         };
 
-        if (brokerIds.Count == 0)
+        var sortedBrokers = brokerIds.Where(id => !IsFenced(id)).OrderBy(id => id).ToList();
+        if (sortedBrokers.Count == 0)
             return plan;
-
-        var sortedBrokers = brokerIds.OrderBy(id => id).ToList();
 
         // Group by topic to maintain per-topic round-robin
         var byTopic = currentAssignments
@@ -41,6 +48,9 @@ public sealed class ReassignmentPlanner
 
             foreach (var partInfo in partitions)
             {
+                if (partInfo.Replicas.Any(IsFenced))
+                    continue;
+
                 var replicationFactor = partInfo.Replicas.Count;
                 var newReplicas = new List<int>();
 
@@ -115,28 +125,14 @@ public sealed class ReassignmentPlanner
             {
                 if (replica == brokerIdToRemove)
                 {
-                    // Replace with a remaining broker (round-robin among candidates not already assigned)
-                    int replacement = -1;
-                    for (int attempt = 0; attempt < sortedRemaining.Count; attempt++)
-                    {
-                        var candidate = sortedRemaining[(assignmentIndex + attempt) % sortedRemaining.Count];
-                        if (!newReplicas.Contains(candidate) &&
-                            !partInfo.Replicas.Where(r => r != brokerIdToRemove).Contains(candidate) ||
-                            !newReplicas.Contains(candidate))
-                        {
-                            // Find a candidate not already in newReplicas
-                            if (!newReplicas.Contains(candidate))
-                            {
-                                replacement = candidate;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (replacement >= 0)
-                    {
-                        newReplicas.Add(replacement);
-                    }
+                    // Replace with a remaining broker: round-robin among those that hold no replica of the partition yet,
+                    // a fenced one only where there is no other.
+                    var candidates = Enumerable.Range(0, sortedRemaining.Count)
+                        .Select(attempt => sortedRemaining[(assignmentIndex + attempt) % sortedRemaining.Count])
+                        .Where(candidate => !partInfo.Replicas.Contains(candidate))
+                        .OrderBy(IsFenced)
+                        .Take(1);
+                    newReplicas.AddRange(candidates);
                     assignmentIndex++;
                 }
                 else
@@ -209,11 +205,11 @@ public sealed class ReassignmentPlanner
                 int needed = effectiveRf - currentRf;
                 var startIdx = partInfo.Partition % Math.Max(1, candidateBrokers.Count);
 
-                for (int i = 0; i < Math.Min(needed, candidateBrokers.Count); i++)
-                {
-                    var idx = (startIdx + i) % candidateBrokers.Count;
-                    newReplicas.Add(candidateBrokers[idx]);
-                }
+                // Round-robin, the fenced brokers last.
+                newReplicas.AddRange(Enumerable.Range(0, candidateBrokers.Count)
+                    .Select(i => candidateBrokers[(startIdx + i) % candidateBrokers.Count])
+                    .OrderBy(IsFenced)
+                    .Take(needed));
             }
             else
             {
@@ -279,6 +275,11 @@ public sealed class ReassignmentPlanner
                 {
                     errors.Add($"Partition {key} targets unknown broker {brokerId}.");
                 }
+            }
+
+            foreach (var brokerId in assignment.TargetReplicas.Where(b => !assignment.CurrentReplicas.Contains(b) && IsFenced(b)))
+            {
+                warnings.Add($"Partition {key} targets broker {brokerId}, which is fenced: the move completes once it is back.");
             }
 
             // Duplicate brokers in target

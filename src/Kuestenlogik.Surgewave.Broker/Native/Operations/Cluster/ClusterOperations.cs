@@ -105,6 +105,7 @@ public sealed class ListBrokersOperation : INoRequestOperationHandler<ListBroker
                     ReplicationPort = b.Broker.ReplicationPort,
                     IsController = b.IsController,
                     IsAlive = b.IsAlive,
+                    IsFenced = b.IsFenced,
                     Rack = b.Broker.Rack
                 })]
                 :

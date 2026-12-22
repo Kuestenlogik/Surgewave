@@ -26,6 +26,7 @@ public sealed class ListBrokersCommand : NoRequestCommand<List<BrokerInfo>>
                 ReplicationPort = b.ReplicationPort,
                 IsController = b.IsController,
                 IsAlive = b.IsAlive,
+                IsFenced = b.IsFenced,
                 Rack = b.Rack
             });
         }

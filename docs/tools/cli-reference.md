@@ -320,6 +320,9 @@ surgewave cluster status
 surgewave cluster nodes
 ```
 
+`cluster nodes` shows each broker as `Online`, `Fenced` (it answers, but leads nothing until it has caught up with the
+cluster's metadata) or `Offline`.
+
 `cluster status` names the voters and the observers of the metadata log as its leader knows them.
 
 ### The quorum of the metadata log

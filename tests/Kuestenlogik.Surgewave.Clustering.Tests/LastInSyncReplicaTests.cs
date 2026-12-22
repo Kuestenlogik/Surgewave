@@ -178,7 +178,12 @@ public sealed class LastInSyncReplicaTests : IAsyncLifetime
 
         Assert.True(await _controller.ElectLeaderAsync(Tp, preferredLeader: null, unclean: true, ct));
 
-        Assert.Equal(before + 1, _raftNode.LastAppliedIndex);
+        // The controller writes other entries in the meantime, which are not about this partition.
+        var written = Enumerable.Range(1, (int)(_raftNode.LastAppliedIndex - before)).Select(i => _raftNode.LogEntryAt(before + i)!).ToList();
+        Assert.DoesNotContain(written, e => e.CommandType == MetadataCommandType.IsrChanged);
+        var election = Assert.Single(written, e => e.CommandType == MetadataCommandType.LeaderChanged
+            && JsonSerializer.Deserialize(e.Data, ClusteringJsonContext.Default.LeaderChangedCommand)!.Topic == Topic);
+        Assert.Equal([Self], JsonSerializer.Deserialize(election.Data, ClusteringJsonContext.Default.LeaderChangedCommand)!.Isr);
         Assert.Equal(Self, _state.GetPartitionState(Tp)!.LeaderBrokerId);
         Assert.Equal([Self], _state.GetIsrSnapshot(Tp));
     }

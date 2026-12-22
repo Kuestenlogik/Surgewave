@@ -125,15 +125,29 @@ public sealed class TopicConfigNotChangedException(string topicName)
 /// The controller used to place as many replicas as there were brokers and say nothing: a topic asked for with three
 /// replicas while two brokers were known had two, for good.
 /// </remarks>
-public sealed class InvalidReplicationFactorException(short replicationFactor, int brokers)
-    : Exception($"Unable to replicate the partition {replicationFactor} time(s): the target replication factor of "
-        + $"{replicationFactor} cannot be reached because only {brokers} broker(s) are in the cluster.")
+public sealed class InvalidReplicationFactorException : Exception
 {
+    public InvalidReplicationFactorException(short replicationFactor, int brokers)
+        : this(replicationFactor, brokers, $"{replicationFactor} cannot be reached because only {brokers} broker(s) are in the cluster.")
+    {
+    }
+
+    private InvalidReplicationFactorException(short replicationFactor, int brokers, string why)
+        : base($"Unable to replicate the partition {replicationFactor} time(s): the target replication factor of {why}")
+    {
+        ReplicationFactor = replicationFactor;
+        Brokers = brokers;
+    }
+
+    /// <summary>No broker of the cluster can lead a partition now (#336): each has just registered, or lost its session.</summary>
+    public static InvalidReplicationFactorException ForFencedBrokers(short replicationFactor, int brokers)
+        => new(replicationFactor, brokers, $"{replicationFactor} cannot be reached now. All brokers are currently fenced.");
+
     /// <summary>The replication factor asked for.</summary>
-    public short ReplicationFactor { get; } = replicationFactor;
+    public short ReplicationFactor { get; }
 
     /// <summary>The brokers the cluster knows.</summary>
-    public int Brokers { get; } = brokers;
+    public int Brokers { get; }
 }
 
 /// <summary>

@@ -72,6 +72,10 @@ public sealed class MetadataLogTopics(
         // placing fewer. Looked at here as the assignment above is: once this broker knows the cluster.
         if (replicaAssignment is null && replicationFactor > clusterState.Brokers.Count)
             throw new InvalidReplicationFactorException(replicationFactor, clusterState.Brokers.Count);
+
+        // Nor can it place any while no broker may lead (#336); Kafka's controller says the same.
+        if (replicaAssignment is null && isFenced is not null && clusterState.Brokers.Keys.All(isFenced))
+            throw InvalidReplicationFactorException.ForFencedBrokers(replicationFactor, clusterState.Brokers.Count);
     }
 
     /// <inheritdoc />

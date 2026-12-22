@@ -13,13 +13,16 @@ public sealed partial class ClusterBalancer
     private readonly ClusterState _clusterState;
     private readonly ClusteringConfig _config;
     private readonly HeartbeatManager? _heartbeatManager;
+    private readonly Func<int, bool>? _isFenced;
 
     public ClusterBalancer(
         ILogger<ClusterBalancer> logger,
         ClusterState clusterState,
         ClusteringConfig config,
-        HeartbeatManager? heartbeatManager = null)
+        HeartbeatManager? heartbeatManager = null,
+        Func<int, bool>? isFenced = null)
     {
+        _isFenced = isFenced;
         _logger = logger;
         _clusterState = clusterState;
         _config = config;
@@ -190,19 +193,11 @@ public sealed partial class ClusterBalancer
                status.PartitionsNotOnPreferredLeader > 0;
     }
 
+    // The brokers a leadership or a replica may be moved to: alive, as far as there is a failure detector to ask, and
+    // not fenced (#336), which a broker that answers can be.
     private List<int> GetAliveBrokers()
-    {
-        if (_heartbeatManager != null)
-        {
-            return _clusterState.Brokers
-                .Select(b => b.Key)
-                .Where(id => _heartbeatManager.IsBrokerAlive(id))
-                .ToList();
-        }
-
-        // Without heartbeat manager, assume all brokers are alive
-        return _clusterState.Brokers.Select(b => b.Key).ToList();
-    }
+        => [.. _clusterState.Brokers.Keys
+            .Where(id => (_heartbeatManager?.IsBrokerAlive(id) ?? true) && !(_isFenced?.Invoke(id) ?? false))];
 
     private static double CalculateImbalanceRatio(IEnumerable<int> counts, double expected)
     {

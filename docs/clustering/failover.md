@@ -50,7 +50,17 @@ A broker that starts is fenced until the controller has heard that it applied it
 ready only then; so is a broker that restarts, which loses what it led when its new registration is applied, and
 a broker the cluster knows from `ClusterNodes` alone. A replica assignment of the client's that names a fenced
 broker first is taken, and the partition is led by the first of its replicas that is not fenced; an assignment
-with a partition whose replicas are all fenced is refused with `INVALID_REPLICA_ASSIGNMENT`.
+with a partition whose replicas are all fenced is refused with `INVALID_REPLICA_ASSIGNMENT`. While every broker is
+fenced, a new topic is refused with `INVALID_REPLICATION_FACTOR`.
+
+What a client is routed by (Kafka Metadata, the native metadata, gRPC `GetMetadata`) leaves fenced brokers out. What an
+operator looks at names them and says so: `surgewave cluster nodes` shows `Fenced`, gRPC `ListBrokers` has
+`is_alive` and `is_fenced`. A balance plan moves nothing onto a fenced broker and leaves the partitions it holds where
+they are; a decommission or a higher replication factor takes one only where there is no other.
+
+The failure detector and the session are two mechanisms on purpose. The detector notices a broker whose connection is
+gone within seconds and moves its leaderships; the session notices one that answers on its connection and still does
+not follow the metadata log. Either is enough for a broker to lose what it leads.
 
 ```json
 {
