@@ -60,6 +60,33 @@ public class PeerStreamLeaseTests
         }
     }
 
+    // Two requests to the same peer at a time, and the first one's failure gives the connection up (#283). The second
+    // waited for its turn on a semaphore that was disposed, which it does for good: a Raft leader never sent that peer
+    // anything again. And the first one's release threw in place of its own error.
+    [Fact]
+    public async Task TcpLease_AWaiterIsToldWhenTheConnectionIsGivenUp()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var transport = new TcpPeerTransport();
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var connecting = transport.ConnectAsync("127.0.0.1", port, ct);
+        using var accepted = await listener.AcceptTcpClientAsync(ct);
+        var connection = await connecting;
+
+        var held = await connection.AcquireStreamAsync(ct);
+        var waiting = connection.AcquireStreamAsync(ct).AsTask();
+        var alsoWaiting = connection.AcquireStreamAsync(ct).AsTask();
+        await connection.DisposeAsync();
+        await connection.DisposeAsync();
+        await held.DisposeAsync();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(30), ct));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => alsoWaiting.WaitAsync(TimeSpan.FromSeconds(30), ct));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await connection.AcquireStreamAsync(ct));
+    }
+
     [Fact]
     public async Task TcpLease_StreamIsSameInstance()
     {

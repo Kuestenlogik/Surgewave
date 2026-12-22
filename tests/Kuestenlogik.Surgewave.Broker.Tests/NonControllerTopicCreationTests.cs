@@ -72,6 +72,41 @@ public sealed class NonControllerTopicCreationTests : IDisposable
         Assert.Null(_logManager.GetTopicMetadata("orders"));
     }
 
+    // A cluster without a controller for now: the change waits for the next one, for as long as the client asked (#283).
+    // It waited for as long as the connection lived.
+    [Fact]
+    public async Task AChangeThatWaitsForAControllerIsAnsweredWhenTheRequestsTimeIsOver()
+    {
+        await _controller.CreateTopicAsync("known", 2, 1, config: null, replicaAssignment: null, CancellationToken.None);
+        _controller.Answers = false;
+        var handler = new TopicAdminHandler(_config, _logManager, _quotaManager, auditLogger: null, NullLogger<TopicAdminHandler>.Instance);
+
+        var created = await CreateAsync(handler, "orders", timeoutMs: 50);
+        var extended = Assert.IsType<CreatePartitionsResponse>(await handler.HandleAsync(new CreatePartitionsRequest
+        {
+            ApiKey = ApiKey.CreatePartitions,
+            ApiVersion = 3,
+            CorrelationId = 2,
+            ClientId = "admin",
+            TimeoutMs = 50,
+            ValidateOnly = false,
+            Topics = [new CreatePartitionsRequest.TopicPartitionCount { Name = "known", Count = 4 }],
+        }, Context(), TestContext.Current.CancellationToken));
+        var deleted = Assert.IsType<DeleteTopicsResponse>(await handler.HandleAsync(new DeleteTopicsRequest
+        {
+            ApiKey = ApiKey.DeleteTopics,
+            ApiVersion = 5,
+            CorrelationId = 3,
+            ClientId = "admin",
+            TimeoutMs = 50,
+            Topics = [new DeleteTopicsRequest.TopicState("known")],
+        }, Context(), TestContext.Current.CancellationToken));
+
+        Assert.Equal(ErrorCode.RequestTimedOut, Assert.Single(created.Topics).ErrorCode);
+        Assert.Equal(ErrorCode.RequestTimedOut, Assert.Single(extended.Results).ErrorCode);
+        Assert.Equal(ErrorCode.RequestTimedOut, Assert.Single(deleted.Responses).ErrorCode);
+    }
+
     [Fact]
     public async Task AutoCreationAsksTheControllerAndAnswersWithTheTopicOnceItArrived()
     {
@@ -160,14 +195,14 @@ public sealed class NonControllerTopicCreationTests : IDisposable
         }, Context(), CancellationToken.None));
     }
 
-    private static async Task<CreateTopicsResponse> CreateAsync(TopicAdminHandler handler, string topic) =>
+    private static async Task<CreateTopicsResponse> CreateAsync(TopicAdminHandler handler, string topic, int timeoutMs = 30_000) =>
         Assert.IsType<CreateTopicsResponse>(await handler.HandleAsync(new CreateTopicsRequest
         {
             ApiKey = ApiKey.CreateTopics,
             ApiVersion = 7,
             CorrelationId = 1,
             ClientId = "admin",
-            TimeoutMs = 30_000,
+            TimeoutMs = timeoutMs,
             Topics = [new CreateTopicsRequest.TopicToCreate { Name = topic, NumPartitions = 2, ReplicationFactor = 1 }],
         }, Context(), CancellationToken.None));
 
@@ -179,21 +214,32 @@ public sealed class NonControllerTopicCreationTests : IDisposable
     {
         public bool Succeeds { get; set; } = true;
 
+        /// <summary>False: there is no controller, and a change waits for one.</summary>
+        public bool Answers { get; set; } = true;
+
+        private static async Task<bool> NeverAsync(CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return false;
+        }
+
         public List<string> Asked { get; } = [];
 
         public bool IsController => false;
 
-        public Task<bool> DeleteTopicAsync(string topic, Guid topicId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> DeleteTopicAsync(string topic, Guid topicId, CancellationToken ct) => NeverAsync(ct);
 
         public Task<bool> AddPartitionsAsync(
             string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)
-            => throw new NotSupportedException();
+            => NeverAsync(ct);
 
         public Task<bool> CreateTopicAsync(
             string topic, int partitionCount, short replicationFactor, Dictionary<string, string>? config,
             IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct)
         {
             Asked.Add(topic);
+            if (!Answers)
+                return NeverAsync(ct);
             if (Succeeds)
             {
                 clusterState.AddTopic(new Kuestenlogik.Surgewave.Core.Models.TopicMetadata

@@ -27,12 +27,6 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
     // An answer is 13 or 21 bytes; anything far from that is a stream out of step, not an answer to allocate for.
     private const int MaxResponseBytes = 1024;
 
-    /// <summary>
-    /// How long one attempt of a request may take, written and answered — settable for tests only (via
-    /// InternalsVisibleTo), which cannot wait out three attempts of five seconds each.
-    /// </summary>
-    internal TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(5);
-
     public RaftTransport(
         ILogger<RaftTransport> logger,
         ClusterState clusterState,
@@ -131,7 +125,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
                 var stream = lease.Stream;
 
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts.CancelAfter(RequestTimeout);
+                cts.CancelAfter(_config.RaftRequestTimeoutMs);
 
                 written = true;
                 await stream.WriteAsync(requestBytes, cts.Token);
@@ -179,7 +173,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(3000);
+            cts.CancelAfter(_config.RaftConnectTimeoutMs);
 
             // The PEER's replication port, not this node's. Dialling _config.ReplicationPort sent
             // every Raft RPC to ourselves whenever the peer was on the same host — so each node
@@ -190,12 +184,19 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
             // client with the correct port, and a single-node quorum never dials anyone.
             connection = await _peerTransport.ConnectAsync(broker.Host, broker.ReplicationPort, cts.Token);
 
-            // Replace any stale entry and dispose it if the swap landed on a concurrent winner.
-            if (!_connections.TryAdd(peerId, connection))
+            // Of two that connected at the same time one connection is kept. An entry that is dead is none to keep: it
+            // was handed out here, and the request it was handed out for failed (#278).
+            while (!_connections.TryAdd(peerId, connection))
             {
-                var winner = _connections[peerId];
-                await connection.DisposeAsync();
-                return winner;
+                if (!_connections.TryGetValue(peerId, out var known))
+                    continue;
+                if (known.IsConnected)
+                {
+                    await connection.DisposeAsync();
+                    return known;
+                }
+
+                await DropConnectionAsync(peerId, known);
             }
 
             LogConnectedToPeer(peerId, broker.Host, broker.ReplicationPort);

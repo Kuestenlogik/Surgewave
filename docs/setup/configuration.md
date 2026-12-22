@@ -194,6 +194,10 @@ For Kafka Streams applications with `group.protocol=streams` (KIP-1071). They ap
 | `RaftElectionTimeoutMinMs` | int | 150 | Min election timeout |
 | `RaftElectionTimeoutMaxMs` | int | 300 | Max election timeout |
 | `RaftHeartbeatIntervalMs` | int | 50 | Heartbeat interval |
+| `RaftIsolationTimeoutMs` | int | 10000 | How long a controller that reaches no majority stays in office |
+| `RaftVoterChangeTimeoutMs` | int | 30000 | How long a change of the voters may take where the request names no time |
+| `RaftConnectTimeoutMs` | int | 3000 | How long a node tries to connect to another one of the quorum |
+| `RaftRequestTimeoutMs` | int | 5000 | How long one attempt of a request between nodes may take |
 
 ## Heartbeat Settings
 

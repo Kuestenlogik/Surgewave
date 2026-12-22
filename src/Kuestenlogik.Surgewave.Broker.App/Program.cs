@@ -503,7 +503,11 @@ builder.Services.AddSingleton(sp =>
         shareStateTopicReplicationFactor: c.ShareStateTopicReplicationFactor,
         replicationBindAddress: c.ReplicationBindAddress,
         brokerSessionTimeoutMs: c.BrokerSessionTimeoutMs,
-        brokerMinFencedDwellMs: c.BrokerMinFencedDwellMs);
+        brokerMinFencedDwellMs: c.BrokerMinFencedDwellMs,
+        raftIsolationTimeoutMs: c.RaftIsolationTimeoutMs,
+        raftVoterChangeTimeoutMs: c.RaftVoterChangeTimeoutMs,
+        raftConnectTimeoutMs: c.RaftConnectTimeoutMs,
+        raftRequestTimeoutMs: c.RaftRequestTimeoutMs);
 });
 // Inter-broker transport (TCP by default, QUIC when Surgewave:InterBrokerTransport=quic).
 // Explicitly invoke both registrations so the module initializers run even if no

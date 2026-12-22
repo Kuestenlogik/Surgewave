@@ -569,7 +569,7 @@ internal sealed class LeaderConnection : IAsyncDisposable
         ReplicaFetchResponse response;
         try
         {
-            response = ParseFetchResponse(body, length);
+            response = ParseFetchResponse(body, length, correlationId);
         }
         catch
         {
@@ -671,13 +671,16 @@ internal sealed class LeaderConnection : IAsyncDisposable
         return (body, size);
     }
 
-    private ReplicaFetchResponse ParseFetchResponse(byte[] data, int length)
+    private ReplicaFetchResponse ParseFetchResponse(byte[] data, int length, int correlationId)
     {
         var response = new ReplicaFetchResponse { Topics = [] };
         var offset = 0;
 
-        // Correlation ID
-        _ = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
+        // The answer to this very request (#283). One that belongs to another is a stream out of step, and its records
+        // are of other offsets than the ones asked for: the connection is given up with the error.
+        var answered = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
+        if (answered != correlationId)
+            throw new InvalidDataException($"Replication fetch response answers request {answered} where {correlationId} was asked.");
         offset += 4;
 
         // Throttle time
@@ -732,8 +735,8 @@ internal sealed class LeaderConnection : IAsyncDisposable
                 // Aborted transactions
                 var abortedCount = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
                 offset += 4;
-                // Skip for now
-                offset += abortedCount * 16;
+                // Skipped; -1 where there is no list, as Kafka answers a fetch that reads uncommitted.
+                offset += Math.Max(0, abortedCount) * 16;
 
                 // Preferred read replica
                 _ = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));

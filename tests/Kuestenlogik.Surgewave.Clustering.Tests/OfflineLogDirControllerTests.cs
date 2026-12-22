@@ -69,6 +69,13 @@ public sealed class OfflineLogDirControllerTests : IAsyncLifetime
             FailedBrokerId, Guid.NewGuid(), epoch: 3, "10.0.0.7", 9092, rack: null,
             InterBrokerProtocolFeature.Native, replicationPort: null);
         Assert.True(_membership.TryGetBrokerEpoch(FailedBrokerId, out _failedBrokerEpoch));
+        // Unfenced, as its disk is what fails and not the broker: a controller that takes office moves the leaderships off
+        // a fenced one, and leaves a partition without a successor without a leader.
+        Assert.Equal(
+            ClusterRpcStatus.None,
+            _membership.Heartbeat(new BrokerHeartbeatInput(
+                FailedBrokerId, _failedBrokerEpoch, CurrentMetadataOffset: _failedBrokerEpoch, WantFence: false, WantShutDown: false,
+                OfflineLogDirs: [])).Status);
 
         // And the one that takes over, registered and unfenced by the heartbeat that says it applied its
         // registration: a broker the membership does not know is fenced (#334), and elected for nothing.

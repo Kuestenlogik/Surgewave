@@ -279,7 +279,7 @@ public sealed class ClusterLink : IAsyncDisposable
                 // Aborted transactions
                 var abortedCount = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
                 offset += 4;
-                offset += abortedCount * 16;
+                offset += Math.Max(0, abortedCount) * 16; // -1 where there is no list
                 // Preferred read replica
                 offset += 4;
                 // Record batch

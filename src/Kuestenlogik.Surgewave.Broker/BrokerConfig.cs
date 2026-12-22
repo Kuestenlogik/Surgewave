@@ -383,6 +383,22 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public int RaftHeartbeatIntervalMs { get; set; } = KafkaConstants.Raft.HeartbeatIntervalMs;
     public int RaftPeerDiscoveryTimeoutSeconds { get; set; } = 30;
 
+    /// <summary>How long a controller that reaches no majority of the voters stays in office.</summary>
+    [Range(1, int.MaxValue)]
+    public int RaftIsolationTimeoutMs { get; set; } = 10000;
+
+    /// <summary>How long a change of the voters may take where the request names no time of its own (#341).</summary>
+    [Range(1, int.MaxValue)]
+    public int RaftVoterChangeTimeoutMs { get; set; } = 30000;
+
+    /// <summary>How long a node tries to connect to another one of the metadata log's quorum (#278).</summary>
+    [Range(1, int.MaxValue)]
+    public int RaftConnectTimeoutMs { get; set; } = 3000;
+
+    /// <summary>How long one attempt of a request between nodes of the metadata log may take, sent and answered (#278).</summary>
+    [Range(1, int.MaxValue)]
+    public int RaftRequestTimeoutMs { get; set; } = 5000;
+
     /// <summary>
     /// What this node does — Kafka's <c>process.roles</c>: <c>broker</c>, <c>controller</c>,
     /// or both (#168). Both by default, which is combined mode.

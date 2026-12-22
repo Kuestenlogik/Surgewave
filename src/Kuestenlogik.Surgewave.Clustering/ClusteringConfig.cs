@@ -205,6 +205,14 @@ public sealed class ClusteringConfig : IValidatableConfig
     [Range(1, int.MaxValue)]
     public int RaftVoterChangeTimeoutMs { get; set; } = 30000;
 
+    /// <summary>How long a node tries to connect to another one of the metadata log's quorum (#278).</summary>
+    [Range(1, int.MaxValue)]
+    public int RaftConnectTimeoutMs { get; set; } = 3000;
+
+    /// <summary>How long one attempt of a request between nodes of the metadata log may take, sent and answered (#278).</summary>
+    [Range(1, int.MaxValue)]
+    public int RaftRequestTimeoutMs { get; set; } = 5000;
+
     /// <summary>
     /// Timeout in seconds to wait for peer discovery before starting elections.
     /// This prevents split-brain during sequential broker startup.
@@ -395,7 +403,11 @@ public sealed class ClusteringConfig : IValidatableConfig
         short shareStateTopicReplicationFactor = 3,
         string? replicationBindAddress = null,
         int brokerSessionTimeoutMs = 20000,
-        int brokerMinFencedDwellMs = 6000)
+        int brokerMinFencedDwellMs = 6000,
+        int raftIsolationTimeoutMs = 10000,
+        int raftVoterChangeTimeoutMs = 30000,
+        int raftConnectTimeoutMs = 3000,
+        int raftRequestTimeoutMs = 5000)
     {
         return new ClusteringConfig
         {
@@ -432,6 +444,10 @@ public sealed class ClusteringConfig : IValidatableConfig
             RaftElectionTimeoutMaxMs = raftElectionTimeoutMaxMs,
             RaftHeartbeatIntervalMs = raftHeartbeatIntervalMs,
             RaftPeerDiscoveryTimeoutSeconds = raftPeerDiscoveryTimeoutSeconds,
+            RaftIsolationTimeoutMs = raftIsolationTimeoutMs,
+            RaftVoterChangeTimeoutMs = raftVoterChangeTimeoutMs,
+            RaftConnectTimeoutMs = raftConnectTimeoutMs,
+            RaftRequestTimeoutMs = raftRequestTimeoutMs,
             AutoRebalanceEnabled = autoRebalanceEnabled,
             RebalanceCheckIntervalSeconds = rebalanceCheckIntervalSeconds,
             RebalanceImbalanceThreshold = rebalanceImbalanceThreshold,

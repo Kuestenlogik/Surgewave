@@ -49,7 +49,12 @@ internal sealed class TcpPeerConnection : IPeerConnection
     // Single-stream serialisation for AcquireStreamAsync callers. TCP can only
     // safely carry one concurrent RPC on a given connection, so the lease
     // blocks on this semaphore and releases it on dispose.
+    // Not disposed with the connection (#283): a caller that waited for its turn would wait for good, and the holder's
+    // release would throw in place of the error it has to report. Without a wait handle there is nothing to free.
+#pragma warning disable CA2213
     private readonly SemaphoreSlim _streamLock = new(1, 1);
+#pragma warning restore CA2213
+    private int _disposed;
 
     public TcpPeerConnection(TcpClient client)
     {
@@ -63,25 +68,36 @@ internal sealed class TcpPeerConnection : IPeerConnection
 
     public async ValueTask<IPeerStreamLease> AcquireStreamAsync(CancellationToken cancellationToken = default)
     {
-        await _streamLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var semaphore = _streamLock;
-        return new TcpPeerStreamLease(_stream, () => semaphore.Release());
+        return await LeaseStreamAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<IPeerStreamLease> AcceptInboundStreamAsync(CancellationToken cancellationToken = default)
     {
         // TCP: only one stream per connection. Serialise access via the same
         // lock so server-side reads don't overlap with client-side writes.
+        return await LeaseStreamAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // One caller after the other; each that still waits when the connection is disposed is told so in its turn.
+    private async ValueTask<IPeerStreamLease> LeaseStreamAsync(CancellationToken cancellationToken)
+    {
         await _streamLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var semaphore = _streamLock;
-        return new TcpPeerStreamLease(_stream, () => semaphore.Release());
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            _streamLock.Release();
+            throw new ObjectDisposedException(nameof(TcpPeerConnection));
+        }
+
+        return new TcpPeerStreamLease(_stream, () => _streamLock.Release());
     }
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
         await _stream.DisposeAsync().ConfigureAwait(false);
         _client.Dispose();
-        _streamLock.Dispose();
         PeerTransportMetrics.Instance.RecordConnectionClosed(TcpPeerTransport.TransportName);
         PeerTransportMetrics.Instance.DecrementActiveConnections(TcpPeerTransport.TransportName);
     }
