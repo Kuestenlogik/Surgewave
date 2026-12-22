@@ -121,6 +121,26 @@ surgewave acls add \
 
 Matches: `app.orders`, `app.events`, `app.logs`
 
+## Host Patterns
+
+`--host` restricts an ACL to where the client connects from. It is `*` for any host (the default), an IP address, or a
+network in CIDR notation (KIP-1276), which is what holds where addresses rotate:
+
+```bash
+surgewave acls add \
+    --principal User:app \
+    --resource-type topic \
+    --resource orders \
+    --operation read \
+    --host 10.0.0.0/8
+```
+
+- The whole range counts, its first and last address included: `10.0.0.0/8` allows `10.1.2.3` and not `11.0.0.1`.
+- IPv6 networks work the same way (`fd00::/8`). A client whose IPv4 address arrives in its IPv6 form
+  (`::ffff:10.1.2.3`) is held against the IPv4 pattern.
+- An ACL whose network cannot be read is refused when it is created. One that reached the ACL file by another way fails
+  closed: an allowing rule applies to nobody, a denying one to everybody.
+
 ## Common Patterns
 
 ### Producer

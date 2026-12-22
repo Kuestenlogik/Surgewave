@@ -16,7 +16,7 @@ public class AddAclCommand : CommandBase
     private readonly Option<string> _resourceNameOpt = new("--resource", "-r") { Description = "Resource name (use * for all)", Required = true };
     private readonly Option<string> _operationOpt = new("--operation", "-o") { Description = "Operation (read, write, create, delete, alter, describe, all)", Required = true };
     private readonly Option<string> _permissionOpt = new("--permission") { Description = "Permission type (allow, deny)", DefaultValueFactory = _ => "allow" };
-    private readonly Option<string> _hostOpt = new("--host", "-h") { Description = "Host (* for all)", DefaultValueFactory = _ => "*" };
+    private readonly Option<string> _hostOpt = new("--host", "-h") { Description = "Host: an IP address, a network such as 10.0.0.0/8, or * for all", DefaultValueFactory = _ => "*" };
     private readonly Option<string> _patternTypeOpt = new("--pattern-type") { Description = "Pattern type (literal, prefixed)", DefaultValueFactory = _ => "literal" };
 
     public AddAclCommand() : base("add", "Add a new ACL")
