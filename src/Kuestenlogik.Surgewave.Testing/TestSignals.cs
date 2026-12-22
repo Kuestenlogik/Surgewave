@@ -60,8 +60,8 @@ public static class TestSignals
     }
 
     /// <summary>
-    /// Waits for a state of this broker: its view of the cluster, its topics, whether it is the controller, and the
-    /// health of its peers.
+    /// Waits for a state of this broker: its view of the cluster, its topics, the classic groups it coordinates, whether
+    /// it is the controller, and the health of its peers.
     /// </summary>
     public static Task<bool> WaitForAsync(
         this SurgewaveRuntime broker, Func<bool> condition, TimeSpan timeout, CancellationToken ct = default)
@@ -76,6 +76,33 @@ public static class TestSignals
     {
         var all = brokers.ToArray();
         return WaitForAsync(condition, () => all.SelectMany(ChangesOf), timeout, ct);
+    }
+
+    /// <summary>Waits until this broker has a topic, with <paramref name="partitions"/> partitions where that is given.</summary>
+    public static Task<bool> WaitForTopicAsync(
+        this SurgewaveRuntime broker, string topic, TimeSpan timeout, int? partitions = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(broker);
+        return broker.WaitForAsync(
+            () => broker.LogManager.GetTopicMetadata(topic) is { } found && (partitions is null || found.PartitionCount == partitions),
+            timeout, ct);
+    }
+
+    /// <summary>Waits until this broker has no topic of that name any more.</summary>
+    public static Task<bool> WaitForTopicGoneAsync(
+        this SurgewaveRuntime broker, string topic, TimeSpan timeout, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(broker);
+        return broker.WaitForAsync(() => broker.LogManager.GetTopicMetadata(topic) is null, timeout, ct);
+    }
+
+    /// <summary>Waits until a classic group this broker coordinates has that many members; a group it does not know has none.</summary>
+    public static Task<bool> WaitForGroupMembersAsync(
+        this SurgewaveRuntime broker, string groupId, int members, TimeSpan timeout, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(broker);
+        return broker.WaitForAsync(
+            () => broker.ConsumerGroups.FirstOrDefault(g => g.GroupId == groupId).MemberCount == members, timeout, ct);
     }
 
     /// <summary>Waits until this controller is in office.</summary>
@@ -122,8 +149,11 @@ public static class TestSignals
 
     private static IEnumerable<Task> ChangesOf(SurgewaveRuntime broker)
     {
-        // A broker without a cluster has no cluster state and no controller: its topics are what changes.
-        IEnumerable<Task> own = [broker.LogManager.TopicsChanged, broker.ControllerChanged, broker.PeerHealthChanged];
+        // A broker without a cluster has no cluster state and no controller: its topics and groups are what changes.
+        IEnumerable<Task> own = 
+        [
+            broker.LogManager.TopicsChanged, broker.ConsumerGroupsChanged, broker.ControllerChanged, broker.PeerHealthChanged,
+        ];
         return broker.ClusterState is { } state ? own.Concat(ChangesOf(state)) : own;
     }
 }

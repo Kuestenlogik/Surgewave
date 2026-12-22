@@ -194,21 +194,19 @@ public sealed class GroupCoordinatorClusterTests : IAsyncLifetime
         // coordinator per broker each consumer met its own copy of the group, and the broker the admin asked had a
         // copy with nobody in it; two copies would also each have handed out both partitions.
         using var observer = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = _brokers[0].BootstrapServers }).Build();
-        var members = 0;
         var oneGroup = ClientDrive.Until(
             () =>
             {
                 first.Consume(TimeSpan.FromMilliseconds(100));
                 second.Consume(TimeSpan.FromMilliseconds(100));
-                var described = observer.DescribeConsumerGroupsAsync([group]).GetAwaiter().GetResult();
-                members = described.ConsumerGroupDescriptions.Single().Members.Count;
-                return members == 2
-                    && first.Assignment.Count == 1 && second.Assignment.Count == 1
+                return first.Assignment.Count == 1 && second.Assignment.Count == 1
                     && first.Assignment[0].Partition != second.Assignment[0].Partition;
             },
             TimeSpan.FromSeconds(90), ct);
 
-        Assert.True(oneGroup,
+        var described = await observer.DescribeConsumerGroupsAsync([group]);
+        var members = described.ConsumerGroupDescriptions.Single().Members.Count;
+        Assert.True(oneGroup && members == 2,
             $"the group had {members} member(s); first [{string.Join(",", first.Assignment)}], second [{string.Join(",", second.Assignment)}]");
     }
 

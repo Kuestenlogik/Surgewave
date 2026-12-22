@@ -959,6 +959,13 @@ looked at the replication lag every 500 ms. Both now wait for what they wait for
 plan whose first moves were refused and whose last one succeeded is reported as failed; it was reported as completed. What
 stays on a timer is periodic work: heartbeats, the check for brokers whose heartbeats stopped, and the balance check.
 
+### A test waits on its broker's signals for topics and groups (#330)
+
+`SurgewaveRuntime` lists the classic groups it coordinates in `ConsumerGroups` and tells of a change of them in
+`ConsumerGroupsChanged`. `Kuestenlogik.Surgewave.Testing` waits on these and the broker's other signals with
+`WaitForTopicAsync`, `WaitForTopicGoneAsync` and `WaitForGroupMembersAsync` on the runtime. `TestWaitHelpers`, which asks
+through an admin client every 100 ms, stays for a broker the test does not hold.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
