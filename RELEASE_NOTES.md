@@ -11,6 +11,926 @@ there); use the GitHub Release UI or `gh release edit <tag>` to change
 published text; re-run the generator to refresh this mirror.
 
 ---
+## v0.8.0 — 2026-12-23 — 0.8.0
+
+# A cluster that keeps what it was given, and asks who wants it
+
+0.8.0 is about a cluster that can be relied on. Replicas agree on their records after a failure, consumers read what is
+replicated, and transactions, producers, users and access rights outlive a restart. With SASL or ACLs on, every request
+of every protocol asks who sends it and what they may do. The voters of the metadata log change while the cluster runs,
+partitions move between brokers, Streams applications share their work over several instances, and an embedded broker is
+the broker.
+
+**Before you upgrade**, read the breaking changes. Three of them can stop a client or delete data that used to stay:
+
+- A broker with SASL answers nobody who has not signed in, on the native protocol neither. Native clients and Connect need
+  a user, or `AllowAnonymous` for the time of the move.
+- `retention.ms` of a topic counts now. A topic with a shorter one than the broker's deletes what is older.
+- Plugins are rebuilt against this version.
+
+## Highlights
+
+### The voters of the metadata log are changed in the running cluster (#341)
+
+A voter of the metadata log is added or removed without a restart, with Kafka's `AddRaftVoter` and `RemoveRaftVoter`
+(KIP-853) — `kafka-metadata-quorum.sh add-controller` and `remove-controller` work against a Surgewave cluster. The
+requests were answered `UNSUPPORTED_VERSION`; the voters were those of `ControllerQuorumVoters`, read at startup.
+
+The voter set is now an entry of the metadata log. One voter changes at a time; a node goes by the newest voter set
+in its log, and once the log names the voters it wins over the configured list on every node and across restarts.
+Any broker takes the request and hands it to the leader. A node is added once it has caught up as an observer; a
+leader that removes itself steps down when the others have committed the change. The answers are Kafka's: `DUPLICATE_VOTER`, `VOTER_NOT_FOUND`, `REQUEST_TIMED_OUT` while
+the leader has not committed in its term or another change is open, `NOT_LEADER_OR_FOLLOWER` where no leader took
+the request. `AddRaftVoter` is advertised in versions 0 to 1, `RemoveRaftVoter` in version 0. `DescribeQuorum` names
+a voter with the directory id it was added with.
+
+It is Surgewave's own Raft that makes the change, not KRaft: a node has no directory id of its own (the configured
+voters have the zero id), the voter set is not Kafka's `VotersRecord`, and a Kafka controller cannot join the
+quorum. New setting `RaftVoterChangeTimeoutMs` (30000) for the requests that carry no timeout. See
+`docs/raft/voter-changes.md`.
+
+### The quorum of the metadata log over gRPC, REST and the CLI (#343)
+
+`ClusterService` has `DescribeQuorum`, `AddRaftVoter` and `RemoveRaftVoter`, with their REST forms `GET /v3/quorum`,
+`POST /v3/quorum/voters` and `DELETE /v3/quorum/voters/{node_id}`; every broker takes them and hands them to the
+leader of the metadata log. On top of them `surgewave cluster raft add-voter <node-id>` and
+`surgewave cluster raft remove-voter <node-id>` change the voters, and `surgewave cluster raft` and
+`surgewave cluster status` name the voters and the observers from the leader's view. The gRPC API's `ErrorCode` has
+`DUPLICATE_VOTER` (40), `VOTER_NOT_FOUND` (41) and `INVALID_REQUEST` (42). See `docs/raft/voter-changes.md` and
+`docs/tools/cli-reference.md`.
+
+### A broker that was never a voter joins the quorum (#347)
+
+A broker with the controller role whose `ControllerQuorumVoters` names the voters there are, and not itself, starts
+and waits to be added: it follows the metadata log as an observer until `surgewave cluster raft add-voter`,
+`POST /v3/quorum/voters` or Kafka's `add-controller` gives it a vote, and goes by the voters of its log from then
+on, across restarts and with its settings unchanged. The configuration used to be refused at startup, so a broker
+that was to be added had to start with `ProcessRoles: broker`. See `docs/raft/voter-changes.md`.
+
+### A node of the quorum has a directory id of its own (#347)
+
+A broker registers with the id of its log directory (`directory.id` in `meta.properties`), and that is the node's
+directory id as a voter of the metadata log, as in KRaft. `DescribeQuorum` — Kafka's, the gRPC call, `GET /v3/quorum`
+and `surgewave cluster raft` — names every voter and observer with it; the voters of the configuration and the
+observers had the zero id. A node that is added with no directory named gets its own, so
+`surgewave cluster raft add-voter <node-id>` needs none. A removal that names a directory is refused with
+`VOTER_NOT_FOUND` where the voter's is another, for the voters of the configuration as well; it used to be held
+against voters that had been added with a directory only. The inter-broker registration carries the id as a last
+field; a registration without it is read as one that names none.
+
+All of a description is the leader's: its answer to the broker that was asked carries the voter set of its log,
+with the directory and the endpoints each voter was added with. The asked broker read them from its own log, which
+may hold the entry of a change a moment after the leader has committed it, and a description right after an
+addition could name the new voter without its endpoints. The inter-broker answer carries the voter set as a last
+field; an answer without it is read as one whose log names none.
+
+### A voter keeps its entry of the voter set true, and is reached by it (#347, #356)
+
+No broker sent `UpdateRaftVoter`, so an entry of the voter set stayed as the change that wrote it had named it: the
+voters of the configuration, which the first change writes into the log, without directory and endpoint, and a
+voter that moved with the endpoint it had. A broker now tells the leader its directory and its replication endpoint
+after a start, as soon as it knows a leader, and the leader updates the entry where it says something else.
+`DescribeQuorum` names the voter with both.
+
+An update is held against the voter's directory, as a removal is: one that names another is refused with
+`VOTER_NOT_FOUND`. It replaced the voter's directory, so a node that started under the id of a voter could have
+taken its vote.
+
+The metadata log is replicated to a voter at the endpoint its entry names, and at the one its broker registered with
+where the entry names none or is not answered at. A Raft request names the node it is for, as a last field that
+brokers of earlier versions leave unread; a node that gets one for another node does not answer it. See
+`docs/raft/voter-changes.md`.
+
+### The quorum's calls ask for rights and are in the audit log (#347)
+
+Neither Kafka's raft requests nor the quorum calls of the gRPC API asked who was calling. On a broker with ACLs,
+describing the quorum of the metadata log takes `DESCRIBE` on the cluster (the resource `kafka-cluster`) and changing
+its voters `ALTER`, as in Kafka — for Kafka's `DescribeQuorum`, `AddRaftVoter`, `RemoveRaftVoter` and
+`UpdateRaftVoter`, refused with `CLUSTER_AUTHORIZATION_FAILED`, and for the gRPC calls with their REST form and
+`surgewave cluster raft`, refused with `ACL_DENIED`. One place asks for both ways in (`QuorumAccess`). A broker
+without ACLs allows both as before.
+
+Every addition and removal that is asked for is an event of the audit log, made, refused or failed: `VoterAdded`
+and `VoterRemoved`, with the principal, the address, the node and how it ended. `IAuditLogger` has
+`LogClusterEvent` for it.
+
+**Upgrading:** on a broker with `Surgewave:Security:AclEnabled`, a principal that describes or changes the quorum
+needs an ACL for it — `kafka-metadata-quorum.sh` and `surgewave cluster raft` are refused without one. A super user
+needs none.
+
+### Every call of the gRPC API has its REST form (#347)
+
+23 calls had none. They have their `google.api.http` rule now and are served through JSON transcoding like the
+rest:
+
+| Service | REST |
+|---|---|
+| Admin | `POST /v3/elections`, `GET /v3/broker`, `GET /v3/topics/{topic}/partitions/{partition}` |
+| Quota | `GET` and `PUT /v3/quotas/config`, `GET /v3/quotas/clients`, `GET /v3/quotas/clients/{client_id}` |
+| Security | `GET` and `POST /v3/acls`, `POST /v3/acls/delete` (the filters are a list, which a `DELETE` cannot carry) |
+| Schema registry | under `/v3/schema-registry`: `GET /subjects`, `GET` and `POST /subjects/{subject}/versions`, `GET` and `DELETE /subjects/{subject}/versions/{version}`, `DELETE /subjects/{subject}`, `GET /schemas/ids/{id}`, `GET /schemas/types`, `POST /compatibility/subjects/{subject}/versions/{version}`, `GET` and `PUT /config` and `/config/{subject}` |
+| Cluster | `GET /v3/health/watch` — a server stream, one JSON message a line |
+| Consumer | `GET /v3/topics/{topic}/partitions/{partition}/records` — a server stream, one JSON message a line |
+
+The schema registry's own REST API (`/subjects`, `/schemas`, `/config`) is untouched; the routes above are the gRPC
+calls.
+
+`EveryRpcHasItsHttpFormTests` reads every call from the descriptors and fails for one that has no rule, for a rule
+that names a field the request does not have or sends a body with `GET` or `DELETE`, and for two calls on one route.
+The three calls that take a stream from the client — `ProduceBatch`, `ProduceStream`, `ConsumeStream` — are its
+stated exceptions: transcoding does not carry them, and their WebSocket form is #352.
+`EveryServiceAnswersOverRestTests` calls the new routes on the shipped broker.
+
+### A Raft quorum under faults, held against Raft's guarantees (#343)
+
+`Kuestenlogik.Surgewave.Testing.Chaos` has a `RaftChaosQuorum`: Raft nodes that reach each other in memory, whose
+links are cut and mended, that crash and start again on what they wrote, and whose voters are changed under a load
+of proposals. `RaftSafetyChecker` holds what the nodes were seen to do against what Raft guarantees whatever fails —
+one leader per term, one log applied by all, nothing acknowledged lost, the voters changed one at a time. The runs
+over voter changes found #344 and #345. See `docs/testing/chaos-testing.md`.
+
+### Several instances of a Streams application share its partitions (#42)
+
+A Streams application read every partition of its topics in every instance, so a second instance processed everything a
+second time. Instances with the same `ApplicationId` now form a consumer group: the broker shares the partitions out,
+moves them when an instance comes, closes or goes silent, and partitions of the same number stay together over the
+topics, so that joins find both of their sides. Only partitions that change hands are taken away, after the records in
+hand are finished and committed. `SessionTimeoutMs` and `HeartbeatIntervalMs` of `StreamsConfig` say when a silent
+instance is given up.
+
+An application now also commits its offsets every `CommitIntervalMs` and when it closes. Until now it did only when
+`Commit()` was called, and started from the beginning otherwise.
+
+Close every instance of an earlier version before starting one of this version: the earlier ones know nothing of the
+group and read every partition.
+
+### Transactions over the native protocol (#44)
+
+`client.Transactions.BeginTransaction(id)` could begin and end a transaction, but no message could be written in it: the
+native protocol had no way to say that a message belongs to one. `SendAsync` and `SendBatchAsync` of the transaction now
+do. They use a new opcode, `ProduceTransactional`, which an older broker refuses instead of taking the message outside
+the transaction.
+
+`IsolationLevel.ReadCommitted` of the native consumer had no effect. It now leaves out the messages of aborted
+transactions, and waits for the outcome of running ones. `ReceiveResult.NextOffset` says where to go on.
+
+### Streams applications write to the broker, exactly once if asked to (#44)
+
+A `StreamsApplication` did not write anything: `To(topic)` reached the test driver only, changelogs and dead letters
+were dropped, and the transactions of `ProcessingGuarantee.ExactlyOnce` were counters in memory. Now sinks, changelogs
+and dead letters go to the broker. By default the offsets of the input are committed after its output has been
+written; with `ExactlyOnce` they are committed in one transaction with it, and only committed input is read. When a
+record or a transaction fails, nothing of it is visible, and the application goes on from the last commit.
+
+A key-value store whose supplier has a `ChangelogConfig` writes its changes to a compacted topic, which the application
+creates, and an instance that takes a partition over restores the store from there. `ApplicationId` is no longer needed
+on the supplier. **Check before upgrading**: a topology with a `To` that ran without effect now writes to that topic,
+and stops when the broker refuses, unless `ProductionExceptionHandler` says otherwise. Readers of committed records see
+exactly-once output with each commit, so `CommitIntervalMs` (30 seconds by default) is the delay. See
+`docs/features/streams.md`.
+
+### Consumers read from the leader in their own availability zone (#132)
+
+The new server-side assignor `rack-aware` gives a partition to a member of the group in the rack of its leader, as
+far as the partitions stay balanced. It takes `group.protocol=consumer`, `group.remote.assignor=rack-aware` and
+`client.rack` at the consumer, and `Rack` at the brokers. In a cluster of three zones with a consumer in each, twelve
+partitions are read without crossing a zone. It is not the default; see `docs/clustering/replication.md`.
+
+An embedded broker takes its rack from `SurgewaveRuntimeBuilder.WithRack`; `Rack` in a configuration given to
+`ConfigureFrom` was dropped.
+
+### Whose clock stamps a record, and how far off it may be (#328)
+
+`message.timestamp.type=LogAppendTime` has the broker stamp a topic's batches with the time it appends them. The
+config was accepted and had no effect. Every way in is stamped, the native protocol and gRPC as well as Kafka's, and
+every reader reports the stamped time.
+
+`message.timestamp.before.max.ms` and `message.timestamp.after.max.ms` bound the timestamps a Kafka client may
+produce; a record outside is refused with `INVALID_TIMESTAMP`, by its index. The broker defaults are
+`LogMessageTimestampBeforeMaxMs` and `LogMessageTimestampAfterMaxMs`, also as
+`log.message.timestamp.before.max.ms` and `log.message.timestamp.after.max.ms` at runtime. Neither bounds anything
+by default; Kafka's default for the future is one hour since 4.0.
+
+### Partitions really move between brokers (#249)
+
+`AlterPartitionReassignments`, `surgewave partitions reassign` and the REST and gRPC calls behind them answered with
+success and moved nothing: the manager that was to carry the plan out was never started, and nothing told the other
+brokers. A move is now a change of the partition's replicas in the metadata log. The new replicas join and catch up,
+the old ones leave once all new ones are in sync, the leadership is handed over where the leader goes, and the logs left
+behind are deleted. A move survives a restart and a change of the controller, can be cancelled or replaced, and
+Kafka's own `kafka-reassign-partitions.sh` executes, verifies and cancels against a Surgewave cluster.
+
+Replication is not throttled: `ReassignmentThrottleBytesPerSec` was documented as if it were, and the documentation now
+says that it has no effect. See `docs/clustering/replication.md`.
+
+A topic's deletion in the metadata log is final for its partitions: a leadership change of the topic that was still
+being carried out when the deletion was applied could bring a partition of it back.
+
+A broker that has missed many changes catches up with a new controller at once. The controller used to look for the
+point where their metadata logs part by one entry with each heartbeat, so a broker behind by a thousand entries got none
+for a thousand heartbeats.
+
+### A new consumer group waits for its members before the first assignment
+
+The first consumer of an empty group got every partition, and gave most of them back seconds later when the second one
+arrived. The broker now holds the first assignment for 3 seconds, as Kafka does (`group.initial.rebalance.delay.ms`), so
+consumers started together share it. Each further consumer extends the wait by as much, up to the group's rebalance
+timeout. A consumer that starts alone therefore gets its first records up to 3 seconds later than before.
+
+`GroupInitialRebalanceDelayMs` sets the delay, 0 turns it off. The embedded runtime keeps none unless
+`WithInitialRebalanceDelay` sets one. The classic protocol only; groups of the new protocol (KIP-848) are not affected.
+(#286)
+
+### A client is told where a partition's leader is
+
+A produce or fetch that reaches a broker that does not lead the partition was refused without a hint, and the client had
+to ask for the cluster's metadata before it could go on. The answer now names the leader, its epoch and its address
+(KIP-951), in Produce from v10, Fetch from v16 and the share-group requests. (#247)
+
+### Kafka Streams applications run with `group.protocol=streams` (#192, #239)
+
+The streams group protocol (KIP-1071) was a sketch: it gave every member its tasks at once, whether their owner had
+let go of them or not, created none of the topics an application needs, and lost its groups with the broker. An Apache
+Kafka Streams application did not start on it, because the broker did not announce `streams.version`.
+
+It is now Kafka's protocol:
+
+- The coordinator creates the repartition and changelog topics, and says so when a source topic is missing or partition counts do not fit.
+- A task goes to another member only once its owner gave it up. Tasks stay where they are when members come and go.
+- Static members, epochs that fence, standby tasks, spreading them over racks by client tags, endpoints for interactive queries and the shutdown of a whole application.
+- A group's state is in `__consumer_offsets`, so it outlives its coordinator.
+- `StreamsGroupHeartbeat` and `StreamsGroupDescribe` v1, and `StreamsGroupTopologyDescriptionUpdate` (KIP-1331, KIP-1357).
+- `streams.version` 1 is announced.
+
+Two instances of Kafka's own word count, with exactly-once processing, share the work in the test suite and count every
+word once while the coordinator is stopped. Not there: warm-up tasks and settings per group. See
+[Streams Groups](../conformance/kafka-rpcs.md#streams-groups-kip-1071) and the
+[settings](../setup/configuration.md#streams-group-settings).
+
+### Share groups have a dead letter topic (#193)
+
+A record a share group gives up — a member rejected it, or it was delivered as often as the group allows — is written
+to the group's dead letter topic (KIP-1191). Until now it was archived, and nobody heard of it. The group names the
+topic with `errors.deadletterqueue.topic.name`, and with `errors.deadletterqueue.copy.record.enable` the letter has the
+record's key and value; the topic takes letters with `errors.deadletterqueue.group.enable=true`. Where the record came
+from and why it was given up is in the letter's headers, named as Kafka names them. New settings:
+`ShareDeadLetterAutoCreateTopics` (false) and `ShareDeadLetterTopicPrefix` (`dlq.`). `share.version` is offered and
+finalized at 2. See `docs/transport/kafka-protocol.md`.
+
+In a cluster, letters for a partition another broker leads go there over a new inter-broker request. A broker of an
+earlier version does not know it: while such a broker leads a partition of the dead letter topic, its letters are
+tried five times and then lost, with an error in the log. Set the group's topic once every broker is upgraded.
+
+### More settings for the controller quorum
+
+`RaftConnectTimeoutMs` (3000) and `RaftRequestTimeoutMs` (5000) bound a connection attempt and a request between two
+nodes of the quorum; both were fixed in code. `RaftIsolationTimeoutMs` (10000) and `RaftVoterChangeTimeoutMs` (30000)
+existed but could not be set in the broker's configuration. (#278)
+
+### An embedded broker lets clients in once it has caught up (#318, #296)
+
+An embedded broker of a controller quorum accepted clients before its cluster components existed, and answered them from
+metadata it had not applied, without knowing its controller. `SurgewaveRuntime` now does as the shipped host does: the
+client port is bound when `StartAsync` returns, a client that connects waits in the listen backlog, and it is let in once
+the broker has caught up with the metadata log, which includes knowing the controller. `StartAsync` of one broker of
+several still returns before that, since the quorum may not run yet; `WaitForMetadataCaughtUpAsync` completes when
+clients are let in, and `StartClusterAsync` waits for it on every broker. A broker without a cluster, and one that is its
+whole quorum, are ready when `StartAsync` returns, as before. `SurgewaveBroker.WaitUntilListeningAsync` is new: it
+completes when the port is bound.
+
+### A broker tells clients the address of the network they come from (#273)
+
+A broker advertised one name. A client on the Docker host, or outside a Kubernetes cluster, reached a published port
+and was then sent to container or pod names it cannot resolve, so the chart's external LoadBalancer could not work for
+it.
+
+`Surgewave:Listeners` gives a broker further client listeners, each with a name, a port and the address its clients
+are told: Kafka's `listeners` and `advertised.listeners` with a listener per name. A client is told every broker at the
+address of the listener it came in on, over the Kafka wire protocol and the native protocol: in the metadata, the
+cluster description, the coordinator lookup and the leader hints of produce and fetch. `{id}` in the advertised host,
+an address per broker id and an advertised port plus the broker id let brokers share one configuration. The listeners
+of a broker are part of its registration in the metadata log. See
+`docs/setup/configuration.md`.
+
+- **Helm chart:** `service.external.enabled` gives each broker a listener for clients outside the cluster and a service
+  of its own, `<release>-external-<id>`, as a load balancer or a node port, next to `<release>-external` to bootstrap
+  from. Without `service.external.advertisedHost` or `advertisedHosts` the load balancers are created and the brokers
+  tell the pod names as before.
+- **Manifests:** the `surgewave-external` LoadBalancer has left `surgewave-service.yaml`. `surgewave-external.yaml` has
+  a NodePort service per broker, whose addresses the brokers tell. `kubectl apply` does not delete the old service:
+  `kubectl delete service surgewave-external`.
+- **Compose:** clients on the Docker host use `localhost:19092`, in the cluster file also 19093 and 19094.
+- `DescribeConfigs` answers `listeners` with the addresses the listeners bind and `advertised.listeners` with those
+  clients are told; both used to be the advertised one.
+- The native protocol's coordinator lookup named the coordinator's id with the address of the broker asked. It names
+  the coordinator's own.
+
+### A native client reaches the whole cluster through one broker (#282)
+
+A native client sent everything to the broker it was connected to. For a partition that another
+broker led, a produce failed with `NotLeader`. A fetch was worse off: a broker that hosted another
+partition of the topic opened an empty log for the one it had no replica of, and answered from it,
+with no records and end offset 0. The operations of a consumer group failed on every broker but
+the group's coordinator.
+
+The client now asks who leads the partition or coordinates the group, connects there and sends the
+request again; later requests go there at once. A broker answers `NotLeader` to a fetch of a
+partition it has no replica of, and to a question for the offsets of any partition it does not
+lead. Transactions and streaming subscriptions are not sent on. See
+[the .NET client](../clients/dotnet.md#clients-of-a-cluster).
+
+### Connect runs on one broker of a cluster and moves when that broker goes (#282)
+
+With the embedded Connect worker on, every broker of a cluster ran a worker of its own, and only the
+one that led the partitions of the stores had the stored connectors and pipelines. The others listed
+none and refused changes.
+
+One broker runs them now, the leader of the config topic's partition. The other brokers pass the
+requests of the Connect and the pipeline API on to it, REST and gRPC alike, so any broker can be
+asked. When that broker stops or fails, another one starts what is stored.
+
+The worker's topics get `DefaultReplicationFactor` replicas in a cluster, or
+`Surgewave:Connect:InternalTopicReplicationFactor`. Topics an earlier version created keep their one
+replica until they are reassigned. Switch Connect on for every broker or for none. See
+[Embedded Connect](../deployment/docker.md#embedded-connect).
+
+### The native protocol confirms a record once the replicas have it (#282)
+
+A native producer's `RequiredAcks = -1` was taken and never sent: each send was confirmed once the
+leader had the record, and the record was gone when that broker failed before a replica had fetched
+it. The broker waits for the in-sync replicas now, and refuses the send with `NotEnoughReplicas`
+where there are fewer than `min.insync.replicas`. The default stays at the leader. `RequiredAcks` is
+on `SurgewaveNativeClient` and on the producers' options; see
+[Acknowledgements](../clients/dotnet.md#acknowledgements).
+
+Connect asks for it for everything it writes: the records of source connectors, their offsets, and
+the stored connectors and pipelines.
+
+### The broker is an MCP server for AI agents (#355)
+
+With `Surgewave:Mcp:Enabled` an AI agent uses the broker over the Model Context Protocol, at `/mcp`. Every call of the
+gRPC API is a tool: topics, records, consumer groups, transactions, the schema registry, Connect, quotas, ACLs and the
+quorum. The tools are read from the definitions of the API, so a new call is one as well; only the two calls that are
+a conversation in both directions have none. A tool sends its gRPC call through the broker with the token and the
+address of the caller, so rights, audit log and errors are those of the call; where the REST API asks for a role, the
+tool does. Long lists come in pages (`pageSize`, `pageToken`), and the calls that stream listen for a number of
+messages or a time. See `docs/ai/mcp-server.md`.
+
+The calls of the gRPC API now say in their `.proto` files what they do.
+
+### The streaming calls of the gRPC API over a WebSocket (#352)
+
+`ProduceBatch`, `ProduceStream` and `ConsumeStream` take a stream of messages from the client, and were the only calls
+of the gRPC API without an HTTP form. They have one now: a WebSocket at `/v3/streams/producer/produce-batch`,
+`/v3/streams/producer/produce-stream` and `/v3/streams/consumer/consume-stream`, with one JSON message of the call in
+each text message. It is the same call, with its rights and its errors, and needs no plugin. A web page of another
+origin is refused unless `Surgewave:Security:WebSocketOrigins` names it. See `docs/transport/websocket.md`.
+
+### The metadata log is cut behind snapshots (#354)
+
+The metadata log grew for as long as a cluster lived, on disk and in memory, and a node that started read all of it.
+Every node now writes a snapshot of the metadata once it has applied 10,000 entries since the last one
+(`RaftSnapshotEntries`, `WithRaftSnapshots` for an embedded broker) and drops the entries the snapshot covers, all but the last 1,000
+(`RaftSnapshotRetainedEntries`). A node that needs entries the leader has dropped is sent the leader's snapshot and
+then the entries behind it, and ends up as if it had applied them all: it takes over and follows its partitions,
+deletes what it holds of deleted topics, and lets go of partitions it was taken out of. A snapshot names the voters of
+the log too, those added in the running cluster among them.
+
+Upgrade every node before the log is cut: an older version cannot read a log that was, and cannot be sent a snapshot.
+`RaftSnapshotEntries` set to 0 keeps the log whole for that time. See
+[Raft log](../clustering/raft.md#raft-log).
+
+### A client of the schema registry in the SDK, and records as JSON (#62)
+
+`SchemaRegistryClient` in `Kuestenlogik.Surgewave.Schema.Registry.Client` talks to the registry over its REST API,
+Surgewave's own or any that speaks Confluent's. Serializers take it, and it lists the subjects and finds the schema of a
+topic. `PayloadReader` reads keys and values as JSON by the schemas they name, for tools that have no types for them:
+JSON by itself, Avro and MessagePack with the decoders in the packages of their formats. See
+[Looking into a topic without its types](../features/schema-registry.md#looking-into-a-topic-without-its-types).
+
+### The public API plugins build against is declared and checked
+
+The nine contract assemblies (`Core`, `Plugins`, `Broker.Abstractions`, `Coordination`, `Protocol`, `Transport`, `Storage`,
+`Storage.Engine` and `Connect.Abstractions`) list their public surface in `PublicAPI.Shipped.txt` and
+`PublicAPI.Unshipped.txt`. A member that becomes public by accident fails the build, and so does one that goes away
+unannounced. The shipped files hold the surface of 0.7.3, so the unshipped ones show what this version changes for plugin
+authors. A project that takes in the Kafka protocol without declaring it no longer builds, and CI proves that a trimmed
+application still finds the Kafka client (#130).
+
+### A Kafka broker's configuration is taken over, and the settings go by their own names
+
+Surgewave's settings are the `Surgewave` section of the .NET configuration, and Kafka's names are a translation on top.
+`surgewave config from-kafka server.properties` turns a Kafka broker's file into JSON, or the broker reads the file itself
+with `Surgewave:Kafka:PropertiesFile`. Without that setting nothing is translated. A property Surgewave cannot express stops the start,
+and the message says what it needs instead.
+
+At runtime a setting is changed by its own name (`DefaultNumPartitions`) or by Kafka's (`num.partitions`). A broker
+without the Kafka protocol lists the settings by their own names. `surgewave broker config alter` works now; the native
+protocol refused every change (#70).
+
+### A small package for libraries that use a client
+
+`Kuestenlogik.Surgewave.Client.Abstractions` has the contracts of the .NET client: `ISurgewaveClient`, producer and consumer, options, results,
+serializers, exceptions and `SurgewaveClientBuilder`. A library references it, the application that uses the library references
+`Kuestenlogik.Surgewave.Client` in whatever version it wants, and the builder finds the client at run time. So a library no longer has to
+be rebuilt for each release of the client. `Kuestenlogik.Surgewave.Schema.Registry.Client` needs no more than the contracts either. The types
+keep their namespaces, and the client forwards them: an application that was compiled before keeps running, and it needs no new
+reference. See [.NET client](../clients/dotnet.md#using-a-client-in-a-library). (#115)
+
+### Several instances of Control share roles and alert rules
+
+With `Surgewave:SharedState` set, Control keeps its roles, assignments, alert rules, notification channels and alert history in a
+compacted topic of the brokers instead of two files on its host. All instances see a change at once, changes at the same time
+are both kept, and one instance evaluates the alert rules, so that nobody is notified twice. The topic is encrypted with a key
+you choose. The Helm chart has `control.sharedState` for it. Nothing changes for a single instance without the setting. See
+[Several instances of Control](../operations/control.md). (#67)
+
+### The embedded broker is the broker (#206)
+
+The broker application and `SurgewaveRuntime` each put the broker together themselves, some hundred lines apiece, and
+every fix had to land in both. There is one composition root now, `AddSurgewaveBroker` in `Kuestenlogik.Surgewave.Broker`,
+and both start and stop the same engine from it. A test refuses a host that makes a part of the broker itself.
+
+What only the broker application had is in the embedded broker with that: SASL with PLAIN, SCRAM and OAUTHBEARER, access
+rules, the audit log, persisted quotas, producer deduplication, delayed messages, the dead letter queue, key-value
+buckets, consumer lag, the sweep of expired groups and partition reassignment.
+
+- `SurgewaveRuntimeBuilder.WithConfiguration(section)` takes the broker's settings from a section of the host's
+  configuration, by the names the broker application uses. A setting the section does not name keeps the embedded default.
+- `builder.AddSurgewaveBroker("Messaging")` in `Kuestenlogik.Surgewave.Hosting` does so for a generic host, and
+  `AddHealthChecks().AddSurgewaveBroker()` adds the broker's readiness to the host's health checks.
+- `SurgewaveRuntime.MetadataStanding` says how a broker of a cluster stands to its metadata log.
+
+**Check before you upgrade:** `WithSasl()` and `WithAcl()` on an embedded broker had no effect, clients got in without a
+password. They have one now, so the users and rules have to be configured. See
+[Embedded Broker](../setup/embedded.md#configuration-section).
+
+### The gRPC and REST API and plugins in an embedded broker (#206)
+
+`WithHttpApi()`, from `Kuestenlogik.Surgewave.Hosting`, has a `SurgewaveRuntime` serve the gRPC and REST API of the broker
+application: topics, groups, quotas, ACLs, messages, SQL, reassignment, health probes and the rest, with the same rules for
+tokens. `RestAddress` and `GrpcAddress` say where; ports and certificate come from the call or from the broker's
+configuration section. `PluginsDirectory` activates installed protocols, storage engines and broker plugins, and only
+those of that directory. Several brokers in one process have an API and plugins each.
+
+The API was code of the `surgewave-broker` executable. It is now the package `Kuestenlogik.Surgewave.Broker.Api`, which
+both hosts use. Without `WithHttpApi` an embedded broker opens no HTTP port, as before. The Schema Registry, GraphQL and
+Connect stay with the broker application. See `docs/setup/embedded.md`.
+
+### Cluster links that mirror another cluster (#7)
+
+A cluster link mirrors topics of another Surgewave or Kafka cluster at the same offsets, with their configuration, the
+offsets of the consumer groups and, where asked, the ACLs. [Cluster Linking](../features/cluster-linking.md) describes
+it, and compares it with Confluent's.
+
+The links there were did not carry a cluster: they asked one broker of the remote cluster for everything, wrote on
+every broker to partitions it did not lead, and forgot after a restart that a mirror is one, so that clients could write
+to it. Now:
+
+- A mirror refuses records of clients over every protocol, before and after a restart and on every broker.
+- Each broker fetches the partitions it leads from their leaders in the remote cluster, over one connection for many
+  partitions, and follows when a leader moves. A remote cluster that is away is tried until it is back.
+- A link signs in with SASL/PLAIN or SCRAM and speaks TLS (`SecurityProtocol`, `SaslMechanism`, `Ssl…`).
+- A link made over REST or with `surgewave link create` runs on every broker and outlasts a restart.
+- `TopicPrefix` lets two clusters mirror each other. `ConsumerGroupFilter` and `SyncAcls` say what else comes along.
+- `GET /api/cluster-links/{linkId}/mirror-topics` and `surgewave link describe` show the lag of each partition and what
+  holds it up. The meter `Kuestenlogik.Surgewave.GeoReplication` is exported.
+- The `surgewave link` commands and `mirror promote` / `failover` take `--broker-url`, and show the lag, which was 0
+  whatever it was.
+
+### A waiting Kafka consumer waits
+
+- A fetch waits for `fetch.max.wait.ms` until there are `fetch.min.bytes`, and is answered when they arrive. It was
+  answered at once with nothing, and a consumer at the end of its partitions asked again without a pause, which kept the
+  consumer and the broker busy while nothing happened.
+- A fetch from an offset whose records retention or `DeleteRecords` has removed, or from one past the end, is answered
+  with `OFFSET_OUT_OF_RANGE`, and the client goes where its `auto.offset.reset` says. It was answered with nothing, and
+  such a consumer never got a record again. Over the native protocol the consumer goes on with the oldest record there is.
+
+### Clients for Python, Go and Rust (#4)
+
+There are clients for three more languages that speak the native protocol, under `clients/`: for Python on asyncio, for
+Go with contexts and nothing but the standard library, and for Rust on tokio, which hands out what it reads without
+copying it. Each has a producer that batches per partition, a consumer for single partitions, topics and consumer
+groups, topic administration, and TLS. They choose the partition of a key as Kafka's Java client does, follow a
+partition or a group to another broker, and do not send a record again that a broker may already have. Members in
+different languages, .NET included, can share one consumer group.
+
+They are at version 0.1 and are installed from the repository; they are not on PyPI or crates.io yet. Transactions, SASL
+and share groups are not in them. See `docs/clients/native-clients.md`.
+
+The specification of the native protocol names the payloads of the operations they use, and says which arrays are
+counted with 16 bits; it said 32 for all of them.
+
+### Retention: a topic's own setting counts, and a compacted topic keeps its records
+
+The broker applied `LogRetentionHours` and `LogRetentionBytes` to every log. That had three consequences, all gone now:
+
+- **A topic with `cleanup.policy=compact` lost its records after seven days**, once their segment was full. This included
+  the internal topics and those that Schema Registry, Connect and Streams keep their state in. Such a topic now keeps its
+  latest record per key whatever its age.
+- **`retention.ms` and `retention.bytes` of a topic had no effect**, `-1` for "keep for good" included. They now win over the
+  broker's settings.
+- A segment was as old as its first record, so one that filled slowly took recent records with it. It is now as old as its
+  newest record.
+
+**Before you upgrade**, check the topics with a `retention.ms` or `retention.bytes` of their own: records beyond it were kept
+until now and are deleted at the first run, five minutes after the start. In a topic with its own `retention.ms` this includes
+the segment that is written to. `surgewave topics alter-config my-topic --set retention.ms=-1` keeps the records of a topic for
+good.
+
+The configuration of a topic now shows the retention and the segment size of the broker where the topic has none, instead of
+`-1` and 1 GB. A change of the broker's retention takes effect without a restart.
+
+### Replicas agree on their records, and consumers read what is replicated
+
+After a leader failed, the replicas of a partition could differ, and consumers could read records that were lost
+afterwards. All of these are fixed:
+
+- A leader that came back kept the records nobody else had fetched, and went on behind them. Its log then held other
+  records at the same offsets than the new leader's. It now drops what the new leader does not have (KIP-101) and
+  fetches the rest. The same goes for the replicas after an unclean election.
+- A follower whose missing records the leader had deleted already never caught up. It goes on at the leader's first
+  offset now, and records deleted at the leader are deleted at the followers.
+- Consumers were served records that no other replica had. When the leader failed then, those records were gone, or
+  others stood at their offsets. Fetches, `ListOffsets`, the search for a timestamp and the lag of groups end at the
+  high watermark now, on every protocol, and so do retention, compaction and `DeleteRecords`.
+- A follower counted as in sync before it had everything that was acknowledged, and could be elected. It is let in
+  once it has reached the high watermark.
+- What was known of transactions and idempotent producers was in the leader's memory alone. After a restart or a change
+  of the leader, `read_committed` consumers got the records of aborted transactions, and a producer that repeated a
+  batch wrote it twice. Each partition keeps it with its log now, and every replica has it.
+- Of a producer's batches only the last was recognized when it was sent again. A producer has up to five on their way,
+  and the last five are recognized now. With `acks=all` a repeated batch was acknowledged at once, although the replicas
+  might not have it; it waits for them like the first.
+- A `read_committed` consumer hung for good at an aborted transaction larger than its fetch.
+
+A cluster can be upgraded broker by broker. A partition's directory has three new files, `leader-epochs`,
+`high-watermark` and `producers`; an earlier version ignores them. For the records written before the upgrade the
+broker reads the last two segments of each partition at its first start, so aborted transactions in older segments are
+not known. A new leader answers `ListOffsets` for the latest offset with `OFFSET_NOT_AVAILABLE` until its followers have
+fetched once, which clients repeat. See `docs/clustering/replication.md` and `docs/clustering/failover.md`.
+
+## Fixes
+
+What each of them is about: [the full release notes](https://github.com/Kuestenlogik/Surgewave/blob/v0.8.0/docs/release-notes/upcoming.md).
+
+- A follower at work on its leader's request does not campaign against it (#350)
+- A broker without ACLs answered the gRPC ACL calls `UNKNOWN` (#347)
+- A broker the cluster does not know joined only where the first voter of its list led (#349)
+- The last waits of the metadata log that looked instead of being told (#267, #243)
+- Tests wait on the broker's word, and run next to each other (#243, #259, #277)
+- A produced batch's records are checked before they are appended (#323)
+- A record without a key is refused for a compacted topic on every produce path (#329)
+- What an MQTT, AMQP or WebSocket client publishes is a record (#333)
+- A deposed leader of the metadata log sends nothing in the term that deposed it (#342)
+- A node that has not heard that it is a voter gives its vote (#344)
+- A leader steps down when its own removal commits, whoever waits for it (#345)
+- DescribeQuorum is what Kafka's tools read (#340)
+- A request in a version the broker does not advertise is refused (#322)
+- The shipped broker fences a broker that has gone silent (#325)
+- A fenced broker leads nothing, is not placed on first and is not named to clients (#326)
+- A client's own assignment, a restarted broker and a broker that has not registered yet (#334)
+- Which brokers are fenced is in the metadata log (#320)
+- CreatePartitions adds the partitions to the cluster, not to the broker asked (#321)
+- The packages with an open advisory, and the rest that was out of date (#174)
+- The Control UI asks for no asset it does not have (#280, #361)
+- The coordinators' topics are created however the brokers arrive (#184)
+- A second broker's failure is found while the first is handled (#257)
+- An ACL's host can be a network (#128)
+- Embedded brokers with memory storage do not meet in one directory (#292)
+- `partitions elect-leader` elects (#297)
+- The Kafka wire client's requests can be read by a broker (#248)
+- An unexpected exception is the broker's failure, a refusal is the client's (#300)
+- `ValidateOnly` answers what the request itself would (#246)
+- Every Kafka request is held to a version the broker reads (#327)
+- The License page shows the broker's edition (#136)
+- A damaged length in the metadata log is not taken for a torn write (#295)
+- The CLI prints into a pipe on Linux's own console
+- A client gives up on a broker it cannot reach, and goes to the next (#43, #241)
+- Groups over the native protocol rebalance as Kafka's do (#42, #310)
+- The Confluent.Kafka wrapper connects when it is used, and tells of the real partitions (#45, #242)
+- The Kafka wire consumer returns every record of a fetch
+- Native consumers got transaction markers, and lost the headers of compressed batches
+- Push subscriptions deliver messages
+- A consumer of committed records waits for offsets that a transaction still holds (#44)
+- Connect sources with `ExactlyOnceSupport` write in their transaction (#44)
+- Native client: a broker that is there and does not answer
+- A `sticky` group shares its partitions with a member that joins (#132)
+- A KIP-848 group notices that its topics changed (#132)
+- A producer is told its own timestamp, not the broker's (#328)
+- Log compaction no longer damages the segments it rewrites
+- A broker with MQTT enabled starts on a host without IPv6
+- A batch larger than a consumer's fetch is delivered
+- A Kafka API that is offered is served, and one that is not is never answered in the wrong shape (#249)
+- A deleted topic is gone from the whole cluster, and stays gone
+- A fetch of a topic that is not there is answered so
+- A Java producer's transaction hung when another broker led the partition (#338, #358)
+- Asking for a topic's metadata no longer creates it against the client's or the broker's will
+- Groups of the new protocols are deleted, and take offsets while stopped
+- A failed Kafka request is answered with an error (#288)
+- Writing to a Kafka topic that does not exist is refused
+- A read that met two segments being compacted failed
+- A commit that meets the abort of a timeout does not end a Kafka Streams application
+- A transaction ended while a broker fails is completed
+- A share group's configs can be set and read over the Kafka protocol (#193)
+- Following Apache Kafka between October 20 and November 30, 2026
+- A consumer that disappears during a long rebalance gives its partitions back
+- A change of the controller does not create a topic twice
+- A metadata change that takes long to apply does not hold up the controller quorum
+- A broker with a failed disk gives up its leaderships, whatever the controller does meanwhile
+- Connections between brokers recover after a failed request
+- Topic changes keep to the time the client allows
+- Every broker lists and describes the topics of the whole cluster (#299)
+- An unclean election is one decision, and a cluster-wide default for it (#298)
+- Fenced brokers are left out where clients are routed, and out of balance plans (#336)
+- The shipped broker stops its services in one place, and in one order (#311)
+- The end of a move and the last fetch of a mirror are told, not looked for (#332)
+- A test waits on its broker's signals for topics and groups (#330)
+- Closing the logs waited up to 30 seconds for itself (#335)
+- MQTT, AMQP, WebSocket, gRPC, REST and GraphQL write and read whole topics (#335)
+- The broker's own records reach their partition's leader in a cluster (#233)
+- Every listener binds the address it is given (#293)
+- A broker says when it is out of touch with the cluster (#263)
+- The cluster id is checked in elections too, and hosted brokers form a cluster (#245)
+- A broker with a failed log directory gets no new partitions and leads none (#244)
+- The controller passes over a broker that makes no replication progress (#238)
+- The installed broker reads its configuration (#279)
+- TLS from PEM files, a switch in the Helm chart, and a CLI that finds a broker without TLS (#280, #284)
+- Growing a cluster with Helm, and the Compose services that could not be reached (#274)
+- The licence of every project is written down and checked (#178)
+- The schema registry's default compatibility mode has an effect (#147)
+- A nacked message was reported as routed to the DLQ when it was not
+- A move that had just begun could be reported as cancelled
+- A read-committed fetch could fail while a transaction ended
+- Connectors and pipelines survive their worker, and deleted ones do not come back (#282)
+- The quorum calls know their caller over gRPC (#355)
+- ListOffsets over gRPC and REST finds the offset at a timestamp (#355)
+- A follower of the metadata log confirms only entries that are its leader's
+- Every package says what it is (#65)
+- The schema registry takes the formats it documents, and subjects with a slash
+- A setting changed at runtime takes effect and can be taken back (#70)
+- Saving alert rules no longer undoes somebody else's change
+- The gateway passes on headers, timestamps and errors
+- The native client sends the timestamp it is given
+- gRPC: a record without a partition, and a rebalance under way
+- Control's pages for tenants and data products speak the plugin's API (#35, #36)
+- The Schema Registry answers over the native protocol
+- A stream writes a topic in the format it is told
+- A plugin of Control brings its own assemblies
+- Protobuf schemas are read as their compiler reads them
+- A record for a topic created a moment before is not an internal error
+- Lists in the configuration are the lists that are written
+- ACLs over REST on a broker without an ACL file
+- Every public member has a doc comment (#185)
+- `acks=all` in a quiet cluster takes milliseconds, not a second
+- A paused cluster link stores nothing more
+- The batching producer of the native client keeps what it was given
+- gRPC consumers no longer get records of open or aborted transactions, nor the same records again
+- Log compaction of single topics
+- Memory storage: a partition takes records after its first full segment
+- Settings for lagging replicas and the segment size take effect
+- A stopped node no longer writes its metadata log
+- The storage engines find their data after a restart
+- Users and rights given while the broker runs are there after a restart
+
+## Breaking changes
+
+### The quorum's calls need a right on a broker with ACLs (#347)
+
+On a broker with `Surgewave:Security:AclEnabled`, `DescribeQuorum` needs `DESCRIBE` and the changes of the voters
+`ALTER` on the cluster (`kafka-cluster`); they were open to every caller. Give the principals that run
+`kafka-metadata-quorum.sh` or `surgewave cluster raft` the ACL, or make them super users.
+
+`IAuditLogger` has a new member, `LogClusterEvent`; an implementation outside the repository has to add it.
+
+### A produced message has a size limit
+
+`max.message.bytes` was reported and not enforced: only the size of a whole request, 100 MB, bounded what a producer
+could write. A message above the limit is now refused with `MessageTooLarge`. The limit is the topic's
+`max.message.bytes`, or the new broker setting `MessageMaxBytes` (`message.max.bytes`), which defaults to 1048588 bytes
+as in Kafka (#303).
+
+**Who is affected:** producers of messages above 1 MB to a topic without `max.message.bytes`. Set it on the topic, or
+raise `MessageMaxBytes` on the brokers. A topic whose `max.message.bytes` was set lower than what is produced to it is
+affected too.
+
+A Kafka client's batch is measured as it is sent, compressed or not. The native protocol, gRPC, REST, GraphQL, MQTT,
+AMQP and WebSocket are measured record by record. The per-tenant `MaxMessageBytes` is still not enforced, as tenants are
+not connected to the produce path at all.
+
+The dynamic broker config `message.max.bytes` changed the request limit before. It changes the message limit now; the
+request limit is `MaxRequestSize`, which is read when the broker starts.
+
+### Unused types and references are gone (#147)
+
+- `Kuestenlogik.Surgewave.Core.Lineage` is removed: a topic lineage graph that nothing recorded into. What reads and writes a
+  topic is answered by the schema registry's impact analysis and by the pipeline lineage of the Control UI.
+- `LogManagerWatermarkProvider` exists once, in `Kuestenlogik.Surgewave.Broker`; the copy in
+  `Kuestenlogik.Surgewave.Core.Monitoring` is removed.
+- `Kuestenlogik.Surgewave.Api.GraphQL` no longer brings the client library with it, and `Kuestenlogik.Surgewave.Control.Sdk`
+  no longer the plugin contracts, only the core. A project that uses either through them references it itself. The marketplace
+  is published without the Connect runtime.
+
+### Producing over the WebSocket plugin takes the role that producing over REST takes (#352)
+
+With `Surgewave:Security:RestApiAuth:Enabled` a token without the required role was refused `POST` on the REST API and
+could write to any topic over `/ws/produce/{topic}`, since a WebSocket is opened with a `GET`. It is refused with `403`
+now. A client that writes there needs a token with the role `surgewave-clients`; reading over `/ws/consume` and
+`/ws/subscribe` still takes any valid token.
+
+### Plugins are rebuilt against this version
+
+The contract assemblies changed in ways a compiled plugin notices. Rebuild it; most plugins need no change to their code.
+The full list is in the `PublicAPI.Unshipped.txt` of each assembly (#130).
+
+- **Interfaces with new members**, which an implementation outside the repository has to add: `ITopicCreator`,
+  `IQueueView`, `IQueueViewManager`, `IInFlightMessage`, `IBrokerConfigView`, `IPartitionLeadership`,
+  `IShareGroupConfigStore`, `IConsumerGroupV2Coordinator` and `IStreamsGroupCoordinator`.
+- **`IStreamsGroupCoordinator`** answers asynchronously: `Heartbeat` is `HeartbeatAsync` and `SweepStaleMembers` is
+  `SweepStaleMembersAsync`. `StreamsGroupStatus` and `StreamsGroupPhase.Stable` are gone, and so are the warmup tasks of a
+  member's description.
+- **`ConnectionContext`** also names the listener. Taking it apart by position needs a fourth variable.
+- **`PartitionLog`** and **`EphemeralPartitionLog`** have one more optional constructor parameter: a compiled call no
+  longer finds the constructor, a rebuilt one does.
+
+### Changes made at runtime are stored under the settings' own names (#70)
+
+`dynamic-config.json` in the data directory has `DefaultNumPartitions` where it had `num.partitions`. A file of an earlier
+version is read. A broker of an earlier version ignores the new names: after a downgrade, make the changes again.
+`log.retention.ms` is refused unless it is a whole number of hours. With `Surgewave:Kafka:Enabled=false` the list of the
+broker's settings has their own names.
+
+### `NativeClient` is no longer a member of `ISurgewaveClient`
+
+The interface moved to a package that does not know the native client. `client.NativeClient` still works, as an extension
+property of `Kuestenlogik.Surgewave.Client`, and takes `using Kuestenlogik.Surgewave.Client.Native;`. Code that calls it has to be compiled again. An own
+implementation of `ISurgewaveClient` drops the property, or implements `INativeClientSource` if it has a native client. (#115)
+
+### Clients in dependency injection have a package without the broker
+
+`AddSurgewaveProducer`, `AddSurgewaveConsumer` and `AddSurgewaveProducerFactory` are in `Kuestenlogik.Surgewave.Client.Hosting`, which brings
+the client alone. They were in `Kuestenlogik.Surgewave.Hosting`, and with them an application that only sends and reads got the
+whole broker. The namespace stays `Kuestenlogik.Surgewave.Hosting`, and that package still leads to them, so nothing has to change;
+an application without a broker replaces the package reference. The two methods for the broker in the same host,
+`AddSurgewaveProducerForEmbeddedBroker` and `AddSurgewaveConsumerForEmbeddedBroker`, moved to the class `EmbeddedBrokerClientExtensions`:
+called as extension methods they compile as before, and an assembly compiled against the last version has to be compiled again. (#146)
+
+### A token changes what its role is for, over gRPC as over REST (#66)
+
+With `Surgewave:Security:RestApiAuth:Enabled` every change over REST took the administrator's role, and gRPC took any valid
+token for everything. Now both ask the same: reading takes a token, a change the role of its area (`surgewave-topics`,
+`surgewave-acl`, `surgewave-quotas`, `surgewave-schemas`, `surgewave-connectors`, `surgewave-pipelines`,
+`surgewave-plugins`, as in Control) or the administrator's.
+
+- An application that produces, commits offsets, joins groups or runs transactions over gRPC needs the new role
+  `surgewave-clients` in its token. Without it, it is refused with `403`.
+- A `POST` that only asks something, such as looking up a schema or checking its compatibility, no longer takes a role.
+- A gRPC service of a plugin takes the administrator's role unless it says otherwise.
+- The page with a broker's configuration in Control lets the administrator change it, no longer the role for topics. The
+  broker would refuse the change.
+
+[Tokens and Roles on the REST and gRPC API](../security/rest-api.md) lists what each role may change.
+
+### Tokens on the REST and gRPC API need an audience (#68)
+
+A broker with `RestApiAuth:Enabled` and no audience took a token for any other application of the same issuer, with a
+warning in the log. It does not start any more. Set `Surgewave:Security:RestApiAuth:Audience`, or
+`Surgewave:Security:OAuth2:Audience`, to the audience the issuer writes into the tokens for the broker.
+
+Control does not start either with `Auth:Enabled` and no provider in `Auth:Providers`, where it used to answer some pages
+with an error 500.
+
+### An embedded broker with an unknown storage engine does not start (#206)
+
+`SurgewaveRuntime` wrote files where `WithStorageEngine` or `AddSurgewave`'s `Storage` named an engine it does not have, and
+for `zerocopy-memory` too. It now uses `zerocopy-memory`, and stops the start for a name nobody brought, as the
+broker application does. Name `file` where files were meant, pass a log segment factory, or install the plugin of the engine.
+
+### Mirror topics and cluster links (#7)
+
+- `TopicMetadata.IsMirror`, `IsReadOnly` and `SourceLinkId` can no longer be set; they follow from the topic's
+  configuration. `LogManager.CreateMirrorTopicAsync` makes a mirror and `StopMirroringAsync` ends it.
+- A topic cannot be created with a configuration entry that begins with `surgewave.mirror.`.
+- Producing to a mirror over Kafka is refused with `INVALID_REQUEST`, no longer with `TOPIC_AUTHORIZATION_FAILED`.
+- `promote` answers 409 and leaves the topic a mirror when records are missing after the timeout. It promoted it, and
+  they were lost. `failover` does that on purpose.
+- A link of the broker's configuration cannot be deleted over REST (409): it was back after the next start.
+- The classes in `Kuestenlogik.Surgewave.Clustering.GeoReplication` have other constructors and methods.
+- Topics that an earlier version mirrored are ordinary topics after its restart, and stay so. To mirror them on, delete
+  them, and the link makes them anew.
+
+### The operator manifests are gone from this repository (#274)
+
+`deployments/kubernetes/operator` (the `SurgewaveCluster` CRD, the operator's Deployment and RBAC, and an example
+cluster) is removed. This repository has no operator source, and the registry has no operator image, so
+`kubectl apply -k` installed a Deployment whose image could not be pulled. On Kubernetes, use the Helm chart or the
+plain manifests in `deployments/kubernetes`; both are started and checked in CI.
+
+### Kafka clients have to sign in, and every request takes its right
+
+With `Surgewave:Security:SaslEnabled`, the broker served a Kafka client that never signed in, although `AllowAnonymous`
+is `false` unless set. With `AclEnabled`, it held only producing, fetching and a few more requests against the ACLs:
+anyone could create and delete topics, change configurations, read and change ACLs, join and delete groups.
+
+- A client that does not sign in is disconnected on its first request. `AllowAnonymous: true` serves it as before.
+- Every request of the Kafka protocol takes the right that Kafka asks for; [What is checked](../security/acl.md#what-is-checked)
+  lists them. Look through your ACLs before the upgrade: a client that commits offsets needs `read` on its group, one
+  that creates topics needs `create`. The broker logs each refusal with the principal and the request.
+- `read`, `write`, `delete` and `alter` now include `describe`, and `alter-configs` includes `describe-configs`, as in
+  Kafka.
+- In a cluster with SASL or ACLs, brokers report in-sync replicas and write transaction markers over the replication
+  port only. The replication port has to be open between all brokers, and closed to clients.
+- The users in `Surgewave:Security:Users` sign in with SCRAM too, no longer with PLAIN alone: with only SCRAM on, nobody
+  could sign in to add the first user. A password may contain colons; such an entry was ignored without a word.
+- `IBrokerConfigView` has a new member, `AllowAnonymous`, for those who implement the interface.
+
+### Clients of the native protocol have to sign in, and every request takes its right
+
+On the same port, the native protocol asked for neither: with SASL and ACLs on, whoever spoke it read and changed
+everything. It now asks for both.
+
+- With `SaslEnabled`, `Surgewave.Client`, the `surgewave` tool, Connect, Streams, the gateway, Edge and Control need a
+  user. [Client Configuration](../security/sasl.md#client-configuration) says where each of them has it. `AllowAnonymous: true`
+  serves those without one as before. The clients for Python, Go and Rust cannot sign in yet.
+- With `AclEnabled`, each request takes the right its Kafka counterpart takes;
+  [In the native protocol](../security/acl.md#in-the-native-protocol) says what is different. Topic and group lists leave
+  out what the client may not see.
+- The Connect worker in the broker needs `Surgewave:Connect:SaslUsername` with SASL, and with ACLs. Without it, Connect
+  stays off: the broker logs the reason as an error and answers requests for connectors with 503.
+- `SurgewaveClientBuilder.WithSasl` reached Kafka clients only, and made the client use the Kafka protocol. It now signs in over
+  the native protocol too. The Confluent-compatible client did not pass its SASL settings on at all.
+- `surgewave acls` and the ACL methods of the native client were always answered `SecurityDisabled`. Had they been
+  served, the client's numbers would have made a denial of every permission. `AclResourceType`, `AclPatternType`,
+  `AclOperation` and `AclPermission` in `Kuestenlogik.Surgewave.Client.Native.Operations.Admin` now have the numbers of the broker; code that
+  stored them as numbers has to convert them.
+- `client.Topics.Create(...).ExecuteAsync()` ignored the broker's answer. It throws a `ProtocolException` now when the topic
+  was not created, because it exists for example.
+- The setup assistant wrote the key `SaslMechanism`, which the broker does not have. It writes `SaslMechanisms`, and an empty
+  list `Users` to fill in.
+
+### A page of another origin cannot open a WebSocket
+
+A browser lets any page open a WebSocket to any address it reaches. The WebSocket plugin (`/ws`), GraphQL subscriptions and the
+gateway did not look at which page it was, so one on the internet could read and write topics through the browser of someone
+inside the network. All of them now refuse it with `403`, as the streams of the gRPC API do. Name the origins of your own
+pages in `Surgewave:Security:WebSocketOrigins`, and in `Gateway:WebSocket:AllowedOrigins` for the gateway. Clients that are no
+browsers are not affected.
+
+### `MinTlsVersion` has an effect
+
+`Surgewave:Security:MinTlsVersion` was read and not used: with `TLS13`, clients with TLS 1.2 were served all the same. It
+now decides, for the client listener. Another value than `TLS12` and `TLS13` stops the start; it was taken for the default.
+
+<details>
+<summary><b>Installation</b> — NuGet, Container, MSI, Linux, Helm</summary>
+
+**NuGet:**
+```bash
+dotnet add package Kuestenlogik.Surgewave.Client --version 0.8.0
+```
+
+**Container — pre-built (Docker Hub, multi-arch linux/amd64 + arm64):**
+```bash
+docker pull kuestenlogik/surgewave-broker:0.8.0
+docker pull kuestenlogik/surgewave-control:0.8.0
+# …or :latest
+```
+
+**Container — alternative registry (GHCR):**
+```bash
+docker pull ghcr.io/kuestenlogik/surgewave-broker:0.8.0
+docker pull ghcr.io/kuestenlogik/surgewave-control:0.8.0
+```
+
+**Container — build from source:**
+```bash
+dotnet publish src/Kuestenlogik.Surgewave.Broker.App -c Release /t:PublishContainer
+dotnet publish src/Kuestenlogik.Surgewave.Control -c Release /t:PublishContainer
+```
+
+**Windows MSI (silent install):**
+```powershell
+msiexec /i surgewave-0.8.0-win-x64.msi /qn
+```
+
+**Linux:**
+```bash
+sudo bash install.sh
+```
+
+**Helm:**
+```bash
+helm install surgewave deploy/helm/surgewave/ --set broker.image.tag=0.8.0
+```
+
+</details>
+
+---
+
+_The full commit list, contributors, and compare-URL diff are auto-generated below._
+
+---
 ## v0.7.3 — 2026-11-30 — 0.7.3
 
 # A cluster that starts and answers as Kafka does
