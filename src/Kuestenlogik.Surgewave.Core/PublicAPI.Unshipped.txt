@@ -115,6 +115,11 @@ Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Key.get -> System.ReadOnlyMem
 Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage.Timestamp.get -> long
 Kuestenlogik.Surgewave.Core.Queue.IQueueView.ReceiveNextAsync(int maxMessages = 1, string? consumerId = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Queue.IInFlightMessage!>!>!
 Kuestenlogik.Surgewave.Core.Queue.IQueueViewManager.GetOrCreate(string! topic) -> Kuestenlogik.Surgewave.Core.Queue.IQueueView!
+Kuestenlogik.Surgewave.Core.Security.ScramClient
+Kuestenlogik.Surgewave.Core.Security.ScramClient.Final(System.ReadOnlySpan<byte> serverFirst) -> byte[]!
+Kuestenlogik.Surgewave.Core.Security.ScramClient.First() -> byte[]!
+Kuestenlogik.Surgewave.Core.Security.ScramClient.ScramClient(string! mechanism, string! username, string! password, string? nonce = null) -> void
+Kuestenlogik.Surgewave.Core.Security.ScramClient.Verify(System.ReadOnlySpan<byte> serverFinal) -> void
 Kuestenlogik.Surgewave.Core.Storage.CommittedRead
 Kuestenlogik.Surgewave.Core.Storage.CommittedRead.AwaitsOutcome.get -> bool
 Kuestenlogik.Surgewave.Core.Storage.CommittedRead.AwaitsOutcome.init -> void
@@ -334,6 +339,7 @@ static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.OfClientListene
 static Kuestenlogik.Surgewave.Core.Configuration.ListenerAddress.Resolve(string? bindAddress, string! host, bool dualMode) -> System.Net.IPAddress!
 static Kuestenlogik.Surgewave.Core.Models.MirrorTopicConfig.IsReserved(string! name) -> bool
 static Kuestenlogik.Surgewave.Core.Models.TopicReadOnlyException.RefusalFor(string! topic) -> string!
+static Kuestenlogik.Surgewave.Core.Monitoring.LagSummary.Of(System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Monitoring.ConsumerGroupLagInfo!>! groups) -> Kuestenlogik.Surgewave.Core.Monitoring.LagSummary!
 static Kuestenlogik.Surgewave.Core.Storage.CommittedRead.operator !=(Kuestenlogik.Surgewave.Core.Storage.CommittedRead left, Kuestenlogik.Surgewave.Core.Storage.CommittedRead right) -> bool
 static Kuestenlogik.Surgewave.Core.Storage.CommittedRead.operator ==(Kuestenlogik.Surgewave.Core.Storage.CommittedRead left, Kuestenlogik.Surgewave.Core.Storage.CommittedRead right) -> bool
 static Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys.AreRequiredBy(Kuestenlogik.Surgewave.Core.Models.TopicMetadata? topic) -> bool

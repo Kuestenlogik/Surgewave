@@ -16,6 +16,11 @@ public sealed class ConnectWorkerConfig : IValidatableConfig
     public string BootstrapServers { get; set; } = "localhost:9092";
 
     /// <summary>
+    /// The user the worker signs in as, where the broker takes requests of its users only; null to connect without.
+    /// </summary>
+    public Client.Security.SaslOptions? Sasl { get; set; }
+
+    /// <summary>
     /// Consumer group ID for connector offset management.
     /// </summary>
     [Required]

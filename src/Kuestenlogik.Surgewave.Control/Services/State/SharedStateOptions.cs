@@ -1,3 +1,5 @@
+using Kuestenlogik.Surgewave.Client.Security;
+
 namespace Kuestenlogik.Surgewave.Control.Services.State;
 
 /// <summary>
@@ -11,6 +13,18 @@ public sealed class SharedStateOptions
 
     /// <summary>The brokers with the topic, as <c>host:port</c> separated by commas: their client port.</summary>
     public string? BootstrapServers { get; set; }
+
+    /// <summary>The user Control signs in to these brokers as; none if empty.</summary>
+    public string? SaslUsername { get; set; }
+
+    /// <summary>The password of <see cref="SaslUsername"/>.</summary>
+    public string? SaslPassword { get; set; }
+
+    /// <summary>How to sign in: <c>PLAIN</c>, <c>SCRAM-SHA-256</c> or <c>SCRAM-SHA-512</c>, one of those the brokers have on.</summary>
+    public string SaslMechanism { get; set; } = "PLAIN";
+
+    /// <summary>The user in the form the clients take it.</summary>
+    internal SaslOptions? Sasl => SaslOptions.From(SaslMechanism, SaslUsername, SaslPassword);
 
     /// <summary>
     /// A secret of at least 32 characters, the same for all instances. The documents are encrypted with it: who can

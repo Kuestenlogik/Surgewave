@@ -21,6 +21,9 @@ public enum SurgewaveOpCode : ushort
     /// <summary>Asks for topics and who leads their partitions.</summary>
     GetMetadata = 0x0004,
 
+    /// <summary>Signs the client in with SASL, one message of the mechanism at a time.</summary>
+    Authenticate = 0x0005,
+
     // Produce operations (0x01xx)
     /// <summary>Writes records to a partition.</summary>
     Produce = 0x0100,

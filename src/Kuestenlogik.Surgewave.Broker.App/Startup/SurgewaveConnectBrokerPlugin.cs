@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Security;
 using Grpc.Core;
 using Kuestenlogik.Surgewave.Broker.EmbeddedConnect;
 using Kuestenlogik.Surgewave.Broker.Hosting;
@@ -59,6 +60,7 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin, IAsyncDisposab
             return new ConnectWorkerConfig
             {
                 BootstrapServers = brokerConfig.LocalListenerAddress(),
+                Sasl = SaslOptions.From(brokerConfig.Connect.SaslMechanism, brokerConfig.Connect.SaslUsername, brokerConfig.Connect.SaslPassword),
                 GroupId = brokerConfig.Connect.GroupId,
                 ConfigTopic = brokerConfig.Connect.ConfigTopic,
                 OffsetsTopic = brokerConfig.Connect.OffsetsTopic,

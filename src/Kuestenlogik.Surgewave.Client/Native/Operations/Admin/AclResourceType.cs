@@ -1,25 +1,28 @@
 namespace Kuestenlogik.Surgewave.Client.Native.Operations.Admin;
 
 /// <summary>
-/// ACL resource type.
+/// ACL resource type. The numbers are those of the broker and of Kafka.
 /// </summary>
 public enum AclResourceType : byte
 {
+    /// <summary>Not a value to send: what a field holds that was not set.</summary>
+    Unknown = 0,
+
     /// <summary>In a filter: any resource type.</summary>
-    Any = 0,
+    Any = 1,
 
     /// <summary>A topic.</summary>
-    Topic = 1,
+    Topic = 2,
 
     /// <summary>A consumer group.</summary>
-    Group = 2,
+    Group = 3,
 
     /// <summary>The cluster itself.</summary>
-    Cluster = 3,
+    Cluster = 4,
 
     /// <summary>The transactional id of a producer.</summary>
-    TransactionalId = 4,
+    TransactionalId = 5,
 
     /// <summary>A delegation token.</summary>
-    DelegationToken = 5
+    DelegationToken = 6
 }

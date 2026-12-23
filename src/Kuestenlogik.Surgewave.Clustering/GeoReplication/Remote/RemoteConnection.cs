@@ -3,6 +3,7 @@ using System.Net.Security;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Kuestenlogik.Surgewave.Core.Security;
 using Kuestenlogik.Surgewave.Transport;
 
 namespace Kuestenlogik.Surgewave.Clustering.GeoReplication.Remote;

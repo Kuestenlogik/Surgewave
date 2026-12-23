@@ -75,6 +75,9 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
             }
         }
 
+        // What the client may not see is not there for it.
+        topics.RemoveAll(topic => !context.Caller.MaySee(topic.Name));
+
         // The brokers a client may be sent to, neither dead nor fenced (#336), and who leads each partition (#299). A broker that runs alone is the only one and
         // leads everything, which is what this answered in a cluster of three as well.
         var cluster = _cluster?.Invoke();

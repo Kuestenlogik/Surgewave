@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Kuestenlogik.Surgewave.Core.Security;
 using Kuestenlogik.Surgewave.Clustering.GeoReplication;
 using Kuestenlogik.Surgewave.Clustering.GeoReplication.Remote;
 using Kuestenlogik.Surgewave.Core.Storage;

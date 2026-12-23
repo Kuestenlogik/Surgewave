@@ -34,7 +34,7 @@ public sealed class PipelineStore : IAsyncDisposable
     private async Task EnsureConnectedAsync(CancellationToken cancellationToken = default)
     {
         // What is stored outlives the broker that took it.
-        _client ??= new SurgewaveNativeClient(_config.BootstrapServers) { AutoReconnect = true, RequiredAcks = -1 };
+        _client ??= new SurgewaveNativeClient(_config.BootstrapServers) { Sasl = _config.Sasl, AutoReconnect = true, RequiredAcks = -1 };
         await _client.ConnectAsync(cancellationToken);
     }
 

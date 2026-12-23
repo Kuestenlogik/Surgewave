@@ -38,7 +38,7 @@ only where [`AllowAnonymous`](sasl.md#anonymous-access) says so.
 
 ## What is checked
 
-Every request of the Kafka protocol is held against the ACLs before it is carried out. What a client lacks the right to is
+Every request of the Kafka protocol and of the native protocol is held against the ACLs before it is carried out. What a client lacks the right to is
 answered with the error code of the resource (`TOPIC_AUTHORIZATION_FAILED`, `GROUP_AUTHORIZATION_FAILED`,
 `TRANSACTIONAL_ID_AUTHORIZATION_FAILED`, `CLUSTER_AUTHORIZATION_FAILED`), and the broker logs the refusal. A request that
 names several topics is carried out for those the client has the right to. Lists of topics, groups and transactions
@@ -70,9 +70,22 @@ leave out what the client may not describe.
 - An idempotent producer without a transactional id takes no right beyond `write` on its topics.
 
 > [!WARNING]
-> The native protocol, which the Surgewave client and the `surgewave` tool speak, does not check ACLs yet, and it has no
-> sign-in. Where ACLs have to hold, let untrusted clients reach the broker through a proxy or a network that passes the
-> Kafka protocol only. The replication port is for brokers: it checks no client, so no client may reach it.
+> The replication port is for brokers: it checks no client, so no client may reach it.
+
+### In the native protocol
+
+The Surgewave client and the `surgewave` tool speak the native protocol. The rights are those of the table above, with
+these differences:
+
+- A request is carried out as a whole or not at all, and refused with `AuthorizationFailed`, or `GroupAuthorizationFailed`
+  for a group.
+- A key-value bucket is the topic `_kv_<bucket>`, an object store the topic `_kv__obj_<store>`: `read` on it to get,
+  list and watch, `write` to put and delete, `create` to make the bucket. Emptying a bucket is `write`, deleting it `delete`.
+- Schemas are for everyone who may connect to read. To register one takes `write`, to delete one `delete`, and to set its
+  compatibility `alter-configs`, each on a `topic` with the name of the subject. A prefixed ACL for `orders` covers the
+  subject `orders-value` as well. The compatibility of all subjects is `alter-configs` on the cluster.
+- Connectors and plugins take `describe` on the cluster to be listed, `describe-configs` to show a connector's
+  configuration, and `alter` for everything else.
 
 ## CLI Usage
 

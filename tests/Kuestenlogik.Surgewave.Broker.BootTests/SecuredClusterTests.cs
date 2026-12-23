@@ -1,5 +1,7 @@
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
+using Kuestenlogik.Surgewave.Client.Native;
+using Kuestenlogik.Surgewave.Client.Security;
 using Kuestenlogik.Surgewave.Testing;
 using Xunit;
 
@@ -85,13 +87,19 @@ public sealed class SecuredClusterTests : IDisposable
         }, Bound, ct), $"read {read.Count} of 4\n{first.Dump()}{second.Dump()}");
         Assert.Equal(["0", "1", "2", "3"], read.Order(StringComparer.Ordinal));
         consumer.Close();
+
+        // A native client knows one broker and signs in to the others as it reaches their partitions.
+        await using var native = new SurgewaveNativeClient(first.BootstrapServers) { Sasl = SaslOptions.From("PLAIN", "admin", "secret") };
+        await native.ConnectAsync(ct);
+        for (var partition = 0; partition < 4; partition++)
+            await native.Messaging.SendAsync("orders", partition, "k", "v", ct);
     }
 
     private static T Config<T>(T config, BrokerProcess[] brokers) where T : ClientConfig
     {
         config.BootstrapServers = string.Join(",", brokers.Select(b => b.BootstrapServers));
         config.SecurityProtocol = SecurityProtocol.SaslPlaintext;
-        config.SaslMechanism = SaslMechanism.Plain;
+        config.SaslMechanism = Confluent.Kafka.SaslMechanism.Plain;
         config.SaslUsername = "admin";
         config.SaslPassword = "secret";
         return config;

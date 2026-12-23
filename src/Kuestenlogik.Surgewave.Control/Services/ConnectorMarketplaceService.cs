@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Security;
 using System.Net.Http.Headers;
 using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Plugins;
@@ -27,7 +28,12 @@ public sealed class ConnectorMarketplaceService : IConnectorMarketplaceService, 
         var (host, port) = NativeEndpoint(configuration);
 
         // A page waits for the answer, so a broker that is not there is given up on soon.
-        _client = new SurgewaveNativeClient(host, port) { AutoReconnect = true, ConnectTimeout = TimeSpan.FromSeconds(5) };
+        _client = new SurgewaveNativeClient(host, port) 
+        {
+            AutoReconnect = true,
+            ConnectTimeout = TimeSpan.FromSeconds(5),
+            Sasl = SaslOptions.From(configuration["Surgewave:SaslMechanism"], configuration["Surgewave:SaslUsername"], configuration["Surgewave:SaslPassword"]),
+        };
         _logger.LogInformation("Marketplace service configured for broker at {Host}:{Port}", host, port);
     }
 

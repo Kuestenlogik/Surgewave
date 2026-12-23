@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Native.Commands;
 using Kuestenlogik.Surgewave.Client.Validation;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Protocol.Native.Payloads.Topics;
@@ -72,6 +73,7 @@ public sealed class TopicCreateBuilder
     /// <summary>
     /// Execute the topic creation.
     /// </summary>
+    /// <exception cref="ProtocolException">The broker did not create the topic, because there is one of this name for example.</exception>
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {
         TopicConfigPayload[]? configs = null;
@@ -92,9 +94,15 @@ public sealed class TopicCreateBuilder
         var writer = new SurgewavePayloadWriter(payloadBuffer);
         request.Write(ref writer);
 
-        await _client.SendRequestAsync(
+        var (header, answer) = await _client.SendRequestAsync(
             SurgewaveOpCode.CreateTopic,
             payloadBuffer.AsMemory(0, writer.Position),
             cancellationToken);
+        if (header.ErrorCode != SurgewaveErrorCode.None)
+        {
+            throw new ProtocolException(
+                $"Topic '{_name}' was not created: {CommandExecutor.BrokerMessage(header, answer.Span) ?? header.ErrorCode.ToString()}",
+                SurgewaveOpCode.CreateTopic, header.ErrorCode);
+        }
     }
 }

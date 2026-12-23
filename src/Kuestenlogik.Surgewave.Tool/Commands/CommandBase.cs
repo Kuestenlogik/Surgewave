@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Security;
 using System.CommandLine;
 using System.CommandLine.Parsing;
 using Kuestenlogik.Surgewave.Cli.Console;
@@ -40,7 +41,11 @@ public abstract class CommandBase : Command
         var timeout = GetTimeout(parseResult);
         return new SurgewaveNativeClient(GetBootstrapServers(parseResult))
         {
-            ConnectTimeout = timeout > 0 ? TimeSpan.FromMilliseconds(timeout) : Timeout.InfiniteTimeSpan
+            ConnectTimeout = timeout > 0 ? TimeSpan.FromMilliseconds(timeout) : Timeout.InfiniteTimeSpan,
+            Sasl = SaslOptions.From(
+                parseResult.GetValue(GlobalOptions.SaslMechanism),
+                parseResult.GetValue(GlobalOptions.SaslUsername),
+                parseResult.GetValue(GlobalOptions.SaslPassword))
         };
     }
 

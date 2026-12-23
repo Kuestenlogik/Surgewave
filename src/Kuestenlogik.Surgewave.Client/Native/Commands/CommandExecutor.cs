@@ -85,7 +85,7 @@ public sealed class CommandExecutor
     /// internal error, the id of the request to look up in the broker's log (#281). Null when the answer is not an
     /// error frame, or says nothing.
     /// </summary>
-    private static string? BrokerMessage(SurgewaveResponseHeader header, ReadOnlySpan<byte> payload)
+    internal static string? BrokerMessage(SurgewaveResponseHeader header, ReadOnlySpan<byte> payload)
     {
         if (header.OpCode != SurgewaveOpCode.Error || payload.Length < sizeof(short))
             return null;

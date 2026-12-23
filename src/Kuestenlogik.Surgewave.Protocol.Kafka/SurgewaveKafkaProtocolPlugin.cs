@@ -381,6 +381,7 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
         {
             services.AddHttpClient();
             services.AddSingleton(sp => BuildSaslAuthenticator(sp, configuration));
+            services.AddSingleton<ISaslSignIn>(sp => new SaslSignIn(sp.GetRequiredService<SaslAuthenticator>()));
         }
     }
 

@@ -1,43 +1,46 @@
 namespace Kuestenlogik.Surgewave.Client.Native.Operations.Admin;
 
 /// <summary>
-/// ACL operation.
+/// ACL operation. The numbers are those of the broker and of Kafka.
 /// </summary>
 public enum AclOperation : byte
 {
+    /// <summary>Not a value to send: what a field holds that was not set.</summary>
+    Unknown = 0,
+
     /// <summary>In a filter: any operation.</summary>
-    Any = 0,
+    Any = 1,
 
     /// <summary>Every operation.</summary>
-    All = 1,
+    All = 2,
 
     /// <summary>Reading records, or committing offsets for a group.</summary>
-    Read = 2,
+    Read = 3,
 
     /// <summary>Writing records.</summary>
-    Write = 3,
+    Write = 4,
 
     /// <summary>Creating the resource.</summary>
-    Create = 4,
+    Create = 5,
 
     /// <summary>Deleting the resource.</summary>
-    Delete = 5,
+    Delete = 6,
 
     /// <summary>Changing the resource.</summary>
-    Alter = 6,
+    Alter = 7,
 
     /// <summary>Seeing that the resource exists, and its state.</summary>
-    Describe = 7,
+    Describe = 8,
 
     /// <summary>The operations between the brokers of a cluster.</summary>
-    ClusterAction = 8,
+    ClusterAction = 9,
 
     /// <summary>Reading the configuration of the resource.</summary>
-    DescribeConfigs = 9,
+    DescribeConfigs = 10,
 
     /// <summary>Changing the configuration of the resource.</summary>
-    AlterConfigs = 10,
+    AlterConfigs = 11,
 
     /// <summary>Producing with an idempotent producer.</summary>
-    IdempotentWrite = 11
+    IdempotentWrite = 12
 }

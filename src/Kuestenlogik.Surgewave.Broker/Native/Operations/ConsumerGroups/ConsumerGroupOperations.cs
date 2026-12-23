@@ -259,9 +259,16 @@ public readonly record struct ListGroupsResult
 public sealed class ListGroupsOperation : INoRequestOperationHandler<ListGroupsResult>
 {
     private readonly NativeGroupCoordinator _groupCoordinator;
+    private readonly Func<string, bool> _maySee;
 
     /// <summary>Creates the operation.</summary>
-    public ListGroupsOperation(NativeGroupCoordinator groupCoordinator) => _groupCoordinator = groupCoordinator;
+    /// <param name="groupCoordinator">The groups.</param>
+    /// <param name="maySee">Whether the client may see the group of this name; every one if null.</param>
+    public ListGroupsOperation(NativeGroupCoordinator groupCoordinator, Func<string, bool>? maySee = null)
+    {
+        _groupCoordinator = groupCoordinator;
+        _maySee = maySee ?? (_ => true);
+    }
 
     /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListGroups;
@@ -269,7 +276,7 @@ public sealed class ListGroupsOperation : INoRequestOperationHandler<ListGroupsR
     /// <inheritdoc/>
     public Task<ListGroupsResult> ExecuteAsync(CancellationToken cancellationToken)
     {
-        var groups = _groupCoordinator.ListGroups();
+        var groups = _groupCoordinator.ListGroups().Where(g => _maySee(g.GroupId)).ToList();
 
         var groupInfos = new GroupInfoPayload[groups.Count];
         for (int i = 0; i < groups.Count; i++)
@@ -609,9 +616,16 @@ public readonly record struct GetLagSummaryResult
 public sealed class GetLagSummaryOperation : INoRequestOperationHandler<GetLagSummaryResult>
 {
     private readonly Core.Monitoring.ILagCalculator _lagCalculator;
+    private readonly Func<string, bool> _maySee;
 
     /// <summary>Creates the operation.</summary>
-    public GetLagSummaryOperation(Core.Monitoring.ILagCalculator lagCalculator) => _lagCalculator = lagCalculator;
+    /// <param name="lagCalculator">The lag of the groups.</param>
+    /// <param name="maySee">Whether the client may see the group of this name; every one if null.</param>
+    public GetLagSummaryOperation(Core.Monitoring.ILagCalculator lagCalculator, Func<string, bool>? maySee = null)
+    {
+        _lagCalculator = lagCalculator;
+        _maySee = maySee ?? (_ => true);
+    }
 
     /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetLagSummary;
@@ -619,7 +633,7 @@ public sealed class GetLagSummaryOperation : INoRequestOperationHandler<GetLagSu
     /// <inheritdoc/>
     public Task<GetLagSummaryResult> ExecuteAsync(CancellationToken cancellationToken)
     {
-        var summary = _lagCalculator.GetLagSummary();
+        var summary = Core.Monitoring.LagSummary.Of([.. _lagCalculator.GetLagSummary().Groups.Where(g => _maySee(g.GroupId))]);
 
         var groups = new LagSummaryGroupPayload[summary.Groups.Count];
         for (int i = 0; i < summary.Groups.Count; i++)

@@ -261,40 +261,7 @@ public sealed class DefaultLagCalculator : ILagCalculator
     /// <inheritdoc/>
     public LagSummary GetLagSummary()
     {
-        var groups = new List<ConsumerGroupLagInfo>();
-        var maxLag = 0L;
-        string? maxLagGroup = null;
-        var groupsWithHighLag = 0;
-
-        foreach (var groupId in _offsetProvider.GetGroupIds())
-        {
-            var groupLag = GetGroupLag(groupId);
-            if (groupLag != null)
-            {
-                groups.Add(groupLag);
-
-                if (groupLag.TotalLag > maxLag)
-                {
-                    maxLag = groupLag.TotalLag;
-                    maxLagGroup = groupLag.GroupId;
-                }
-
-                if (groupLag.TotalLag > 1000) // Default warning threshold
-                {
-                    groupsWithHighLag++;
-                }
-            }
-        }
-
-        return new LagSummary
-        {
-            GroupCount = groups.Count,
-            GroupsWithHighLag = groupsWithHighLag,
-            TotalLag = groups.Sum(g => g.TotalLag),
-            MaxLag = maxLag,
-            MaxLagGroup = maxLagGroup,
-            Groups = groups
-        };
+        return LagSummary.Of([.. _offsetProvider.GetGroupIds().Select(GetGroupLag).OfType<ConsumerGroupLagInfo>()]);
     }
 
     /// <inheritdoc/>

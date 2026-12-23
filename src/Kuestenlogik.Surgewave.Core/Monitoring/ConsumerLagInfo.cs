@@ -103,6 +103,25 @@ public sealed record PartitionLagInfo
 /// </summary>
 public sealed record LagSummary
 {
+    // The default warning threshold of the alerts.
+    private const long HighLag = 1000;
+
+    /// <summary>Sums up these groups.</summary>
+    public static LagSummary Of(IReadOnlyList<ConsumerGroupLagInfo> groups)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        var behind = groups.Where(g => g.TotalLag > 0).MaxBy(g => g.TotalLag);
+        return new LagSummary
+        {
+            GroupCount = groups.Count,
+            GroupsWithHighLag = groups.Count(g => g.TotalLag > HighLag),
+            TotalLag = groups.Sum(g => g.TotalLag),
+            MaxLag = behind?.TotalLag ?? 0,
+            MaxLagGroup = behind?.GroupId,
+            Groups = groups,
+        };
+    }
+
     /// <summary>
     /// Total number of consumer groups.
     /// </summary>

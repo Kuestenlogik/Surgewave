@@ -28,6 +28,7 @@ public sealed partial class GroupEvaluationTurn(SharedStateOptions options, ILog
                 await using var consumer = new SurgewaveConsumer<byte[], byte[]>(o =>
                 {
                     o.BootstrapServers = options.BootstrapServers;
+                    o.Sasl = options.Sasl;
                     o.GroupId = $"{options.Topic}-alerting";
                     o.ClientId = "surgewave-control-alerting";
                     o.EnableAutoCommit = false;

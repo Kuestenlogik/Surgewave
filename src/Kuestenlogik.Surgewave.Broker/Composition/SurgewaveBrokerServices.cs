@@ -331,7 +331,9 @@ public static partial class SurgewaveBrokerServices
                 crossTopicTxnManager: sp.GetService<CrossTopicTransactionManager>(),
                 kvBucketManager: sp.GetRequiredService<KvBucketManager>(),
                 lagCalculator: sp.GetRequiredService<ILagCalculator>(),
-                loggerFactory: sp.GetRequiredService<ILoggerFactory>());
+                loggerFactory: sp.GetRequiredService<ILoggerFactory>(),
+                aclAuthorizer: sp.GetService<AclAuthorizer>(),
+                signIn: sp.GetService<ISaslSignIn>());
             broker.SetPartitionLeadership(sp.GetService<IPartitionLeadership>());
             broker.SetCommitGate(sp.GetService<IPartitionCommitGate>());
             broker.SetDynamicConfig(sp.GetRequiredService<DynamicBrokerConfig>());

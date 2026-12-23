@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Security;
 using System.Text;
 using Kuestenlogik.Surgewave.Client.Native;
 using Microsoft.Extensions.Hosting;
@@ -384,6 +385,7 @@ public sealed class EdgeSyncService : BackgroundService
             _cloudClient = _config.CloudTransport == Kuestenlogik.Surgewave.Transport.SurgewaveTransportType.Tcp
                 ? new SurgewaveNativeClient(host, port)
                 : new SurgewaveNativeClient(host, port, _config.CloudTransport);
+            _cloudClient.Sasl = SaslOptions.From(_config.SaslMechanism, _config.SaslUsername, _config.SaslPassword);
             await _cloudClient.ConnectAsync(ct);
             _cloudClient.CompressionEnabled = _config.CompressSync;
             _logger.LogInformation("Connected to cloud broker at {Address} via {Transport}",

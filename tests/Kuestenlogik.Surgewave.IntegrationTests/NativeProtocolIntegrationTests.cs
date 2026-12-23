@@ -810,6 +810,21 @@ public sealed class NativeProtocolIntegrationTests : IAsyncLifetime
 
     #endregion
 
+    /// <summary>The builder did not look at the answer: a topic that was not created was as good as one that was.</summary>
+    [Fact]
+    public async Task ATopicTheBuilderCannotCreateIsReported()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var client = new SurgewaveNativeClient("127.0.0.1", _port);
+        await client.ConnectAsync(ct);
+        await client.Topics.Create("twice").WithPartitions(1).ExecuteAsync(ct);
+
+        var refused = await Assert.ThrowsAsync<Kuestenlogik.Surgewave.Client.ProtocolException>(
+            () => client.Topics.Create("twice").WithPartitions(1).ExecuteAsync(ct));
+
+        Assert.Contains("'twice' already exists", refused.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// A send with <c>RequiredAcks = -1</c> is confirmed once the in-sync replicas have its records, and refused where
     /// they do not (#282). The option was taken and not sent: a record that was confirmed was gone with its leader.

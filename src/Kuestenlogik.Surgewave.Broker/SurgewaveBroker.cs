@@ -132,7 +132,9 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         Transactions.CrossTopicTransactionManager? crossTopicTxnManager = null,
         KvBucketManager? kvBucketManager = null,
         Kuestenlogik.Surgewave.Core.Monitoring.ILagCalculator? lagCalculator = null,
-        ILoggerFactory? loggerFactory = null)
+        ILoggerFactory? loggerFactory = null,
+        AclAuthorizer? aclAuthorizer = null,
+        ISaslSignIn? signIn = null)
     {
         _config = config;
         _logManager = logManager;
@@ -202,7 +204,9 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
             crossTopicTxnManager: crossTopicTxnManager,
             kvBucketManager: kvBucketManager,
             repositoryManager: _connectorRepositoryManager,
-            lagCalculator: lagCalculator);
+            lagCalculator: lagCalculator,
+            aclAuthorizer: aclAuthorizer,
+            signIn: signIn);
 
         // The broker owns only the NATIVE protocol handler; every other protocol (Kafka today)
         // plugs in as a registered IConnectionHandler contributed via DI (#59 b5). The set is

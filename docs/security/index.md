@@ -53,14 +53,10 @@ the linked pages document the wire format, configuration knobs and operational t
 ### .NET Producer
 
 ```csharp
-var producer = new SurgewaveProducer<string, string>(options =>
-{
-    options.BootstrapServers = "localhost:9092";
-    options.SecurityProtocol = SecurityProtocol.SaslSsl;
-    options.SaslMechanism = SaslMechanism.ScramSha256;
-    options.SaslUsername = "app";
-    options.SaslPassword = "app-secret";
-});
+await using var client = await new SurgewaveClientBuilder("localhost:9092")
+    .WithSasl(SaslMechanism.ScramSha256, "app", "app-secret")
+    .BuildAsync();
+await using var producer = client.CreateProducer<string, string>();
 ```
 
 ### Confluent.Kafka

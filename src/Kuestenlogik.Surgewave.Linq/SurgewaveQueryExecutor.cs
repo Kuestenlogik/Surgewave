@@ -88,7 +88,7 @@ internal sealed class SurgewaveQueryExecutor
         int? skip) where T : class
     {
         var options = source.Options;
-        var client = new SurgewaveNativeClient(options.BootstrapServers);
+        var client = new SurgewaveNativeClient(options.BootstrapServers) { Sasl = options.Sasl };
         client.ConnectAsync().GetAwaiter().GetResult();
 
         try

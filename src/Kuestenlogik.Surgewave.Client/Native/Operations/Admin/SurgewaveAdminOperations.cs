@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Native.Commands;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Admin;
 using Kuestenlogik.Surgewave.Protocol.Native;
 
@@ -19,7 +20,7 @@ public sealed class SurgewaveAdminOperations
     /// </summary>
     public async Task<QuotaConfig> GetQuotaConfigAsync(CancellationToken cancellationToken = default)
     {
-        var (header, payload) = await _client.SendRequestAsync(
+        var (header, payload) = await AskAsync(
             SurgewaveOpCode.GetQuotaConfig,
             ReadOnlyMemory<byte>.Empty,
             cancellationToken);
@@ -59,7 +60,7 @@ public sealed class SurgewaveAdminOperations
         writer.WriteInt64(requestRateLimit ?? -1);
         writer.WriteInt8(enabled.HasValue ? (enabled.Value ? (sbyte)1 : (sbyte)0) : (sbyte)-1);
 
-        var (header, payload) = await _client.SendRequestAsync(
+        var (header, payload) = await AskAsync(
             SurgewaveOpCode.SetQuotaConfig,
             payloadBuffer.AsMemory(0, writer.Position),
             cancellationToken);
@@ -78,7 +79,7 @@ public sealed class SurgewaveAdminOperations
     /// </summary>
     public async Task<List<ClientQuotaInfo>> ListClientQuotasAsync(CancellationToken cancellationToken = default)
     {
-        var (header, payload) = await _client.SendRequestAsync(
+        var (header, payload) = await AskAsync(
             SurgewaveOpCode.ListClientQuotas,
             ReadOnlyMemory<byte>.Empty,
             cancellationToken);
@@ -122,7 +123,7 @@ public sealed class SurgewaveAdminOperations
             writer.WriteString(clientId);
         }
 
-        var (header, payload) = await _client.SendRequestAsync(
+        var (header, payload) = await AskAsync(
             SurgewaveOpCode.DescribeClientQuotas,
             payloadBuffer.AsMemory(0, writer.Position),
             cancellationToken);
@@ -183,7 +184,7 @@ public sealed class SurgewaveAdminOperations
         writer.WriteUInt8((byte)operation);
         writer.WriteUInt8((byte)permission);
 
-        var (header, payload) = await _client.SendRequestAsync(
+        var (header, payload) = await AskAsync(
             SurgewaveOpCode.DescribeAcls,
             payloadBuffer.AsMemory(0, writer.Position),
             cancellationToken);
@@ -217,7 +218,8 @@ public sealed class SurgewaveAdminOperations
         List<AclEntry> entries,
         CancellationToken cancellationToken = default)
     {
-        var payloadBuffer = new byte[4096];
+        var payloadBuffer = new byte[sizeof(int) + entries.Sum(e => 16 + System.Text.Encoding.UTF8.GetMaxByteCount(
+            e.ResourceName.Length + e.Principal.Length + e.Host.Length))];
         var writer = new SurgewavePayloadWriter(payloadBuffer);
 
         writer.WriteInt32(entries.Count);
@@ -232,7 +234,7 @@ public sealed class SurgewaveAdminOperations
             writer.WriteUInt8((byte)entry.Permission);
         }
 
-        var (header, payload) = await _client.SendRequestAsync(
+        var (header, payload) = await AskAsync(
             SurgewaveOpCode.CreateAcls,
             payloadBuffer.AsMemory(0, writer.Position),
             cancellationToken);
@@ -275,7 +277,7 @@ public sealed class SurgewaveAdminOperations
         writer.WriteUInt8((byte)operation);
         writer.WriteUInt8((byte)permission);
 
-        var (header, payload) = await _client.SendRequestAsync(
+        var (header, payload) = await AskAsync(
             SurgewaveOpCode.DeleteAcls,
             payloadBuffer.AsMemory(0, writer.Position),
             cancellationToken);
@@ -331,7 +333,7 @@ public sealed class SurgewaveAdminOperations
             writer.WriteInt32(partition);
         }
 
-        var (header, payload) = await _client.SendRequestAsync(
+        var (header, payload) = await AskAsync(
             SurgewaveOpCode.ElectLeader,
             payloadBuffer.AsMemory(0, writer.Position),
             cancellationToken);
@@ -381,7 +383,7 @@ public sealed class SurgewaveAdminOperations
             writer.WriteInt32(0);
         }
 
-        var (header, payload) = await _client.SendRequestAsync(
+        var (header, payload) = await AskAsync(
             SurgewaveOpCode.DescribeBrokerConfig,
             payloadBuffer.AsMemory(0, writer.Position),
             cancellationToken);
@@ -442,4 +444,14 @@ public sealed class SurgewaveAdminOperations
     }
 
     #endregion
+
+    /// <summary>Sends a request whose answer names its own errors; one the broker refuses as a whole is answered with an error frame.</summary>
+    private async Task<(SurgewaveResponseHeader Header, ReadOnlyMemory<byte> Payload)> AskAsync(
+        SurgewaveOpCode operation, ReadOnlyMemory<byte> request, CancellationToken cancellationToken)
+    {
+        var (header, payload) = await _client.SendRequestAsync(operation, request, cancellationToken).ConfigureAwait(false);
+        return header.OpCode != SurgewaveOpCode.Error
+            ? (header, payload)
+            : throw new SurgewaveProtocolException(header.ErrorCode, operation, CommandExecutor.BrokerMessage(header, payload.Span));
+    }
 }

@@ -187,9 +187,6 @@ public sealed class NativeAdminHandler : INativeRequestHandler
 
     private (SurgewaveErrorCode Error, string Message) AlterBrokerConfig(ReadOnlyMemory<byte> payload)
     {
-        // Over this protocol a call has no rights that could be asked for: with ACLs the change is made where it has.
-        if (_config.Security.AclEnabled || _config.Security.SaslEnabled)
-            return (SurgewaveErrorCode.InvalidConfig, "A broker with SASL or ACLs takes config changes over gRPC, REST and the Kafka protocol only");
         if (_dynamicConfig() is not { } settings)
             return (SurgewaveErrorCode.InvalidConfig, "This broker has no settings that change at runtime");
 

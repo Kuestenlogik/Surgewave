@@ -18,6 +18,27 @@ public static class GlobalOptions
         DefaultValueFactory = _ => "localhost:9092"
     };
 
+    /// <summary>The user to sign in to the broker as.</summary>
+    public static readonly Option<string?> SaslUsername = new("--sasl-username")
+    {
+        Description = "The user to sign in to the broker as (overrides $SURGEWAVE_SASL_USERNAME)",
+        DefaultValueFactory = _ => Environment.GetEnvironmentVariable("SURGEWAVE_SASL_USERNAME"),
+    };
+
+    /// <summary>Its password. Other users of the machine can see an argument, but not the variable.</summary>
+    public static readonly Option<string?> SaslPassword = new("--sasl-password")
+    {
+        Description = "The password of --sasl-username (overrides $SURGEWAVE_SASL_PASSWORD, which keeps it out of the process list)",
+        DefaultValueFactory = _ => Environment.GetEnvironmentVariable("SURGEWAVE_SASL_PASSWORD"),
+    };
+
+    /// <summary>How to sign in.</summary>
+    public static readonly Option<string> SaslMechanism = new("--sasl-mechanism")
+    {
+        Description = "PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512, as the broker has it (overrides $SURGEWAVE_SASL_MECHANISM)",
+        DefaultValueFactory = _ => Environment.GetEnvironmentVariable("SURGEWAVE_SASL_MECHANISM") ?? "PLAIN",
+    };
+
     /// <summary>
     /// Verbose output option
     /// </summary>

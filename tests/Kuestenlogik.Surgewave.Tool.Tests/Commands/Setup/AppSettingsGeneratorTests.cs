@@ -56,9 +56,10 @@ public sealed class AppSettingsGeneratorTests
         Assert.Equal(saslExpected, sec.GetProperty("SaslEnabled").GetBoolean());
         Assert.Equal(tlsExpected, sec.GetProperty("TlsEnabled").GetBoolean());
         if (mechanism is not null)
-            Assert.Equal(mechanism, sec.GetProperty("SaslMechanism").GetString());
+            Assert.Equal(mechanism, Assert.Single(sec.GetProperty("SaslMechanisms").EnumerateArray()).GetString());
         else
-            Assert.False(sec.TryGetProperty("SaslMechanism", out _));
+            Assert.False(sec.TryGetProperty("SaslMechanisms", out _));
+        Assert.Equal(saslExpected, sec.TryGetProperty("Users", out _));
         Assert.Equal(requireClientCert, sec.TryGetProperty("RequireClientCertificate", out var rcc) && rcc.GetBoolean());
     }
 
