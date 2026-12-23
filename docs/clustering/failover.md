@@ -123,10 +123,25 @@ replica, no other replica is known to hold everything the partition acknowledged
 the partition has no leader, the failed broker stays in its ISR, and clients are answered `LEADER_NOT_AVAILABLE`
 until that broker is back. It is then elected again, with nothing lost. This is what Kafka does.
 
+### When the old leader comes back
+
+A leader that fails may have records that no other replica had fetched yet. When it is back, it follows the new leader:
+it asks up to where the records of its last leader epoch go in the new leader's log, drops what it has past that, and
+fetches the rest. So all replicas hold the same records at the same offsets. A dropped record was never shown to a
+consumer and never acknowledged to a producer with `acks=all`; with `acks=1` it was, which is what that setting
+risks.
+
+Where the new leader has already deleted what the returning broker is missing, the broker's log goes on at the
+leader's first offset. Records deleted at the leader are deleted at the followers too.
+
+The new leader knows the producers and the transactions of the partition from the records it copied: a batch that a
+producer sends again after the change is recognized, and records of aborted transactions stay hidden.
+
 ### Unclean Leader
 
 An unclean election lets a live replica that is not in sync lead such a partition. What the in-sync replica had
-acknowledged and this replica had not fetched is lost, and the new leader becomes the whole ISR. It happens only
+acknowledged and this replica had not fetched is lost, also from the replicas that have it: they drop it when they
+follow the new leader, which becomes the whole ISR. It happens only
 where it is asked for:
 
 - for a topic, with the topic config `unclean.leader.election.enable=true`: the controller then elects a live replica

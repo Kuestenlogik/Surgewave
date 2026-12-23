@@ -75,6 +75,9 @@ Each segment has associated index files:
 - `.index` - Offset → position mapping
 - `.timeindex` - Timestamp → offset mapping
 
+The partition's directory also has `leader-epochs`, `high-watermark` and `producers`; see
+[Replication](../clustering/replication.md#what-a-partition-keeps-next-to-its-segments).
+
 ## Zero-Copy WAL
 
 The Write-Ahead Log (WAL) backend uses memory-mapped files for optimal read performance:

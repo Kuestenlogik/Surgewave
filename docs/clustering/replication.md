@@ -68,6 +68,10 @@ When Broker3 catches up:
 ISR = {Broker1, Broker2, Broker3}  (expanded)
 ```
 
+A follower has caught up once it has every record up to the high watermark. While it is on its way there, the high
+watermark waits for it, so that it is not left behind again by the records that are written meanwhile. A follower that
+stops fetching is no longer waited for after `ReplicaLagTimeMaxMs`.
+
 ## High Watermark
 
 Consumers only read up to the high watermark — the highest offset replicated
@@ -85,6 +89,30 @@ High watermark = **offset 6**. Every replica has fully committed offsets
 convention: HW is the first offset not yet considered committed; consumers
 read everything strictly below it). Follower 2 lags by one record; offsets
 7-8 exist on the leader only.
+
+What a consumer gets is bounded by it on every protocol: a fetch, the end of a partition (`ListOffsets` with
+"latest"), the search for a timestamp and the lag of a group. With `read_committed` the end is the first offset of the
+oldest open transaction, where that is lower. A partition with one replica, or whose other replicas are all out of the
+ISR, has its high watermark at the end of the leader's log.
+
+Retention, compaction and `DeleteRecords` do not go past the high watermark either.
+
+A broker that takes a partition over does not know the high watermark until the other in-sync replicas have fetched
+from it. Until then it serves what it knew as a follower and answers a question for the end with
+`OFFSET_NOT_AVAILABLE` (`LEADER_NOT_AVAILABLE` for clients before `ListOffsets` version 5), which clients repeat; the
+native protocol waits up to five seconds. This takes about as long as one fetch of the followers.
+
+## What a Partition Keeps Next to Its Segments
+
+| File | Content |
+|------|---------|
+| `leader-epochs` | The offset each leader's records begin at. A follower finds with it where its log and the leader's part |
+| `high-watermark` | How far the replicas were |
+| `producers` | The last five batches of each idempotent producer and the open and aborted transactions |
+
+The last two are saved when the broker stops and every ten seconds, or every five minutes on a broker without a
+cluster; `producers` also at the end of each segment. They are the broker's own: a backup or a move does not need them. Without `producers` the broker reads the last two
+segments instead, and does not know the producers and aborted transactions of the ones before.
 
 ## Acknowledgments
 

@@ -520,6 +520,35 @@ good.
 The configuration of a topic now shows the retention and the segment size of the broker where the topic has none, instead of
 `-1` and 1 GB. A change of the broker's retention takes effect without a restart.
 
+### Replicas agree on their records, and consumers read what is replicated
+
+After a leader failed, the replicas of a partition could differ, and consumers could read records that were lost
+afterwards. All of these are fixed:
+
+- A leader that came back kept the records nobody else had fetched, and went on behind them. Its log then held other
+  records at the same offsets than the new leader's. It now drops what the new leader does not have (KIP-101) and
+  fetches the rest. The same goes for the replicas after an unclean election.
+- A follower whose missing records the leader had deleted already never caught up. It goes on at the leader's first
+  offset now, and records deleted at the leader are deleted at the followers.
+- Consumers were served records that no other replica had. When the leader failed then, those records were gone, or
+  others stood at their offsets. Fetches, `ListOffsets`, the search for a timestamp and the lag of groups end at the
+  high watermark now, on every protocol, and so do retention, compaction and `DeleteRecords`.
+- A follower counted as in sync before it had everything that was acknowledged, and could be elected. It is let in
+  once it has reached the high watermark.
+- What was known of transactions and idempotent producers was in the leader's memory alone. After a restart or a change
+  of the leader, `read_committed` consumers got the records of aborted transactions, and a producer that repeated a
+  batch wrote it twice. Each partition keeps it with its log now, and every replica has it.
+- Of a producer's batches only the last was recognized when it was sent again. A producer has up to five on their way,
+  and the last five are recognized now. With `acks=all` a repeated batch was acknowledged at once, although the replicas
+  might not have it; it waits for them like the first.
+- A `read_committed` consumer hung for good at an aborted transaction larger than its fetch.
+
+A cluster can be upgraded broker by broker. A partition's directory has three new files, `leader-epochs`,
+`high-watermark` and `producers`; an earlier version ignores them. For the records written before the upgrade the
+broker reads the last two segments of each partition at its first start, so aborted transactions in older segments are
+not known. A new leader answers `ListOffsets` for the latest offset with `OFFSET_NOT_AVAILABLE` until its followers have
+fetched once, which clients repeat. See `docs/clustering/replication.md` and `docs/clustering/failover.md`.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to

@@ -222,7 +222,21 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
         long producerId, short epoch, int baseSequence, int lastOffsetDelta, TopicPartition topicPartition,
         bool partitionNeverWritten)
     {
-        return _producerStateManager.ValidateSequence(producerId, epoch, baseSequence, lastOffsetDelta, topicPartition, partitionNeverWritten);
+        // The log says what this producer wrote to it, also before a restart and through another leader. The coordinator may
+        // have given it a newer epoch since.
+        var known = _logManager.GetLog(topicPartition)?.Producers?.Check(producerId, epoch, baseSequence, lastOffsetDelta) ?? default;
+        if (known.State == ProducerSequenceState.Unknown)
+            return _producerStateManager.ValidateSequence(producerId, epoch, baseSequence, lastOffsetDelta, topicPartition, partitionNeverWritten);
+
+        if (known.State == ProducerSequenceState.Fenced || _producerStateManager.IsFenced(producerId, epoch))
+            return ProduceSequenceCheck.Failed(ProduceSequenceStatus.InvalidProducerEpoch);
+
+        return known.State switch
+        {
+            ProducerSequenceState.Next => ProduceSequenceCheck.Ok,
+            ProducerSequenceState.Duplicate => ProduceSequenceCheck.Duplicate(known.DuplicateOffset),
+            _ => ProduceSequenceCheck.Failed(ProduceSequenceStatus.OutOfOrderSequence),
+        };
     }
 
     /// <inheritdoc/>
@@ -1008,12 +1022,23 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
                 var producers = _producerStateManager.GetActiveProducersForPartition(partition);
 
                 var producerStates = new List<TxnProducerState>(producers.Count);
-                foreach (var p in producers)
+                var written = _logManager.GetLog(partition)?.Producers?.Producers() ?? [];
+                foreach (var p in written)
                 {
-                    // Surgewave doesn't track per-partition LastTimestamp on the
-                    // producer state directly — fall back to -1 (KIP-664 says
-                    // "may be -1 if not tracked"). CoordinatorEpoch / TxnStartOffset
-                    // are also returned as -1 unless the producer is mid-txn.
+                    producerStates.Add(new TxnProducerState
+                    {
+                        ProducerId = p.ProducerId,
+                        ProducerEpoch = p.Epoch,
+                        LastSequence = p.LastSequence,
+                        LastTimestamp = p.LastTimestamp,
+                        CoordinatorEpoch = -1,
+                        CurrentTxnStartOffset = p.TransactionStartOffset,
+                    });
+                }
+
+                // Those the log does not know: they added the partition to their transaction and wrote nothing yet.
+                foreach (var p in producers.Where(p => !written.Any(w => w.ProducerId == p.ProducerId)))
+                {
                     producerStates.Add(new TxnProducerState
                     {
                         ProducerId = p.ProducerId,

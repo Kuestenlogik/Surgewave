@@ -1097,12 +1097,21 @@ public sealed class LogManager : IDisposable
     }
 
     /// <summary>
-    /// Keeps on disk how far the replicas of each partition are, for the next start of this broker.
+    /// Keeps on disk what each partition knows and its records do not tell at once, for the next start of this broker: how
+    /// far the replicas are, and what is known of the producers.
     /// </summary>
-    public void SaveHighWatermarks()
+    public void SavePartitionStates()
     {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         foreach (var log in _logs.Values)
-            (log as PartitionLog)?.SaveHighWatermark();
+        {
+            log.Producers?.Prune(log.LogStartOffset, now);
+            if (log is PartitionLog kept)
+            {
+                kept.SaveHighWatermark();
+                kept.SaveProducers();
+            }
+        }
     }
 
     /// <summary>
@@ -1134,8 +1143,8 @@ public sealed class LogManager : IDisposable
             {
                 await Task.Delay(_retentionCheckInterval, cancellationToken);
 
-                var totalDeleted = ApplyRetentionPolicy();
-                // Note: In production, we'd log this if totalDeleted > 0
+                ApplyRetentionPolicy();
+                SavePartitionStates();
             }
             catch (OperationCanceledException)
             {

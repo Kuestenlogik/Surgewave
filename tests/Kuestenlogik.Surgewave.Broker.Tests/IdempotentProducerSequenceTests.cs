@@ -107,6 +107,38 @@ public sealed class IdempotentProducerSequenceTests : IDisposable
     }
 
     [Fact]
+    public async Task ABatchBeforeTheLastIsKnownAgainToo()
+    {
+        // A producer has up to five on their way, and sends all of them again when the connection breaks.
+        for (var i = 0; i < 5; i++)
+            await ProduceAsync(baseSequence: i * 2, recordCount: 2);
+
+        for (var i = 0; i < 5; i++)
+        {
+            var again = await ProduceAsync(baseSequence: i * 2, recordCount: 2);
+            Assert.Equal((ErrorCode.None, i * 2), (First(again).ErrorCode, First(again).BaseOffset));
+        }
+
+        Assert.Equal(10, _logManager.GetLog(new TopicPartition { Topic = Topic, Partition = 0 })!.NextOffset);
+    }
+
+    [Fact]
+    public async Task ARetransmittedBatch_IsNotAcknowledgedBeforeTheReplicasHaveIt()
+    {
+        _gate.Commit = false;
+        var written = await ProduceAsync(baseSequence: 0, recordCount: 2, acks: -1);
+        Assert.Equal(ErrorCode.NotEnoughReplicasAfterAppend, First(written).ErrorCode);
+
+        var again = await ProduceAsync(baseSequence: 0, recordCount: 2, acks: -1);
+        Assert.Equal(ErrorCode.NotEnoughReplicasAfterAppend, First(again).ErrorCode);
+        Assert.Equal(2, _gate.WaitedFor);
+
+        _gate.Commit = true;
+        var replicated = await ProduceAsync(baseSequence: 0, recordCount: 2, acks: -1);
+        Assert.Equal((ErrorCode.None, 0), (First(replicated).ErrorCode, First(replicated).BaseOffset));
+    }
+
+    [Fact]
     public async Task ARefusedBatch_DoesNotConsumeItsSequence()
     {
         // The reason validation no longer mutates: something between validation and the append can
@@ -217,6 +249,15 @@ public sealed class IdempotentProducerSequenceTests : IDisposable
     private sealed class StubCommitGate : IPartitionCommitGate
     {
         public bool Admit { get; set; } = true;
+        public bool Commit { get; set; } = true;
+        public long WaitedFor { get; private set; }
         public bool CanAdmitDurableWrite(in TopicPartition partition) => Admit;
+
+        public ValueTask<bool> WaitForDurableCommitAsync(
+            TopicPartition partition, long committedThroughOffset, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            WaitedFor = committedThroughOffset;
+            return ValueTask.FromResult(Commit);
+        }
     }
 }

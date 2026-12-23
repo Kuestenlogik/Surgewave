@@ -150,6 +150,9 @@ public interface IPartitionLog : IDisposable
     /// <returns>The matching offset, or null if no matching record exists.</returns>
     long? FindOffsetByTimestamp(long targetTimestamp);
 
+    /// <summary>What the batches of the log tell about their producers, or null for a log that does not note it.</summary>
+    ProducerHistory? Producers => null;
+
     /// <summary>
     /// The leader epoch of the last record, or -1 where the log does not know: it is not replicated, or has only records
     /// of a version that did not note it.

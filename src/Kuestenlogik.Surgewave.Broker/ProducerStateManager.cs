@@ -199,6 +199,9 @@ public sealed class ProducerStateManager(IProducerIdSource? producerIds = null)
         return ProduceSequenceCheck.Failed(ProduceSequenceStatus.OutOfOrderSequence);
     }
 
+    /// <summary>Whether the producer has been given a newer epoch than <paramref name="epoch"/>.</summary>
+    public bool IsFenced(long producerId, short epoch) => _producers.TryGetValue(producerId, out var state) && epoch < state.Epoch;
+
     /// <summary>
     /// The first batch of a producer without state on a partition. On a partition that has had records
     /// any sequence is accepted, because the state may have expired or been cleaned with them. On a

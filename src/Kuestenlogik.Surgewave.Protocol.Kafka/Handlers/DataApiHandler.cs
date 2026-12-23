@@ -595,6 +595,17 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                                 BaseOffset = check.DuplicateBaseOffset,
                                 LogAppendTimeMs = -1
                             });
+
+                            // Written is not replicated yet: the producer may send it again because just that was
+                            // answered with NotEnoughReplicasAfterAppend.
+                            if (commitGate is not null)
+                            {
+                                durabilityWaits ??= [];
+                                durabilityWaits.Add(new PendingDurableCommit(
+                                    partitionResponses, partitionResponses.Count - 1, topicPartition,
+                                    check.DuplicateBaseOffset + lastOffsetDelta + 1));
+                            }
+
                             continue;
                         }
 
