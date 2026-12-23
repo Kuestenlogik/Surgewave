@@ -36,6 +36,6 @@ test('what does not fit even then is cut at a line, and says so', () => {
 
 test('the notes in the tree make a body that fits, with room for the change list', () => {
   const notes = compose(readFileSync(new URL('../../docs/release-notes/upcoming.md', import.meta.url), 'utf8'));
-  const short = fit(notes.padEnd(LIMIT + 1), url);
-  assert.ok(short.length < LIMIT - 30_000, `${short.length} characters`);
+  const short = fit(notes, url, LIMIT - 30_000);
+  assert.ok(!short.includes('_Cut here:'), `${notes.length} characters, and too many of them outside of the fixes`);
 });
