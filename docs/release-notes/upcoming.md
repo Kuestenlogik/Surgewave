@@ -19,9 +19,11 @@ look in the docs / settings.>
 
 ## Fixes
 
-### <Grouped fix headline> (#issue, #issue)
+### Plugins can bring native libraries
 
-<1-3 sentences per group.>
+A `.swpkg` only took the `.dll` files next to the plugin, so a native library such as DuckDB's was missing and the plugin
+failed when it was used. Packing takes `runtimes/<rid>/native/` along now, installing extracts it, and the broker loads the
+library for its platform. A plugin with native libraries has to be packed again and needs this version of the broker.
 
 ## Breaking changes
 
