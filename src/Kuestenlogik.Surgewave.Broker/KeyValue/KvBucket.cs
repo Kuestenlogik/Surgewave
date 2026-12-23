@@ -110,7 +110,7 @@ public sealed class KvBucket : IDisposable
         long offset = 0;
         while (!cancellationToken.IsCancellationRequested)
         {
-            var batches = await _logManager.ReadBatchesAsync(topicPartition, offset, cancellationToken: cancellationToken);
+            var batches = await log.ReadBatchesAsync(offset, cancellationToken: cancellationToken);
             if (batches.Count == 0)
                 break;
 

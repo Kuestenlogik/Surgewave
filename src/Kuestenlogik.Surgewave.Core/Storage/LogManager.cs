@@ -545,7 +545,7 @@ public sealed class LogManager : IDisposable
     }
 
     /// <summary>
-    /// Read raw RecordBatch bytes from a partition
+    /// Read raw RecordBatch bytes from a partition, up to its high watermark
     /// </summary>
     public async ValueTask<List<byte[]>> ReadBatchesAsync(
         TopicPartition topicPartition,
@@ -561,11 +561,11 @@ public sealed class LogManager : IDisposable
             return [];
         }
 
-        return await log.ReadBatchesAsync(startOffset, maxBytes, cancellationToken);
+        return await log.ReadReplicatedBatchesAsync(startOffset, maxBytes, cancellationToken);
     }
 
     /// <summary>
-    /// Read raw RecordBatch bytes from a partition as contiguous memory.
+    /// Read raw RecordBatch bytes from a partition as contiguous memory, up to its high watermark.
     /// More efficient than ReadBatchesAsync for network streaming.
     /// </summary>
     public async ValueTask<(ReadOnlyMemory<byte> Data, List<int> BatchOffsets)> ReadBatchesContiguousAsync(
@@ -582,7 +582,7 @@ public sealed class LogManager : IDisposable
             return (ReadOnlyMemory<byte>.Empty, []);
         }
 
-        return await log.ReadBatchesContiguousAsync(startOffset, maxBytes, cancellationToken);
+        return await log.ReadReplicatedBatchesContiguousAsync(startOffset, maxBytes, cancellationToken);
     }
 
     /// <summary>
@@ -604,7 +604,7 @@ public sealed class LogManager : IDisposable
             return ContiguousBatchRead.Empty;
         }
 
-        return await log.ReadContiguousAsync(startOffset, maxBytes, cancellationToken).ConfigureAwait(false);
+        return await log.ReadReplicatedAsync(startOffset, maxBytes, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1094,6 +1094,15 @@ public sealed class LogManager : IDisposable
         _metadataPersistence.Save(_topics);
 
         return true;
+    }
+
+    /// <summary>
+    /// Keeps on disk how far the replicas of each partition are, for the next start of this broker.
+    /// </summary>
+    public void SaveHighWatermarks()
+    {
+        foreach (var log in _logs.Values)
+            (log as PartitionLog)?.SaveHighWatermark();
     }
 
     /// <summary>

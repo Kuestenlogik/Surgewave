@@ -549,7 +549,8 @@ public sealed partial class ReplicationServer : IAsyncDisposable
                 partitionData.Partition = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
                 offset += 4;
 
-                // Current leader epoch
+                // Where Kafka has the leader's epoch, which nothing here asks for: that of the follower's last record.
+                partitionData.LastFetchedEpoch = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
                 offset += 4;
 
                 partitionData.FetchOffset = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset, 8));
@@ -704,7 +705,8 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         long HighWatermark,
         long LogStartOffset,
         ReadOnlyMemory<byte> Records,
-        int BatchBytes);
+        int BatchBytes,
+        EpochEnd? Diverging = null);
 
     /// <summary>Fixed serialized size of one fetch partition response, excluding the record batches.</summary>
     private const int FetchPartitionFixedBytes = 4 + 2 + 8 + 8 + 8 + 4 + 4 + 4;
@@ -750,10 +752,12 @@ public sealed partial class ReplicationServer : IAsyncDisposable
                 BinaryPrimitives.WriteInt32BigEndian(span[o..], p.Partition); o += 4;
                 BinaryPrimitives.WriteInt16BigEndian(span[o..], (short)p.Status); o += 2;
                 BinaryPrimitives.WriteInt64BigEndian(span[o..], p.HighWatermark); o += 8;
-                BinaryPrimitives.WriteInt64BigEndian(span[o..], -1L); o += 8;  // last stable offset
+                // Two fields a follower has no use for, the last stable offset and the preferred replica, say where its
+                // log parts from this one. A version before this one skips them.
+                BinaryPrimitives.WriteInt64BigEndian(span[o..], p.Diverging?.Offset ?? -1L); o += 8;
                 BinaryPrimitives.WriteInt64BigEndian(span[o..], p.LogStartOffset); o += 8;
                 BinaryPrimitives.WriteInt32BigEndian(span[o..], 0); o += 4;    // aborted transactions
-                BinaryPrimitives.WriteInt32BigEndian(span[o..], -1); o += 4;   // preferred read replica
+                BinaryPrimitives.WriteInt32BigEndian(span[o..], p.Diverging?.Epoch ?? -1); o += 4;
                 BinaryPrimitives.WriteInt32BigEndian(span[o..], p.BatchBytes); o += 4;
 
                 if (p.Records.Length == 0)
@@ -792,8 +796,8 @@ public sealed partial class ReplicationServer : IAsyncDisposable
             }
         }
 
-        // A leader's log counts what is appended; what is committed is the partition state's to say.
-        var waits = logs.ConvertAll(l => l.Log.WaitForDataAsync(l.Offset, Timeout.InfiniteTimeSpan, enough.Token));
+        // What is appended, and not only what consumers may read: that waits for this follower.
+        var waits = logs.ConvertAll(l => l.Log.WaitForAppendAsync(l.Offset, Timeout.InfiniteTimeSpan, enough.Token));
 
         var first = await Task.WhenAny(waits);
         await enough.CancelAsync();
@@ -836,17 +840,32 @@ public sealed partial class ReplicationServer : IAsyncDisposable
                 // Read before the records: a log that already reached further and still gives nothing has nothing to
                 // wait for, it would end the wait at once and for ever.
                 var log = _logManager.GetOrCreateLog(tp);
-                var reached = log.HighWatermark > partitionData.FetchOffset;
+                var reached = log.NextOffset > partitionData.FetchOffset;
+
+                // Not counted as the follower's position: what it has up to there are not all this leader's records.
+                if (PartsFrom(log, partitionData) is { } diverging)
+                {
+                    canWait = false;
+                    partitions.Add(new FetchPartitionResult(
+                        partitionData.Partition, ClusterRpcStatus.None, _replicaManager.GetHighWatermark(tp),
+                        log.LogStartOffset, default, 0, diverging));
+                    bodySize += FetchPartitionFixedBytes;
+                    continue;
+                }
+
+                // It asks for records that are gone, and goes on where the log starts.
+                if (partitionData.FetchOffset < log.LogStartOffset)
+                    canWait = false;
 
                 // Contiguous read: one slice over the concatenated batches instead of a List<byte[]> plus
                 // its per-batch heap arrays. The returned memory stays valid until pass 2 copies it into
                 // the frame (same lifetime the client fetch path already relies on).
-                var (records, _) = await _logManager.ReadBatchesContiguousAsync(
-                    tp, partitionData.FetchOffset, partitionData.PartitionMaxBytes, ct);
+                var (records, _) = await log.ReadBatchesContiguousAsync(
+                    partitionData.FetchOffset, partitionData.PartitionMaxBytes, ct);
                 canWait &= records.Length == 0 && !reached;
 
                 // Update follower position for ISR tracking
-                if (reportPosition)
+                if (reportPosition && partitionData.FetchOffset >= log.LogStartOffset)
                     _replicaManager.UpdateFollowerFetchPosition(tp, fetchRequest.ReplicaId, partitionData.FetchOffset);
 
                 var hw = _replicaManager.GetHighWatermark(tp);
@@ -861,6 +880,16 @@ public sealed partial class ReplicationServer : IAsyncDisposable
 
         return new FetchRead(topics, bodySize, canWait);
     }
+
+    /// <summary>
+    /// Where the follower's log parts from this leader's (KIP-101): the end here of the epoch of its last record, or of the
+    /// last epoch before that one, if its log goes on past it. Null where it does not, or where one of them cannot tell.
+    /// </summary>
+    private static EpochEnd? PartsFrom(IPartitionLog log, ReplicaFetchRequest.PartitionData asked)
+        => log.EndOfLeaderEpoch(asked.LastFetchedEpoch) is { } end
+           && (end.Epoch < asked.LastFetchedEpoch || end.Offset < asked.FetchOffset)
+            ? end
+            : null;
 
     private static PooledFrame BuildErrorResponse(int correlationId, ClusterRpcStatus errorCode)
     {

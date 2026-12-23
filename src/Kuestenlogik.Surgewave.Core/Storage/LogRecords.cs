@@ -68,7 +68,7 @@ public static class LogRecords
         if (fromOffset >= stable)
             return new CommittedRead([], fromOffset, stable < highWatermark);
 
-        var batches = await log.ReadBatchesAsync(fromOffset, maxBytes, cancellationToken).ConfigureAwait(false);
+        var batches = await log.ReadReplicatedBatchesAsync(fromOffset, maxBytes, cancellationToken).ConfigureAwait(false);
         if (outcomes is null)
             return new CommittedRead(From(batches, fromOffset), NextOffset(batches, fromOffset), AwaitsOutcome: false);
 

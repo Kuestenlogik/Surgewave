@@ -321,6 +321,7 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
                 {
                     Partition = p.TopicPartition.Partition,
                     FetchOffset = p.FetchOffset,
+                    LastFetchedEpoch = _logManager.GetLog(p.TopicPartition)?.LastLeaderEpoch ?? -1,
                     PartitionMaxBytes = MaxFetchBytes
                 }).ToList()
             })
@@ -363,6 +364,20 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
                     continue;
                 }
 
+                if (partitionResponse.Diverging is { } diverging)
+                {
+                    advanced |= DropWhatTheLeaderHasNot(tp, state, diverging);
+                    continue;
+                }
+
+                if (partitionResponse.LogStartOffset > state.FetchOffset)
+                {
+                    advanced |= RestartAtLeadersStart(tp, state, partitionResponse.LogStartOffset);
+                    continue;
+                }
+
+                FollowLeadersStart(tp, partitionResponse.LogStartOffset);
+
                 // Append fetched data to local log
                 if (partitionResponse.RecordBatch.Length > 0)
                 {
@@ -385,10 +400,58 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
 
                 // Update high watermark from leader
                 state.LeaderHighWatermark = partitionResponse.HighWatermark;
+                _logManager.GetLog(tp)?.AdvanceHighWatermark(partitionResponse.HighWatermark);
             }
         }
 
         return advanced;
+    }
+
+    /// <summary>
+    /// Drops the records this broker has and the leader does not (KIP-101): written by a leader that failed before they
+    /// were replicated. Returns whether there were any, so that the leader is asked again at once.
+    /// </summary>
+    private bool DropWhatTheLeaderHasNot(TopicPartition tp, FetchState state, EpochEnd leadersEnd)
+    {
+        var log = _logManager.GetOrCreateLog(tp);
+        var end = log.NextOffset;
+        var epoch = log.LastLeaderEpoch;
+
+        // Up to where both have records of the same epoch. Where this broker has none of the leader's epoch, up to the
+        // end of the last one before it: the leader is then asked about that one.
+        var ownEnd = log.EndOfLeaderEpoch(leadersEnd.Epoch)?.Offset ?? end;
+        var cut = log.DropFrom(Math.Min(leadersEnd.Offset, ownEnd));
+        state.FetchOffset = cut;
+        if (_replicaManager.GetReplica(tp) is { } replica)
+            replica.LogEndOffset = cut;
+        if (cut < end)
+            LogDroppedDivergingRecords(tp.Topic, tp.Partition, cut, end, state.LeaderId);
+        return cut < end || log.LastLeaderEpoch < epoch;
+    }
+
+    /// <summary>
+    /// Lets go of what was deleted at the leader, by retention or by DeleteRecords: it would be back once this broker
+    /// leads the partition.
+    /// </summary>
+    private void FollowLeadersStart(TopicPartition tp, long leadersStart)
+    {
+        if (_logManager.GetLog(tp) is PartitionLog log && log.LogStartOffset < leadersStart)
+            log.DeleteRecordsToOffset(leadersStart);
+    }
+
+    /// <summary>
+    /// Goes on at the start of the leader's log, which lies behind the end of this one: retention has taken there what
+    /// this broker would ask for next.
+    /// </summary>
+    private bool RestartAtLeadersStart(TopicPartition tp, FetchState state, long leadersStart)
+    {
+        var log = _logManager.GetOrCreateLog(tp);
+        var end = log.NextOffset;
+        state.FetchOffset = log.RestartAt(leadersStart);
+        if (_replicaManager.GetReplica(tp) is { } replica)
+            replica.LogEndOffset = state.FetchOffset;
+        LogRestartedAtLeadersStart(tp.Topic, tp.Partition, leadersStart, end, state.LeaderId);
+        return state.FetchOffset == leadersStart;
     }
 
     private async Task AppendFetchedDataAsync(
@@ -490,6 +553,12 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
     [LoggerMessage(Level = LogLevel.Error, Message = "Error fetching from leader {LeaderId}")]
     private partial void LogFetchFromLeaderError(int leaderId, Exception ex);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Dropped the records of {Topic}-{Partition} from offset {Offset} to {End}: leader {LeaderId} does not have them")]
+    private partial void LogDroppedDivergingRecords(string topic, int partition, long offset, long end, int leaderId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Topic}-{Partition} goes on at offset {Offset}, where the log of leader {LeaderId} starts; this one ended at {End}")]
+    private partial void LogRestartedAtLeadersStart(string topic, int partition, long offset, long end, int leaderId);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Fetch error for {Topic}-{Partition}: {ErrorCode}")]
     private partial void LogFetchPartitionError(string topic, int partition, short errorCode);
 
@@ -536,6 +605,10 @@ internal sealed class ReplicaFetchRequest
     {
         public int Partition { get; set; }
         public long FetchOffset { get; set; }
+
+        /// <summary>The leader epoch of the follower's last record, -1 where it does not know.</summary>
+        public int LastFetchedEpoch { get; set; } = -1;
+
         public int PartitionMaxBytes { get; set; }
     }
 }
@@ -573,7 +646,10 @@ internal sealed class ReplicaFetchResponse : IDisposable
         public int Partition { get; set; }
         public short ErrorCode { get; set; }
         public long HighWatermark { get; set; }
-        public long LastStableOffset { get; set; }
+
+        /// <summary>Where this broker's log parts from the leader's, null where it does not.</summary>
+        public EpochEnd? Diverging { get; set; }
+
         public long LogStartOffset { get; set; }
         public ReadOnlyMemory<byte> RecordBatch { get; set; }
     }
@@ -705,7 +781,7 @@ internal sealed class LeaderConnection : IAsyncDisposable
             foreach (var partition in topic.Partitions)
             {
                 BinaryPrimitives.WriteInt32BigEndian(span[o..], partition.Partition); o += 4;
-                BinaryPrimitives.WriteInt32BigEndian(span[o..], -1); o += 4;         // current leader epoch
+                BinaryPrimitives.WriteInt32BigEndian(span[o..], partition.LastFetchedEpoch); o += 4; // in the leader epoch's place
                 BinaryPrimitives.WriteInt64BigEndian(span[o..], partition.FetchOffset); o += 8;
                 BinaryPrimitives.WriteInt64BigEndian(span[o..], -1L); o += 8;        // log start offset
                 BinaryPrimitives.WriteInt32BigEndian(span[o..], partition.PartitionMaxBytes); o += 4;
@@ -790,7 +866,8 @@ internal sealed class LeaderConnection : IAsyncDisposable
                 partitionResponse.HighWatermark = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset, 8));
                 offset += 8;
 
-                partitionResponse.LastStableOffset = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset, 8));
+                // The last stable offset, which a follower has no use for: where its log parts from the leader's.
+                var divergesAt = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset, 8));
                 offset += 8;
 
                 partitionResponse.LogStartOffset = BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(offset, 8));
@@ -802,8 +879,10 @@ internal sealed class LeaderConnection : IAsyncDisposable
                 // Skipped; -1 where there is no list, as Kafka answers a fetch that reads uncommitted.
                 offset += Math.Max(0, abortedCount) * 16;
 
-                // Preferred read replica
-                _ = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
+                // Preferred read replica, which goes with the last stable offset
+                var divergingEpoch = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(offset, 4));
+                if (divergesAt >= 0 && divergingEpoch >= 0)
+                    partitionResponse.Diverging = new EpochEnd(divergingEpoch, divergesAt);
                 offset += 4;
 
                 // Record batch

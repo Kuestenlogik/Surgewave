@@ -109,6 +109,10 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
     public List<byte[]> FilterForReadCommitted(TopicPartition partition, List<byte[]> batches, long highWatermark)
         => _transactionIndex.FilterForReadCommitted(partition, batches, highWatermark);
 
+    /// <inheritdoc/>
+    public long GetLastStableOffset(TopicPartition partition, long highWatermark)
+        => _transactionIndex.GetLastStableOffset(partition, highWatermark);
+
     /// <summary>
     /// Filters record batches for READ_UNCOMMITTED isolation. Forwards to the concrete
     /// <see cref="TransactionIndex"/>.

@@ -60,13 +60,104 @@ public sealed class LeaderCommitStateTests
     }
 
     [Fact]
-    public void HighWatermark_NeverGoesBackwards()
+    public async Task HighWatermark_NeverGoesBackwards()
     {
-        var partitionState = new PartitionState { TopicPartition = new TopicPartition { Topic = "t", Partition = 0 } };
+        var (rm, lm, _) = NewLeader(out var tp);
+        await lm.AppendBatchAsync(tp, CreateValidBatch(0, 5), BatchCrcMode.Validate, CancellationToken.None);
+        rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 5);
 
-        Assert.True(partitionState.TryAdvanceHighWatermark(10));
-        Assert.False(partitionState.TryAdvanceHighWatermark(4));
-        Assert.Equal(10, partitionState.HighWatermark);
+        // An older report that is dealt with late.
+        rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 0);
+
+        Assert.Equal(5, rm.GetHighWatermark(tp));
+    }
+
+    [Fact]
+    public async Task ConsumersSeeARecordOnceTheFollowerHasIt()
+    {
+        var (rm, lm, _) = NewLeader(out var tp);
+        await lm.AppendBatchAsync(tp, CreateValidBatch(0, 5), BatchCrcMode.Validate, CancellationToken.None);
+        rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 0);
+
+        Assert.Empty(await lm.ReadBatchesAsync(tp, 0));
+        Assert.Equal(0, lm.GetLog(tp)!.HighWatermark);
+
+        rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 5);
+
+        Assert.Single(await lm.ReadBatchesAsync(tp, 0));
+    }
+
+    [Fact]
+    public async Task AFollowerJoinsTheIsrOnceItHasWhatConsumersMayHaveRead()
+    {
+        var (rm, lm, state) = NewLeader(out var tp);
+        state.UpdateIsr(tp, [Leader]);
+        rm.CheckIsrForPartition(tp);
+        await lm.AppendBatchAsync(tp, CreateValidBatch(0, 5), BatchCrcMode.Validate, CancellationToken.None);
+        Assert.Equal(5, lm.GetLog(tp)!.HighWatermark);
+
+        // Close, but consumers have read past it: elected now, it would not have what they read.
+        rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 0);
+        Assert.DoesNotContain(Follower, state.GetIsrSnapshot(tp));
+
+        // What is written meanwhile waits for it, so that it catches up with the high watermark under load too.
+        await lm.AppendBatchAsync(tp, CreateValidBatch(5, 5), BatchCrcMode.Validate, CancellationToken.None);
+        Assert.Equal(5, lm.GetLog(tp)!.HighWatermark);
+        rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 5);
+        Assert.Contains(Follower, state.GetIsrSnapshot(tp));
+        Assert.Equal(5, lm.GetLog(tp)!.HighWatermark);
+
+        rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 10);
+        Assert.Equal(10, lm.GetLog(tp)!.HighWatermark);
+    }
+
+    [Fact]
+    public async Task AFollowerThatFallsSilentBeforeItJoined_HoldsConsumersUpNoLonger()
+    {
+        var (rm, lm, state) = NewLeader(out var tp);
+        rm.ReplicaLagTimeMax = () => TimeSpan.FromMilliseconds(100);
+        state.UpdateIsr(tp, [Leader]);
+        rm.CheckIsrForPartition(tp);
+        await lm.AppendBatchAsync(tp, CreateValidBatch(0, 5), BatchCrcMode.Validate, CancellationToken.None);
+        rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 0);
+        await lm.AppendBatchAsync(tp, CreateValidBatch(5, 5), BatchCrcMode.Validate, CancellationToken.None);
+        Assert.Equal(5, lm.GetLog(tp)!.HighWatermark);
+
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        rm.CheckIsrForPartition(tp);
+
+        Assert.Equal(10, lm.GetLog(tp)!.HighWatermark);
+    }
+
+    [Fact]
+    public async Task ALeaderWithoutFollowersInSync_ServesWhatItWritesAtOnce()
+    {
+        var (rm, lm, state) = NewLeader(out var tp);
+        state.UpdateIsr(tp, [Leader]);
+        rm.CheckIsrForPartition(tp);
+
+        await lm.AppendBatchAsync(tp, CreateValidBatch(0, 5), BatchCrcMode.Validate, CancellationToken.None);
+
+        Assert.Single(await lm.ReadBatchesAsync(tp, 0));
+    }
+
+    [Fact]
+    public async Task ANewLeaderServesWhatItKnowsToBeReplicated_AndTheRestOnceItIs()
+    {
+        var (rm, lm, _) = NewLeader(out var tp);
+        await rm.BecomeFollowerAsync(tp, Follower, leaderEpoch: 2, CancellationToken.None);
+        var log = lm.GetLog(tp)!;
+        await log.AppendBatchAsync(CreateValidBatch(0, 5), CancellationToken.None);
+        await log.AppendBatchAsync(CreateValidBatch(5, 5), CancellationToken.None);
+        log.AdvanceHighWatermark(5);
+
+        await rm.BecomeLeaderAsync(tp, leaderEpoch: 3, CancellationToken.None);
+
+        Assert.Equal(5, log.HighWatermark);
+        Assert.False(log.IsHighWatermarkKnown);
+        rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 10);
+        Assert.Equal(10, log.HighWatermark);
+        Assert.True(log.IsHighWatermarkKnown);
     }
 
     [Fact]
