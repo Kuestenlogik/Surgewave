@@ -393,7 +393,7 @@ func (c *Client) onLeader(
 		defer c.mu.Unlock()
 		delete(c.topics, topic)
 	}
-	return c.send(ctx, leader, forget, operation, w, newReaderOf, repeatable, extra)
+	return c.send(ctx, leader, forget, operation, w, newReaderOf, repeatable, extra, TopicNotFound, PartitionNotFound)
 }
 
 func newReaderOf(payload []byte) (*reader, error) { return newReader(payload), nil }
@@ -457,9 +457,11 @@ func (c *Client) onAny(ctx context.Context, operation opCode, w *writer, repeata
 
 // send finds the broker a request belongs to and sends it there, again and a little slower each time while the broker
 // is another one by now or cannot be reached. A request that is not repeatable is sent again only where it was refused.
+// The codes in behind are those of a broker that has not heard yet what another one said of it: the leader of a
+// partition that was made a moment ago.
 func (c *Client) send(
 	ctx context.Context, find func(context.Context) (string, error), forget func(), operation opCode, w *writer,
-	read func([]byte) (*reader, error), repeatable bool, extra time.Duration,
+	read func([]byte) (*reader, error), repeatable bool, extra time.Duration, behind ...ErrorCode,
 ) (*reader, error) {
 	within := c.config.RequestTimeout + extra
 	bounded, cancel := context.WithTimeout(ctx, within)
@@ -500,8 +502,9 @@ func (c *Client) send(
 			}
 		default:
 			// The leader of a partition, or the coordinator of a group, is another broker, or is not there yet.
-			switch codeOf(err) {
-			case NotLeader, NotCoordinator, CoordinatorNotAvailable, NotController:
+			switch code := codeOf(err); {
+			case code == NotLeader, code == NotCoordinator, code == CoordinatorNotAvailable, code == NotController,
+				sent && slices.Contains(behind, code):
 				forget()
 			default:
 				return nil, err

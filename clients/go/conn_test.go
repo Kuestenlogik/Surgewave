@@ -138,11 +138,13 @@ func TestAPartitionWithoutALeaderIsWaitedFor(t *testing.T) {
 			return f.topicLedBy(id, 0)
 		case asked == 2: // it has just stopped being the leader
 			return frameOf(id, operation, NotLeader, nil)
+		case asked == 3: // it is the leader, and has not heard of the topic yet
+			return frameOf(id, operation, TopicNotFound, nil)
 		}
 		return frameOf(id, operation, 0, bare().int64(7).int32(1).buf)
 	})
 	offset, err := connect(t, broker.address, Config{}).Produce(t.Context(), "t", 0, []RecordToSend{{}}, AcksAll)
-	if err != nil || offset != 7 || broker.count(opGetMetadata) != 3 {
+	if err != nil || offset != 7 || broker.count(opGetMetadata) != 4 {
 		t.Errorf("%d, %v", offset, err)
 	}
 }
