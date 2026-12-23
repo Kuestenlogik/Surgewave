@@ -158,7 +158,7 @@ At `/api/cluster-links`, on the port of the REST interface (9093 unless set).
 | `POST` | `/` | Make a link. One whose remote cluster does not answer is made, in the state `Error` |
 | `GET` | `/{linkId}` | One link |
 | `DELETE` | `/{linkId}` | Remove a link that was made at runtime. Its mirrors stay, read-only until they are failed over |
-| `POST` | `/{linkId}/pause`, `/{linkId}/resume` | Stop and go on fetching. A pause outlasts a restart |
+| `POST` | `/{linkId}/pause`, `/{linkId}/resume` | Stop and go on fetching. Nothing written after the pause is stored before the link goes on. A pause outlasts a restart |
 | `GET` | `/{linkId}/mirror-topics` | The mirrors with the end, the source's end, the lag and the problem of each partition |
 | `POST` | `/{linkId}/mirror-topics/{topic}/promote?timeoutSeconds=30` | Promote; 409 with the number of records missing |
 | `POST` | `/{linkId}/mirror-topics/{topic}/failover` | Make it writable at once |

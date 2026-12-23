@@ -177,6 +177,11 @@ public sealed partial class GeoReplicaFetcher : IAsyncDisposable
             pauses.TryRemove(leader, out _);
             _geoMetrics?.RecordFetch(_link.LinkId);
 
+            // Paused while the fetch stood at the remote cluster: what it brings may have been written after that. It is
+            // fetched again when the link goes on.
+            if (_link.State == ClusterLinkState.Paused)
+                return;
+
             var elsewhere = false;
             foreach (var (source, records) in fetched)
             {

@@ -1552,6 +1552,12 @@ follower no longer waits for ever for a leader whose host is gone without closin
 a broker sends for a partition that has another leader by then. Brokers of the previous version can be in the cluster during
 the upgrade: a leader that answers at once is asked every `ReplicaFetchWaitMaxMs`, as before.
 
+### A paused cluster link stores nothing more
+
+A fetch that stood at the remote cluster when a link was paused still stored what was written there within
+`FetchIntervalMs` after the pause. A mirror could so be promoted without `409 Conflict` although the pause was meant
+to hold it back. What such a fetch brings is now dropped, and fetched again when the link is resumed.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
