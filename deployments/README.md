@@ -21,7 +21,6 @@ Deployment configurations for Surgewave in production environments.
 | `kubernetes/surgewave-statefulset.yaml` | StatefulSet for three Surgewave brokers, PodDisruptionBudget |
 | `kubernetes/surgewave-service.yaml` | Kubernetes Service definitions |
 | `kubernetes/surgewave-configmap.yaml` | Configuration ConfigMap |
-| `kubernetes/operator/` | Surgewave Kubernetes Operator CRDs and RBAC |
 
 ### Docker Compose
 
@@ -115,20 +114,6 @@ a REST call to every broker through the published ports and through the services
 image with no configuration on a fresh named volume and produces and consumes a record over the Kafka
 wire protocol and over the native protocol.
 
-### Kubernetes Operator
-
-```bash
-# Install CRDs and operator
-kubectl apply -k kubernetes/operator/
-
-# Create a Surgewave cluster
-kubectl apply -f kubernetes/operator/example-cluster.yaml
-
-# Check cluster status
-kubectl get surgewaveclusters
-kubectl describe surgewavecluster my-surgewave-cluster
-```
-
 ## Helm Chart Overview
 
 The Helm chart deploys:
@@ -170,36 +155,6 @@ features:
 monitoring:
   serviceMonitor:
     enabled: false         # Prometheus ServiceMonitor
-```
-
-## Kubernetes Operator
-
-The operator watches for `SurgewaveCluster` custom resources and manages:
-
-- Broker StatefulSet creation and scaling
-- Headless and client Service lifecycle
-- ConfigMap generation from spec
-- Control UI Deployment (when `controlUiEnabled: true`)
-- Status reporting (phase, ready brokers, bootstrap servers)
-- Serverless auto-scaling with scale-to-zero support
-
-```yaml
-apiVersion: surgewave.kl.io/v1
-kind: SurgewaveCluster
-metadata:
-  name: my-surgewave-cluster
-spec:
-  brokers: 3
-  image: surgewave:latest
-  controlUiEnabled: true
-  storage:
-    size: 50Gi
-  resources:
-    cpuRequest: "1"
-    memoryRequest: "2Gi"
-  monitoring:
-    enabled: true
-    serviceMonitor: true
 ```
 
 ## Monitoring

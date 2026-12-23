@@ -158,12 +158,6 @@ jobs:
             /manifests/surgewave-configmap.yaml /manifests/surgewave-service.yaml /manifests/surgewave-statefulset.yaml \
             /manifests/surgewave-external.yaml
 
-      # The SurgewaveCluster resources and the kustomization have no published schema.
-      - name: Validate the operator manifests
-        run: |
-          docker run --rm -v "$PWD/deployments/kubernetes/operator:/manifests:ro" "$KUBECONFORM" \
-            -strict -summary -ignore-missing-schemas -kubernetes-version "$KUBERNETES_VERSION" /manifests
-
       - name: Validate the Compose files
         run: |
           for file in deployments/docker/docker-compose*.yml; do
