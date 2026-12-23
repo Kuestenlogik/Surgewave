@@ -99,6 +99,8 @@ public static class SurgewaveBrokerApi
         var security = app.Services.GetRequiredService<BrokerConfig>().Security;
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(SurgewaveBrokerApi));
 
+        // Every WebSocket, those of the plugins too: their endpoints did not look at where a page came from.
+        app.UseWebSocketsOf(security.WebSocketOrigins);
         // REST auth gate must sit ahead of the endpoint mappings (#37).
         app.UseSurgewaveRestApiAuth(security.RestApiAuth, security.OAuth2, logger);
         // Second, narrower gate for the case the one above stands down: with auth disabled (the default), writes to the
@@ -125,8 +127,7 @@ public static class SurgewaveBrokerApi
         BrokerGrpcServices.MapTo(app);
         app.MapGrpcReflectionService().WithMetadata(new ActsAs(HttpMethods.Get));
         // The calls that take a stream from the client, which JSON transcoding does not carry (#352).
-        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
-        app.MapGrpcOverWebSocket(config.Security.WebSocketOrigins);
+        app.MapGrpcOverWebSocket();
 
         MapHealth(app, config, clusterState);
 

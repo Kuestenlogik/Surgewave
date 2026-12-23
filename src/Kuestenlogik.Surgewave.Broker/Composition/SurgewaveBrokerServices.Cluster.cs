@@ -87,7 +87,12 @@ public static partial class SurgewaveBrokerServices
             sp.GetRequiredService<ClusteringConfig>(),
             sp.GetRequiredService<IPeerTransport>(),
             sp.GetRequiredService<BrokerMetrics>(),
-            sp.GetService<IIsrChangeNotifier>()));
+            sp.GetService<IIsrChangeNotifier>())
+        {
+            // Asked each time, as both can change while the broker runs.
+            ReplicaLagTimeMax = () => TimeSpan.FromMilliseconds(sp.GetRequiredService<BrokerConfig>().ReplicaLagTimeMaxMs),
+            ReplicaLagMaxMessages = () => sp.GetRequiredService<BrokerConfig>().ReplicaLagMaxMessages,
+        });
 
         // #164, #227 — who leads a partition, for the produce paths of both protocols: the Kafka plugin resolves it, and the
         // native handler is given it below.

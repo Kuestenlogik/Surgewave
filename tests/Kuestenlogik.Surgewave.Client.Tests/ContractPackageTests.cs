@@ -15,7 +15,7 @@ public sealed class ContractPackageTests
     private static readonly Assembly Client = typeof(SurgewaveClient).Assembly;
 
     // Were never in the client.
-    private static readonly HashSet<Type> New = [typeof(ISurgewaveClientProvider), typeof(SurgewaveClientSettings)];
+    private static readonly HashSet<Type> New = [typeof(ISurgewaveClientProvider), typeof(SurgewaveClientSettings), typeof(BrokerAuthenticationException)];
 
     [Fact]
     public void TheClientForwardsEveryTypeThatHasMoved()

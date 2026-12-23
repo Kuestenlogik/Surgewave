@@ -59,9 +59,9 @@ public sealed class MemoryStorageEngine : ISurgewaveStorageEngine
     {
         _baseOffset = baseOffset;
         _currentOffset = baseOffset;
-        _maxSize = maxSize;
+        _maxSize = Math.Min(maxSize, 1024L * 1024 * 1024); // an array ends at 2 GB
         _bufferPool = bufferPool ?? DefaultSurgewaveBufferPool.Shared;
-        _data = new byte[Math.Min(1024 * 1024, (int)maxSize)];
+        _data = new byte[Math.Min(1024 * 1024, (int)_maxSize)];
         CreatedAt = DateTime.UtcNow;
     }
 
@@ -266,8 +266,8 @@ public sealed class MemoryStorageEngine : ISurgewaveStorageEngine
         if (required <= _data.Length)
             return;
 
-        var newSize = Math.Max(_data.Length * 2, required);
-        newSize = Math.Min(newSize, (int)_maxSize);
+        // The batch that fills the segment reaches past its size.
+        var newSize = Math.Max(required, (int)Math.Min(_data.Length * 2L, _maxSize));
 
         var newData = new byte[newSize];
         _data.AsSpan(0, _writePosition).CopyTo(newData);

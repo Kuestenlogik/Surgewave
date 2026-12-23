@@ -75,7 +75,7 @@ public sealed class LeaderCommitStateTests
         // The failure that made acks=all unimplementable: a follower that stops fetching keeps its
         // ISR seat, and since it never reports a LEO the watermark stays where it was.
         var (rm, lm, state) = NewLeader(out var tp);
-        rm.ReplicaLagTimeMax = TimeSpan.FromMilliseconds(200);
+        rm.ReplicaLagTimeMax = () => TimeSpan.FromMilliseconds(200);
 
         await lm.AppendBatchAsync(tp, CreateValidBatch(0, 5), BatchCrcMode.Validate, CancellationToken.None);
         rm.UpdateFollowerFetchPosition(tp, Follower, fetchOffset: 5);
@@ -101,7 +101,7 @@ public sealed class LeaderCommitStateTests
         // assigned ISR contains followers that have never reported, and evicting them on the first
         // sweep would shrink every new partition down to its leader.
         var (rm, _, state) = NewLeader(out var tp);
-        rm.ReplicaLagTimeMax = TimeSpan.FromSeconds(30);
+        rm.ReplicaLagTimeMax = () => TimeSpan.FromSeconds(30);
 
         rm.CheckIsrForPartition(tp);
 

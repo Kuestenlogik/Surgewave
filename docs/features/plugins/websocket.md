@@ -50,6 +50,17 @@ const consumer = new WebSocket("ws://broker:9093/ws/consume/orders");
 consumer.onmessage = (event) => console.log("got:", event.data);
 ```
 
+A page of the broker's own origin may do this. Pages of other origins are refused with `403`, unless
+`Surgewave:Security:WebSocketOrigins` names them:
+
+```json
+{
+  "Surgewave": {
+    "Security": { "WebSocketOrigins": ["https://dashboard.example.com"] }
+  }
+}
+```
+
 ### Messages
 
 A produced message is one record. A record with a key goes to the partition Kafka's own clients choose for that key, so the records of one key stay in order, whatever protocol they are written over. A record without a key goes to partition 0, which keeps all of them in order. Where another broker leads the partition, the record is handed on to it.

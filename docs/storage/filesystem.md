@@ -61,9 +61,11 @@ Messages are stored in segments:
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `LogSegmentBytes` | 1 GB | Max segment size before roll |
-| `LogRetentionHours` | 168 | Delete segments older than this |
-| `LogRetentionBytes` | -1 | Max bytes per topic partition |
+| `LogSegmentBytes` | 1 GB | Max segment size before roll, for a topic without `segment.bytes`; read when a partition is opened |
+| `LogRetentionHours` | 168 | Delete segments older than this, for a topic without `retention.ms` |
+| `LogRetentionBytes` | -1 | Max bytes per topic partition, for a topic without `retention.bytes` |
+
+How the retention works, and how a topic gets its own: [Changing Retention](../operations/maintenance.md#changing-retention).
 
 ## Index Files
 

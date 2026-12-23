@@ -5,9 +5,10 @@ using Kuestenlogik.Surgewave.Protocol.Native.Payloads.Cluster;
 namespace Kuestenlogik.Surgewave.Client.Native.Commands.Cluster;
 
 /// <summary>
-/// Command to trigger log compaction on all compactable topics.
+/// Command to trigger log compaction.
 /// </summary>
-public sealed class TriggerLogCompactionCommand : ISurgewaveCommand<CompactionResultInfo>
+/// <param name="topics">The topics to compact; every one with the policy if null or empty.</param>
+public sealed class TriggerLogCompactionCommand(IReadOnlyCollection<string>? topics = null) : ISurgewaveCommand<CompactionResultInfo>
 {
     /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.TriggerLogCompaction;
@@ -15,11 +16,14 @@ public sealed class TriggerLogCompactionCommand : ISurgewaveCommand<CompactionRe
     /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
-        writer.WriteInt32(0); // 0 = all compactable topics
+        writer.WriteInt32(topics?.Count ?? 0);
+        foreach (var topic in topics ?? [])
+            writer.WriteString(topic);
     }
 
     /// <inheritdoc/>
-    public int EstimateRequestSize() => 4;
+    public int EstimateRequestSize()
+        => sizeof(int) + (topics?.Sum(topic => sizeof(short) + System.Text.Encoding.UTF8.GetByteCount(topic)) ?? 0);
 
     /// <inheritdoc/>
     public CompactionResultInfo ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)

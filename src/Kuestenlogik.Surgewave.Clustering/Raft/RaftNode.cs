@@ -463,6 +463,10 @@ public sealed partial class RaftNode : IAsyncDisposable
         // replication server, which went on proposing and passing on a leader's entries, and the node went on
         // appending them to raft-log.bin — while the broker started next on that directory was loading it.
         await _writes.CloseAsync().ConfigureAwait(false);
+        // Not every writer waits for the disk: one that took a snapshot leaves the entries it covers to be dropped, and
+        // the file is written anew for that.
+        try { await _persistence.LogWritten.ConfigureAwait(false); }
+        catch (Exception) { /* Reported where it failed. */ }
 
         if (_cts is null) return;
 

@@ -62,8 +62,10 @@ one in the `Authorization` header, and producing takes [the role](../security/re
 web page cannot set that header.
 
 **Web pages.** A browser lets any page open a WebSocket to any address. A page of another origin than the broker's is
-therefore refused with `403`, unless `Surgewave:Security:WebSocketOrigins` names its origin. Clients that are no
-browsers send no origin.
+therefore refused with `403`, unless `Surgewave:Security:WebSocketOrigins` names its origin. This holds for every
+WebSocket of the broker, those of plugins and GraphQL subscriptions too. Clients that are no browsers send no origin.
+
+The gateway does the same for `/ws`; there, `Gateway:WebSocket:AllowedOrigins` names the further origins.
 
 ## WebSocket plugin
 

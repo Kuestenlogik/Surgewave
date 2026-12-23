@@ -292,8 +292,8 @@ public sealed class ListPartitionReassignmentsOperation : INoRequestOperationHan
 /// </summary>
 public readonly record struct TriggerLogCompactionRequest
 {
-    /// <summary>How many topics the client named; every log is compacted all the same for now.</summary>
-    public required int TopicCount { get; init; }
+    /// <summary>The topics to compact; every one with the policy if empty.</summary>
+    public required IReadOnlyCollection<string> Topics { get; init; }
 }
 
 /// <summary>
@@ -305,7 +305,7 @@ public readonly record struct TriggerLogCompactionResult
     public required bool Success { get; init; }
 
     /// <summary>Records that were removed.</summary>
-    public required int RecordsRemoved { get; init; }
+    public required long RecordsRemoved { get; init; }
 
     /// <summary>Bytes that were removed.</summary>
     public required long BytesRemoved { get; init; }
@@ -330,7 +330,12 @@ public sealed class TriggerLogCompactionOperation
 
     /// <inheritdoc/>
     public TriggerLogCompactionRequest ParseRequest(ref SurgewavePayloadReader reader)
-        => new TriggerLogCompactionRequest { TopicCount = reader.ReadInt32() };
+    {
+        var topics = new HashSet<string>(StringComparer.Ordinal);
+        for (var left = reader.ReadInt32(); left > 0; left--)
+            topics.Add(reader.ReadString() ?? "");
+        return new TriggerLogCompactionRequest { Topics = topics };
+    }
 
     /// <inheritdoc/>
     public void ValidateRequest(in TriggerLogCompactionRequest request) { }
@@ -340,11 +345,14 @@ public sealed class TriggerLogCompactionOperation
         TriggerLogCompactionRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await _logManager.ApplyCompactionAsync(cancellationToken);
+        if (request.Topics.FirstOrDefault(topic => _logManager.GetTopicMetadata(topic) is null) is { } missing)
+            throw new SurgewaveOperationException(SurgewaveErrorCode.TopicNotFound, $"Topic '{missing}' does not exist; nothing was compacted");
+        var result = await _logManager.ApplyCompactionAsync(
+            request.Topics.Count == 0 ? null : partition => request.Topics.Contains(partition.Topic), cancellationToken);
         return new TriggerLogCompactionResult
         {
             Success = true,
-            RecordsRemoved = (int)result.RecordsRemoved,
+            RecordsRemoved = result.RecordsRemoved,
             BytesRemoved = result.BytesRemoved,
             SegmentsCompacted = result.SegmentsCompacted
         };
@@ -353,10 +361,11 @@ public sealed class TriggerLogCompactionOperation
     /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in TriggerLogCompactionResult response)
     {
-        writer.WriteUInt8(response.Success ? (byte)1 : (byte)0);
-        writer.WriteInt32(response.RecordsRemoved);
-        writer.WriteInt64(response.BytesRemoved);
-        writer.WriteInt32(response.SegmentsCompacted);
+        new CompactionResultPayload
+        {
+            Success = response.Success, RecordsRemoved = response.RecordsRemoved,
+            BytesRemoved = response.BytesRemoved, SegmentsCompacted = response.SegmentsCompacted,
+        }.WriteTo(writer);
     }
 }
 

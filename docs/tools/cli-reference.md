@@ -598,7 +598,11 @@ surgewave logs compaction-status -f json
 ```bash
 surgewave logs compact
 surgewave logs compact --force
+surgewave logs compact --topic prices --topic stock
 ```
+
+Without `--topic` every topic with the `compact` policy is compacted. A topic that does not exist is refused, and
+nothing is compacted then.
 
 ---
 

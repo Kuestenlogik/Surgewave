@@ -158,6 +158,7 @@ Kuestenlogik.Surgewave.Core.Storage.InvalidPartitionsException.InvalidPartitions
 Kuestenlogik.Surgewave.Core.Storage.LogManager.AddMirrorPartitionsAsync(string! topicName, int totalPartitions, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.AddPartitionsAsync(string! topicName, int totalPartitions, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.AppendAtLeaderAsync(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, byte[]! recordBatch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<long>
+Kuestenlogik.Surgewave.Core.Storage.LogManager.ApplyCompactionAsync(System.Func<Kuestenlogik.Surgewave.Core.Models.TopicPartition, bool>? which, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Core.Storage.CompactionResult!>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.CreateMirrorTopicAsync(string! topicName, string! linkId, string! sourceTopic, int partitionCount, short replicationFactor, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? config = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Core.Models.TopicMetadata!>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.CreateTopicLedHereAsync(string! topicName, int partitionCount, System.Collections.Generic.Dictionary<string!, string!>? config = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Core.Models.TopicMetadata!>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.DeleteLocalTopicAsync(string! topicName, System.Guid topicId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
@@ -171,7 +172,11 @@ Kuestenlogik.Surgewave.Core.Storage.LogManager.MaxMessageBytes.get -> System.Fun
 Kuestenlogik.Surgewave.Core.Storage.LogManager.MaxMessageBytes.init -> void
 Kuestenlogik.Surgewave.Core.Storage.LogManager.MaxMessageBytesOf(Kuestenlogik.Surgewave.Core.Models.TopicMetadata? topic) -> long
 Kuestenlogik.Surgewave.Core.Storage.LogManager.RefusalForSize(string! topic, long payloadBytes) -> string?
+Kuestenlogik.Surgewave.Core.Storage.LogManager.Retention.get -> System.Func<Kuestenlogik.Surgewave.Core.Storage.RetentionPolicy!>!
+Kuestenlogik.Surgewave.Core.Storage.LogManager.Retention.init -> void
 Kuestenlogik.Surgewave.Core.Storage.LogManager.RouteAppends(Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders! leaders) -> void
+Kuestenlogik.Surgewave.Core.Storage.LogManager.SegmentBytes.get -> System.Func<long>!
+Kuestenlogik.Surgewave.Core.Storage.LogManager.SegmentBytes.init -> void
 Kuestenlogik.Surgewave.Core.Storage.LogManager.StopMirroringAsync(string! topicName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.ValidateNewPartitionsAsync(string! topicName, int totalPartitions, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.ValidateNewTopicAsync(string! topicName, short replicationFactor, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>? replicaAssignment = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -275,6 +280,10 @@ Kuestenlogik.Surgewave.Core.Storage.RecordHeaders
 Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps
 Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.At(long delta) -> long
 Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.RecordTimestamps() -> void
+Kuestenlogik.Surgewave.Core.Storage.RetentionPolicy.ClosesExpiredSegment.get -> bool
+Kuestenlogik.Surgewave.Core.Storage.RetentionPolicy.ClosesExpiredSegment.init -> void
+Kuestenlogik.Surgewave.Core.Storage.RetentionPolicy.RetentionMs.get -> long?
+Kuestenlogik.Surgewave.Core.Storage.RetentionPolicy.RetentionMs.init -> void
 Kuestenlogik.Surgewave.Core.Storage.TimestampRules
 Kuestenlogik.Surgewave.Core.Storage.TimestampRules.AfterMaxMs.get -> long
 Kuestenlogik.Surgewave.Core.Storage.TimestampRules.AfterMaxMs.init -> void

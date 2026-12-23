@@ -65,7 +65,7 @@ public record OngoingReassignmentDto(
     List<int> RemovingReplicas);
 
 /// <summary>
-/// Compaction result.
+/// Compaction result. Without success one of the topics named does not exist.
 /// </summary>
 public record CompactionResultDto(bool Success, int RecordsRemoved, long BytesRemoved, int SegmentsCompacted);
 
@@ -321,7 +321,8 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
 
         return new TriggerCompactionResponse
         {
-            Status = result.Success ? ResponseStatusFactory.Success : ResponseStatusFactory.Error(ErrorCode.Unknown, "")
+            Status = result.Success ? ResponseStatusFactory.Success
+                : ResponseStatusFactory.Error(ErrorCode.UnknownTopicOrPartition, "One of the topics does not exist; nothing was compacted")
         };
     }
 

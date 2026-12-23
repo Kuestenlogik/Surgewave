@@ -83,7 +83,7 @@ public sealed class KafkaPropertiesTests : IDisposable
     }
 
     [Fact(Timeout = 120_000)]
-    public async Task WithAcls_TheNativeProtocolChangesNoSetting()
+    public async Task WithAcls_ACallerWithoutTheRightChangesNoSetting()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var broker = await BrokerProcess.StartAsync(Path.Combine(_directory, "data"), ct, "--Surgewave:Security:AclEnabled=true");
@@ -91,7 +91,7 @@ public sealed class KafkaPropertiesTests : IDisposable
         var (exitCode, output) = await SurgewaveCli.RunAsync(ct, "broker", "config", "alter", "--bootstrap-server", broker.BootstrapServers, "--set", "DefaultNumPartitions=4");
 
         Assert.Equal(1, exitCode);
-        Assert.Contains("over gRPC, REST and the Kafka protocol only", output.ReplaceLineEndings(" "), StringComparison.Ordinal);
+        Assert.Contains("has no AlterConfigs right", output.ReplaceLineEndings(" "), StringComparison.Ordinal);
     }
 
     [Fact(Timeout = 120_000)]

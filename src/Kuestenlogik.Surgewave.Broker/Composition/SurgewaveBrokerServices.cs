@@ -63,16 +63,13 @@ public static partial class SurgewaveBrokerServices
         {
             var config = sp.GetRequiredService<BrokerConfig>();
             var segmentFactory = sp.GetRequiredService<ILogSegmentFactory>();
-            var retentionPolicy = new RetentionPolicy
-            {
-                RetentionHours = config.LogRetentionHours,
-                RetentionBytes = config.LogRetentionBytes
-            };
             // The metadata log is the source of truth for topics (#163 step 3), so nothing is
             // persisted alongside it. A second store would be a second answer to the same question.
-            return new LogManager(config.DataDirectory, segmentFactory, retentionPolicy: retentionPolicy, persistTopicsToFile: false)
+            return new LogManager(config.DataDirectory, segmentFactory, persistTopicsToFile: false)
             {
                 MaxMessageBytes = () => config.MessageMaxBytes,
+                SegmentBytes = () => config.LogSegmentBytes,
+                Retention = () => new RetentionPolicy { RetentionHours = config.LogRetentionHours, RetentionBytes = config.LogRetentionBytes },
             };
         });
 
