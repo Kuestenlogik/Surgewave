@@ -38,8 +38,8 @@ surgewave topics describe events
   "Surgewave": {
     "DefaultReplicationFactor": 3,
     "MinInSyncReplicas": 2,
-    "ReplicaLagTimeMaxMs": 10000,
-    "ReplicaLagMaxMessages": 4000,
+    "ReplicaLagTimeMaxMs": 30000,
+    "ReplicaLagMaxMessages": 10000,
     "ReplicaFetchMaxBytes": 1048576,
     "ReplicaFetchWaitMaxMs": 500
   }
@@ -55,9 +55,8 @@ the broker.
 ## ISR Management
 
 Replicas stay in ISR if:
-1. Connected to leader
-2. Lag < `ReplicaLagTimeMaxMs`
-3. Lag < `ReplicaLagMaxMessages`
+1. They have fetched from the leader within `ReplicaLagTimeMaxMs`
+2. They are no more than `ReplicaLagMaxMessages` behind it, or have been for less than 10 seconds
 
 ```
 ISR = {Broker1, Broker2, Broker3}

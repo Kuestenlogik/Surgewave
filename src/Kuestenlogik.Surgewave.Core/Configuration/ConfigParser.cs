@@ -78,12 +78,15 @@ public static partial class ConfigParser
     /// <summary>
     /// Get retention milliseconds from config, supporting both "retention.ms" and "retention" keys.
     /// Accepts: numeric values (ms), or human-readable like "7d", "24h", "30m", "60s"
+    /// Use -1 for unlimited.
     /// </summary>
     public static long GetRetentionMs(Dictionary<string, string> config, long defaultValue)
     {
         // Try short name first (takes precedence)
         if (config.TryGetValue("retention", out var retentionValue))
         {
+            if (IsUnlimited(retentionValue))
+                return -1;
             if (TryParseMilliseconds(retentionValue, out var ms))
                 return ms;
         }
@@ -91,12 +94,16 @@ public static partial class ConfigParser
         // Fall back to Kafka-compatible name
         if (config.TryGetValue("retention.ms", out var retentionMsValue))
         {
+            if (IsUnlimited(retentionMsValue))
+                return -1;
             if (TryParseMilliseconds(retentionMsValue, out var ms))
                 return ms;
         }
 
         return defaultValue;
     }
+
+    private static bool IsUnlimited(string retention) => retention.AsSpan().Trim() is "-1";
 
     /// <summary>
     /// Get max message bytes from config.
@@ -140,6 +147,8 @@ public static partial class ConfigParser
     {
         if (config.TryGetValue("retention.bytes", out var value))
         {
+            if (IsUnlimited(value))
+                return -1;
             if (TryParseBytes(value, out var bytes))
                 return bytes;
         }

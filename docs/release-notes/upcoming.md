@@ -500,6 +500,26 @@ and share groups are not in them. See `docs/clients/native-clients.md`.
 The specification of the native protocol names the payloads of the operations they use, and says which arrays are
 counted with 16 bits; it said 32 for all of them.
 
+### Retention: a topic's own setting counts, and a compacted topic keeps its records
+
+The broker applied `LogRetentionHours` and `LogRetentionBytes` to every log. That had three consequences, all gone now:
+
+- **A topic with `cleanup.policy=compact` lost its records after seven days**, once their segment was full. This included
+  the internal topics and those that Schema Registry, Connect and Streams keep their state in. Such a topic now keeps its
+  latest record per key whatever its age.
+- **`retention.ms` and `retention.bytes` of a topic had no effect**, `-1` for "keep for good" included. They now win over the
+  broker's settings.
+- A segment was as old as its first record, so one that filled slowly took recent records with it. It is now as old as its
+  newest record.
+
+**Before you upgrade**, check the topics with a `retention.ms` or `retention.bytes` of their own: records beyond it were kept
+until now and are deleted at the first run, five minutes after the start. In a topic with its own `retention.ms` this includes
+the segment that is written to. `surgewave topics alter-config my-topic --set retention.ms=-1` keeps the records of a topic for
+good.
+
+The configuration of a topic now shows the retention and the segment size of the broker where the topic has none, instead of
+`-1` and 1 GB. A change of the broker's retention takes effect without a restart.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to
@@ -1558,6 +1578,51 @@ A fetch that stood at the remote cluster when a link was paused still stored wha
 `FetchIntervalMs` after the pause. A mirror could so be promoted without `409 Conflict` although the pause was meant
 to hold it back. What such a fetch brings is now dropped, and fetched again when the link is resumed.
 
+### The batching producer of the native client keeps what it was given
+
+`SurgewaveBatchingProducer` dropped the messages that were still queued when it was disposed. It sends them now, and `DisposeAsync`
+returns once the broker has answered. `FlushAsync` returned as soon as the messages were on their way; it now waits for the
+answer as well, and throws when a message nobody waited for was not written. Such a failure was lost before.
+
+### gRPC consumers no longer get records of open or aborted transactions, nor the same records again
+
+`Consume`, `ConsumeStream` and `Fetch` of the gRPC `ConsumerService` handed out whatever the log held, the records of a
+transaction that was open still or had been aborted included. They now hand out committed records alone, as the WebSocket and
+AMQP protocols do. Other faults of the same reads are gone with it:
+
+- A batch was handed out whole, with the records before the offset asked for, and one with more records than `max_records`
+  was sent again and again without end.
+- A read that found only transaction markers never got past them.
+- `ConsumeStream` took the offsets `-1` (end) and `-2` (start) literally, and an acknowledgement of an earlier record sent
+  the later ones again.
+
+`Fetch` answers with a new field `next_offset`: the offset to go on from, also where the records that follow are not for a
+client.
+
+### Log compaction of single topics
+
+The native request `TriggerLogCompaction` named topics, but the broker compacted every topic, and so did the gRPC and gateway
+calls that name partitions. They now compact what they name and refuse a topic that does not exist. The broker also answered
+the native request in a form its own client could not read, so that `surgewave logs compact` failed after the work was done.
+The CLI has a new option `--topic`, and the client an overload of `TriggerLogCompactionAsync` that takes the topics.
+
+### Memory storage: a partition takes records after its first full segment
+
+The batch that filled a segment in memory was refused, as it reached past the segment's size. The segment was not full without
+it, so no further batch of that size was taken either: a partition stopped at 1 GB, or at the topic's `segment.bytes`.
+
+### Settings for lagging replicas and the segment size take effect
+
+`ReplicaLagTimeMaxMs`, `ReplicaLagMaxMessages` and `LogSegmentBytes` were read by nothing. They now have the effect they
+describe, also when changed while the broker runs; a segment size applies to partitions opened from then on. The defaults
+stay as they were in effect: 30 seconds, 10,000 records and 1 GB. The documentation named other ones for the first two.
+
+### A stopped node no longer writes its metadata log
+
+A Raft node that had just taken a snapshot said it was stopped while it was still writing `raft-log.bin` anew without the
+entries the snapshot covers. Where the next node started on the same directory in the same process, as an embedded broker that
+is restarted does, the file could replace what that one had written, and the log was damaged. The stop now waits for the disk.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
@@ -1727,8 +1792,8 @@ everything. It now asks for both.
 - With `AclEnabled`, each request takes the right its Kafka counterpart takes;
   [In the native protocol](../security/acl.md#in-the-native-protocol) says what is different. Topic and group lists leave
   out what the client may not see.
-- The Connect worker in the broker needs `Surgewave:Connect:SaslUsername` with SASL. Without it, it does not start, and
-  the broker stops with it.
+- The Connect worker in the broker needs `Surgewave:Connect:SaslUsername` with SASL, and with ACLs. Without it, Connect
+  stays off: the broker logs the reason as an error and answers requests for connectors with 503.
 - `SurgewaveClientBuilder.WithSasl` reached Kafka clients only, and made the client use the Kafka protocol. It now signs in over
   the native protocol too. The Confluent-compatible client did not pass its SASL settings on at all.
 - `surgewave acls` and the ACL methods of the native client were always answered `SecurityDisabled`. Had they been
@@ -1739,6 +1804,19 @@ everything. It now asks for both.
   was not created, because it exists for example.
 - The setup assistant wrote the key `SaslMechanism`, which the broker does not have. It writes `SaslMechanisms`, and an empty
   list `Users` to fill in.
+
+### A page of another origin cannot open a WebSocket
+
+A browser lets any page open a WebSocket to any address it reaches. The WebSocket plugin (`/ws`), GraphQL subscriptions and the
+gateway did not look at which page it was, so one on the internet could read and write topics through the browser of someone
+inside the network. All of them now refuse it with `403`, as the streams of the gRPC API do. Name the origins of your own
+pages in `Surgewave:Security:WebSocketOrigins`, and in `Gateway:WebSocket:AllowedOrigins` for the gateway. Clients that are no
+browsers are not affected.
+
+### `MinTlsVersion` has an effect
+
+`Surgewave:Security:MinTlsVersion` was read and not used: with `TLS13`, clients with TLS 1.2 were served all the same. It
+now decides, for the client listener. Another value than `TLS12` and `TLS13` stops the start; it was taken for the default.
 
 ### <Title of the breaking change> (#issue)
 

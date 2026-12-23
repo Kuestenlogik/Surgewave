@@ -59,8 +59,8 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
     {
         _baseOffset = baseOffset;
         _currentOffset = baseOffset;
-        _maxSegmentSize = maxSegmentSize;
-        _data = new byte[Math.Min(1024 * 1024, (int)maxSegmentSize)]; // Start with 1MB or max size
+        _maxSegmentSize = Math.Min(maxSegmentSize, ILogSegment.DefaultMaxSegmentSize); // an array ends at 2 GB
+        _data = new byte[Math.Min(1024 * 1024, (int)_maxSegmentSize)]; // Start with 1MB or max size
         CreatedAt = DateTime.UtcNow;
     }
 
@@ -304,8 +304,8 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
         if (required <= _data.Length)
             return;
 
-        var newSize = Math.Max(_data.Length * 2, required);
-        newSize = Math.Min(newSize, (int)_maxSegmentSize);
+        // The batch that fills the segment reaches past its size.
+        var newSize = Math.Max(required, (int)Math.Min(_data.Length * 2L, _maxSegmentSize));
 
         var newData = new byte[newSize];
         _data.AsSpan(0, _writePosition).CopyTo(newData);

@@ -244,12 +244,12 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
         {
             // Retention
             ["cleanup.policy"] = "delete",
-            ["retention.ms"] = "-1",
-            ["retention.bytes"] = "-1",
+            ["retention.ms"] = (_config.LogRetentionHours < 0 ? -1 : _config.LogRetentionHours * (long)TimeSpan.MillisecondsPerHour).ToString(),
+            ["retention.bytes"] = _config.LogRetentionBytes.ToString(),
             ["delete.retention.ms"] = "86400000",
 
             // Segments
-            ["segment.bytes"] = "1073741824",
+            ["segment.bytes"] = _config.LogSegmentBytes.ToString(),
             ["segment.ms"] = "604800000",
             ["segment.index.bytes"] = "10485760",
             ["segment.jitter.ms"] = "0",

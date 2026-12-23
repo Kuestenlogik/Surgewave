@@ -47,7 +47,6 @@ public sealed class LogManager : IDisposable
     private readonly CancellationTokenSource _shutdownCts = new();
 
     // Retention
-    private readonly RetentionPolicy _retentionPolicy;
     private readonly Task? _retentionTask;
     private readonly TimeSpan _retentionCheckInterval;
 
@@ -94,7 +93,8 @@ public sealed class LogManager : IDisposable
                 "Either segmentFactory or storageBackend must be provided. " +
                 "Use FileLogSegmentFactory from Kuestenlogik.Surgewave.Storage.FileSystem or MemoryLogSegmentFactory from Kuestenlogik.Surgewave.Storage.Memory."));
         _logger = logger;
-        _retentionPolicy = retentionPolicy ?? RetentionPolicy.Default;
+        var retention = retentionPolicy ?? RetentionPolicy.Default;
+        Retention = () => retention;
         _retentionCheckInterval = retentionCheckInterval ?? TimeSpan.FromMinutes(5);
         _compactionConfig = compactionConfig ?? CompactionConfig.Default;
         _compactionCheckInterval = compactionCheckInterval ?? TimeSpan.FromMinutes(15);
@@ -116,11 +116,8 @@ public sealed class LogManager : IDisposable
         var workerCount = writeWorkers > 0 ? writeWorkers : Math.Max(8, Environment.ProcessorCount * 2);
         _writePipeline = new WriteChannelPipeline(workerCount, writeChannelCapacity, writeBatchSize, GetOrCreateLog, _shutdownCts);
 
-        // Start retention cleaner if retention is enabled
-        if (_retentionPolicy.RetentionHours > 0 || _retentionPolicy.RetentionBytes > 0)
-        {
-            _retentionTask = Task.Run(() => RetentionWorkerAsync(_shutdownCts.Token));
-        }
+        // Runs without a retention of the broker's too: a topic can have its own.
+        _retentionTask = Task.Run(() => RetentionWorkerAsync(_shutdownCts.Token));
 
         // Start compaction worker (always runs, but only compacts topics with compact policy)
         _compactionTask = Task.Run(() => CompactionWorkerAsync(_shutdownCts.Token));
@@ -128,6 +125,18 @@ public sealed class LogManager : IDisposable
 
     /// <summary>The broker's <c>message.max.bytes</c>, asked at every produce as it can change while the broker runs (#303).</summary>
     public Func<int> MaxMessageBytes { get; init; } = static () => MessageSizeLimit.Default;
+
+    /// <summary>
+    /// The broker's <c>log.retention.*</c>, for a topic without a retention of its own. Asked at every run, as it can change
+    /// while the broker runs.
+    /// </summary>
+    public Func<RetentionPolicy> Retention { get; init; }
+
+    /// <summary>
+    /// The broker's <c>log.segment.bytes</c>, for a topic without <c>segment.bytes</c>. Asked when the log of a partition is
+    /// opened.
+    /// </summary>
+    public Func<long> SegmentBytes { get; init; } = static () => ILogSegment.DefaultMaxSegmentSize;
 
     /// <summary>What <paramref name="topic"/> takes for the size of a message: its own bound, or the broker's.</summary>
     public long MaxMessageBytesOf(TopicMetadata? topic)
@@ -392,7 +401,7 @@ public sealed class LogManager : IDisposable
             return new EphemeralPartitionLog(topicPartition, bufferBytes, stampsAppendTime: StampsAppendTime);
         }
 
-        var segmentBytes = metadata is null ? ILogSegment.DefaultMaxSegmentSize : GetSegmentBytesFromConfig(metadata.Config);
+        var segmentBytes = metadata is null ? SegmentBytes() : ConfigParser.GetSegmentBytes(metadata.Config, SegmentBytes());
         return new PartitionLog(_dataDirectory, topicPartition, _segmentFactory, segmentBytes, LogDirectory, StampsAppendTime);
     }
 
@@ -1131,18 +1140,20 @@ public sealed class LogManager : IDisposable
     }
 
     /// <summary>
-    /// Apply retention policy to all partition logs
+    /// Apply the retention to all partition logs: the topic's own where it has one, the broker's elsewhere. A topic whose
+    /// policy is to be compacted alone keeps its records whatever their age.
     /// </summary>
     /// <returns>Total number of segments deleted across all partitions</returns>
     public int ApplyRetentionPolicy()
     {
         var totalDeleted = 0;
-        foreach (var log in _logs.Values)
+        var ofTheBroker = Retention();
+        foreach (var (partition, log) in _logs)
         {
-            if (log is not PartitionLog partitionLog) continue;
+            if (log is not PartitionLog partitionLog || RetentionOf(partition.Topic, ofTheBroker) is not { } policy) continue;
             try
             {
-                totalDeleted += partitionLog.ApplyRetentionPolicy(_retentionPolicy);
+                totalDeleted += partitionLog.ApplyRetentionPolicy(policy);
             }
             catch
             {
@@ -1150,6 +1161,22 @@ public sealed class LogManager : IDisposable
             }
         }
         return totalDeleted;
+    }
+
+    // Null where nothing may be deleted. A log whose topic is not known (yet) is one of those: it may be a compacted one.
+    private RetentionPolicy? RetentionOf(string topic, RetentionPolicy ofTheBroker)
+    {
+        if (!_topics.TryGetValue(topic, out var metadata) || !metadata.CleanupPolicy.HasFlag(CleanupPolicy.Delete))
+            return null;
+
+        const long NotSet = long.MinValue;
+        var time = ConfigParser.GetRetentionMs(metadata.Config, NotSet);
+        return ofTheBroker with
+        {
+            RetentionMs = time == NotSet ? ofTheBroker.RetentionMs : time,
+            RetentionBytes = ConfigParser.GetRetentionBytes(metadata.Config, ofTheBroker.RetentionBytes),
+            ClosesExpiredSegment = time != NotSet || ofTheBroker.ClosesExpiredSegment,
+        };
     }
 
     /// <summary>
@@ -1181,7 +1208,16 @@ public sealed class LogManager : IDisposable
     /// Apply log compaction to all partitions that have compact cleanup policy
     /// </summary>
     /// <returns>Aggregated compaction result</returns>
-    public async Task<CompactionResult> ApplyCompactionAsync(CancellationToken cancellationToken = default)
+    public Task<CompactionResult> ApplyCompactionAsync(CancellationToken cancellationToken = default)
+        => ApplyCompactionAsync(which: null, cancellationToken);
+
+    /// <summary>
+    /// Apply log compaction to those of these partitions that have compact cleanup policy
+    /// </summary>
+    /// <param name="which">Picks the partitions; all of them if null.</param>
+    /// <param name="cancellationToken">Cancels the compaction.</param>
+    /// <returns>Aggregated compaction result</returns>
+    public async Task<CompactionResult> ApplyCompactionAsync(Func<TopicPartition, bool>? which, CancellationToken cancellationToken = default)
     {
         var startTime = DateTimeOffset.UtcNow;
         var stopwatch = Stopwatch.StartNew();
@@ -1211,7 +1247,7 @@ public sealed class LogManager : IDisposable
         // Compact logs for those topics
         foreach (var (topicPartition, log) in _logs)
         {
-            if (!compactableTopics.Contains(topicPartition.Topic))
+            if (!compactableTopics.Contains(topicPartition.Topic) || which?.Invoke(topicPartition) == false)
             {
                 continue;
             }
@@ -1407,13 +1443,5 @@ public sealed class LogManager : IDisposable
         _shutdownCts.Dispose();
         _disposed = true;
         _topicsChanged.Notify();
-    }
-
-    /// <summary>
-    /// Get segment bytes from topic config, or default if not specified.
-    /// </summary>
-    private static long GetSegmentBytesFromConfig(Dictionary<string, string> config)
-    {
-        return ConfigParser.GetSegmentBytes(config, ILogSegment.DefaultMaxSegmentSize);
     }
 }

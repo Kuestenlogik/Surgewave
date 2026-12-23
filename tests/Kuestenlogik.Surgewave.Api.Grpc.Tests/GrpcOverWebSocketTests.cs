@@ -46,10 +46,11 @@ public sealed class GrpcOverWebSocketTests : IAsyncLifetime
             }
             await next();
         });
-        _app.UseWebSockets();
+        _app.UseWebSocketsOf(["https://dashboard.example.com"]);
         _app.MapGrpcService<FakeProducer>();
         _app.MapGrpcService<FakeConsumer>();
-        _app.MapGrpcOverWebSocket(["https://dashboard.example.com"]);
+        _app.MapGrpcOverWebSocket();
+        _app.Map("/ws/plugin", async context => { using var _ = await context.WebSockets.AcceptWebSocketAsync(); });
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -190,12 +191,15 @@ public sealed class GrpcOverWebSocketTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(null, HttpStatusCode.SwitchingProtocols)]
-    [InlineData("https://dashboard.example.com", HttpStatusCode.SwitchingProtocols)]
-    [InlineData("self", HttpStatusCode.SwitchingProtocols)]
-    [InlineData("https://evil.example.com", HttpStatusCode.Forbidden)]
-    [InlineData("null", HttpStatusCode.Forbidden)]
-    public async Task APageOfAnotherOriginIsRefused(string? origin, HttpStatusCode expected)
+    [InlineData(Batch, null, HttpStatusCode.SwitchingProtocols)]
+    [InlineData(Batch, "https://dashboard.example.com", HttpStatusCode.SwitchingProtocols)]
+    [InlineData(Batch, "self", HttpStatusCode.SwitchingProtocols)]
+    [InlineData(Batch, "https://evil.example.com", HttpStatusCode.Forbidden)]
+    [InlineData(Batch, "null", HttpStatusCode.Forbidden)]
+    [InlineData("/ws/plugin", null, HttpStatusCode.SwitchingProtocols)]
+    [InlineData("/ws/plugin", "https://dashboard.example.com", HttpStatusCode.SwitchingProtocols)]
+    [InlineData("/ws/plugin", "https://evil.example.com", HttpStatusCode.Forbidden)]
+    public async Task APageOfAnotherOriginIsRefused(string path, string? origin, HttpStatusCode expected)
     {
         using var socket = new ClientWebSocket();
         socket.Options.CollectHttpResponseDetails = true;
@@ -204,7 +208,7 @@ public sealed class GrpcOverWebSocketTests : IAsyncLifetime
 
         try
         {
-            await socket.ConnectAsync(Address(Batch), Ct);
+            await socket.ConnectAsync(Address(path), Ct);
         }
         catch (WebSocketException) when (expected != HttpStatusCode.SwitchingProtocols)
         {

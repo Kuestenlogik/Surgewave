@@ -54,6 +54,45 @@ public sealed class RaftSnapshotTests : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The entries a snapshot covers are dropped by writing the log anew, and nobody waited for that: a node that was
+    /// stopped put its log in place of the one that the next node on this directory had written to already.
+    /// </summary>
+    [Fact]
+    public async Task AStoppedNodeWritesItsLogNoMore_AfterASnapshotEither()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var rewriting = new SemaphoreSlim(0);
+        using var goOn = new ManualResetEventSlim();
+        var persistence = new RaftPersistence(NullLogger<RaftPersistence>.Instance, NewConfig(1), file =>
+        {
+            if (file.Name.EndsWith("raft-log.bin.tmp", StringComparison.Ordinal))
+            {
+                rewriting.Release();
+                goOn.Wait(Bound);
+            }
+
+            file.Flush(flushToDisk: true);
+        });
+        var node = await StartedAsync(1, ct, persistence: persistence);
+        // Not waited for: the commit waits for the disk, which is held.
+        var proposals = Task.Run(async () =>
+        {
+            for (var i = 0; i < 25; i++)
+                await node.ProposeAsync(MetadataCommandType.ConfigChanged, BitConverter.GetBytes(i), ct);
+        }, ct);
+        Assert.True(await rewriting.WaitAsync(Bound, ct));
+
+        var stopping = StopAsync(1);
+        await Task.Delay(200, ct);
+        Assert.False(stopping.IsCompleted, "the node says it has stopped and writes its log still");
+        goOn.Set();
+        await stopping;
+
+        Assert.True(persistence.LogWritten.IsCompleted);
+        await Task.WhenAny(proposals);
+    }
+
     [Fact]
     public async Task ANodeThatWasAwayTooLongIsSentTheSnapshot_AndThenTheEntriesBehindIt()
     {
@@ -344,12 +383,12 @@ public sealed class RaftSnapshotTests : IAsyncDisposable
         return leader;
     }
 
-    private async Task<RaftNode> StartedAsync(int id, CancellationToken ct, bool elects = true)
+    private async Task<RaftNode> StartedAsync(int id, CancellationToken ct, bool elects = true, RaftPersistence? persistence = null)
     {
         var machine = new Numbers();
         var config = NewConfig(id);
         var node = new RaftNode(
-            NullLogger<RaftNode>.Instance, config, NewPersistence(id), new Link(_network, id), machine, new ConfiguredVoterSet(_configuredVoters));
+            NullLogger<RaftNode>.Instance, config, persistence ?? NewPersistence(id), new Link(_network, id), machine, new ConfiguredVoterSet(_configuredVoters));
         await node.LoadAsync(ct);
         _machines[id] = machine;
         _network.Nodes[id] = node;

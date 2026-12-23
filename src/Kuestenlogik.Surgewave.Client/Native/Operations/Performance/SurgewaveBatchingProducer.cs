@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 
 namespace Kuestenlogik.Surgewave.Client.Native.Operations.Performance;
@@ -19,13 +20,16 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
     private readonly TimeProvider _timeProvider;
     private readonly Channel<ProduceRequest> _channel;
     private readonly Task _batcherTask;
-    private readonly CancellationTokenSource _cts = new();
+
+    // Of the records nobody waits for: the first failure since the last flush, which reports it.
+    private Exception? _unreported;
 
     // Pooled batch lists to avoid allocations
     private readonly Channel<List<ProduceRequest>> _batchPool;
 
     // In-flight batch tracking for pipelining
     private readonly SemaphoreSlim _inFlightSemaphore;
+    private readonly ConcurrentDictionary<Task, byte> _inFlight = new();
 
     /// <summary>Creates a producer that gathers records for one partition and sends them in batches.</summary>
     public SurgewaveBatchingProducer(
@@ -67,7 +71,8 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
     }
 
     /// <summary>
-    /// Produce a message with automatic batching. Returns immediately after queueing.
+    /// Produce a message with automatic batching. Returns immediately after queueing. Whether it was written says the next
+    /// <see cref="FlushAsync"/>.
     /// </summary>
     public ValueTask ProduceAsync(byte[]? key, byte[] value, CancellationToken cancellationToken = default)
         => ProduceAsync(key, value, null, cancellationToken);
@@ -99,14 +104,15 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
     }
 
     /// <summary>
-    /// Flush all pending messages.
+    /// Sends the messages that wait, and returns once the broker has answered for them and for those already on their way.
     /// </summary>
+    /// <exception cref="SurgewaveClientException">A message given to <see cref="ProduceAsync(byte[], byte[], CancellationToken)"/> since the last flush was not written.</exception>
     public async Task FlushAsync(CancellationToken cancellationToken = default)
     {
         var tcs = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
         var flushRequest = new ProduceRequest(null, [], null, tcs, true);
         await _channel.Writer.WriteAsync(flushRequest, cancellationToken);
-        await tcs.Task;
+        await tcs.Task.WaitAsync(cancellationToken);
     }
 
     private async Task BatcherLoopAsync()
@@ -116,119 +122,95 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
         var batchBytes = 0;
         var lingerDeadline = long.MaxValue;
 
-        while (!_cts.Token.IsCancellationRequested)
+        while (true)
         {
-            try
+            // Try to read without blocking first (hot path)
+            while (_channel.Reader.TryRead(out var request))
             {
-                // Try to read without blocking first (hot path)
-                while (_channel.Reader.TryRead(out var request))
+                if (request.IsFlush)
                 {
-                    if (request.IsFlush)
-                    {
-                        if (batch.Count > 0)
-                        {
-                            await SendBatchPipelinedAsync(batch);
-                            batch = await GetBatchFromPoolAsync();
-                            batchBytes = 0;
-                            lingerDeadline = long.MaxValue;
-                        }
-                        request.Completion?.TrySetResult(0);
-                        continue;
-                    }
-
-                    if (batch.Count == 0)
-                    {
-                        // Start linger timer on first message
-                        lingerDeadline = _timeProvider.GetTimestamp() + _lingerTicks;
-                    }
-
-                    batch.Add(request);
-                    batchBytes += (request.Key?.Length ?? 0) + request.Value.Length;
-
-                    // Check batch limits
-                    if (batch.Count >= _maxBatchSize || batchBytes >= _maxBatchBytes)
+                    if (batch.Count > 0)
                     {
                         await SendBatchPipelinedAsync(batch);
                         batch = await GetBatchFromPoolAsync();
                         batchBytes = 0;
                         lingerDeadline = long.MaxValue;
                     }
+                    _ = AnswerFlushAsync(request.Completion!, [.. _inFlight.Keys]);
+                    continue;
                 }
 
-                // Check linger timeout
-                if (batch.Count > 0)
+                if (batch.Count == 0)
                 {
-                    var now = _timeProvider.GetTimestamp();
-                    if (now >= lingerDeadline)
-                    {
-                        await SendBatchPipelinedAsync(batch);
-                        batch = await GetBatchFromPoolAsync();
-                        batchBytes = 0;
-                        lingerDeadline = long.MaxValue;
-                        continue;
-                    }
+                    // Start linger timer on first message
+                    lingerDeadline = _timeProvider.GetTimestamp() + _lingerTicks;
+                }
 
-                    // Wait with remaining linger time
-                    var remainingTicks = lingerDeadline - now;
-                    var remainingMs = (int)(remainingTicks * 1000 / _timeProvider.TimestampFrequency);
-                    if (remainingMs > 0)
+                batch.Add(request);
+                batchBytes += (request.Key?.Length ?? 0) + request.Value.Length;
+
+                // Check batch limits
+                if (batch.Count >= _maxBatchSize || batchBytes >= _maxBatchBytes)
+                {
+                    await SendBatchPipelinedAsync(batch);
+                    batch = await GetBatchFromPoolAsync();
+                    batchBytes = 0;
+                    lingerDeadline = long.MaxValue;
+                }
+            }
+
+            // Check linger timeout
+            if (batch.Count > 0)
+            {
+                var now = _timeProvider.GetTimestamp();
+                if (now >= lingerDeadline)
+                {
+                    await SendBatchPipelinedAsync(batch);
+                    batch = await GetBatchFromPoolAsync();
+                    batchBytes = 0;
+                    lingerDeadline = long.MaxValue;
+                    continue;
+                }
+
+                // Wait with remaining linger time
+                var remainingTicks = lingerDeadline - now;
+                var remainingMs = (int)(remainingTicks * 1000 / _timeProvider.TimestampFrequency);
+                if (remainingMs > 0)
+                {
+                    using var linger = new CancellationTokenSource(remainingMs);
+                    try
                     {
-                        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-                        cts.CancelAfter(remainingMs);
-                        try
-                        {
-                            await _channel.Reader.WaitToReadAsync(cts.Token);
-                        }
-                        catch (OperationCanceledException) when (!_cts.Token.IsCancellationRequested)
-                        {
-                            // Linger timeout
-                        }
+                        // Nothing more comes: what waits is sent below.
+                        if (!await _channel.Reader.WaitToReadAsync(linger.Token))
+                            break;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // Linger timeout
                     }
                 }
-                else
-                {
-                    // No messages, wait indefinitely
-                    if (!await _channel.Reader.WaitToReadAsync(_cts.Token))
-                        break;
-                }
             }
-            catch (OperationCanceledException) when (_cts.Token.IsCancellationRequested)
+            else
             {
-                break;
-            }
-            catch (Exception ex)
-            {
-                foreach (var req in batch)
-                {
-                    req.Completion?.TrySetException(ex);
-                }
-                batch.Clear();
-                batchBytes = 0;
-                lingerDeadline = long.MaxValue;
+                // No messages, wait indefinitely
+                if (!await _channel.Reader.WaitToReadAsync())
+                    break;
             }
         }
 
-        // Send remaining batch
         if (batch.Count > 0)
-        {
-            try
-            {
-                await SendBatchDirectAsync(batch);
-            }
-            catch (Exception ex)
-            {
-                foreach (var req in batch)
-                {
-                    req.Completion?.TrySetException(ex);
-                }
-            }
-        }
+            await SendBatchPipelinedAsync(batch);
+        await Task.WhenAll(_inFlight.Keys);
+    }
 
-        // Drain remaining messages on shutdown
-        while (_channel.Reader.TryRead(out var remaining))
-        {
-            remaining.Completion?.TrySetCanceled();
-        }
+    /// <summary>Answers a flush once these batches are through, whatever is sent meanwhile.</summary>
+    private async Task AnswerFlushAsync(TaskCompletionSource<long> flush, Task[] sent)
+    {
+        await Task.WhenAll(sent);
+        if (Interlocked.Exchange(ref _unreported, null) is { } failure)
+            flush.TrySetException(failure);
+        else
+            flush.TrySetResult(0);
     }
 
     private async ValueTask<List<ProduceRequest>> GetBatchFromPoolAsync()
@@ -251,10 +233,12 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
     private async Task SendBatchPipelinedAsync(List<ProduceRequest> batch)
     {
         // Wait for in-flight slot
-        await _inFlightSemaphore.WaitAsync(_cts.Token);
+        await _inFlightSemaphore.WaitAsync();
 
-        // Fire and forget - batch is sent asynchronously
-        _ = SendBatchWithCompletionAsync(batch);
+        var sending = SendBatchWithCompletionAsync(batch);
+        _inFlight.TryAdd(sending, 0);
+        _ = sending.ContinueWith(done => _inFlight.TryRemove(done, out _), CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     private async Task SendBatchWithCompletionAsync(List<ProduceRequest> batch)
@@ -262,6 +246,12 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
         try
         {
             await SendBatchDirectAsync(batch);
+        }
+        catch (Exception ex)
+        {
+            // Those that wait for their record have it from there.
+            if (batch.Exists(request => request.Completion is null))
+                Interlocked.CompareExchange(ref _unreported, ex, null);
         }
         finally
         {
@@ -309,28 +299,18 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
 
     private int _disposedOnce;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Sends the messages that wait, and returns once the broker has answered for all of them. It does not say whether one
+    /// was refused: call <see cref="FlushAsync"/> before.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
             return;
 
         _channel.Writer.Complete();
-        await _cts.CancelAsync();
-        try
-        {
-            await _batcherTask;
-        }
-        catch (OperationCanceledException) { }
-
-        // Wait for all in-flight batches
-        for (int i = 0; i < _maxInFlight; i++)
-        {
-            await _inFlightSemaphore.WaitAsync();
-        }
-
+        await _batcherTask;
         _inFlightSemaphore.Dispose();
-        _cts.Dispose();
     }
 
     private readonly record struct ProduceRequest(

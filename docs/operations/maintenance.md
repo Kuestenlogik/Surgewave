@@ -97,9 +97,17 @@ surgewave topics alter my-topic --partitions 6
 # Reduce retention to 1 day
 surgewave topics alter-config my-topic --set retention.ms=86400000
 
-# Unlimited retention
+# Keep the records for good
+surgewave topics alter-config my-topic --set retention.ms=-1
+
+# Back to the broker's LogRetentionHours
 surgewave topics alter-config my-topic --delete retention.ms
 ```
+
+A topic's own `retention.ms` and `retention.bytes` win over the broker's `LogRetentionHours` and `LogRetentionBytes`. The
+retention runs every five minutes and deletes whole segments: one is as old as its newest record. The segment that is
+written to stays, except in a topic with a `retention.ms` of its own: there it is closed once its newest record has expired,
+and deleted by the next run. A topic with `cleanup.policy=compact` keeps its records whatever their age.
 
 ### Deleting Topics
 

@@ -64,7 +64,7 @@ public sealed class RightsBesideTheVerbTests : IAsyncLifetime
         _app.MapGrpcService<Topics>();
         _app.MapGrpcService<Records>();
         _app.MapGrpcService<Readings>();
-        _app.MapGrpcOverWebSocket([]);
+        _app.MapGrpcOverWebSocket();
         _app.MapSurgewaveMcp(new McpConfig());
         // As the WebSocket adapter maps the one it writes with.
         _app.MapGet("/ws/produce", () => "written").WithMetadata(new ActsAs(HttpMethods.Post));

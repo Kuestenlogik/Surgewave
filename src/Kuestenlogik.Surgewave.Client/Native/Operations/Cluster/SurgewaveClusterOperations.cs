@@ -49,6 +49,12 @@ public sealed class SurgewaveClusterOperations
         => _executor.ExecuteAsync(new TriggerLogCompactionCommand(), cancellationToken);
 
     /// <summary>
+    /// Trigger log compaction on these topics; those that have no compact cleanup policy stay as they are.
+    /// </summary>
+    public Task<CompactionResultInfo> TriggerLogCompactionAsync(IReadOnlyCollection<string> topics, CancellationToken cancellationToken = default)
+        => _executor.ExecuteAsync(new TriggerLogCompactionCommand(topics), cancellationToken);
+
+    /// <summary>
     /// Get compaction status for all compactable topics.
     /// </summary>
     public Task<List<TopicCompactionStatus>> GetCompactionStatusAsync(CancellationToken cancellationToken = default)

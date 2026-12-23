@@ -416,9 +416,11 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public int MinInSyncReplicas { get; set; } = 1;
 
     /// <inheritdoc/>
+    [Range(1, int.MaxValue)]
     public int ReplicaLagTimeMaxMs { get; set; } = KafkaConstants.Timeouts.ReplicaLagTimeMaxMs;
 
     /// <inheritdoc/>
+    [Range(0, long.MaxValue)]
     public long ReplicaLagMaxMessages { get; set; } = 10000;
 
     /// <inheritdoc/>
@@ -1355,8 +1357,8 @@ public sealed class TieredStorageConfig
 public sealed class SecurityConfig
 {
     /// <summary>
-    /// The web origins, as <c>https://dashboard.example.com</c>, whose pages may open a stream of the gRPC API over a
-    /// WebSocket (<c>/v3/streams</c>). A browser lets any page open a WebSocket to any address, so a page of another
+    /// The web origins, as <c>https://dashboard.example.com</c>, whose pages may open a WebSocket: a stream of the
+    /// gRPC API (<c>/v3/streams</c>), of a plugin or of GraphQL. A browser lets any page open a WebSocket to any address, so a page of another
     /// origin than the broker's own is refused unless it is named here. Clients that are no browsers name no origin and
     /// are not affected. Default: none.
     /// </summary>
@@ -1424,7 +1426,7 @@ public sealed class SecurityConfig
     public string? TrustedCaCertificatePath { get; set; }
 
     /// <summary>
-    /// Minimum TLS version (TLS12, TLS13). Default: TLS12
+    /// The least TLS version of a client: <c>TLS12</c>, which takes 1.3 too, or <c>TLS13</c>. Default: <c>TLS12</c>
     /// </summary>
     public string MinTlsVersion { get; set; } = "TLS12";
 

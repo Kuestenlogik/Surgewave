@@ -271,8 +271,8 @@ All three brokers should be back online with full ISR membership.
 | `ReplicationPort` | 10092 | Port for inter-broker replication traffic |
 | `DefaultReplicationFactor` | 1 | Default replication for new topics |
 | `MinInSyncReplicas` | 1 | Minimum ISR count required for writes |
-| `ReplicaLagTimeMaxMs` | 10000 | Max lag before removing from ISR |
-| `ReplicaLagMaxMessages` | 4000 | Max message lag before removing from ISR |
+| `ReplicaLagTimeMaxMs` | 30000 | Time without a fetch before removing from ISR |
+| `ReplicaLagMaxMessages` | 10000 | Max message lag before removing from ISR |
 
 ## Production Recommendations
 

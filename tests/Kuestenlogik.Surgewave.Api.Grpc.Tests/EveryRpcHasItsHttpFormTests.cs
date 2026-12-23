@@ -45,7 +45,7 @@ public sealed class EveryRpcHasItsHttpFormTests
         var builder = WebApplication.CreateSlimBuilder();
         builder.Services.AddInnerGrpcCalls();
         await using var app = builder.Build();
-        app.MapGrpcOverWebSocket([]);
+        app.MapGrpcOverWebSocket();
         var mapped = ((IEndpointRouteBuilder)app).DataSources
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()

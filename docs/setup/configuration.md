@@ -152,7 +152,7 @@ stamped.
 | Policy | Description |
 |--------|-------------|
 | `delete` | Time/size-based retention (default) |
-| `compact` | Keep latest value per key |
+| `compact` | Keep latest value per key, whatever its age |
 | `delete,compact` | Compact and also delete old data |
 | `ephemeral` | Ring-buffer, no persistence (see below) |
 
@@ -225,8 +225,8 @@ For Kafka Streams applications with `group.protocol=streams` (KIP-1071). They ap
 | `ReplicationPort` | int | 10092 | Replication port |
 | `ReplicationBindAddress` | string | unset | Address the replication listener binds; unset, every IPv4 interface |
 | `MinInSyncReplicas` | int | 1 | Minimum ISR count |
-| `ReplicaLagTimeMaxMs` | int | 10000 | Max replica lag time |
-| `ReplicaLagMaxMessages` | long | 4000 | Max replica lag messages |
+| `ReplicaLagTimeMaxMs` | int | 30000 | A follower that has not fetched for so long leaves the ISR |
+| `ReplicaLagMaxMessages` | long | 10000 | A follower that is further behind for 10 s leaves the ISR |
 | `ReplicaFetchMaxBytes` | int | 1048576 | Max fetch size per partition (1MB) |
 | `ReplicaFetchWaitMaxMs` | int | 500 | How long a leader holds a follower's fetch it has nothing for, 10 to 5000 |
 
@@ -444,8 +444,8 @@ curl -X PUT http://localhost:9093/v3/brokers/0/configs \
   -d '{"configs": [{"key": "DefaultNumPartitions", "value": "3"}]}'
 ```
 
-The command uses the native protocol, which knows no rights: a broker with SASL or ACLs refuses it there and takes the
-change the other ways.
+On a broker with SASL the command signs in with `--sasl-username` and `--sasl-password`, and with ACLs the user needs
+`AlterConfigs` on the cluster.
 
 An override is kept in `dynamic-config.json` in the data directory and wins over the configuration. Removed, it gives
 the configured value back. A list of all settings has Kafka's names, and the settings' own on a broker that runs with

@@ -58,17 +58,16 @@ internal static class BrokerGrpcServices
     private static ConsumerServiceImpl Consumer(IServiceProvider services)
     {
         var logManager = services.GetRequiredService<LogManager>();
-        var recordBatchSerializer = services.GetRequiredService<RecordBatchSerializer>();
         // Offsets through the group's coordinator, as the Kafka path's OffsetCommit and OffsetFetch (#221).
         var grpcGroupOffsets = new Api.Grpc.Server.GroupOffsets(
             services.GetRequiredService<IConsumerGroupCoordinator>(),
             services.GetRequiredService<ICoordinatorLocator>());
         return new ConsumerServiceImpl(
             logManager,
-            recordBatchSerializer.ParseRecordBatch,
             grpcGroupOffsets.CommitAsync,
             grpcGroupOffsets.Fetch,
-            grpcGroupOffsets.CoordinatorOf);
+            grpcGroupOffsets.CoordinatorOf,
+            services.GetService<ITransactionOutcomes>());
     }
 
     /// <summary>The broker, its settings and elections.</summary>
@@ -286,7 +285,10 @@ internal static class BrokerGrpcServices
             },
             triggerCompaction: async (partitions) =>
             {
-                var result = await logManager.ApplyCompactionAsync(CancellationToken.None);
+                if (partitions?.Exists(p => logManager.GetTopicMetadata(p.Topic) is null) == true)
+                    return new CompactionResultDto(false, 0, 0, 0);
+                var result = await logManager.ApplyCompactionAsync(
+                    partitions is null ? null : tp => partitions.Contains((tp.Topic, tp.Partition)), CancellationToken.None);
                 return new CompactionResultDto(true, (int)result.RecordsRemoved, result.BytesRemoved, result.SegmentsCompacted);
             },
             getCompactionStatus: (partitions) =>

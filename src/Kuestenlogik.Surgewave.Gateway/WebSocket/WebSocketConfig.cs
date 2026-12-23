@@ -14,6 +14,12 @@ public sealed class WebSocketConfig : IValidatableConfig
     public bool Enabled { get; set; } = true;
 
     /// <summary>
+    /// The web origins, beside the gateway's own, whose pages may open a WebSocket, such as <c>https://dashboard.example.com</c>.
+    /// Clients that are no browsers send no origin and are not held against it.
+    /// </summary>
+    public string[] AllowedOrigins { get; set; } = [];
+
+    /// <summary>
     /// Heartbeat/ping interval in milliseconds.
     /// </summary>
     [Range(1, int.MaxValue)]

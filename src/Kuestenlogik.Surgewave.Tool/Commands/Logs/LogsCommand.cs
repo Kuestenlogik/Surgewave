@@ -124,10 +124,13 @@ public class CompactCommand : CommandBase
 {
     private readonly Option<bool> _forceOpt = new("--force", "-f") { Description = "Run compaction without confirmation", DefaultValueFactory = _ => false };
 
+    private readonly Option<string[]> _topicOpt = new("--topic", "-t") { Description = "Compact this topic only; may be given several times" };
+
     /// <summary>Creates the <c>compact</c> command.</summary>
     public CompactCommand() : base("compact", "Trigger log compaction on compactable topics")
     {
         Options.Add(_forceOpt);
+        Options.Add(_topicOpt);
         this.SetAction(ExecuteAsync);
     }
 
@@ -135,10 +138,12 @@ public class CompactCommand : CommandBase
     {
         var format = GetFormat(parseResult);
         var force = parseResult.GetValue(_forceOpt);
+        var topics = parseResult.GetValue(_topicOpt) ?? [];
 
         if (!force && format != OutputFormat.Json && format != OutputFormat.Plain)
         {
-            var confirm = AnsiConsole.Confirm("Trigger log compaction on all compactable topics?", false);
+            var confirm = AnsiConsole.Confirm(
+                topics.Length == 0 ? "Trigger log compaction on all compactable topics?" : $"Trigger log compaction on {Markup.Escape(string.Join(", ", topics))}?", false);
             if (!confirm)
             {
                 AnsiConsole.MarkupLine("[dim]Cancelled[/]");
@@ -158,7 +163,7 @@ public class CompactCommand : CommandBase
                     // Can't use async in Status, so we'll show result after
                 });
 
-            var result = await client.Cluster.TriggerLogCompactionAsync(ct);
+            var result = await client.Cluster.TriggerLogCompactionAsync(topics, ct);
 
             if (format == OutputFormat.Json)
             {

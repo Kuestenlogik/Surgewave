@@ -49,6 +49,14 @@ public sealed class WebSocketMiddleware
             return;
         }
 
+        // A browser lets any page open a WebSocket to any address, and names the page alone.
+        if (!IsAllowed(context.Request, _config.WebSocket.AllowedOrigins))
+        {
+            _logger.LogWarning("Refused a WebSocket of a page of another origin: Gateway:WebSocket:AllowedOrigins names those that may open one");
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
         // Extract cluster ID from route
         var clusterId = ExtractClusterId(context.Request.Path);
 
@@ -100,6 +108,13 @@ public sealed class WebSocketMiddleware
             _sessionManager.RemoveSession(session.SessionId);
             await session.DisposeAsync();
         }
+    }
+
+    private static bool IsAllowed(HttpRequest request, string[] origins)
+    {
+        var origin = request.Headers.Origin;
+        return origin.Count == 0 || (origin.Count == 1
+            && origins.Select(o => o.TrimEnd('/')).Append($"{request.Scheme}://{request.Host}").Contains(origin[0], StringComparer.OrdinalIgnoreCase));
     }
 
     private static string? ExtractClusterId(PathString path)
