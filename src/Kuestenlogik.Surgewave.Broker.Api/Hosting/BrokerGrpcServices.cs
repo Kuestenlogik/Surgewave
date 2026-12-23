@@ -522,7 +522,7 @@ internal static class BrokerGrpcServices
                 {
                     try
                     {
-                        aclAuthorizer.AddAcl(new AclEntry
+                        var entry = new AclEntry
                         {
                             Principal = acl.Principal,
                             Host = acl.Host,
@@ -531,8 +531,20 @@ internal static class BrokerGrpcServices
                             PatternType = AclEnumMapper.MapProtoToInternalPatternType(acl.PatternType),
                             Operation = AclEnumMapper.MapProtoToInternalOperation(acl.Operation),
                             Permission = AclEnumMapper.MapProtoToInternalPermission(acl.Permission)
-                        });
+                        };
+                        if (entry.Validate() is not null)
+                        {
+                            errorCodes.Add(AclErrorCodes.InvalidRequest);
+                            continue;
+                        }
+
+                        aclAuthorizer.AddAcl(entry);
+                        aclAuthorizer.SaveToFile();
                         errorCodes.Add(0); // Success
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        errorCodes.Add(AclErrorCodes.NotSaved);
                     }
                     catch
                     {
@@ -549,19 +561,25 @@ internal static class BrokerGrpcServices
                 var results = new List<(List<AclBindingDto> MatchingAcls, int ErrorCode)>();
                 foreach (var filter in filters)
                 {
+                    var matchingAcls = new List<AclBindingDto>();
                     try
                     {
                         var aclFilter = AclEnumMapper.CreateAclFilter(filter);
 
                         // Find matching ACLs before deletion
-                        var matchingAcls = aclAuthorizer.ListAcls(aclFilter)
+                        matchingAcls = aclAuthorizer.ListAcls(aclFilter)
                             .Select(AclEnumMapper.ConvertToAclBindingDto)
                             .ToList();
 
                         // Remove matching ACLs
                         aclAuthorizer.RemoveAcls(aclFilter);
+                        aclAuthorizer.SaveToFile();
 
                         results.Add((matchingAcls, 0));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        results.Add((matchingAcls, AclErrorCodes.NotSaved));
                     }
                     catch
                     {

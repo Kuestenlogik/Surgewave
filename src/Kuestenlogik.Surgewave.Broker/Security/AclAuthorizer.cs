@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 
 namespace Kuestenlogik.Surgewave.Broker.Security;
@@ -9,7 +9,9 @@ namespace Kuestenlogik.Surgewave.Broker.Security;
 /// </summary>
 public sealed class AclAuthorizer : IAuthorizer
 {
-    private readonly ConcurrentBag<AclEntry> _acls = [];
+    // Replaced as a whole: who asks meanwhile sees the rules from before a change or from after it, never a part of them.
+    private ImmutableArray<AclEntry> _acls = [];
+    private readonly Lock _saving = new();
     private readonly ILogger<AclAuthorizer>? _logger;
     private readonly bool _allowIfNoAclFound;
     private readonly HashSet<string> _superUsers;
@@ -113,7 +115,8 @@ public sealed class AclAuthorizer : IAuthorizer
     /// </summary>
     public void AddAcl(AclEntry acl)
     {
-        _acls.Add(acl);
+        // As in Kafka, a rule there is already is not added a second time.
+        ImmutableInterlocked.Update(ref _acls, static (acls, added) => acls.Contains(added) ? acls : acls.Add(added), acl);
         _logger?.LogInformation("Added ACL: {Acl}", acl);
     }
 
@@ -133,16 +136,13 @@ public sealed class AclAuthorizer : IAuthorizer
     /// </summary>
     public int RemoveAcls(Func<AclEntry, bool> filter)
     {
-        // ConcurrentBag doesn't support removal, so we need to rebuild
-        var toKeep = _acls.Where(a => !filter(a)).ToList();
-        var removed = _acls.Count - toKeep.Count;
-
-        // Clear and re-add (not ideal for production, but works for simplicity)
-        while (_acls.TryTake(out _)) { }
-        foreach (var acl in toKeep)
+        var removed = 0;
+        ImmutableInterlocked.Update(ref _acls, acls =>
         {
-            _acls.Add(acl);
-        }
+            var kept = acls.RemoveAll(acl => filter(acl));
+            removed = acls.Length - kept.Length;
+            return kept;
+        });
 
         _logger?.LogInformation("Removed {Count} ACLs", removed);
         return removed;
@@ -153,13 +153,14 @@ public sealed class AclAuthorizer : IAuthorizer
     /// </summary>
     public IEnumerable<AclEntry> ListAcls(Func<AclEntry, bool>? filter = null)
     {
-        return filter == null ? _acls.ToList() : _acls.Where(filter).ToList();
+        var acls = _acls;
+        return filter == null ? acls.ToList() : acls.Where(filter).ToList();
     }
 
     /// <summary>
     /// Get the count of ACLs
     /// </summary>
-    public int AclCount => _acls.Count;
+    public int AclCount => _acls.Length;
 
     /// <summary>
     /// Get a bitmask of authorized operations for a resource.
@@ -212,12 +213,30 @@ public sealed class AclAuthorizer : IAuthorizer
         if ((path ?? _aclFilePath) is not { } filePath)
             return;
 
-        var lines = _acls.Select(acl =>
-            $"{acl.Principal}|{acl.Host}|{acl.ResourceType}|{acl.PatternType}|{acl.ResourceName}|{acl.Operation}|{acl.Permission}");
-
-        File.WriteAllLines(filePath, lines);
-        _logger?.LogInformation("Saved {Count} ACLs to {Path}", _acls.Count, filePath);
+        // One after the other, so that the last to write has the last rules; and over the file in one step, so that a
+        // crash does not leave a part of them.
+        lock (_saving)
+        {
+            var acls = _acls;
+            File.WriteAllLines(filePath + ".tmp", acls.Select(acl =>
+                $"{Escape(acl.Principal)}|{Escape(acl.Host)}|{acl.ResourceType}|{acl.PatternType}|{Escape(acl.ResourceName)}|{acl.Operation}|{acl.Permission}"));
+            File.Move(filePath + ".tmp", filePath, overwrite: true);
+            _logger?.LogInformation("Saved {Count} ACLs to {Path}", acls.Length, filePath);
+        }
     }
+
+    // A pattern has '|' of its own, and a line is a rule.
+    private static string Escape(string field) => field
+        .Replace("%", "%25", StringComparison.Ordinal)
+        .Replace("|", "%7C", StringComparison.Ordinal)
+        .Replace("\r", "%0D", StringComparison.Ordinal)
+        .Replace("\n", "%0A", StringComparison.Ordinal);
+
+    private static string Unescape(string field) => field
+        .Replace("%0A", "\n", StringComparison.Ordinal)
+        .Replace("%0D", "\r", StringComparison.Ordinal)
+        .Replace("%7C", "|", StringComparison.Ordinal)
+        .Replace("%25", "%", StringComparison.Ordinal);
 
     /// <summary>
     /// Load ACLs from file
@@ -236,15 +255,16 @@ public sealed class AclAuthorizer : IAuthorizer
                 {
                     var acl = new AclEntry
                     {
-                        Principal = parts[0],
-                        Host = parts[1],
+                        Principal = Unescape(parts[0]),
+                        Host = Unescape(parts[1]),
                         ResourceType = Enum.Parse<AclResourceType>(parts[2], ignoreCase: true),
                         PatternType = Enum.Parse<AclPatternType>(parts[3], ignoreCase: true),
-                        ResourceName = parts[4],
-                        Operation = Enum.Parse<AclOperation>(parts[5], ignoreCase: true),
-                        Permission = Enum.Parse<AclPermission>(parts[6], ignoreCase: true)
+                        // Written by hand or by an earlier version, a pattern can hold the separator as it is.
+                        ResourceName = Unescape(string.Join('|', parts[4..^2])),
+                        Operation = Enum.Parse<AclOperation>(parts[^2], ignoreCase: true),
+                        Permission = Enum.Parse<AclPermission>(parts[^1], ignoreCase: true)
                     };
-                    _acls.Add(acl);
+                    ImmutableInterlocked.Update(ref _acls, static (acls, added) => acls.Contains(added) ? acls : acls.Add(added), acl);
                 }
                 catch (Exception ex)
                 {
@@ -253,7 +273,7 @@ public sealed class AclAuthorizer : IAuthorizer
             }
         }
 
-        _logger?.LogInformation("Loaded {Count} ACLs from {Path}", _acls.Count, path);
+        _logger?.LogInformation("Loaded {Count} ACLs from {Path}", _acls.Length, path);
     }
 
     /// <summary>
