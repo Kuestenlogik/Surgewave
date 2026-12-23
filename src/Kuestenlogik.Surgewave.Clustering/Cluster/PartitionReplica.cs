@@ -28,6 +28,9 @@ public sealed class PartitionReplica
     /// </summary>
     public long HighWatermark { get; set; }
 
+    /// <summary>Taken to move the high watermark, which one report of a follower does at a time.</summary>
+    internal Lock HighWatermarkGate { get; } = new();
+
     /// <summary>
     /// Last time this replica fetched from the leader.
     /// </summary>

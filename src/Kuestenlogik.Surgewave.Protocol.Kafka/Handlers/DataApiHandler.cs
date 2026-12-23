@@ -1353,15 +1353,30 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                     else
                     {
                         // Slow path: per-batch read + filtering
-                        var recordBatches = await _logManager.ReadBatchesAsync(
-                            topicPartition, partitionData.FetchOffset,
-                            maxBytes: partitionData.MaxBytes, cancellationToken);
+                        List<byte[]> recordBatches, filteredBatches;
+                        var readFrom = partitionData.FetchOffset;
+                        var readable = isReadCommitted
+                            ? _transactionCoordinator.GetLastStableOffset(topicPartition, highWatermark)
+                            : highWatermark;
+                        while (true)
+                        {
+                            recordBatches = await _logManager.ReadBatchesAsync(
+                                topicPartition, readFrom,
+                                maxBytes: partitionData.MaxBytes, cancellationToken);
 
-                        BatchesRead(recordBatches.Count, topic, partitionData.Partition, partitionData.FetchOffset);
+                            BatchesRead(recordBatches.Count, topic, partitionData.Partition, readFrom);
 
-                        var filteredBatches = recordBatches.Count > 0
-                            ? FilterBatchesForIsolationLevel(topicPartition, recordBatches, isReadCommitted, highWatermark)
-                            : recordBatches;
+                            filteredBatches = recordBatches.Count > 0
+                                ? FilterBatchesForIsolationLevel(topicPartition, recordBatches, isReadCommitted, highWatermark)
+                                : recordBatches;
+
+                            // Nothing but an aborted transaction: answered with nothing, the consumer would ask for the
+                            // same offset again and never get past one that is larger than a fetch.
+                            var readUpTo = LogRecords.NextOffset(recordBatches, readFrom);
+                            if (filteredBatches.Count > 0 || readUpTo <= readFrom || readUpTo >= readable)
+                                break;
+                            readFrom = readUpTo;
+                        }
 
                         if (_delayIndex != null && filteredBatches.Count > 0 &&
                             IsDelayDeliveryEnabled(topic) && _delayIndex.HasDelayedRecords(topicPartition))
@@ -1503,7 +1518,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                     var log = _logManager.GetLog(topicPartition);
 
                     // Special timestamps per Apache Kafka ListOffsetsRequest constants:
-                    //   -1 LATEST_TIMESTAMP                     (next offset to be written)
+                    //   -1 LATEST_TIMESTAMP                     (the high watermark; for READ_COMMITTED the last stable offset)
                     //   -2 EARLIEST_TIMESTAMP                   (LogStartOffset)
                     //   -3 MAX_TIMESTAMP            (KIP-734)    (offset whose record has the max timestamp)
                     //   -4 EARLIEST_LOCAL_TIMESTAMP (KIP-1059)  (start of local log; same as -2 when no tiered tier is in front)
@@ -1517,6 +1532,27 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
                     // answer; tiered-aware tooling can probe -5 / -6 and gracefully
                     // fall back to -2 when the response is -1.
                     offset = ResolveListOffsetTimestamp(log, timestamp);
+
+                    if (timestamp == ListOffsetsRequest.TimestampType.Latest && log is not null)
+                    {
+                        // A new leader that has not heard from its followers: what it can tell may be behind what the
+                        // consumer has read already, and one that starts at the end would read that again.
+                        if (!log.IsHighWatermarkKnown)
+                        {
+                            partitions.Add(new PartitionOffsetInfo
+                            {
+                                PartitionIndex = partitionRequest.PartitionIndex,
+                                ErrorCode = request.ApiVersion >= 5 ? ErrorCode.OffsetNotAvailable : ErrorCode.LeaderNotAvailable,
+                                Timestamp = -1,
+                                Offset = -1
+                            });
+                            continue;
+                        }
+
+                        // For a consumer that reads committed records the log ends at the first open transaction.
+                        if (request.IsolationLevel == 1)
+                            offset = _transactionCoordinator.GetLastStableOffset(topicPartition, offset);
+                    }
 
                     partitions.Add(new PartitionOffsetInfo
                     {
@@ -1566,7 +1602,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
     {
         if (timestamp == ListOffsetsRequest.TimestampType.Latest)
         {
-            return log?.NextOffset ?? 0;
+            return log?.HighWatermark ?? 0;
         }
 
         if (timestamp == ListOffsetsRequest.TimestampType.Earliest
@@ -1596,7 +1632,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
 
         // Positive timestamp → OffsetsForTimes look-up.
         if (log == null) return 0;
-        return log.FindOffsetByTimestamp(timestamp) ?? log.NextOffset;
+        return log.FindOffsetByTimestamp(timestamp) ?? log.HighWatermark;
     }
 
     /// <summary>

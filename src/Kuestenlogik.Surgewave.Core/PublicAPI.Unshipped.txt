@@ -132,11 +132,35 @@ Kuestenlogik.Surgewave.Core.Storage.CommittedRead.NextOffset.init -> void
 Kuestenlogik.Surgewave.Core.Storage.CommittedRead.Records.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Models.Message>!
 Kuestenlogik.Surgewave.Core.Storage.CommittedRead.Records.init -> void
 Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys
+Kuestenlogik.Surgewave.Core.Storage.EphemeralPartitionLog.AdvanceHighWatermark(long offset) -> void
 Kuestenlogik.Surgewave.Core.Storage.EphemeralPartitionLog.EphemeralPartitionLog(Kuestenlogik.Surgewave.Core.Models.TopicPartition topicPartition, long bufferBytes = 67108864, int maxEntries = 1048576, System.Func<bool>? stampsAppendTime = null) -> void
+Kuestenlogik.Surgewave.Core.Storage.EphemeralPartitionLog.HoldHighWatermark() -> void
+Kuestenlogik.Surgewave.Core.Storage.EphemeralPartitionLog.ReleaseHighWatermark() -> void
+Kuestenlogik.Surgewave.Core.Storage.EphemeralPartitionLog.WaitForAppendAsync(long offset, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Kuestenlogik.Surgewave.Core.Storage.EpochEnd
+Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Deconstruct(out int Epoch, out long Offset) -> void
+Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Epoch.get -> int
+Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Epoch.init -> void
+Kuestenlogik.Surgewave.Core.Storage.EpochEnd.EpochEnd() -> void
+Kuestenlogik.Surgewave.Core.Storage.EpochEnd.EpochEnd(int Epoch, long Offset) -> void
+Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Equals(Kuestenlogik.Surgewave.Core.Storage.EpochEnd other) -> bool
+Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Offset.get -> long
+Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Offset.init -> void
 Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders
 Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders.AppendAtLeaderAsync(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, System.ReadOnlyMemory<byte> recordBatch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long?>!
 Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders.IsNotLedHere(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> bool
 Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders.LocalBrokerId.get -> int
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.AdvanceHighWatermark(long offset) -> void
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.DropFrom(long offset) -> long
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.EndOfLeaderEpoch(int epoch) -> Kuestenlogik.Surgewave.Core.Storage.EpochEnd?
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.Follow() -> void
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.HoldHighWatermark() -> void
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.IsHighWatermarkKnown.get -> bool
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.LastLeaderEpoch.get -> int
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.Lead(int leaderEpoch) -> void
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.ReleaseHighWatermark() -> void
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.RestartAt(long offset) -> long
+Kuestenlogik.Surgewave.Core.Storage.IPartitionLog.WaitForAppendAsync(long offset, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Kuestenlogik.Surgewave.Core.Storage.IPartitionViews
 Kuestenlogik.Surgewave.Core.Storage.IPartitionViews.OffsetsOfOtherLeadersAsync(System.Collections.Generic.IReadOnlyCollection<Kuestenlogik.Surgewave.Core.Models.TopicMetadata!>! topics, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<Kuestenlogik.Surgewave.Core.Models.TopicPartition, Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets>!>!
 Kuestenlogik.Surgewave.Core.Storage.IPartitionViews.Partition(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> Kuestenlogik.Surgewave.Core.Storage.PartitionView?
@@ -175,6 +199,7 @@ Kuestenlogik.Surgewave.Core.Storage.LogManager.RefusalForSize(string! topic, lon
 Kuestenlogik.Surgewave.Core.Storage.LogManager.Retention.get -> System.Func<Kuestenlogik.Surgewave.Core.Storage.RetentionPolicy!>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.Retention.init -> void
 Kuestenlogik.Surgewave.Core.Storage.LogManager.RouteAppends(Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders! leaders) -> void
+Kuestenlogik.Surgewave.Core.Storage.LogManager.SaveHighWatermarks() -> void
 Kuestenlogik.Surgewave.Core.Storage.LogManager.SegmentBytes.get -> System.Func<long>!
 Kuestenlogik.Surgewave.Core.Storage.LogManager.SegmentBytes.init -> void
 Kuestenlogik.Surgewave.Core.Storage.LogManager.StopMirroringAsync(string! topicName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
@@ -184,7 +209,18 @@ Kuestenlogik.Surgewave.Core.Storage.LogRecords
 Kuestenlogik.Surgewave.Core.Storage.MessageSizeLimit
 Kuestenlogik.Surgewave.Core.Storage.NotAppendedAtLeaderException
 Kuestenlogik.Surgewave.Core.Storage.NotAppendedAtLeaderException.NotAppendedAtLeaderException(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.AdvanceHighWatermark(long offset) -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.DropFrom(long offset) -> long
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.EndOfLeaderEpoch(int epoch) -> Kuestenlogik.Surgewave.Core.Storage.EpochEnd?
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.Follow() -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.HoldHighWatermark() -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.IsHighWatermarkKnown.get -> bool
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.LastLeaderEpoch.get -> int
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.Lead(int leaderEpoch) -> void
 Kuestenlogik.Surgewave.Core.Storage.PartitionLog.PartitionLog(string! dataDirectory, Kuestenlogik.Surgewave.Core.Models.TopicPartition topicPartition, Kuestenlogik.Surgewave.Core.Storage.ILogSegmentFactory! segmentFactory, long maxSegmentBytes = 1073741824, Kuestenlogik.Surgewave.Core.Storage.LogDirectory? logDirectory = null, System.Func<bool>? stampsAppendTime = null) -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.ReleaseHighWatermark() -> void
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.RestartAt(long offset) -> long
+Kuestenlogik.Surgewave.Core.Storage.PartitionLog.WaitForAppendAsync(long offset, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets
 Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.Deconstruct(out long LogStartOffset, out long HighWatermark) -> void
 Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.Equals(Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets other) -> bool
@@ -280,6 +316,7 @@ Kuestenlogik.Surgewave.Core.Storage.RecordHeaders
 Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps
 Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.At(long delta) -> long
 Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.RecordTimestamps() -> void
+Kuestenlogik.Surgewave.Core.Storage.ReplicatedReads
 Kuestenlogik.Surgewave.Core.Storage.RetentionPolicy.ClosesExpiredSegment.get -> bool
 Kuestenlogik.Surgewave.Core.Storage.RetentionPolicy.ClosesExpiredSegment.init -> void
 Kuestenlogik.Surgewave.Core.Storage.RetentionPolicy.RetentionMs.get -> long?
@@ -328,6 +365,7 @@ const Kuestenlogik.Surgewave.Core.Storage.TimestampRules.AfterMaxConfig = "messa
 const Kuestenlogik.Surgewave.Core.Storage.TimestampRules.BeforeMaxConfig = "message.timestamp.before.max.ms" -> string!
 const Kuestenlogik.Surgewave.Core.Storage.TimestampRules.TypeConfig = "message.timestamp.type" -> string!
 override Kuestenlogik.Surgewave.Core.Storage.CommittedRead.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Core.Storage.EpochEnd.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Core.Storage.PartitionView.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Core.Storage.PayloadProduceResult.GetHashCode() -> int
@@ -353,6 +391,8 @@ static Kuestenlogik.Surgewave.Core.Storage.CommittedRead.operator !=(Kuestenlogi
 static Kuestenlogik.Surgewave.Core.Storage.CommittedRead.operator ==(Kuestenlogik.Surgewave.Core.Storage.CommittedRead left, Kuestenlogik.Surgewave.Core.Storage.CommittedRead right) -> bool
 static Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys.AreRequiredBy(Kuestenlogik.Surgewave.Core.Models.TopicMetadata? topic) -> bool
 static Kuestenlogik.Surgewave.Core.Storage.CompactedTopicKeys.Refuses(Kuestenlogik.Surgewave.Core.Models.TopicMetadata? topic, System.ReadOnlyMemory<byte> key) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.EpochEnd.operator !=(Kuestenlogik.Surgewave.Core.Storage.EpochEnd left, Kuestenlogik.Surgewave.Core.Storage.EpochEnd right) -> bool
+static Kuestenlogik.Surgewave.Core.Storage.EpochEnd.operator ==(Kuestenlogik.Surgewave.Core.Storage.EpochEnd left, Kuestenlogik.Surgewave.Core.Storage.EpochEnd right) -> bool
 static Kuestenlogik.Surgewave.Core.Storage.InvalidReplicaAssignmentException.ForFencedBrokers(System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>!>! replicaAssignment, int firstPartition, System.Func<int, bool>! isFenced) -> Kuestenlogik.Surgewave.Core.Storage.InvalidReplicaAssignmentException?
 static Kuestenlogik.Surgewave.Core.Storage.InvalidReplicationFactorException.ForFencedBrokers(short replicationFactor, int brokers) -> Kuestenlogik.Surgewave.Core.Storage.InvalidReplicationFactorException!
 static Kuestenlogik.Surgewave.Core.Storage.LogRecords.From(System.Collections.Generic.IReadOnlyList<byte[]!>! batches, long fromOffset) -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Core.Models.Message>!
@@ -380,6 +420,9 @@ static Kuestenlogik.Surgewave.Core.Storage.RecordHeaders.Encode(System.Collectio
 static Kuestenlogik.Surgewave.Core.Storage.RecordHeaders.EncodeText(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>? headers) -> System.ReadOnlyMemory<byte>
 static Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.IsAppendTime(System.ReadOnlySpan<byte> batch) -> bool
 static Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps.Of(System.ReadOnlySpan<byte> batch) -> Kuestenlogik.Surgewave.Core.Storage.RecordTimestamps
+static Kuestenlogik.Surgewave.Core.Storage.ReplicatedReads.ReadReplicatedAsync(this Kuestenlogik.Surgewave.Core.Storage.IPartitionLog! log, long startOffset, int maxBytes = 1048576, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Core.Storage.ContiguousBatchRead>
+static Kuestenlogik.Surgewave.Core.Storage.ReplicatedReads.ReadReplicatedBatchesAsync(this Kuestenlogik.Surgewave.Core.Storage.IPartitionLog! log, long startOffset, int maxBytes = 1048576, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.List<byte[]!>!>
+static Kuestenlogik.Surgewave.Core.Storage.ReplicatedReads.ReadReplicatedBatchesContiguousAsync(this Kuestenlogik.Surgewave.Core.Storage.IPartitionLog! log, long startOffset, int maxBytes = 1048576, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(System.ReadOnlyMemory<byte> Data, System.Collections.Generic.List<int>! BatchOffsets)>
 static Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Of(System.Collections.Generic.IReadOnlyDictionary<string!, string!>? config, long beforeMaxMs, long afterMaxMs) -> Kuestenlogik.Surgewave.Core.Storage.TimestampRules
 static Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Refusal(string! config, string! value) -> string?
 static Kuestenlogik.Surgewave.Core.Storage.TimestampRules.Unbounded.get -> Kuestenlogik.Surgewave.Core.Storage.TimestampRules
@@ -393,6 +436,8 @@ static Kuestenlogik.Surgewave.Core.Util.KeyPartition.Murmur2(System.ReadOnlySpan
 static Kuestenlogik.Surgewave.Core.Util.KeyPartition.Of(System.ReadOnlySpan<byte> key, int partitionCount) -> int
 ~override Kuestenlogik.Surgewave.Core.Storage.CommittedRead.Equals(object obj) -> bool
 ~override Kuestenlogik.Surgewave.Core.Storage.CommittedRead.ToString() -> string
+~override Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Core.Storage.EpochEnd.ToString() -> string
 ~override Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.Equals(object obj) -> bool
 ~override Kuestenlogik.Surgewave.Core.Storage.PartitionOffsets.ToString() -> string
 ~override Kuestenlogik.Surgewave.Core.Storage.PartitionView.Equals(object obj) -> bool

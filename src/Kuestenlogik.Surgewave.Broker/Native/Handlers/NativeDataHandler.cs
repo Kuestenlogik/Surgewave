@@ -968,6 +968,9 @@ public sealed class NativeDataHandler : INativeRequestHandler
         return read;
     }
 
+    // How long a question for the end of a partition waits for the followers of its new leader.
+    private const int EndKnownWaitMs = 5000;
+
     private async Task HandleListOffsetsAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         var reader = new SurgewavePayloadReader(payload.Span);
@@ -1024,6 +1027,21 @@ public sealed class NativeDataHandler : INativeRequestHandler
         }
 
         var log = _logManager.GetOrCreateLog(topicPartition);
+
+        // A new leader that has not heard from its followers: what it can tell may be behind what the consumer has read
+        // already, and one that starts at the end would read that again.
+        var giveUp = Environment.TickCount64 + EndKnownWaitMs;
+        while (timestamp == -1 && !log.IsHighWatermarkKnown)
+        {
+            if (Environment.TickCount64 >= giveUp)
+            {
+                await context.SendErrorAsync(context.Header.RequestId, context.Header.OpCode,
+                    SurgewaveErrorCode.NotLeader, $"The new leader of {topicPartition} does not know its end yet", cancellationToken);
+                return;
+            }
+
+            await log.WaitForDataAsync(log.HighWatermark, TimeSpan.FromMilliseconds(100), cancellationToken);
+        }
 
         long offset = timestamp switch
         {

@@ -281,7 +281,7 @@ public sealed class CoordinatorStateLog
             var position = log.LogStartOffset;
             while (position < end)
             {
-                var batches = await _logManager.ReadBatchesAsync(tp, position, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+                var batches = await log.ReadBatchesAsync(position, cancellationToken: CancellationToken.None).ConfigureAwait(false);
                 if (batches.Count == 0)
                     break;
                 var readFrom = position;

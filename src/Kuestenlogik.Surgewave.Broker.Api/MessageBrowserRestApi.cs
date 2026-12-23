@@ -189,8 +189,8 @@ public static class MessageBrowserRestApi
             return Results.NotFound(new { message = $"Partition {topic}-{partition} not found" });
         }
 
-        // A timestamp after the last message → NextOffset, so the UI jumps to the end of the log.
-        var offset = log.FindOffsetByTimestamp(timestamp) ?? log.NextOffset;
+        // A timestamp after the last message → the high watermark, so the UI jumps to the end of the log.
+        var offset = log.FindOffsetByTimestamp(timestamp) ?? log.HighWatermark;
         return Results.Ok(new OffsetForTimestampResponse(topic, partition, timestamp, offset));
     }
 

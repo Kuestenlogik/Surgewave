@@ -263,6 +263,7 @@ Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.Node
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.StreamsTopologySubtopologyNodes(string! SubtopologyId, System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode!>! Nodes) -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.SubtopologyId.get -> string!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.SubtopologyId.init -> void
+Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator.GetLastStableOffset(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long highWatermark) -> long
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.ToString() -> string!

@@ -240,6 +240,9 @@ public enum ErrorCode : short
     StaleBrokerEpoch = 77,
 
     // Reassignment / leader-election errors (KIP-455 / KIP-460)
+    /// <summary>The leader cannot tell the end of its log for consumers yet; try again.</summary>
+    OffsetNotAvailable = 78,
+
     /// <summary>The preferred leader is not available.</summary>
     PreferredLeaderNotAvailable = 80,
 

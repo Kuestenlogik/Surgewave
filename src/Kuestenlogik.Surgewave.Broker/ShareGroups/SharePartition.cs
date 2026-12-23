@@ -155,7 +155,7 @@ internal sealed class SharePartition
 
         if (budget > 0 && readFrom < _log.HighWatermark)
         {
-            var batches = await _log.ReadBatchesAsync(readFrom, maxBytes: 1_048_576, cancellationToken).ConfigureAwait(false);
+            var batches = await _log.ReadReplicatedBatchesAsync(readFrom, maxBytes: 1_048_576, cancellationToken).ConfigureAwait(false);
             lock (_lock)
             {
                 var now = _time.GetUtcNow();
@@ -225,7 +225,7 @@ internal sealed class SharePartition
         var highWatermark = _log.HighWatermark;
         if (budget > 0 && readFrom < highWatermark)
         {
-            var batches = await _log.ReadBatchesAsync(readFrom, maxBytes: 1_048_576, cancellationToken).ConfigureAwait(false);
+            var batches = await _log.ReadReplicatedBatchesAsync(readFrom, maxBytes: 1_048_576, cancellationToken).ConfigureAwait(false);
             foreach (var batch in batches)
             {
                 if (budget <= 0)
@@ -520,7 +520,7 @@ internal sealed class SharePartition
         var holding = new List<byte[]>();
         while (position <= last)
         {
-            var batches = await _log.ReadBatchesAsync(position, maxBytes: 1_048_576, cancellationToken).ConfigureAwait(false);
+            var batches = await _log.ReadReplicatedBatchesAsync(position, maxBytes: 1_048_576, cancellationToken).ConfigureAwait(false);
             if (batches.Count == 0)
                 break;
             var before = position;

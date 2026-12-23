@@ -24,7 +24,13 @@ public sealed partial class ReplicaManager : IAsyncDisposable
 
     // Track remote replica LEOs for high watermark calculation
     // Key: TopicPartition, Value: Dictionary of BrokerId -> (LEO, LastUpdateTime)
-    private readonly ConcurrentDictionary<TopicPartition, ConcurrentDictionary<int, (long Leo, DateTimeOffset LastUpdate)>> _followerLeos = new();
+    private readonly ConcurrentDictionary<TopicPartition, ConcurrentDictionary<int, FollowerPosition>> _followerLeos = new();
+
+    /// <param name="Leo">The end of the follower's log.</param>
+    /// <param name="LastUpdate">When it was last level with this broker.</param>
+    /// <param name="IsJoining">Whether it is not in sync yet, and close enough to be soon.</param>
+    private readonly record struct FollowerPosition(long Leo, DateTimeOffset LastUpdate, bool IsJoining);
+
 
     private ReplicaFetcher? _replicaFetcher;
     private CancellationTokenSource? _cts;
@@ -233,10 +239,11 @@ public sealed partial class ReplicaManager : IAsyncDisposable
 
         RegisterAssignedTopic(tp, topicId);
 
-        // Recover high watermark from log
+        // What this broker has and the others may not is read once they have told that they do.
         var log = _logManager.GetOrCreateLog(tp);
-        replica.LogEndOffset = log.HighWatermark;
-        replica.HighWatermark = log.HighWatermark;
+        log.Lead(leaderEpoch);
+        replica.LogEndOffset = log.NextOffset;
+        UpdateHighWatermark(tp);
 
         LogBecameLeader(tp.Topic, tp.Partition, leaderEpoch);
         RaiseLeadershipChanged(tp, isLeader: true);
@@ -302,7 +309,9 @@ public sealed partial class ReplicaManager : IAsyncDisposable
 
         // Get current log end offset
         var log = _logManager.GetOrCreateLog(tp);
-        replica.LogEndOffset = log.HighWatermark;
+        log.Follow();
+        log.HoldHighWatermark();
+        replica.LogEndOffset = log.NextOffset;
 
         // Start fetching from leader
         _replicaFetcher?.StartFetching(tp, leaderId);
@@ -652,7 +661,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
         // up" timestamp must survive successive lagging reports, otherwise the
         // grace-period check below always measures ~0 elapsed and the ISR shrink
         // never fires (#69).
-        var followerLeos = _followerLeos.GetOrAdd(tp, _ => new ConcurrentDictionary<int, (long, DateTimeOffset)>());
+        var followerLeos = _followerLeos.GetOrAdd(tp, _ => new ConcurrentDictionary<int, FollowerPosition>());
         var now = DateTimeOffset.UtcNow;
         var hadPrev = followerLeos.TryGetValue(followerId, out var prev);
 
@@ -665,9 +674,14 @@ public sealed partial class ReplicaManager : IAsyncDisposable
         // Update ISR based on lag with grace period
         if (lag <= ReplicaLagMaxMessages())
         {
-            // Follower is caught up — reset its caught-up clock and add to ISR.
-            followerLeos[followerId] = (fetchOffset, now);
-            if (_clusterState.AddToIsr(tp, followerId))
+            // Follower is caught up — reset its caught-up clock and add to ISR, once it has all that consumers may have
+            // read: a member of the ISR can become the leader, and what it lacks would be gone. The high watermark
+            // stays where it is until then, so a follower catches up with it under load as well.
+            var isMember = _clusterState.GetIsrSnapshot(tp).Contains(followerId);
+            followerLeos[followerId] = new(fetchOffset, now, IsJoining: !isMember);
+            if (!isMember)
+                UpdateHighWatermark(tp);
+            if (!isMember && fetchOffset >= GetHighWatermark(tp) && _clusterState.AddToIsr(tp, followerId))
             {
                 _metrics?.RecordReplicaJoinedIsr(tp.Topic, tp.Partition);
                 isrChanged = true;
@@ -679,7 +693,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
             // lag accumulates across reports; only then is the grace period a
             // real elapsed measurement.
             var lastCaughtUp = hadPrev ? prev.LastUpdate : now;
-            followerLeos[followerId] = (fetchOffset, lastCaughtUp);
+            followerLeos[followerId] = new(fetchOffset, lastCaughtUp, IsJoining: false);
 
             var timeSinceLastCaughtUp = now - lastCaughtUp;
             if (timeSinceLastCaughtUp > IsrShrinkGracePeriod && partitionState.Isr.Contains(followerId))
@@ -784,62 +798,59 @@ public sealed partial class ReplicaManager : IAsyncDisposable
             : null;
 
     /// <summary>
-    /// Update the high watermark based on ISR acknowledgments.
-    /// High watermark = min(LEO of all ISR replicas)
+    /// Moves the high watermark to where all replicas are that count: those in sync, and those about to be. Without
+    /// any but this broker it is the end of the log.
     /// </summary>
     private void UpdateHighWatermark(TopicPartition tp)
     {
-        var partitionState = _clusterState.GetPartitionState(tp);
-        if (partitionState == null)
-            return;
-
-        var replica = GetReplica(tp);
-        if (replica == null)
-            return;
-
-        // Calculate high watermark as minimum LEO across all ISR replicas
-        var leaderLeo = LeaderLogEndOffset(tp, replica);
-        var minLeo = leaderLeo;
-
-        // Get follower LEOs for this partition
-        if (_followerLeos.TryGetValue(tp, out var followerLeos))
+        if (_clusterState.GetPartitionState(tp) is not { } partitionState
+            || GetReplica(tp) is not { IsLeader: true } replica
+            || _logManager.GetLog(tp) is not { } log)
         {
-            // A snapshot, not the live list: the ISR is mutated by the controller apply path and by
-            // this broker's own shrink/grow while this loop runs, and enumerating it directly throws
-            // "Collection was modified" on the follower-fetch path.
-            foreach (var isrBrokerId in _clusterState.GetIsrSnapshot(tp))
+            return;
+        }
+
+        // One at a time: of two followers that report at once, one may leave the ISR and the other join it.
+        lock (replica.HighWatermarkGate)
+        {
+            var positions = _followerLeos.GetValueOrDefault(tp);
+            var end = log.NextOffset;
+            var isAlone = true;
+            foreach (var member in _clusterState.GetIsrSnapshot(tp))
             {
-                // Skip leader (already included as leaderLeo)
-                if (isrBrokerId == _config.BrokerId)
+                if (member == _config.BrokerId)
                     continue;
 
-                // Get follower's LEO if tracked
-                if (followerLeos.TryGetValue(isrBrokerId, out var followerState))
+                // One that has not reported yet may have nothing.
+                isAlone = false;
+                end = positions is not null && positions.TryGetValue(member, out var position) ? Math.Min(end, position.Leo) : 0;
+                if (end == 0)
+                    break;
+            }
+
+            foreach (var (_, position) in positions ?? [])
+            {
+                if (position.IsJoining && DateTimeOffset.UtcNow - position.LastUpdate <= ReplicaLagTimeMax())
                 {
-                    minLeo = Math.Min(minLeo, followerState.Leo);
-                }
-                else
-                {
-                    // Follower hasn't reported yet - use 0 to be conservative
-                    // This ensures we don't advance HW until all ISR replicas report
-                    minLeo = 0;
+                    isAlone = false;
+                    end = Math.Min(end, position.Leo);
                 }
             }
-        }
-        else if (partitionState.Isr.Count > 1)
-        {
-            // No follower LEOs tracked but ISR has multiple members
-            // Don't advance HW until followers report
-            minLeo = partitionState.HighWatermark;
+
+            if (isAlone)
+            {
+                log.ReleaseHighWatermark();
+            }
+            else
+            {
+                log.HoldHighWatermark();
+                log.AdvanceHighWatermark(end);
+            }
+
+            partitionState.HighWatermark = replica.HighWatermark = log.HighWatermark;
         }
 
-        if (partitionState.TryAdvanceHighWatermark(minLeo))
-        {
-            replica.HighWatermark = minLeo;
-
-            // Complete pending produce requests waiting for this HW
-            CompletePendingAcks(tp, minLeo);
-        }
+        CompletePendingAcks(tp, log.HighWatermark);
     }
 
     /// <summary>
@@ -883,8 +894,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
     /// </summary>
     public long GetHighWatermark(TopicPartition tp)
     {
-        var partitionState = _clusterState.GetPartitionState(tp);
-        return partitionState?.HighWatermark ?? 0;
+        return _logManager.GetLog(tp)?.HighWatermark ?? _clusterState.GetPartitionState(tp)?.HighWatermark ?? 0;
     }
 
     private PartitionReplica GetOrCreateLocalReplica(TopicPartition tp)
@@ -910,6 +920,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
                     CheckIsrForPartition(tp);
                 }
 
+                _logManager.SaveHighWatermarks();
                 await DeleteRetiredLogsAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -952,7 +963,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
             _clusterState.AddToIsr(tp, _config.BrokerId);
         }
 
-        var followerLeos = _followerLeos.GetOrAdd(tp, _ => new ConcurrentDictionary<int, (long, DateTimeOffset)>());
+        var followerLeos = _followerLeos.GetOrAdd(tp, _ => new ConcurrentDictionary<int, FollowerPosition>());
         var now = DateTimeOffset.UtcNow;
         var shrank = false;
 
@@ -966,7 +977,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
             // is still coming up gets the same grace window as one that fell silent.
             if (!followerLeos.TryGetValue(isrBrokerId, out var state))
             {
-                followerLeos[isrBrokerId] = (0L, now);
+                followerLeos[isrBrokerId] = new(0L, now, IsJoining: false);
                 continue;
             }
 
@@ -988,11 +999,11 @@ public sealed partial class ReplicaManager : IAsyncDisposable
         if (shrank)
         {
             NotifyIsrChanged(tp, partitionState.LeaderEpoch);
-
-            // The watermark was held down by the member that just left; let it move now rather than
-            // at the next fetch, which for a partition whose only follower died may never come.
-            UpdateHighWatermark(tp);
         }
+
+        // The watermark was held down by the member that just left, or by a follower that fell silent before it joined;
+        // let it move now rather than at the next fetch, which for a partition whose only follower died may never come.
+        UpdateHighWatermark(tp);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Removed silent follower {BrokerId} from ISR for {Topic}-{Partition} (no fetch for {ElapsedMs}ms)")]
