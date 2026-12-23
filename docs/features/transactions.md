@@ -126,6 +126,16 @@ messages that were left out.
 Push subscriptions (`SurgewaveStreamingConsumer`) read uncommitted messages. The markers that end a transaction are
 never delivered, at either level.
 
+A broker that was restarted, or that takes over from a failed leader, knows the open and the aborted transactions of a
+partition from its log. The end of a transaction counts for consumers once the in-sync replicas have it.
+
+## Idempotent Producers
+
+A producer with `enable.idempotence` numbers its records. The leader of a partition keeps the numbers of the last five
+batches of each producer, and answers one that is sent again with the offset it was written at. It knows them after a
+restart and after a change of the leader, and forgets a producer that has written nothing to the partition for a day.
+With `acks=all` a repeated batch is acknowledged once the in-sync replicas have it, like the first one.
+
 ## Transaction APIs
 
 | API | Description |

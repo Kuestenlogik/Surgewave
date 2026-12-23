@@ -189,7 +189,7 @@ public static partial class SurgewaveBrokerServices
             return new ProducerStateManager(new ProducerIdBlocks(config.BrokerId, config.DataDirectory));
         });
 
-        services.AddSingleton(sp => new TransactionIndex());
+        services.AddSingleton(sp => new TransactionIndex(sp.GetRequiredService<LogManager>()));
 
         // #335 — the queue view and the AMQP and WebSocket adapters hand out committed records alone.
         services.AddSingleton<ITransactionOutcomes>(sp => sp.GetRequiredService<TransactionIndex>());

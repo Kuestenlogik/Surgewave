@@ -172,6 +172,7 @@ public sealed partial class PartitionLog : IPartitionLog
         LogStartOffset = LoadLogStartOffset() ?? LogStartOffset;
         _epochs = new LeaderEpochs(_segmentFactory.IsPersistent ? _baseDirectory : null);
         _epochs.CutAt(_nextOffset);
+        RecoverProducers(_nextOffset);
 
         // Initialize clean bytes as current total size (assume existing data is clean)
         CleanBytes = TotalSize;
@@ -276,6 +277,7 @@ public sealed partial class PartitionLog : IPartitionLog
         try
         {
             await segmentToWrite.AppendBatchAsync(buffer, offset, length, cancellationToken);
+            NoteProducer(buffer.AsSpan(offset, length), baseOffset);
         }
         finally
         {
@@ -356,6 +358,7 @@ public sealed partial class PartitionLog : IPartitionLog
         try
         {
             await _activeSegment!.AppendBatchAsync(buffer, offset, length, cancellationToken);
+            NoteProducer(buffer.AsSpan(offset, length), targetOffset);
         }
         finally
         {
@@ -815,6 +818,8 @@ public sealed partial class PartitionLog : IPartitionLog
             _segments.Add(newSegment);
             _activeSegment = newSegment;
         }
+
+        SaveProducers();
     }
 
     private ILogSegment? FindSegment(long offset)
@@ -1099,6 +1104,7 @@ public sealed partial class PartitionLog : IPartitionLog
         try
         {
             SaveHighWatermark();
+            SaveProducers();
 
             // Dispose reader (clears mmap readers)
             _reader.Dispose();

@@ -39,6 +39,9 @@ public sealed class EphemeralPartitionLog : IPartitionLog
     public long LogStartOffset => Volatile.Read(ref _logStartOffset);
 
     /// <inheritdoc/>
+    public ProducerHistory Producers { get; } = new();
+
+    /// <inheritdoc/>
     public long TotalSize => _ringBuffer.Length;
 
     /// <summary>
@@ -108,6 +111,8 @@ public sealed class EphemeralPartitionLog : IPartitionLog
             if (lockTaken) _lock.Exit(false);
         }
 
+        NoteProducer(buffer.AsSpan(offset, length), baseOffset);
+
         // Outside of the SpinLock, because it wakes who waits
         _progress.Wrote(baseOffset + recordCount);
 
@@ -156,6 +161,8 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         {
             if (lockTaken) _lock.Exit(false);
         }
+
+        NoteProducer(buffer.AsSpan(offset, length), targetOffset);
 
         _progress.Wrote(targetOffset + recordCount);
 
@@ -293,6 +300,9 @@ public sealed class EphemeralPartitionLog : IPartitionLog
     }
 
     // --- Private helpers ---
+
+    private void NoteProducer(ReadOnlySpan<byte> batch, long baseOffset)
+        => Producers.Note(batch, baseOffset, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), HighWatermark);
 
     /// <summary>
     /// Write data to the ring buffer, handling wrap-around.
