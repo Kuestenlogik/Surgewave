@@ -42,3 +42,13 @@ updates:
       actions:
         patterns:
           - "*"
+
+  - package-ecosystem: "cargo"
+    directory: "/clients/rust"
+    schedule:
+      interval: "weekly"
+      day: "sunday"
+    groups:
+      rust:
+        patterns:
+          - "*"

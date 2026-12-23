@@ -485,6 +485,21 @@ to it. Now:
   with `OFFSET_OUT_OF_RANGE`, and the client goes where its `auto.offset.reset` says. It was answered with nothing, and
   such a consumer never got a record again. Over the native protocol the consumer goes on with the oldest record there is.
 
+### Clients for Python, Go and Rust (#4)
+
+There are clients for three more languages that speak the native protocol, under `clients/`: for Python on asyncio, for
+Go with contexts and nothing but the standard library, and for Rust on tokio, which hands out what it reads without
+copying it. Each has a producer that batches per partition, a consumer for single partitions, topics and consumer
+groups, topic administration, and TLS. They choose the partition of a key as Kafka's Java client does, follow a
+partition or a group to another broker, and do not send a record again that a broker may already have. Members in
+different languages, .NET included, can share one consumer group.
+
+They are at version 0.1 and are installed from the repository; they are not on PyPI or crates.io yet. Transactions, SASL
+and share groups are not in them. See `docs/clients/native-clients.md`.
+
+The specification of the native protocol names the payloads of the operations they use, and says which arrays are
+counted with 16 bits; it said 32 for all of them.
+
 ### <Headline of the first major change> (#issue)
 
 <2-4 sentences. What changed, why it matters to the user, where to

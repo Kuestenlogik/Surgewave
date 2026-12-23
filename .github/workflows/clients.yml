@@ -1,0 +1,113 @@
+name: Clients
+
+# The clients for Python, Go and Rust under clients/, against brokers built from the same commit.
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'clients/**'
+      - '.github/workflows/clients.yml'
+      - 'src/Kuestenlogik.Surgewave.Broker/Native/**'
+      - 'src/Kuestenlogik.Surgewave.Broker.App/**'
+      - 'src/Kuestenlogik.Surgewave.Protocol.Native/**'
+  pull_request:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+  WITH_BROKERS: node clients/testing/with-brokers.mjs --
+
+jobs:
+  clients:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Broker
+        run: dotnet build -c Release src/Kuestenlogik.Surgewave.Broker.App --configfile nuget.config
+
+      - name: Python, checks
+        working-directory: clients/python
+        run: |
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet --group dev --editable .
+          ruff format --check .
+          ruff check .
+          mypy
+
+      - name: Python, tests
+        run: $WITH_BROKERS pytest clients/python
+
+      # The same again with the lz4 package, which takes the place of the decoder of the client.
+      - name: Python, tests with lz4
+        run: |
+          python -m pip install --quiet --editable 'clients/python[lz4]'
+          $WITH_BROKERS pytest clients/python -k "wire or compressed"
+
+      - name: Python, package
+        run: python -m build --outdir artifacts/clients clients/python
+
+      - name: Go, checks
+        working-directory: clients/go
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+          go vet ./...
+          go build -o ../../artifacts/clients/pipe-go ./examples/pipe
+
+      - name: Go, tests
+        run: $WITH_BROKERS go test -C clients/go -race -count=1 ./...
+
+      - name: Go, damaged LZ4 blocks
+        run: go test -C clients/go -run '^$' -fuzz FuzzDecompress -fuzztime 20s .
+
+      - name: Rust, checks
+        working-directory: clients/rust
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo doc --locked --no-deps --all-features
+          cargo build --locked --example pipe
+
+      - name: Rust, tests
+        run: $WITH_BROKERS cargo test --locked --manifest-path clients/rust/Cargo.toml --all-features
+
+      - name: Rust, the oldest version it says it needs
+        working-directory: clients/rust
+        run: |
+          oldest=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$oldest" --profile minimal
+          cargo "+$oldest" check --locked --all-features
+
+      - name: One group of all languages
+        run: $WITH_BROKERS node clients/testing/interop.mjs
