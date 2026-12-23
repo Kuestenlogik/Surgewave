@@ -69,3 +69,4 @@ static Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry.operator 
 ~override Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.ToString() -> string
 ~override Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry.Equals(object obj) -> bool
 ~override Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry.ToString() -> string
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.AllowAnonymous.get -> bool

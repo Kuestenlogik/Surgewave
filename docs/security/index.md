@@ -22,13 +22,9 @@ the linked pages document the wire format, configuration knobs and operational t
 {
   "Surgewave": {
     "Security": {
-      "Enabled": true,
       "SaslEnabled": true,
       "SaslMechanisms": ["PLAIN"],
-      "Users": [
-        { "Username": "admin", "Password": "admin-secret" },
-        { "Username": "app", "Password": "app-secret" }
-      ]
+      "Users": ["admin:admin-secret", "app:app-secret"]
     }
   }
 }
@@ -40,7 +36,6 @@ the linked pages document the wire format, configuration knobs and operational t
 {
   "Surgewave": {
     "Security": {
-      "Enabled": true,
       "SaslEnabled": true,
       "SaslMechanisms": ["SCRAM-SHA-256"],
       "TlsEnabled": true,

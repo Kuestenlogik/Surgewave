@@ -1054,6 +1054,7 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     // public getters above.
 
     bool IBrokerConfigView.SaslEnabled => Security.SaslEnabled;
+    bool IBrokerConfigView.AllowAnonymous => Security.AllowAnonymous;
     IReadOnlyList<string> IBrokerConfigView.SaslMechanisms => Security.SaslMechanisms;
     string? IBrokerConfigView.AclFile => Security.AclFile;
     long IBrokerConfigView.ProducerQuotaBytesPerSecond => Quotas.ProducerBytesPerSecond;

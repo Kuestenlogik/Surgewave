@@ -53,7 +53,10 @@ public sealed class AclAuthorizer : IAuthorizer
 
         // Find all matching ACLs
         var matchingAcls = _acls
-            .Where(acl => acl.Matches(principal, host, resourceType, resourceName, operation))
+            .Where(acl => acl.Matches(principal, host, resourceType, resourceName, operation)
+                || (acl.Permission == AclPermission.Allow
+                    && Implies(acl.Operation, operation)
+                    && acl.Matches(principal, host, resourceType, resourceName, acl.Operation)))
             .ToList();
 
         // If no ACLs match, use default behavior
@@ -92,6 +95,18 @@ public sealed class AclAuthorizer : IAuthorizer
         // Should not reach here, but deny by default
         return AuthorizationResult.Denied("No matching allow ACL");
     }
+
+    /// <summary>
+    /// Whether who may do <paramref name="allowed"/> may do <paramref name="asked"/> without a rule of its own, as in
+    /// Kafka: reading, writing, deleting or changing a resource takes seeing it. A rule that denies says nothing beyond
+    /// the operation it names.
+    /// </summary>
+    private static bool Implies(AclOperation allowed, AclOperation asked) => asked switch
+    {
+        AclOperation.Describe => allowed is AclOperation.Read or AclOperation.Write or AclOperation.Delete or AclOperation.Alter,
+        AclOperation.DescribeConfigs => allowed is AclOperation.AlterConfigs,
+        _ => false,
+    };
 
     /// <summary>
     /// Add an ACL entry

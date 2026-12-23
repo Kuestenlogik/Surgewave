@@ -1698,6 +1698,25 @@ cluster) is removed. This repository has no operator source, and the registry ha
 `kubectl apply -k` installed a Deployment whose image could not be pulled. On Kubernetes, use the Helm chart or the
 plain manifests in `deployments/kubernetes`; both are started and checked in CI.
 
+### Kafka clients have to sign in, and every request takes its right
+
+With `Surgewave:Security:SaslEnabled`, the broker served a Kafka client that never signed in, although `AllowAnonymous`
+is `false` unless set. With `AclEnabled`, it held only producing, fetching and a few more requests against the ACLs:
+anyone could create and delete topics, change configurations, read and change ACLs, join and delete groups.
+
+- A client that does not sign in is disconnected on its first request. `AllowAnonymous: true` serves it as before.
+- Every request of the Kafka protocol takes the right that Kafka asks for; [What is checked](../security/acl.md#what-is-checked)
+  lists them. Look through your ACLs before the upgrade: a client that commits offsets needs `read` on its group, one
+  that creates topics needs `create`. The broker logs each refusal with the principal and the request.
+- `read`, `write`, `delete` and `alter` now include `describe`, and `alter-configs` includes `describe-configs`, as in
+  Kafka.
+- In a cluster with SASL or ACLs, brokers report in-sync replicas and write transaction markers over the replication
+  port only. The replication port has to be open between all brokers, and closed to clients.
+- The users in `Surgewave:Security:Users` sign in with SCRAM too, no longer with PLAIN alone: with only SCRAM on, nobody
+  could sign in to add the first user. A password may contain colons; such an entry was ignored without a word.
+- The native protocol does not check ACLs or a sign-in yet.
+- `IBrokerConfigView` has a new member, `AllowAnonymous`, for those who implement the interface.
+
 ### <Title of the breaking change> (#issue)
 
 <What changed on the wire / API / package surface, what to do to migrate.>

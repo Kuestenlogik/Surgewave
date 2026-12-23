@@ -22,75 +22,36 @@ Simple username/password:
     "Security": {
       "SaslEnabled": true,
       "SaslMechanisms": ["PLAIN"],
-      "Users": [
-        { "Username": "admin", "Password": "admin-secret" },
-        { "Username": "producer", "Password": "prod-secret" },
-        { "Username": "consumer", "Password": "cons-secret" }
-      ]
+      "Users": ["admin:admin-secret", "producer:prod-secret", "consumer:cons-secret"]
     }
   }
 }
 ```
 
-### SCRAM-SHA-256
+### SCRAM-SHA-256 and SCRAM-SHA-512
 
-Salted Challenge Response:
+Salted Challenge Response: the password does not go over the connection. SCRAM-SHA-512 is the same with a longer hash.
 
 ```json
 {
   "Surgewave": {
     "Security": {
       "SaslEnabled": true,
-      "SaslMechanisms": ["SCRAM-SHA-256"],
-      "ScramCredentialsFile": "/config/credentials.json"
+      "SaslMechanisms": ["SCRAM-SHA-256", "SCRAM-SHA-512"],
+      "Users": ["admin:admin-secret"]
     }
   }
 }
 ```
 
-Credentials file format:
-
-```json
-{
-  "users": [
-    {
-      "username": "admin",
-      "password": "admin-secret",
-      "iterations": 4096
-    },
-    {
-      "username": "app",
-      "password": "app-secret",
-      "iterations": 4096
-    }
-  ]
-}
-```
-
-### SCRAM-SHA-512
-
-Same as SCRAM-SHA-256 with stronger hash:
-
-```json
-{
-  "Surgewave": {
-    "Security": {
-      "SaslMechanisms": ["SCRAM-SHA-512"]
-    }
-  }
-}
-```
+The users of the configuration sign in with every mechanism that is on. Everything after the first colon is the password.
 
 ## Client Configuration
 
 ### Surgewave.Client
 
-SASL authentication is configured at the broker level. Native clients connect normally:
-
-```csharp
-await using var client = new SurgewaveNativeClient("localhost", 9092);
-await client.ConnectAsync();
-```
+The native protocol has no sign-in yet, and SASL does not keep its clients out. Where every client has to sign in, let
+clients reach the broker through a proxy or a network that passes the Kafka protocol only.
 
 ### Confluent.Kafka
 
@@ -121,28 +82,25 @@ sequenceDiagram
 
 ## User Management
 
-### Add User
+SCRAM users are added, changed and removed while the broker runs, by who has [`alter` on the cluster](acl.md), with the
+tools of Kafka:
 
 ```bash
-# Add to credentials file
-{
-  "username": "newuser",
-  "password": "password",
-  "iterations": 4096
-}
+kafka-configs.sh --bootstrap-server localhost:9092 --command-config admin.properties \
+    --alter --add-config 'SCRAM-SHA-512=[iterations=4096,password=app-secret]' \
+    --entity-type users --entity-name app
 ```
 
-### CLI (Future)
-
-```bash
-surgewave users add newuser --password secret
-surgewave users list
-surgewave users delete olduser
-```
+The broker keeps them in memory: after a restart only the users of the configuration are left, and a broker of a cluster
+does not tell the others. Users that have to last belong in `Users`, on every broker. For PLAIN, `CredentialsFile` names a
+file with one `username:passwordHash:salt` per line instead.
 
 ## Anonymous Access
 
-Allow during migration:
+With `SaslEnabled`, a client of the Kafka protocol has to sign in before anything else: until then the broker answers
+`ApiVersions` and the sign-in itself, and closes the connection on every other request, with a warning in its log.
+
+To move clients over one after the other, let those that do not sign in through for a while:
 
 ```json
 {
@@ -155,6 +113,9 @@ Allow during migration:
 }
 ```
 
+They are `User:anonymous` to the [ACLs](acl.md). The brokers of a cluster do not sign in with one another: they talk over
+the replication port, which only they should reach.
+
 ## Troubleshooting
 
 ### Authentication Failed
@@ -164,7 +125,7 @@ Error: Authentication failed for user 'app'
 ```
 
 - Verify username/password
-- Check credentials file format
+- Check that `Users` holds `username:password`, and that the user was not added to a broker that restarted since
 - Ensure mechanism matches
 
 ### Unsupported Mechanism

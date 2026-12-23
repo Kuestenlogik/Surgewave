@@ -51,11 +51,13 @@ public static partial class SurgewaveBrokerServices
             sp.GetRequiredService<ClusteringConfig>(),
             sp.GetRequiredService<ILogger<NativeControllerClient>>()));
 
-        services.AddSingleton<IIsrChangeNotifier>(sp => new GatedControllerReplicaRpc(
-            sp.GetRequiredService<ClusterState>(),
-            sp.GetRequiredService<NativeControllerClient>(),
-            sp.GetKeyedService<IIsrChangeNotifier>(GatedControllerReplicaRpc.WireFallbackServiceKey),
-            sp.GetRequiredService<ILogger<GatedControllerReplicaRpc>>()));
+        services.AddSingleton<IIsrChangeNotifier>(sp => KafkaListenerAsksForRights(sp)
+            ? sp.GetRequiredService<NativeControllerClient>()
+            : new GatedControllerReplicaRpc(
+                sp.GetRequiredService<ClusterState>(),
+                sp.GetRequiredService<NativeControllerClient>(),
+                sp.GetKeyedService<IIsrChangeNotifier>(GatedControllerReplicaRpc.WireFallbackServiceKey),
+                sp.GetRequiredService<ILogger<GatedControllerReplicaRpc>>()));
 
         // #60 Inc7: transaction-marker replication follows the same gate — native SRWV once the cluster is
         // finalized to native, else the Kafka plugin's wire replicator (registered KEYED as the fallback).
@@ -65,11 +67,18 @@ public static partial class SurgewaveBrokerServices
             sp.GetRequiredService<ClusteringConfig>().BrokerId,
             sp.GetRequiredService<ILogger<NativeTransactionMarkerReplicator>>()));
 
-        services.AddSingleton<ITransactionMarkerReplicator>(sp => new GatedTransactionMarkerReplicator(
-            sp.GetRequiredService<ClusterState>(),
-            sp.GetRequiredService<NativeTransactionMarkerReplicator>(),
-            sp.GetKeyedService<ITransactionMarkerReplicator>(GatedTransactionMarkerReplicator.WireFallbackServiceKey),
-            sp.GetRequiredService<ILogger<GatedTransactionMarkerReplicator>>()));
+        services.AddSingleton<ITransactionMarkerReplicator>(sp => KafkaListenerAsksForRights(sp)
+            ? sp.GetRequiredService<NativeTransactionMarkerReplicator>()
+            : new GatedTransactionMarkerReplicator(
+                sp.GetRequiredService<ClusterState>(),
+                sp.GetRequiredService<NativeTransactionMarkerReplicator>(),
+                sp.GetKeyedService<ITransactionMarkerReplicator>(GatedTransactionMarkerReplicator.WireFallbackServiceKey),
+                sp.GetRequiredService<ILogger<GatedTransactionMarkerReplicator>>()));
+
+        // The Kafka wire goes to the clients' listener, where a broker is a client nobody knows: with SASL or ACLs the
+        // others refuse it there. The replication listener takes the native frames whatever the cluster is finalized to.
+        static bool KafkaListenerAsksForRights(IServiceProvider sp)
+            => sp.GetRequiredService<BrokerConfig>().Security is { AclEnabled: true } or { SaslEnabled: true, AllowAnonymous: false };
 
         services.AddSingleton(sp => new ReplicaManager(
             sp.GetRequiredService<ILogger<ReplicaManager>>(),

@@ -26,6 +26,7 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
     private readonly IBrokerMetrics? _metrics;
     private readonly int _pipelineDepth;
     private readonly ILogger<KafkaConnectionHandler> _logger;
+    private readonly KafkaAuthorization _authorization;
 
     /// <summary>Creates the handler that serves the Kafka connections of the broker.</summary>
     public KafkaConnectionHandler(
@@ -34,7 +35,19 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
         IBrokerMetrics? metrics,
         ILogger<KafkaConnectionHandler> logger,
         ILogger<RequestDispatcher>? dispatcherLogger = null)
+        : this(handlers, pipelineDepth, metrics, logger, dispatcherLogger, KafkaAuthorization.None)
     {
+    }
+
+    internal KafkaConnectionHandler(
+        IEnumerable<IKafkaRequestHandler> handlers,
+        int pipelineDepth,
+        IBrokerMetrics? metrics,
+        ILogger<KafkaConnectionHandler> logger,
+        ILogger<RequestDispatcher>? dispatcherLogger,
+        KafkaAuthorization authorization)
+    {
+        _authorization = authorization;
         _dispatcher = new RequestDispatcher(handlers, dispatcherLogger);
         _pipelineDepth = pipelineDepth <= 0 ? 1 : pipelineDepth;
         _metrics = metrics;
@@ -298,7 +311,7 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
             {
                 throw;
             }
-            catch (UnansweredApiException ex)
+            catch (Exception ex) when (ex is UnansweredApiException or NotSignedInException)
             {
                 _logger.LogWarning("{Refusal}, from {Endpoint}; closing the connection", ex.Message, endpoint);
                 return;
@@ -336,6 +349,13 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
             _logger.LogWarning(ex, "No error response could be built for {ApiKey} v{ApiVersion}", pending.Request.ApiKey, pending.Request.ApiVersion);
         }
 
+        if (response is null && failure is RequestRefusedException { Code: var code })
+        {
+            // As Kafka does it for a produce that is not acknowledged: there is no answer to say it in.
+            _logger.LogWarning("{ApiKey} request from {Endpoint} was refused: {ErrorCode}; closing the connection", pending.Request.ApiKey, endpoint, code);
+            return false;
+        }
+
         if (response is null)
         {
             _logger.LogError(failure, "Unhandled exception processing {ApiKey} (correlationId={CorrelationId}); closing the connection",
@@ -343,9 +363,16 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
             return false;
         }
 
-        _logger.LogError(failure, "Unhandled exception processing {ApiKey} (correlationId={CorrelationId}); answered with an error",
-            pending.Request.ApiKey, pending.Request.CorrelationId);
-        _metrics?.RecordError("request_failed");
+        if (failure is RequestRefusedException refused)
+        {
+            _logger.LogInformation("{ApiKey} request from {Endpoint} was refused: {ErrorCode}", pending.Request.ApiKey, endpoint, refused.Code);
+        }
+        else
+        {
+            _logger.LogError(failure, "Unhandled exception processing {ApiKey} (correlationId={CorrelationId}); answered with an error",
+                pending.Request.ApiKey, pending.Request.CorrelationId);
+            _metrics?.RecordError("request_failed");
+        }
         try
         {
             WriteResponseToPipeWriter(pipeWriter, response);
@@ -392,6 +419,6 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
             ClientId = request.ClientId
         };
 
-        return await _dispatcher.DispatchAsync(request, context, cancellationToken);
+        return await _authorization.DispatchAsync(_dispatcher, request, context, cancellationToken);
     }
 }
