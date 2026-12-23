@@ -64,6 +64,8 @@ public sealed class TransactionStateLog : ICoordinatorStateOwner
     /// <inheritdoc cref="CoordinatorStateLog.OnLeadershipChanged"/>
     public void OnLeadershipChanged(int partition, bool isLeader) => _log.OnLeadershipChanged(partition, isLeader);
 
+    internal void UseCommitGate(IPartitionCommitGate commitGate) => _log.UseCommitGate(commitGate);
+
     /// <inheritdoc cref="CoordinatorStateLog.FollowLeadershipOf"/>
     public void FollowLeadershipOf(Kuestenlogik.Surgewave.Clustering.Replication.ReplicaManager replicas, IPartitionCommitGate commitGate)
         => _log.FollowLeadershipOf(replicas, commitGate);
