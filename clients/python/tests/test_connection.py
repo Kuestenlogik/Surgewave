@@ -96,11 +96,13 @@ async def test_a_partition_without_a_leader_is_waited_for() -> None:
             return frame(request, operation, one_topic(port, leader=-1 if asked == 1 else 0))
         if asked == 2:
             return frame(request, operation, b"", code=5)  # it has just stopped being the leader
+        if asked == 3:
+            return frame(request, operation, b"", code=3)  # it is the leader, and has not heard of the topic yet
         return frame(request, operation, Writer().int64(7).int32(1).buffer)
 
     async with broker(answer) as (port, _), Client(f"127.0.0.1:{port}") as client:
         assert await client.produce("t", 0, [RecordToSend(b"x")]) == 7
-        assert asked == 3
+        assert asked == 4
 
 
 async def test_an_error_carries_the_brokers_words() -> None:

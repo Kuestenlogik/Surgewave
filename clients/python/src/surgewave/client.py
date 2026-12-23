@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import ssl
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Self
@@ -33,6 +33,8 @@ _MOVED = {
     ErrorCode.COORDINATOR_NOT_AVAILABLE,
     ErrorCode.NOT_CONTROLLER,
 }
+# The leader of a partition that was made a moment ago has not heard of it yet.
+_BEHIND = {ErrorCode.TOPIC_NOT_FOUND, ErrorCode.PARTITION_NOT_FOUND}
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,7 +319,14 @@ class Client:
             self._metadata = ClusterMetadata(self._metadata.brokers, topics)
 
         return await self._send(
-            leader, forget, operation, request, lambda answer: answer, repeatable=repeatable, extra_time=extra_time
+            leader,
+            forget,
+            operation,
+            request,
+            lambda answer: answer,
+            repeatable=repeatable,
+            extra_time=extra_time,
+            behind=_BEHIND,
         )
 
     async def _send[T](
@@ -330,6 +339,7 @@ class Client:
         *,
         repeatable: bool = True,
         extra_time: float = 0,
+        behind: Collection[ErrorCode] = (),
     ) -> T:
         attempts = self._attempts(extra_time)
         async for remaining in attempts:
@@ -339,7 +349,7 @@ class Client:
                 sent = True
                 return read(await connection.request(operation, request.buffer, remaining))
             except BrokerError as error:
-                if error.code not in _MOVED:
+                if error.code not in _MOVED and not (sent and error.code in behind):
                     raise
                 forget()
                 attempts.failed(error)

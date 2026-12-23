@@ -441,6 +441,13 @@ impl Client {
                         self.forget(target);
                         *failure = Some(error);
                     }
+                    // The leader of a partition that was made a moment ago has not heard of it yet.
+                    Some(ErrorCode::TOPIC_NOT_FOUND | ErrorCode::PARTITION_NOT_FOUND)
+                        if sent && matches!(target, Target::Leader(..)) =>
+                    {
+                        self.forget(target);
+                        *failure = Some(error);
+                    }
                     _ => return Err(error),
                 },
                 result => return result,

@@ -113,12 +113,13 @@ async fn a_partition_without_a_leader_is_waited_for() {
         (METADATA, 1) => led_by(port, -1),
         (METADATA, _) => led_by(port, 0),
         (_, 2) => Some((operation, ErrorCode::NOT_LEADER.0, Vec::new())), // it has just stopped being the leader
+        (_, 3) => Some((operation, ErrorCode::TOPIC_NOT_FOUND.0, Vec::new())), // it has not heard of the topic yet
         _ => Some((operation, 0, [numbers(&[7]), vec![0, 0, 0, 1]].concat())),
     })
     .await;
     let client = Client::connect(&address, Config::default()).await.unwrap();
     assert_eq!(client.produce("t", 0, &one_record(), Acks::All).await.unwrap(), 7);
-    assert_eq!(seen.lock().unwrap()[&METADATA], 3);
+    assert_eq!(seen.lock().unwrap()[&METADATA], 4);
 }
 
 #[tokio::test]
