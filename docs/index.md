@@ -62,7 +62,7 @@ Deploy, configure, and operate Surgewave in production.
 |-------|-------------|
 | [Installation](setup/index.md) | All deployment options |
 | [Docker](deployment/docker.md) | Container deployment |
-| [Kubernetes](deployment/kubernetes.md) | K8s manifests and operators |
+| [Kubernetes](deployment/kubernetes.md) | Plain Kubernetes manifests |
 | [Helm Charts](deployment/helm.md) | Helm-based deployment |
 | [Configuration](setup/configuration.md) | All configuration options |
 | [Storage](storage/index.md) | Storage backend selection |
