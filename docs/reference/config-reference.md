@@ -110,8 +110,8 @@ Section: `Surgewave`
 | `MinInSyncReplicas` | int | `1` | Minimum ISR for acks=all |
 | `ReplicaLagTimeMaxMs` | int | `10000` | Max time for replica to be considered in-sync |
 | `ReplicaLagMaxMessages` | long | `10000` | Max message lag before replica removed from ISR |
-| `ReplicaFetchMaxBytes` | int | `1048576` | Max bytes per fetch from leader |
-| `ReplicaFetchWaitMaxMs` | int | `500` | Max wait per fetch |
+| `ReplicaFetchMaxBytes` | int | `1048576` | Max bytes per partition and fetch from leader |
+| `ReplicaFetchWaitMaxMs` | int | `500` | How long a leader holds a follower's fetch it has nothing for, 10 to 5000. A new record ends the wait |
 
 ---
 

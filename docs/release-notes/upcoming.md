@@ -1538,6 +1538,20 @@ IntelliSense and the API reference now say something about every public type and
 
 The comments also say where a member does not do yet what its name promises, such as `DataFrameWriter.Save`, which prints what it would write, and `BrokerConfig.UseChannelPipeline`, which the broker does not read.
 
+### `acks=all` in a quiet cluster takes milliseconds, not a second
+
+A record written with `acks=all` to a replicated partition was answered after about a second where nothing else was
+written. A follower paused for 500 ms before each fetch, and a record is committed with the fetch after the one that
+brought it, which is how the leader learns that the follower has it. The leader now holds a fetch it has nothing for
+until a record is appended or `ReplicaFetchWaitMaxMs` has passed, and a follower that has stored something asks again
+at once. With three brokers on one machine a record takes about 3 ms.
+
+`ReplicaFetchWaitMaxMs` and `ReplicaFetchMaxBytes` were documented and had no effect; both are now used, with the
+defaults followers already went by (500 ms, 1 MiB). `ReplicaFetchWaitMaxMs` has to lie between 10 and 5000. A
+follower no longer waits for ever for a leader whose host is gone without closing the connection, and it no longer stores what
+a broker sends for a partition that has another leader by then. Brokers of the previous version can be in the cluster during
+the upgrade: a leader that answers at once is asked every `ReplicaFetchWaitMaxMs`, as before.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

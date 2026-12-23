@@ -46,6 +46,12 @@ surgewave topics describe events
 }
 ```
 
+A follower fetches from the leader without a pause. A fetch that finds nothing stays at the leader until a record is
+appended or `ReplicaFetchWaitMaxMs` has passed, so a record reaches the followers as it is written, and with
+`acks=all` a producer waits for the followers and not for their next round. A leader that does not answer within
+30 seconds past that wait is asked again over a new connection. Both `ReplicaFetch…` settings are read at the start of
+the broker.
+
 ## ISR Management
 
 Replicas stay in ISR if:
