@@ -1,1 +1,3 @@
 #nullable enable
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.DeleteSegments(string! baseDirectory) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.FindSegments(string! baseDirectory) -> System.Collections.Generic.IReadOnlyList<long>!

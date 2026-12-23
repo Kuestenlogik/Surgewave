@@ -55,12 +55,13 @@ Valid values:
 - `ZeroCopyMemory` - Zero-copy in-memory with pooling
 - `Arrow` - Apache Arrow columnar storage
 - `Parquet` - Parquet columnar storage
-- `RocksDb` - RocksDB LSM-tree storage
-- `Lmdb` - LMDB memory-mapped B+ tree
 - `DuckDb` - DuckDB embedded analytics
-- `Sqlite` - SQLite embedded storage
 - `NvmeDirect` - Direct NVMe I/O
-- `S3` - Amazon S3 object storage
+- `ObjectStore` - Segments as objects in a directory of the broker's machine
+
+RocksDB, LMDB, SQLite and S3 have no mode of their own. They are packages (`Kuestenlogik.Surgewave.Storage.Engine.*`) for
+an embedded broker, which gets their segment factory with `WithStorage`, or for a
+[plugin](../features/plugin-development.md) that names a mode for them.
 
 ## Performance Comparison
 
@@ -94,6 +95,22 @@ flowchart TB
 
   Broker --> Abs --> Engines --> Buf --> Mgmt
 ```
+
+## After a Restart
+
+Every persistent backend finds its segments again when the broker starts, goes on behind the last record, and deletes
+its data with the topic. A segment is named after its first offset. What a backend can lose when the process is killed differs:
+
+| Backend | A segment is | Lost when the process is killed |
+|---------|--------------|---------------------------------|
+| FileSystem, SQLite, LMDB, RocksDB | A file or directory on the broker | Nothing that was written |
+| S3 | Objects under `{prefix}/{directory of the partition}/{offset}/` | The batches not uploaded yet: fewer than `batchFlushCount` (100), unless a flush was asked for |
+| ObjectStore | Objects in the store, and a list of them (`chunks`) on the broker | What was in the write buffer: up to `WriteBufferSizeBytes` (64 MB) or `FlushInterval` (30 s) |
+
+S3 and ObjectStore give their buffered batches to the store when the broker stops. An upload that fails is tried again
+with the next one, and its batches are readable meanwhile. For records that must not be lost, replicate the topic
+([Replication](../clustering/replication.md)); a restarted broker gets what it lacks from the leader. Every broker needs
+a prefix, bucket or store of its own then: the names of the objects do not tell brokers apart.
 
 ## Common Settings
 

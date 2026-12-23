@@ -909,6 +909,8 @@ public sealed class LogManager : IDisposable
         var topicDirectory = Path.Combine(_dataDirectory, topicName);
         if (Directory.Exists(topicDirectory))
         {
+            foreach (var partitionDirectory in Directory.GetDirectories(topicDirectory, "partition-*"))
+                _segmentFactory.DeleteSegments(partitionDirectory);
             Directory.Delete(topicDirectory, recursive: true);
         }
 
@@ -972,6 +974,7 @@ public sealed class LogManager : IDisposable
         var partitionDirectory = PartitionDirectory(tp);
         if (Directory.Exists(partitionDirectory))
         {
+            _segmentFactory.DeleteSegments(partitionDirectory);
             Directory.Delete(partitionDirectory, recursive: true);
         }
 
