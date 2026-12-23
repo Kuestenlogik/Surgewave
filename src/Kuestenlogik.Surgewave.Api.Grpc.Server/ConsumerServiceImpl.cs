@@ -9,11 +9,6 @@ using CoreTopicPartition = Kuestenlogik.Surgewave.Core.Models.TopicPartition;
 namespace Kuestenlogik.Surgewave.Api.Grpc.Server;
 
 /// <summary>
-/// Delegate for parsing Kafka record batch into messages.
-/// </summary>
-public delegate List<Message> ParseRecordBatchDelegate(byte[] recordBatch);
-
-/// <summary>
 /// Commits a group's offsets through the group's coordinator (#221): the answer per partition, in the API's error codes —
 /// NOT_COORDINATOR when another broker coordinates the group, the member and generation checks of Kafka's OffsetCommit.
 /// </summary>
@@ -33,12 +28,13 @@ public sealed record OffsetFetchOutcome(string Topic, int Partition, long Offset
 public delegate BrokerInfo? GroupCoordinatorDelegate(string groupId);
 
 /// <summary>
-/// gRPC ConsumerService implementation
+/// gRPC ConsumerService implementation. It hands out committed records: a read ends before a transaction that is open still,
+/// and leaves out those of an aborted one.
 /// </summary>
 public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
 {
     private readonly LogManager _logManager;
-    private readonly ParseRecordBatchDelegate _parseRecordBatch;
+    private readonly ITransactionOutcomes? _outcomes;
     private readonly CommitOffsetsDelegate? _commitOffsets;
     private readonly FetchOffsetsDelegate? _fetchOffsets;
     private readonly GroupCoordinatorDelegate? _groupCoordinator;
@@ -46,13 +42,13 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
     /// <summary>Creates the service over the broker's log and the functions that handle offsets and groups.</summary>
     public ConsumerServiceImpl(
         LogManager logManager,
-        ParseRecordBatchDelegate parseRecordBatch,
         CommitOffsetsDelegate? commitOffsets = null,
         FetchOffsetsDelegate? fetchOffsets = null,
-        GroupCoordinatorDelegate? groupCoordinator = null)
+        GroupCoordinatorDelegate? groupCoordinator = null,
+        ITransactionOutcomes? outcomes = null)
     {
         _logManager = logManager;
-        _parseRecordBatch = parseRecordBatch;
+        _outcomes = outcomes;
         _commitOffsets = commitOffsets;
         _fetchOffsets = fetchOffsets;
         _groupCoordinator = groupCoordinator;
@@ -82,61 +78,25 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
             return;
         }
 
-        var currentOffset = request.Offset switch
-        {
-            -1 => log.HighWatermark,
-            -2 => log.LogStartOffset,
-            _ => request.Offset
-        };
+        var currentOffset = StartOf(log, request.Offset);
 
         var maxRecords = request.MaxRecords > 0 ? request.MaxRecords : 100;
         var maxWaitMs = request.MaxWaitMs > 0 ? request.MaxWaitMs : 5000;
-        var maxBytes = 1024 * 1024;
 
         try
         {
             while (!context.CancellationToken.IsCancellationRequested)
             {
-                var batches = await log.ReadBatchesAsync(currentOffset, maxBytes, context.CancellationToken);
-
-                if (batches.Count == 0)
+                var response = await ReadAsync(log, currentOffset, maxRecords, context.CancellationToken);
+                if (response.NextOffset == currentOffset)
                 {
                     await Task.Delay(Math.Min(100, maxWaitMs), context.CancellationToken);
                     continue;
                 }
 
-                var response = new ConsumeResponse
-                {
-                    Topic = request.Topic,
-                    Partition = request.Partition,
-                    HighWatermark = log.HighWatermark,
-                    Status = ResponseStatusFactory.Success
-                };
-
-                var recordsSent = 0;
-                foreach (var batch in batches)
-                {
-                    var messages = _parseRecordBatch(batch);
-
-                    foreach (var message in messages)
-                    {
-                        if (recordsSent >= maxRecords) break;
-
-                        var record = GrpcRecords.Create(
-                            message.Offset, message.Timestamp, message.Key.Span, message.Value.Span, message.Headers.Span);
-
-                        response.Records.Add(record);
-                        currentOffset = message.Offset + 1;
-                        recordsSent++;
-                    }
-
-                    if (recordsSent >= maxRecords) break;
-                }
-
-                if (response.Records.Count > 0)
-                {
-                    await responseStream.WriteAsync(response, context.CancellationToken);
-                }
+                currentOffset = response.NextOffset;
+                if (response.Answer.Records.Count > 0)
+                    await responseStream.WriteAsync(response.Answer, context.CancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -172,23 +132,14 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
                 continue;
             }
 
-            var maxBytes = partition.MaxBytes > 0 ? partition.MaxBytes : request.MaxBytes;
-            var batches = await log.ReadBatchesAsync(partition.Offset, maxBytes, context.CancellationToken);
+            var maxBytes = partition.MaxBytes > 0 ? partition.MaxBytes : request.MaxBytes > 0 ? request.MaxBytes : MaxBytes;
+            var read = await LogRecords.ReadCommittedAsync(log, StartOf(log, partition.Offset), maxBytes, _outcomes, context.CancellationToken);
 
             result.HighWatermark = log.HighWatermark;
             result.Status = ResponseStatusFactory.Success;
 
-            foreach (var batch in batches)
-            {
-                var messages = _parseRecordBatch(batch);
-                foreach (var message in messages)
-                {
-                    var record = GrpcRecords.Create(
-                            message.Offset, message.Timestamp, message.Key.Span, message.Value.Span, message.Headers.Span);
-
-                    result.Records.Add(record);
-                }
-            }
+            result.NextOffset = read.NextOffset;
+            result.Records.AddRange(read.Records.Select(ToRecord));
 
             response.Results.Add(result);
         }
@@ -364,13 +315,8 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
         IServerStreamWriter<ConsumeResponse> responseStream,
         ServerCallContext context)
     {
-        string? currentTopic = null;
-        int currentPartition = 0;
-        long currentOffset = 0;
-        int maxRecords = 100;
-        int maxWaitMs = 5000;
-        bool isPaused = false;
-        bool isStarted = false;
+        // Where the stream reads. What the client says replaces it, so that a read under way knows that it is out of date.
+        var position = new StreamPosition("", 0, 0, 100, 5000, reads: false);
 
         // Background task for reading control messages
         var controlTask = Task.Run(async () =>
@@ -380,30 +326,26 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
                 switch (control.Type)
                 {
                     case ConsumeStreamControl.Types.ControlType.Start:
-                        currentTopic = control.Topic;
-                        currentPartition = control.Partition;
-                        currentOffset = control.Offset;
-                        maxRecords = control.MaxRecords > 0 ? control.MaxRecords : 100;
-                        maxWaitMs = control.MaxWaitMs > 0 ? control.MaxWaitMs : 5000;
-                        isStarted = true;
-                        isPaused = false;
+                        Volatile.Write(ref position, new StreamPosition(
+                            control.Topic, control.Partition, control.Offset,
+                            control.MaxRecords > 0 ? control.MaxRecords : 100, control.MaxWaitMs > 0 ? control.MaxWaitMs : 5000, reads: true));
                         break;
 
                     case ConsumeStreamControl.Types.ControlType.Pause:
-                        isPaused = true;
+                        Change(now => now.Reading(false));
                         break;
 
                     case ConsumeStreamControl.Types.ControlType.Resume:
-                        isPaused = false;
+                        Change(now => now.Reading(true));
                         break;
 
                     case ConsumeStreamControl.Types.ControlType.Ack:
-                        // Advance offset past the acknowledged position
-                        currentOffset = control.Offset + 1;
+                        // What was sent beyond it is on its way and not sent again.
+                        Change(now => control.Offset >= now.Offset ? now.At(control.Offset + 1) : now);
                         break;
 
                     case ConsumeStreamControl.Types.ControlType.Seek:
-                        currentOffset = control.Offset;
+                        Change(now => now.At(control.Offset));
                         break;
                 }
             }
@@ -413,70 +355,38 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
         {
             while (!context.CancellationToken.IsCancellationRequested)
             {
-                if (!isStarted || isPaused || currentTopic == null)
+                var now = Volatile.Read(ref position);
+                if (!now.Reads)
                 {
                     await Task.Delay(50, context.CancellationToken);
                     continue;
                 }
 
-                var topicPartition = new CoreTopicPartition
-                {
-                    Topic = currentTopic,
-                    Partition = currentPartition
-                };
-
-                var log = _logManager.GetLog(topicPartition);
+                var log = _logManager.GetLog(new CoreTopicPartition { Topic = now.Topic, Partition = now.Partition });
                 if (log == null)
                 {
                     await responseStream.WriteAsync(new ConsumeResponse
                     {
-                        Topic = currentTopic,
-                        Partition = currentPartition,
-                        Status = ResponseStatusFactory.TopicNotFound(currentTopic, currentPartition)
+                        Topic = now.Topic,
+                        Partition = now.Partition,
+                        Status = ResponseStatusFactory.TopicNotFound(now.Topic, now.Partition)
                     }, context.CancellationToken);
                     await Task.Delay(1000, context.CancellationToken);
                     continue;
                 }
 
-                var batches = await log.ReadBatchesAsync(currentOffset, 1024 * 1024, context.CancellationToken);
-
-                if (batches.Count == 0)
+                var start = StartOf(log, now.Offset);
+                var response = await ReadAsync(log, start, now.MaxRecords, context.CancellationToken);
+                if (response.NextOffset == start && start == now.Offset)
                 {
-                    await Task.Delay(Math.Min(100, maxWaitMs), context.CancellationToken);
+                    await Task.Delay(Math.Min(100, now.MaxWaitMs), context.CancellationToken);
                     continue;
                 }
 
-                var response = new ConsumeResponse
-                {
-                    Topic = currentTopic,
-                    Partition = currentPartition,
-                    HighWatermark = log.HighWatermark,
-                    Status = ResponseStatusFactory.Success
-                };
-
-                var recordsSent = 0;
-                foreach (var batch in batches)
-                {
-                    if (recordsSent >= maxRecords) break;
-
-                    var messages = _parseRecordBatch(batch);
-                    foreach (var message in messages)
-                    {
-                        if (recordsSent >= maxRecords) break;
-
-                        var record = GrpcRecords.Create(
-                            message.Offset, message.Timestamp, message.Key.Span, message.Value.Span, message.Headers.Span);
-
-                        response.Records.Add(record);
-                        currentOffset = message.Offset + 1;
-                        recordsSent++;
-                    }
-                }
-
-                if (response.Records.Count > 0)
-                {
-                    await responseStream.WriteAsync(response, context.CancellationToken);
-                }
+                // Sent only if the client did not say otherwise meanwhile.
+                if (Interlocked.CompareExchange(ref position, now.At(response.NextOffset), now) == now
+                    && response.Answer.Records.Count > 0)
+                    await responseStream.WriteAsync(response.Answer, context.CancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -495,6 +405,56 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
                 // Expected
             }
         }
+
+        void Change(Func<StreamPosition, StreamPosition> change)
+        {
+            StreamPosition before;
+            do
+                before = Volatile.Read(ref position);
+            while (Interlocked.CompareExchange(ref position, change(before), before) != before);
+        }
     }
 
+    private const int MaxBytes = 1024 * 1024;
+
+    /// <summary>The offset a client means: -1 is the end of the log, -2 its start.</summary>
+    private static long StartOf(IPartitionLog log, long offset) => offset switch
+    {
+        -1 => log.HighWatermark,
+        -2 => log.LogStartOffset,
+        _ => offset,
+    };
+
+    /// <summary>Reads up to so many committed records, and says where to go on: past records that are none of the client's too.</summary>
+    private async Task<(ConsumeResponse Answer, long NextOffset)> ReadAsync(
+        IPartitionLog log, long offset, int maxRecords, CancellationToken cancellationToken)
+    {
+        var read = await LogRecords.ReadCommittedAsync(log, offset, MaxBytes, _outcomes, cancellationToken);
+        var answer = new ConsumeResponse
+        {
+            Topic = log.TopicPartition.Topic,
+            Partition = log.TopicPartition.Partition,
+            HighWatermark = log.HighWatermark,
+            Status = ResponseStatusFactory.Success,
+        };
+        answer.Records.AddRange(read.Records.Take(maxRecords).Select(ToRecord));
+        return (answer, read.Records.Count > maxRecords ? read.Records[maxRecords].Offset : read.NextOffset);
+    }
+
+    private static Record ToRecord(Message message) => GrpcRecords.Create(
+        message.Offset, message.Timestamp, message.Key.Span, message.Value.Span, message.Headers.Span);
+
+    /// <summary>Where a stream reads on, and whether it does. Each change is a new one, and they are told apart by reference.</summary>
+    private sealed class StreamPosition(string topic, int partition, long offset, int maxRecords, int maxWaitMs, bool reads)
+    {
+        public string Topic => topic;
+        public int Partition => partition;
+        public long Offset => offset;
+        public int MaxRecords => maxRecords;
+        public int MaxWaitMs => maxWaitMs;
+        public bool Reads => reads;
+
+        public StreamPosition At(long next) => new(topic, partition, next, maxRecords, maxWaitMs, reads);
+        public StreamPosition Reading(bool on) => new(topic, partition, offset, maxRecords, maxWaitMs, on && topic.Length > 0);
+    }
 }

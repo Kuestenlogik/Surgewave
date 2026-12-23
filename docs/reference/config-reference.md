@@ -45,7 +45,7 @@ Section: `Surgewave`
 | `LogRetentionBytes` | long | `-1` | Retention size per partition (-1 = unlimited) |
 | `LogMessageTimestampBeforeMaxMs` | long | `9223372036854775807` | How far in the past the timestamp of a record a Kafka client produces may be, for a topic without `message.timestamp.before.max.ms` |
 | `LogMessageTimestampAfterMaxMs` | long | `9223372036854775807` | How far in the future it may be, for a topic without `message.timestamp.after.max.ms`. Kafka's default is one hour since 4.0 |
-| `LogSegmentBytes` | long | `1073741824` | Max segment size (1 GB) |
+| `LogSegmentBytes` | long | `1073741824` | Max segment size (1 GB), for a topic without `segment.bytes` |
 | `MaxConnectionsPerIp` | int | `100` | Max concurrent connections per IP |
 | `MaxRequestSize` | int | `104857600` | Max size of one request (100 MB) |
 | `MessageMaxBytes` | int | `1048588` | How large a produced message may be, for a topic without `max.message.bytes`: a Kafka client's batch as it is sent, or one record of the other protocols (`message.max.bytes`) |
@@ -108,8 +108,8 @@ Section: `Surgewave`
 | `ReplicationPort` | int | `9094` | Inter-broker replication port |
 | `ReplicationBindAddress` | string | *(unset)* | Address the replication listener binds: an IP address. Unset, every IPv4 interface. `127.0.0.1` for a broker whose peers all run on its own host |
 | `MinInSyncReplicas` | int | `1` | Minimum ISR for acks=all |
-| `ReplicaLagTimeMaxMs` | int | `10000` | Max time for replica to be considered in-sync |
-| `ReplicaLagMaxMessages` | long | `10000` | Max message lag before replica removed from ISR |
+| `ReplicaLagTimeMaxMs` | int | `30000` | A follower that has not fetched for so long leaves the ISR |
+| `ReplicaLagMaxMessages` | long | `10000` | A follower that is further behind for 10 s leaves the ISR |
 | `ReplicaFetchMaxBytes` | int | `1048576` | Max bytes per partition and fetch from leader |
 | `ReplicaFetchWaitMaxMs` | int | `500` | How long a leader holds a follower's fetch it has nothing for, 10 to 5000. A new record ends the wait |
 
@@ -165,7 +165,7 @@ Section: `Surgewave`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `WebSocketOrigins` | string[] | `[]` | Web origins, beside the broker's own, whose pages may open a [stream of the gRPC API over a WebSocket](../transport/websocket.md) |
+| `WebSocketOrigins` | string[] | `[]` | Web origins, beside the broker's own, whose pages may open a [WebSocket](../transport/websocket.md), of the gRPC API, a plugin or GraphQL |
 | `SaslEnabled` | bool | `false` | Enable SASL authentication |
 | `SaslMechanisms` | string[] | `["PLAIN"]` | Enabled mechanisms: `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` |
 | `CredentialsFile` | string | `null` | File with users for PLAIN: `username:passwordHash:salt` per line |
@@ -176,7 +176,7 @@ Section: `Surgewave`
 | `CertificatePassword` | string | `null` | Certificate password |
 | `RequireClientCertificate` | bool | `false` | Require mTLS client certificate |
 | `TrustedCaCertificatePath` | string | `null` | CA certificate for client validation |
-| `MinTlsVersion` | string | `TLS12` | Minimum TLS version: `TLS12`, `TLS13` |
+| `MinTlsVersion` | string | `TLS12` | Least TLS version of a client: `TLS12`, or `TLS13` for that one alone |
 | `AclEnabled` | bool | `false` | Enable ACL-based authorization |
 | `AclFile` | string | `null` | File the ACLs are kept in; without it they last until the restart |
 | `SuperUsers` | string[] | `[]` | Users that bypass ACL checks (format: `User:admin`) |
@@ -270,7 +270,7 @@ Section: `Surgewave`
 | `StatusTopicPartitions` | int | `5` | Partitions of the status topic when the worker creates it |
 | `InternalTopicReplicationFactor` | short | `DefaultReplicationFactor` in a cluster, else `1` | Replication factor of the config, offsets and status topics, the pipeline store and the topics between the nodes of a pipeline when the worker creates them. A standalone worker has `1` |
 | `PluginsDirectory` | string | `plugins` | Directory to scan for connector DLLs |
-| `SaslUsername` | string | `null` | User the worker signs in to the brokers as. With `SaslEnabled` it needs one, with ACLs one that has the [rights](../security/acl.md#what-is-checked) to these topics and to those of the connectors |
+| `SaslUsername` | string | `null` | User the worker signs in to the brokers as. Without one, Connect stays off on a broker with `SaslEnabled` or ACLs. With ACLs it needs one that has the [rights](../security/acl.md#what-is-checked) to these topics and to those of the connectors |
 | `SaslPassword` | string | `null` | Its password |
 | `SaslMechanism` | string | `PLAIN` | `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512`, one of those the broker has on |
 

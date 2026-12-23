@@ -12,6 +12,18 @@ public sealed record RetentionPolicy
     public int RetentionHours { get; init; } = 168; // 7 days default
 
     /// <summary>
+    /// Retention period in milliseconds, in place of <see cref="RetentionHours"/>; negative for unlimited, null where the
+    /// hours count.
+    /// </summary>
+    public long? RetentionMs { get; init; }
+
+    /// <summary>
+    /// Whether the segment that is written to is closed once its newest record is older than the retention, so that the next
+    /// run can delete it. Without it the records of a topic with little traffic stay until their segment is full.
+    /// </summary>
+    public bool ClosesExpiredSegment { get; init; }
+
+    /// <summary>
     /// Maximum total log size in bytes per partition.
     /// Set to -1 for unlimited size-based retention.
     /// </summary>

@@ -2,6 +2,7 @@ using System.Text;
 using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Performance;
 using Kuestenlogik.Surgewave.Client.Tests.Fakes;
+using Kuestenlogik.Surgewave.Protocol.Native;
 using Xunit;
 
 // NOT ...Tests.Performance to avoid shadowing relative references the way a
@@ -74,6 +75,48 @@ public class SurgewaveBatchingProducerTests
         Assert.Equal([0L, 1L, 2L], offsets);
         var produce = Assert.Single(fake.ProduceRequests);
         Assert.Equal(3, produce.MessageCount);
+    }
+
+    /// <summary>What was queued and not yet in a batch was dropped, without a word to whoever had produced it.</summary>
+    [Fact]
+    public async Task Dispose_SendsWhatWaits()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fake = new FakeSurgewaveTransport();
+        await using var client = await CreateClientAsync(fake);
+        var producer = new SurgewaveBatchingProducer(client, "t", 0, maxBatchSize: 7, lingerTime: TimeSpan.FromHours(1), maxInFlight: 2);
+
+        for (var i = 0; i < 50; i++)
+            await producer.ProduceAsync(null, Encoding.UTF8.GetBytes($"v{i}"), ct);
+        await producer.DisposeAsync().AsTask().WaitAsync(TestTimeout, ct);
+
+        Assert.Equal(50, fake.GetLog("t", 0).Count);
+    }
+
+    /// <summary>A flush returned once the batches were on their way, and those that failed were never heard of.</summary>
+    [Fact]
+    public async Task Flush_WaitsForTheBroker_AndReportsWhatItDidNotWrite()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fake = new FakeSurgewaveTransport();
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fake.OnProduceAsync = _ => answer.Task;
+        await using var client = await CreateClientAsync(fake);
+        await using var producer = new SurgewaveBatchingProducer(client, "t", 0, maxBatchSize: 100, lingerTime: TimeSpan.FromHours(1));
+
+        await producer.ProduceAsync(null, "lost"u8.ToArray(), ct);
+        var flush = producer.FlushAsync(ct);
+        await Task.Delay(100, ct);
+        Assert.False(flush.IsCompleted);
+        answer.SetException(new ProtocolException(SurgewaveOpCode.Produce, SurgewaveErrorCode.AuthorizationFailed));
+        var failure = await Assert.ThrowsAsync<ProtocolException>(() => flush.WaitAsync(TestTimeout, ct));
+        Assert.Equal(SurgewaveErrorCode.AuthorizationFailed, failure.ErrorCode);
+
+        // Reported once: the next flush is about what came after.
+        fake.OnProduceAsync = null;
+        await producer.ProduceAsync(null, "written"u8.ToArray(), ct);
+        await producer.FlushAsync(ct).WaitAsync(TestTimeout, ct);
+        Assert.Single(fake.GetLog("t", 0));
     }
 
     [Fact]

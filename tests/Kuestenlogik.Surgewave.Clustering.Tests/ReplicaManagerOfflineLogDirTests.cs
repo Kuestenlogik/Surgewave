@@ -91,6 +91,6 @@ public sealed class ReplicaManagerOfflineLogDirTests : IAsyncDisposable
         await _replicas.BecomeLeaderAsync(_tp, leaderEpoch: 1, TestContext.Current.CancellationToken);
         _replicas.UpdateFollowerFetchPosition(_tp, Follower, fetchOffset: 0);
         Assert.Contains(Follower, _state.GetIsrSnapshot(_tp));
-        _replicas.ReplicaLagTimeMax = TimeSpan.FromTicks(-1);
+        _replicas.ReplicaLagTimeMax = () => TimeSpan.FromTicks(-1);
     }
 }

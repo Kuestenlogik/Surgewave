@@ -88,7 +88,12 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin, IAsyncDisposab
     private HttpClient? _peers;
 
     private ConnectWorker Worker() => _run?.Worker
-        ?? throw new RpcException(new Status(StatusCode.Unavailable, "The Connect worker has not started yet"));
+        ?? throw new RpcException(new Status(StatusCode.Unavailable, _withoutUser ? NeedsAUser : "The Connect worker has not started yet"));
+
+    private const string NeedsAUser =
+        "The Connect worker is off: this broker checks who its clients are. Set Surgewave:Connect:SaslUsername and SaslPassword to a user of the broker (docs/security/sasl.md)";
+
+    private volatile bool _withoutUser;
 
     /// <inheritdoc />
     public Task ConfigureAsync(object host, IServiceProvider services)
@@ -191,7 +196,8 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin, IAsyncDisposab
     /// <summary>
     /// Runs the worker and the pipelines whenever it is this broker's turn, once the broker accepts clients. On a
     /// single broker a start that fails stops the broker, as it did when it was a step of the host's start: a broker
-    /// that runs with Connect enabled and no worker would answer for connectors it does not run. A broker of a cluster
+    /// that runs with Connect enabled and no worker would answer for connectors it does not run. The exception is a worker
+    /// that a secured broker was given no user for: Connect stays off and says why. A broker of a cluster
     /// has more to do than that, and what a start fails for there is often another broker on its way: it says so and
     /// tries again.
     /// </summary>
@@ -202,6 +208,12 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin, IAsyncDisposab
         var workerConfig = services.GetRequiredService<ConnectWorkerConfig>();
         var loggers = services.GetRequiredService<ILoggerFactory>();
         var ofSeveral = EmbeddedConnectInCluster.Applies(config);
+        if (workerConfig.Sasl is null && config.Security is { SaslEnabled: true, AllowAnonymous: false })
+        {
+            StayOff(app.Logger, reason: null);
+            return;
+        }
+
         try
         {
             await services.GetRequiredService<ClientListenerSignal>().WaitUntilAcceptingAsync(stopping).ConfigureAwait(false);
@@ -224,6 +236,11 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin, IAsyncDisposab
         {
             // The broker stopped before it accepted a client, or while the worker started: nothing to run.
         }
+        catch (Exception ex) when (workerConfig.Sasl is null && config.Security.AclEnabled)
+        {
+            // Nobody may do what the worker needs. The broker has more to do than that, and was secured on purpose.
+            StayOff(app.Logger, ex);
+        }
         catch (Exception ex)
         {
             app.Logger.LogCritical(ex, "The Connect worker did not start; stopping the broker");
@@ -231,6 +248,12 @@ public sealed class SurgewaveConnectBrokerPlugin : IBrokerPlugin, IAsyncDisposab
             // Not from here: the callbacks of the stop wait for this method.
             _ = Task.Run(app.Lifetime.StopApplication, CancellationToken.None);
         }
+    }
+
+    private void StayOff(ILogger logger, Exception? reason)
+    {
+        _withoutUser = true;
+        logger.LogError(reason, "{Reason}", NeedsAUser);
     }
 
     private static async Task EnsureTopicsAsync(

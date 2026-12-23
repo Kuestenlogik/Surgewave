@@ -44,23 +44,20 @@ public static class GrpcOverWebSocket
         return $"{BasePath}/{GrpcApi.Separate(GrpcApi.ServiceOf(call), '-')}/{GrpcApi.Separate(call.Name, '-')}";
     }
 
-    /// <summary>Maps the calls. The host has <c>UseWebSockets</c> and <see cref="InnerGrpcCallsExtensions.AddInnerGrpcCalls"/>.</summary>
+    /// <summary>Maps the calls. The host has <see cref="WebSocketOriginExtensions.UseWebSocketsOf"/> and <see cref="InnerGrpcCallsExtensions.AddInnerGrpcCalls"/>.</summary>
     /// <param name="endpoints">Where to map them.</param>
-    /// <param name="allowedOrigins">The web origins, beside the broker's own, whose pages may open one. A browser lets
-    /// any page open a WebSocket to any address and names the page alone.</param>
-    public static IEndpointRouteBuilder MapGrpcOverWebSocket(this IEndpointRouteBuilder endpoints, IEnumerable<string> allowedOrigins)
+    public static IEndpointRouteBuilder MapGrpcOverWebSocket(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var origins = allowedOrigins.Select(origin => origin.TrimEnd('/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var calls = endpoints.ServiceProvider.GetRequiredService<InnerGrpcCalls>();
         var stopping = endpoints.ServiceProvider.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
         foreach (var call in Calls)
-            endpoints.Map(PathOf(call), context => AnswerAsync(context, call, calls, origins, stopping));
+            endpoints.Map(PathOf(call), context => AnswerAsync(context, call, calls, stopping));
         return endpoints;
     }
 
     private static async Task AnswerAsync(
-        HttpContext context, MethodDescriptor call, InnerGrpcCalls calls, HashSet<string> origins, CancellationToken stopping)
+        HttpContext context, MethodDescriptor call, InnerGrpcCalls calls, CancellationToken stopping)
     {
         if (!context.WebSockets.IsWebSocketRequest)
         {
@@ -72,28 +69,9 @@ public static class GrpcOverWebSocket
             return;
         }
 
-        if (!IsAllowed(context.Request, origins))
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(
-                new { error = "This origin may not open a stream. Surgewave:Security:WebSocketOrigins names those that may." },
-                context.RequestAborted).ConfigureAwait(false);
-            return;
-        }
-
         using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
         using var conversation = new Conversation(socket, call, context.RequestAborted, stopping);
         await conversation.RunAsync(calls, context).ConfigureAwait(false);
-    }
-
-    private static bool IsAllowed(HttpRequest request, HashSet<string> origins)
-    {
-        var origin = request.Headers.Origin;
-        if (origin.Count == 0)
-            return true;
-        return origin.Count == 1
-            && (origins.Contains(origin[0] ?? "")
-                || string.Equals(origin[0], $"{request.Scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>One WebSocket and the call around which it is.</summary>

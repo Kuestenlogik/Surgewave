@@ -64,12 +64,14 @@ public sealed class TlsHandler : IDisposable
 
         _requireClientCertificate = config.RequireClientCertificate;
 
-        // Let OS choose best protocol by default, or restrict based on config
+#pragma warning disable CA5398 // The versions are the setting's to choose; leaving them to the system is what took its effect.
         _sslProtocols = config.MinTlsVersion.ToUpperInvariant() switch
         {
-            "TLS13" => SslProtocols.None, // OS will use TLS 1.3+ when available
-            _ => SslProtocols.None // Let OS choose best available
+            "TLS12" => SslProtocols.Tls12 | SslProtocols.Tls13,
+            "TLS13" => SslProtocols.Tls13,
+            var other => throw new InvalidOperationException($"Surgewave:Security:MinTlsVersion is '{other}'; it takes TLS12 and TLS13"),
         };
+#pragma warning restore CA5398
     }
 
     /// <summary>

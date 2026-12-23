@@ -130,6 +130,9 @@ message PartitionFetchResult {
   repeated Record records = 3;
   int64 high_watermark = 4;
   ResponseStatus status = 5;
+  // The offset to fetch from next. It is past the last record where those that follow are not for a client, such as the
+  // records of an aborted transaction.
+  int64 next_offset = 6;
 }
 
 message CommitRequest {

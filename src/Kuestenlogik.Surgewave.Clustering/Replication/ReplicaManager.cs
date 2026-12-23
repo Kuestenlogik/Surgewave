@@ -33,12 +33,12 @@ public sealed partial class ReplicaManager : IAsyncDisposable
     /// <summary>
     /// Time after which a lagging replica is removed from ISR.
     /// </summary>
-    public TimeSpan ReplicaLagTimeMax { get; set; } = TimeSpan.FromSeconds(30);
+    public Func<TimeSpan> ReplicaLagTimeMax { get; set; } = static () => TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Maximum offset lag before removing from ISR.
     /// </summary>
-    public long ReplicaLagMaxMessages { get; set; } = 10_000;
+    public Func<long> ReplicaLagMaxMessages { get; set; } = static () => 10_000;
 
     /// <summary>
     /// Grace period before removing a lagging replica from ISR.
@@ -663,7 +663,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
         bool isrChanged = false;
 
         // Update ISR based on lag with grace period
-        if (lag <= ReplicaLagMaxMessages)
+        if (lag <= ReplicaLagMaxMessages())
         {
             // Follower is caught up — reset its caught-up clock and add to ISR.
             followerLeos[followerId] = (fetchOffset, now);
@@ -970,7 +970,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
                 continue;
             }
 
-            if (now - state.LastUpdate <= ReplicaLagTimeMax)
+            if (now - state.LastUpdate <= ReplicaLagTimeMax())
                 continue;
 
             if (_clusterState.RemoveFromIsr(tp, isrBrokerId))

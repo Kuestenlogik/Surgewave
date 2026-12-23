@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Kuestenlogik.Surgewave.Broker.Security;
@@ -47,7 +48,49 @@ public sealed class TlsHandlerTests : IDisposable
         Assert.Equal("CN=broker", await SubjectSeenByAClientOfAsync(authority, config));
     }
 
-    private static async Task<string?> SubjectSeenByAClientOfAsync(X509Certificate2 authority, SecurityConfig config)
+    /// <summary>The setting had no effect: a broker that was to take TLS 1.3 only took TLS 1.2 as well.</summary>
+#pragma warning disable CA5398 // What a client of one version alone is answered is the question here.
+    [Theory]
+    [InlineData("TLS12", SslProtocols.Tls12, true)]
+    [InlineData("TLS12", SslProtocols.Tls13, true)]
+    [InlineData("tls13", SslProtocols.Tls13, true)]
+    [InlineData("TLS13", SslProtocols.Tls12, false)]
+#pragma warning restore CA5398
+    public async Task AClientHasToSpeakTheLeastVersion(string least, SslProtocols client, bool served)
+    {
+        using var authority = Issue("CN=authority", issuer: null);
+        var config = Served(authority, least);
+
+        if (served)
+            Assert.Equal("CN=broker", await SubjectSeenByAClientOfAsync(authority, config, client));
+        else
+            await Assert.ThrowsAnyAsync<Exception>(() => SubjectSeenByAClientOfAsync(authority, config, client));
+    }
+
+    [Fact]
+    public void AVersionThereIsNotStopsTheStart()
+    {
+        using var authority = Issue("CN=authority", issuer: null);
+
+        var refused = Assert.Throws<InvalidOperationException>(() => new TlsHandler(Served(authority, "TLS11")));
+
+        Assert.Contains("TLS13", refused.Message, StringComparison.Ordinal);
+    }
+
+    private SecurityConfig Served(X509Certificate2 authority, string leastVersion)
+    {
+        using var server = Issue("CN=broker", authority, authorityCertificate: false);
+        return new SecurityConfig
+        {
+            TlsEnabled = true,
+            CertificatePath = Write("tls.crt", server.ExportCertificatePem()),
+            CertificateKeyPath = Write("tls.key", server.GetECDsaPrivateKey()!.ExportPkcs8PrivateKeyPem()),
+            MinTlsVersion = leastVersion,
+        };
+    }
+
+    private static async Task<string?> SubjectSeenByAClientOfAsync(
+        X509Certificate2 authority, SecurityConfig config, SslProtocols versions = SslProtocols.None)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var handler = new TlsHandler(config);
@@ -62,6 +105,7 @@ public sealed class TlsHandlerTests : IDisposable
         await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
         {
             TargetHost = "broker",
+            EnabledSslProtocols = versions,
             CertificateChainPolicy = new X509ChainPolicy
             {
                 TrustMode = X509ChainTrustMode.CustomRootTrust,

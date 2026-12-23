@@ -1022,7 +1022,7 @@ public sealed partial class PartitionLog : IPartitionLog
     public IReadOnlyList<ILogSegment> Segments => _segments.AsReadOnly();
 
     /// <summary>
-    /// Apply retention policy and delete old segments
+    /// Apply retention policy and delete old segments. A segment is as old as its newest record.
     /// </summary>
     /// <returns>Number of segments deleted</returns>
     public int ApplyRetentionPolicy(RetentionPolicy policy)
@@ -1036,8 +1036,10 @@ public sealed partial class PartitionLog : IPartitionLog
 
             var deletedCount = 0;
             var now = DateTime.UtcNow;
-            var cutoffTime = policy.RetentionHours > 0
-                ? now.AddHours(-policy.RetentionHours)
+            var retention = policy.RetentionMs
+                ?? (policy.RetentionHours > 0 ? policy.RetentionHours * (long)TimeSpan.MillisecondsPerHour : -1);
+            var cutoffTime = retention >= 0 && retention < (now - DateTime.UnixEpoch).TotalMilliseconds
+                ? now.AddMilliseconds(-retention)
                 : DateTime.MinValue;
 
             // Calculate total size for size-based retention
@@ -1046,12 +1048,26 @@ public sealed partial class PartitionLog : IPartitionLog
             // Never delete the active segment
             var segmentsToCheck = _segments.Take(_segments.Count - Math.Max(1, policy.MinSegmentsToKeep)).ToList();
 
+            // Deleted by the next run and not by this one: an append may have taken the segment and not have written yet.
+            if (policy.ClosesExpiredSegment && _activeSegment is { Size: > 0 } active && NewestRecordOf(active) < cutoffTime)
+            {
+                _segmentWriteLock.Wait();
+                try
+                {
+                    RollSegment();
+                }
+                finally
+                {
+                    _segmentWriteLock.Release();
+                }
+            }
+
             foreach (var segment in segmentsToCheck)
             {
                 var shouldDelete = false;
 
                 // Time-based retention: delete if segment is older than retention period
-                if (policy.RetentionHours > 0 && CreationTimeOf(segment) < cutoffTime)
+                if (NewestRecordOf(segment) < cutoffTime)
                 {
                     shouldDelete = true;
                 }
@@ -1084,6 +1100,11 @@ public sealed partial class PartitionLog : IPartitionLog
                     totalSize -= segment.Size;
                     deletedCount++;
                 }
+                else
+                {
+                    // A log has no holes: what follows a segment that stays, stays.
+                    break;
+                }
             }
 
             return deletedCount;
@@ -1092,6 +1113,20 @@ public sealed partial class PartitionLog : IPartitionLog
         {
             _appendLock.ExitWriteLock();
         }
+    }
+
+    // When the newest of its records was written. A segment without a usable timestamp is as old as it is itself, and so is
+    // one whose producer gave its records times that lie before that.
+    private DateTime NewestRecordOf(ILogSegment segment)
+    {
+        var created = CreationTimeOf(segment);
+        if (segment.MaxTimestamp <= 0)
+            return created;
+
+        var newest = segment.MaxTimestamp < (DateTime.MaxValue - DateTime.UnixEpoch).TotalMilliseconds
+            ? DateTime.UnixEpoch.AddMilliseconds(segment.MaxTimestamp)
+            : DateTime.MaxValue;
+        return newest > created ? newest : created;
     }
 
     /// <summary>

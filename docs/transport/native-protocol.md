@@ -267,7 +267,7 @@ echo, e.g. malformed header).
 | `0x0507` | ListBrokers                   |                                        |
 | `0x0508` | AlterPartitionReassignments   |                                        |
 | `0x0509` | ListPartitionReassignments    |                                        |
-| `0x050A` | TriggerLogCompaction          |                                        |
+| `0x050A` | TriggerLogCompaction          | Count and names of the topics; 0 = all |
 | `0x050B` | GetCompactionStatus           |                                        |
 | `0x050C` | VerifyLogIntegrity            |                                        |
 | `0x050D` | CreatePartitions              |                                        |

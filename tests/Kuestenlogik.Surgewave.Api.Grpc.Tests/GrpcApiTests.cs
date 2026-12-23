@@ -40,7 +40,6 @@ public sealed class GrpcApiTests : IDisposable
         _producerService = new ProducerServiceImpl(new PayloadProducer(_logManager, new PayloadProducerOptions { AutoCreateTopics = true }));
         _consumerService = new ConsumerServiceImpl(
             _logManager,
-            ParseRecordBatch,
             (groupId, _, _, offsets, _) =>
             {
                 foreach (var o in offsets)
@@ -376,8 +375,6 @@ public sealed class GrpcApiTests : IDisposable
     {
         return new TestServerCallContext();
     }
-
-    private static List<Message> ParseRecordBatch(byte[] recordBatch) => new RecordBatchSerializer(NullLogger<RecordBatchSerializer>.Instance).ParseRecordBatch(recordBatch);
 
     #endregion
 }

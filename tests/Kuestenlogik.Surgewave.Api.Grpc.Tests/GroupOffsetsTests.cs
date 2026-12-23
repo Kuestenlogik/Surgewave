@@ -30,7 +30,7 @@ public sealed class GroupOffsetsTests : IDisposable
         Directory.CreateDirectory(_dataDir);
         _logManager = new LogManager(_dataDir, new MemoryLogSegmentFactory());
         var offsets = new GroupOffsets(_coordinator, _locator);
-        _service = new ConsumerServiceImpl(_logManager, _ => [], offsets.CommitAsync, offsets.Fetch, offsets.CoordinatorOf);
+        _service = new ConsumerServiceImpl(_logManager, offsets.CommitAsync, offsets.Fetch, offsets.CoordinatorOf);
     }
 
     public void Dispose()

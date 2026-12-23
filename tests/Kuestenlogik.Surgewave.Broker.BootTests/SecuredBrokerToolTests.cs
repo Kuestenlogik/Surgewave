@@ -57,6 +57,24 @@ public sealed class SecuredBrokerToolTests : IDisposable
         }
     }
 
+    /// <summary>Connect is on by default: a broker that is secured without a user for it stopped as soon as it had started.</summary>
+    [Theory(Timeout = 240_000)]
+    [InlineData("SaslEnabled")]
+    [InlineData("AclEnabled")]
+    public async Task WithoutAUserForConnect_ConnectStaysOff_AndTheBrokerServes(string security)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var broker = await BrokerProcess.StartAsync(_dir, ct, $"--Surgewave:Security:{security}=true", "--Surgewave:Security:Users:0=admin:admin-word");
+
+        await broker.WaitForLineAsync("The Connect worker is off", ct);
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{broker.RestPort}") };
+        using var connectors = await http.GetAsync("/v3/connectors", ct);
+        Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, connectors.StatusCode);
+        Assert.Contains("Surgewave:Connect:SaslUsername", await connectors.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        using var health = await http.GetAsync("/health", ct);
+        Assert.Equal(System.Net.HttpStatusCode.OK, health.StatusCode);
+    }
+
     public void Dispose()
     {
         try

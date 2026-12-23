@@ -249,7 +249,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
         try
         {
             var client = _registry.GetClient(request.ClusterId);
-            await client.Cluster.TriggerLogCompactionAsync(context.CancellationToken);
+            await client.Cluster.TriggerLogCompactionAsync([.. request.Partitions.Select(p => p.Topic).Distinct()], context.CancellationToken);
 
             return new TriggerCompactionResponse
             {
