@@ -358,6 +358,8 @@ public static class BrokerPluginActivator
     {
         foreach (var (pluginDir, manifest) in plugins)
         {
+            PluginNativeLibraries.Register(pluginDir);
+
             // Load the plugin's own assemblies — these are scanned for IPlugin implementations
             foreach (var assemblyFile in manifest.Assemblies)
                 TryLoadAssembly(Path.Combine(pluginDir, assemblyFile), isPluginAssembly: true, loadedNames);
