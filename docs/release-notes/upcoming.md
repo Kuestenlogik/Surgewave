@@ -1,10 +1,20 @@
 ---
-title: <what this delivery is about, as a sentence — it is the release's heading, not its version>
-version: <X.Y.Z, no leading v>
+title: A cluster that keeps what it was given, and asks who wants it
+version: 0.8.0
 ---
 
-<One-sentence summary of what the release is about. Sets the frame
-before Highlights drops into specifics.>
+0.8.0 is about a cluster that can be relied on. Replicas agree on their records after a failure, consumers read what is
+replicated, and transactions, producers, users and access rights outlive a restart. With SASL or ACLs on, every request
+of every protocol asks who sends it and what they may do. The voters of the metadata log change while the cluster runs,
+partitions move between brokers, Streams applications share their work over several instances, and an embedded broker is
+the broker.
+
+**Before you upgrade**, read the breaking changes. Three of them can stop a client or delete data that used to stay:
+
+- A broker with SASL answers nobody who has not signed in, on the native protocol neither. Native clients and Connect need
+  a user, or `AllowAnonymous` for the time of the move.
+- `retention.ms` of a topic counts now. A topic with a shorter one than the broker's deletes what is older.
+- Plugins are rebuilt against this version.
 
 ## Highlights
 
@@ -548,15 +558,6 @@ A cluster can be upgraded broker by broker. A partition's directory has three ne
 broker reads the last two segments of each partition at its first start, so aborted transactions in older segments are
 not known. A new leader answers `ListOffsets` for the latest offset with `OFFSET_NOT_AVAILABLE` until its followers have
 fetched once, which clients repeat. See `docs/clustering/replication.md` and `docs/clustering/failover.md`.
-
-### <Headline of the first major change> (#issue)
-
-<2-4 sentences. What changed, why it matters to the user, where to
-look in the docs / settings.>
-
-### <Headline of the second major change> (#issue)
-
-<...>
 
 ## Fixes
 
@@ -1687,14 +1688,7 @@ What each engine can lose when the process is killed: `docs/storage/index.md`.
 - Where `AclFile` cannot be written, the answer says so instead of reporting success. A rule there is already is not
   added a second time.
 
-### <Grouped fix headline> (#issue, #issue)
-
-<1-3 sentences per group.>
-
 ## Breaking changes
-
-<Only when real. Each change has been on a back-compat ramp through the
-prior minor and is removed in this release.>
 
 ### The quorum's calls need a right on a broker with ACLs (#347)
 
@@ -1881,12 +1875,3 @@ browsers are not affected.
 
 `Surgewave:Security:MinTlsVersion` was read and not used: with `TLS13`, clients with TLS 1.2 were served all the same. It
 now decides, for the client listener. Another value than `TLS12` and `TLS13` stops the start; it was taken for the default.
-
-### <Title of the breaking change> (#issue)
-
-<What changed on the wire / API / package surface, what to do to migrate.>
-
-## Acknowledgements
-
-<Optional. Short. Names contributors who exercised the rc series or
-reported the bugs that landed as fixes.>
