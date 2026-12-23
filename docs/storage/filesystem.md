@@ -43,14 +43,13 @@ For higher performance with memory-mapped reads:
 
 ```
 data/
-├── topics/
-│   └── my-topic/
-│       ├── 0/                    # Partition 0
-│       │   ├── 00000000000000000000.log
-│       │   ├── 00000000000000000000.index
-│       │   └── 00000000000000000000.timeindex
-│       ├── 1/                    # Partition 1
-│       └── 2/                    # Partition 2
+├── my-topic/
+│   ├── partition-0/
+│   │   ├── 00000000000000000000.log
+│   │   ├── 00000000000000000000.index
+│   │   └── 00000000000000000000.timeindex
+│   ├── partition-1/
+│   └── partition-2/
 ├── __consumer_offsets/           # Consumer group offsets
 └── __transaction_state/          # Transaction logs
 ```

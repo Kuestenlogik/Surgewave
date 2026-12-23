@@ -22,6 +22,10 @@ internal sealed class LeaseTrackingLogSegmentFactory(ILogSegmentFactory inner) :
 
     public bool IsPersistent => inner.IsPersistent;
 
+    public IReadOnlyList<long> FindSegments(string baseDirectory) => inner.FindSegments(baseDirectory);
+
+    public void DeleteSegments(string baseDirectory) => inner.DeleteSegments(baseDirectory);
+
     public ILogSegment CreateSegment(string baseDirectory, long baseOffset, bool createNew, long maxSegmentSize = ILogSegment.DefaultMaxSegmentSize)
         => new LeaseTrackingLogSegment(inner.CreateSegment(baseDirectory, baseOffset, createNew, maxSegmentSize), _tracker);
 }

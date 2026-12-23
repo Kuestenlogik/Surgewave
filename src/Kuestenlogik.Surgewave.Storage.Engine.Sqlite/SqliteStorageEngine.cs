@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage.Engine;
 using Microsoft.Data.Sqlite;
 
@@ -72,7 +73,8 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
             DataSource = dbPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Shared,
-            Pooling = true
+            // A pooled connection keeps the file open that DeleteStorage is to delete.
+            Pooling = false
         }.ToString();
 
         _connection = new SqliteConnection(connectionString);
@@ -85,15 +87,9 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
             cmd.ExecuteNonQuery();
         }
 
-        if (createNew)
-        {
-            CreateSchema();
-            SaveMetadata();
-        }
-        else
-        {
-            LoadMetadata();
-        }
+        CreateSchema();
+        if (!createNew)
+            LoadState();
 
         PrepareStatements();
     }
@@ -110,11 +106,6 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
                 timestamp INTEGER PRIMARY KEY,
                 offset INTEGER NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS metadata (
-                key TEXT PRIMARY KEY,
-                value INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_ts ON timestamp_index(timestamp);
             """;
         cmd.ExecuteNonQuery();
     }
@@ -151,15 +142,18 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
 
         lock (_writeLock)
         {
+            using var transaction = _connection.BeginTransaction();
+            _insertBatchCmd!.Transaction = _insertTimestampIdxCmd!.Transaction = transaction;
+
             // Insert batch data
-            _insertBatchCmd!.Parameters["$offset"].Value = batchBaseOffset;
+            _insertBatchCmd.Parameters["$offset"].Value = batchBaseOffset;
             _insertBatchCmd.Parameters["$data"].Value = recordBatch.ToArray();
             _insertBatchCmd.ExecuteNonQuery();
 
             // Update timestamp index
             if (maxTimestamp > 0)
             {
-                _insertTimestampIdxCmd!.Parameters["$ts"].Value = maxTimestamp;
+                _insertTimestampIdxCmd.Parameters["$ts"].Value = maxTimestamp;
                 _insertTimestampIdxCmd.Parameters["$offset"].Value = batchBaseOffset;
                 _insertTimestampIdxCmd.ExecuteNonQuery();
 
@@ -169,9 +163,11 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
                 }
             }
 
+            transaction.Commit();
+
             // Update state
             _firstOffset ??= batchBaseOffset;
-            Volatile.Write(ref _currentOffset, batchBaseOffset + recordCount);
+            Volatile.Write(ref _currentOffset, batchBaseOffset + RecordBatchSpan.OffsetsOf(recordBatch));
             Volatile.Write(ref _size, _size + recordBatch.Length);
         }
 
@@ -199,21 +195,22 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
             return ValueTask.FromResult<IStorageReadLease>(EmptyStorageReadLease.Instance);
         }
 
-        // Find the batch containing or immediately before startOffset
-        var batchOffset = FindBatchOffsetForRead(startOffset);
-        if (batchOffset == null)
-        {
-            return ValueTask.FromResult<IStorageReadLease>(EmptyStorageReadLease.Instance);
-        }
-
         var batchOffsets = new List<int>();
         var batches = new List<byte[]>();
         var totalBytes = 0;
 
-        _selectBatchRangeCmd!.Parameters["$startOffset"].Value = batchOffset.Value;
-
-        using (var reader = _selectBatchRangeCmd.ExecuteReader())
+        // The connection is one for all, and does not take two callers at a time.
+        lock (_writeLock)
         {
+            // Find the batch containing or immediately before startOffset
+            var batchOffset = FindBatchOffsetForRead(startOffset);
+            if (batchOffset == null)
+            {
+                return ValueTask.FromResult<IStorageReadLease>(EmptyStorageReadLease.Instance);
+            }
+
+            _selectBatchRangeCmd!.Parameters["$startOffset"].Value = batchOffset.Value;
+            using var reader = _selectBatchRangeCmd.ExecuteReader();
             while (reader.Read())
             {
                 var data = (byte[])reader["data"];
@@ -257,8 +254,6 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
 
         lock (_writeLock)
         {
-            SaveMetadata();
-
             // Force WAL checkpoint
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
@@ -273,12 +268,14 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        using var cmd = _connection.CreateCommand();
-        cmd.CommandText = "SELECT offset FROM timestamp_index WHERE timestamp >= $ts ORDER BY timestamp LIMIT 1";
-        cmd.Parameters.AddWithValue("$ts", targetTimestamp);
-
-        var result = cmd.ExecuteScalar();
-        return result != null ? (long)result : null;
+        lock (_writeLock)
+        {
+            // The first batch, not the lowest timestamp: producers' clocks differ.
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT MIN(offset) FROM timestamp_index WHERE timestamp >= $ts";
+            cmd.Parameters.AddWithValue("$ts", targetTimestamp);
+            return cmd.ExecuteScalar() as long?;
+        }
     }
 
     /// <inheritdoc/>
@@ -300,8 +297,6 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
     {
         if (_disposed) return;
         _disposed = true;
-
-        SaveMetadata();
 
         _insertBatchCmd?.Dispose();
         _insertTimestampIdxCmd?.Dispose();
@@ -328,50 +323,25 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         return result != DBNull.Value && result != null ? (long)result : null;
     }
 
-    private void LoadMetadata()
+    // From the batches themselves, each of which is in the database once it is appended. A broker that did not stop in
+    // order has saved nothing else.
+    private void LoadState()
     {
-        using var cmd = _connection.CreateCommand();
-        cmd.CommandText = "SELECT key, value FROM metadata";
-
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        using (var cmd = _connection.CreateCommand())
         {
-            var key = reader.GetString(0);
-            var value = reader.GetInt64(1);
-
-            switch (key)
-            {
-                case "currentOffset":
-                    _currentOffset = value;
-                    break;
-                case "size":
-                    _size = value;
-                    break;
-                case "maxTimestamp":
-                    _maxTimestamp = value;
-                    break;
-                case "firstOffset":
-                    _firstOffset = value;
-                    break;
-            }
+            cmd.CommandText = "SELECT MIN(offset), TOTAL(LENGTH(data)), (SELECT MAX(timestamp) FROM timestamp_index) FROM batches";
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read() || reader.IsDBNull(0))
+                return;
+            _firstOffset = reader.GetInt64(0);
+            _size = (long)reader.GetDouble(1);
+            _maxTimestamp = reader.IsDBNull(2) ? 0 : reader.GetInt64(2);
         }
-    }
 
-    private void SaveMetadata()
-    {
-        using var cmd = _connection.CreateCommand();
-        cmd.CommandText = """
-            INSERT OR REPLACE INTO metadata (key, value) VALUES
-            ('currentOffset', $currentOffset),
-            ('size', $size),
-            ('maxTimestamp', $maxTimestamp),
-            ('firstOffset', $firstOffset)
-            """;
-        cmd.Parameters.AddWithValue("$currentOffset", _currentOffset);
-        cmd.Parameters.AddWithValue("$size", _size);
-        cmd.Parameters.AddWithValue("$maxTimestamp", _maxTimestamp);
-        cmd.Parameters.AddWithValue("$firstOffset", _firstOffset ?? (object)DBNull.Value);
-        cmd.ExecuteNonQuery();
+        using var last = _connection.CreateCommand();
+        last.CommandText = "SELECT data FROM batches ORDER BY offset DESC LIMIT 1";
+        var batch = (byte[])last.ExecuteScalar()!;
+        _currentOffset = BinaryPrimitives.ReadInt64BigEndian(batch) + RecordBatchSpan.OffsetsOf(batch);
     }
 
     private static (long baseOffset, int recordCount, long maxTimestamp) ParseBatchHeader(ReadOnlySpan<byte> recordBatch)

@@ -102,4 +102,10 @@ public sealed class S3LogSegmentFactory : ILogSegmentFactory
         return new StorageEngineSegmentAdapter(engine);
 #pragma warning restore CA2000
     }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<long> FindSegments(string baseDirectory) => _engineFactory.FindSegmentsAsync(baseDirectory).GetAwaiter().GetResult();
+
+    /// <inheritdoc/>
+    public void DeleteSegments(string baseDirectory) => _engineFactory.DeleteAsync(baseDirectory).GetAwaiter().GetResult();
 }

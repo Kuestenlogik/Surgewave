@@ -172,6 +172,12 @@ public sealed class IndexedLogSegmentFactory : ILogSegmentFactory
     public bool IsPersistent => _innerFactory.IsPersistent;
 
     /// <inheritdoc/>
+    public IReadOnlyList<long> FindSegments(string baseDirectory) => _innerFactory.FindSegments(baseDirectory);
+
+    /// <inheritdoc/>
+    public void DeleteSegments(string baseDirectory) => _innerFactory.DeleteSegments(baseDirectory);
+
+    /// <inheritdoc/>
     public ILogSegment CreateSegment(string baseDirectory, long baseOffset, bool createNew, long maxSegmentSize = ILogSegment.DefaultMaxSegmentSize)
     {
         var inner = _innerFactory.CreateSegment(baseDirectory, baseOffset, createNew, maxSegmentSize);

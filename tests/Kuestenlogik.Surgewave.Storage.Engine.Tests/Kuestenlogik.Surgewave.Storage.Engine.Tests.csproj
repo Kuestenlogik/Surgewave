@@ -16,6 +16,9 @@
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Storage.Engine\Kuestenlogik.Surgewave.Storage.Engine.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Storage.Engine.FileSystem\Kuestenlogik.Surgewave.Storage.Engine.FileSystem.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Storage.Engine.Memory\Kuestenlogik.Surgewave.Storage.Engine.Memory.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Storage.Engine.Lmdb\Kuestenlogik.Surgewave.Storage.Engine.Lmdb.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Storage.Engine.RocksDb\Kuestenlogik.Surgewave.Storage.Engine.RocksDb.csproj" />
+    <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Storage.Engine.Sqlite\Kuestenlogik.Surgewave.Storage.Engine.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Storage.Engine.S3\Kuestenlogik.Surgewave.Storage.Engine.S3.csproj" />
     <ProjectReference Include="..\..\src\Kuestenlogik.Surgewave.Testing\Kuestenlogik.Surgewave.Testing.csproj" />
   </ItemGroup>
