@@ -793,14 +793,7 @@ public sealed partial class PartitionLog : IPartitionLog
             return;
         }
 
-        var logFiles = Directory.GetFiles(_baseDirectory, "*.log")
-            .Select(f => Path.GetFileNameWithoutExtension(f))
-            .Where(name => long.TryParse(name, out _))
-            .Select(long.Parse)
-            .OrderBy(offset => offset)
-            .ToList();
-
-        foreach (var baseOffset in logFiles)
+        foreach (var baseOffset in _segmentFactory.FindSegments(_baseDirectory))
         {
             var segment = _segmentFactory.CreateSegment(_baseDirectory, baseOffset, createNew: false, _maxSegmentBytes);
             _segments.Add(segment);

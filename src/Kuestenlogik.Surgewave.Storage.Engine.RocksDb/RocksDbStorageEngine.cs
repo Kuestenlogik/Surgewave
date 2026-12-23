@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage.Engine;
 using RocksDbSharp;
 
@@ -30,9 +31,6 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
     private readonly ColumnFamilyHandle _dataCf;
     private readonly ColumnFamilyHandle _metaCf;
     private readonly ColumnFamilyHandle _timestampIdxCf;
-
-    // Reusable key buffers
-    private readonly byte[] _keyBuffer = new byte[8];
 
     private readonly object _writeLock = new();
 
@@ -105,10 +103,6 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
         {
             LoadMetadata();
         }
-        else
-        {
-            SaveMetadata();
-        }
     }
 
     /// <inheritdoc/>
@@ -123,28 +117,29 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
         lock (_writeLock)
         {
             // Write batch data
-            BinaryPrimitives.WriteInt64BigEndian(_keyBuffer, batchBaseOffset);
-            _db.Put(_keyBuffer, recordBatch.ToArray(), _dataCf);
+            using var writes = new WriteBatch();
+            var key = KeyOf(batchBaseOffset);
+            writes.Put(key, recordBatch.ToArray(), _dataCf);
 
             // Update timestamp index
             if (maxTimestamp > 0)
             {
-                Span<byte> tsKey = stackalloc byte[8];
-                BinaryPrimitives.WriteInt64BigEndian(tsKey, maxTimestamp);
-                var timestampKey = tsKey.ToArray();
+                var timestampKey = KeyOf(maxTimestamp);
                 // The first batch of a timestamp: a lookup must not skip it for a later one of the same millisecond.
                 if (_db.Get(timestampKey, _timestampIdxCf) is null)
-                    _db.Put(timestampKey, _keyBuffer, _timestampIdxCf);
-
-                if (maxTimestamp > _maxTimestamp)
-                {
-                    Volatile.Write(ref _maxTimestamp, maxTimestamp);
-                }
+                    writes.Put(timestampKey, key, _timestampIdxCf);
             }
+
+            // With the batch: a broker that does not stop in order finds both or neither.
+            var end = batchBaseOffset + RecordBatchSpan.OffsetsOf(recordBatch);
+            var maxSeen = Math.Max(_maxTimestamp, maxTimestamp);
+            SaveMetadata(writes, end, _size + recordBatch.Length, maxSeen, _firstOffset ?? batchBaseOffset);
+            _db.Write(writes);
 
             // Update state
             _firstOffset ??= batchBaseOffset;
-            Volatile.Write(ref _currentOffset, batchBaseOffset + recordCount);
+            Volatile.Write(ref _maxTimestamp, maxSeen);
+            Volatile.Write(ref _currentOffset, end);
             Volatile.Write(ref _size, _size + recordBatch.Length);
         }
 
@@ -186,8 +181,7 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
 
         // Read batches until we hit maxBytes
         using var iterator = _db.NewIterator(_dataCf);
-        BinaryPrimitives.WriteInt64BigEndian(_keyBuffer, currentOffset);
-        iterator.Seek(_keyBuffer);
+        iterator.Seek(KeyOf(currentOffset));
 
         while (iterator.Valid())
         {
@@ -236,7 +230,6 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
 
         lock (_writeLock)
         {
-            SaveMetadata();
             var writeOptions = new WriteOptions().SetSync(true);
             // Force a sync by writing metadata with sync enabled
             _db.Put("flush_marker"u8.ToArray(), BitConverter.GetBytes(DateTime.UtcNow.Ticks), _metaCf, writeOptions);
@@ -251,20 +244,15 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         using var iterator = _db.NewIterator(_timestampIdxCf);
-        Span<byte> tsKey = stackalloc byte[8];
-        BinaryPrimitives.WriteInt64BigEndian(tsKey, targetTimestamp);
-        iterator.Seek(tsKey.ToArray());
-
-        if (iterator.Valid())
+        // The first batch, not the lowest timestamp: producers' clocks differ.
+        long? first = null;
+        for (iterator.Seek(KeyOf(targetTimestamp)); iterator.Valid(); iterator.Next())
         {
-            var offsetBytes = iterator.Value();
-            if (offsetBytes != null && offsetBytes.Length == 8)
-            {
-                return BinaryPrimitives.ReadInt64BigEndian(offsetBytes);
-            }
+            var offset = BinaryPrimitives.ReadInt64BigEndian(iterator.Value());
+            first = Math.Min(first ?? offset, offset);
         }
 
-        return null;
+        return first;
     }
 
     /// <inheritdoc/>
@@ -282,7 +270,6 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
         if (_disposed) return;
         _disposed = true;
 
-        SaveMetadata();
         _db.Dispose();
     }
 
@@ -296,8 +283,7 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
     private long? FindBatchOffsetForRead(long requestedOffset)
     {
         using var iterator = _db.NewIterator(_dataCf);
-        BinaryPrimitives.WriteInt64BigEndian(_keyBuffer, requestedOffset);
-        iterator.SeekForPrev(_keyBuffer);
+        iterator.SeekForPrev(KeyOf(requestedOffset));
 
         if (iterator.Valid())
         {
@@ -353,24 +339,27 @@ public sealed class RocksDbStorageEngine : ISurgewaveStorageEngine
         }
     }
 
-    private void SaveMetadata()
+    private void SaveMetadata(WriteBatch writes, long currentOffset, long size, long maxTimestamp, long firstOffset)
     {
-        Span<byte> buffer = stackalloc byte[8];
+        Save("currentOffset"u8, currentOffset);
+        Save("size"u8, size);
+        Save("maxTimestamp"u8, maxTimestamp);
+        Save("firstOffset"u8, firstOffset);
 
-        BinaryPrimitives.WriteInt64LittleEndian(buffer, _currentOffset);
-        _db.Put("currentOffset"u8.ToArray(), buffer.ToArray(), _metaCf);
-
-        BinaryPrimitives.WriteInt64LittleEndian(buffer, _size);
-        _db.Put("size"u8.ToArray(), buffer.ToArray(), _metaCf);
-
-        BinaryPrimitives.WriteInt64LittleEndian(buffer, _maxTimestamp);
-        _db.Put("maxTimestamp"u8.ToArray(), buffer.ToArray(), _metaCf);
-
-        if (_firstOffset.HasValue)
+        void Save(ReadOnlySpan<byte> key, long value)
         {
-            BinaryPrimitives.WriteInt64LittleEndian(buffer, _firstOffset.Value);
-            _db.Put("firstOffset"u8.ToArray(), buffer.ToArray(), _metaCf);
+            var buffer = new byte[8];
+            BinaryPrimitives.WriteInt64LittleEndian(buffer, value);
+            writes.Put(key.ToArray(), buffer, _metaCf);
         }
+    }
+
+    // In the order of the numbers.
+    private static byte[] KeyOf(long number)
+    {
+        var key = new byte[8];
+        BinaryPrimitives.WriteInt64BigEndian(key, number);
+        return key;
     }
 
     private static (long baseOffset, int recordCount, long maxTimestamp) ParseBatchHeader(ReadOnlySpan<byte> recordBatch)

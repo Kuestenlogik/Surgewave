@@ -147,6 +147,8 @@ Kuestenlogik.Surgewave.Core.Storage.EpochEnd.EpochEnd(int Epoch, long Offset) ->
 Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Equals(Kuestenlogik.Surgewave.Core.Storage.EpochEnd other) -> bool
 Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Offset.get -> long
 Kuestenlogik.Surgewave.Core.Storage.EpochEnd.Offset.init -> void
+Kuestenlogik.Surgewave.Core.Storage.ILogSegmentFactory.DeleteSegments(string! baseDirectory) -> void
+Kuestenlogik.Surgewave.Core.Storage.ILogSegmentFactory.FindSegments(string! baseDirectory) -> System.Collections.Generic.IReadOnlyList<long>!
 Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders
 Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders.AppendAtLeaderAsync(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, System.ReadOnlyMemory<byte> recordBatch, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long?>!
 Kuestenlogik.Surgewave.Core.Storage.IPartitionLeaders.IsNotLedHere(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition) -> bool
@@ -179,6 +181,8 @@ Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes
 Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes.Ended.get -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes.GetLastStableOffset(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long highWatermark) -> long
 Kuestenlogik.Surgewave.Core.Storage.ITransactionOutcomes.IsBatchAborted(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long producerId, long batchBaseOffset) -> bool
+Kuestenlogik.Surgewave.Core.Storage.Indexing.IndexedLogSegmentFactory.DeleteSegments(string! baseDirectory) -> void
+Kuestenlogik.Surgewave.Core.Storage.Indexing.IndexedLogSegmentFactory.FindSegments(string! baseDirectory) -> System.Collections.Generic.IReadOnlyList<long>!
 Kuestenlogik.Surgewave.Core.Storage.InvalidPartitionsException
 Kuestenlogik.Surgewave.Core.Storage.InvalidPartitionsException.InvalidPartitionsException(string! message) -> void
 Kuestenlogik.Surgewave.Core.Storage.LogManager.AddMirrorPartitionsAsync(string! topicName, int totalPartitions, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

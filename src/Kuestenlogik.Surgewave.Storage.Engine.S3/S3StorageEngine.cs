@@ -1,7 +1,12 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
 using Amazon.S3;
 using Amazon.S3.Model;
+using Kuestenlogik.Surgewave.Core;
+using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage;
 using Kuestenlogik.Surgewave.Storage.Engine;
 
@@ -22,17 +27,11 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
     private readonly ISurgewaveBufferPool _bufferPool;
     private readonly int _batchFlushCount;
 
-    // In-memory buffer for pending writes (flushed to S3 periodically)
-    private readonly List<BatchRecord> _pendingBatches = new();
-    private readonly object _writeLock = new();
-
-    // Local index for fast offset lookups
-    private readonly ConcurrentDictionary<long, string> _offsetToKey = new();
-    private readonly List<long> _offsetsInOrder = new();
-
-    // Timestamp index
-    private readonly ConcurrentDictionary<long, long> _timestampIndex = new();
-    private readonly List<long> _timestampsInOrder = new();
+    // The batches of the segment in order. One keeps its bytes until it is in the bucket.
+    private readonly List<Batch> _batches = [];
+    private readonly Lock _gate = new();
+    private readonly SemaphoreSlim _flushing = new(1, 1);
+    private int _pending;
 
     // Local cache for recently read batches
     private readonly ConcurrentDictionary<string, byte[]> _batchCache = new();
@@ -41,7 +40,6 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
     private long _currentOffset;
     private long _size;
     private long _maxTimestamp;
-    private long? _firstOffset;
     private bool _disposed;
 
     /// <inheritdoc/>
@@ -63,9 +61,30 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
     public long MaxTimestamp => Volatile.Read(ref _maxTimestamp);
 
     /// <inheritdoc/>
-    public long? FirstOffset => _firstOffset;
+    public long? FirstOffset
+    {
+        get
+        {
+            lock (_gate)
+                return _batches.Count == 0 ? null : _batches[0].Offset;
+        }
+    }
 
-    private sealed record BatchRecord(long Offset, long Timestamp, int RecordCount, byte[] Data);
+    private sealed class Batch(long offset, long end, long timestamp, long size, byte[]? pending = null)
+    {
+        public long Offset => offset;
+        public long End => end;
+        public long Timestamp => timestamp;
+        public long Size => size;
+        public byte[]? Pending { get; set; } = pending;
+
+        public static Batch Of(byte[] data) => new(
+            BinaryPrimitives.ReadInt64BigEndian(data),
+            BinaryPrimitives.ReadInt64BigEndian(data) + RecordBatchSpan.OffsetsOf(data),
+            BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(KafkaConstants.RecordBatch.MaxTimestampOffset)),
+            data.Length,
+            data);
+    }
 
     /// <summary>Opens the segment kept below the given prefix of the bucket, or creates it.</summary>
     public S3StorageEngine(
@@ -92,7 +111,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
 
         if (!createNew)
         {
-            LoadIndexFromS3().GetAwaiter().GetResult();
+            LoadAsync().GetAwaiter().GetResult();
         }
     }
 
@@ -103,40 +122,30 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var (batchBaseOffset, recordCount, maxTimestamp) = ParseBatchHeader(recordBatch);
-
-        lock (_writeLock)
+        var batch = Batch.Of(recordBatch.ToArray());
+        var appended = (batch.Offset, BinaryPrimitives.ReadInt32BigEndian(recordBatch[KafkaConstants.RecordBatch.RecordsCountOffset..]));
+        bool isFlushDue;
+        lock (_gate)
         {
-            var record = new BatchRecord(batchBaseOffset, maxTimestamp, recordCount, recordBatch.ToArray());
-            _pendingBatches.Add(record);
-
-            // Update indexes
-            var s3Key = GetS3Key(batchBaseOffset);
-            _offsetToKey[batchBaseOffset] = s3Key;
-            _offsetsInOrder.Add(batchBaseOffset);
-
-            if (maxTimestamp > 0)
-            {
-                _timestampIndex.TryAdd(maxTimestamp, batchBaseOffset);
-                _timestampsInOrder.Add(maxTimestamp);
-                if (maxTimestamp > _maxTimestamp)
-                {
-                    Volatile.Write(ref _maxTimestamp, maxTimestamp);
-                }
-            }
-
-            _firstOffset ??= batchBaseOffset;
-            Volatile.Write(ref _currentOffset, batchBaseOffset + recordCount);
-            Volatile.Write(ref _size, _size + recordBatch.Length);
-
-            // Flush to S3 when batch count reached
-            if (_pendingBatches.Count >= _batchFlushCount)
-            {
-                FlushToS3Async(cancellationToken).GetAwaiter().GetResult();
-            }
+            Add(batch);
+            isFlushDue = ++_pending >= _batchFlushCount;
         }
 
-        return ValueTask.FromResult((batchBaseOffset, recordCount));
+        return isFlushDue ? FlushedAsync() : ValueTask.FromResult(appended);
+
+        async ValueTask<(long, int)> FlushedAsync()
+        {
+            await FlushToS3Async(cancellationToken).ConfigureAwait(false);
+            return appended;
+        }
+    }
+
+    private void Add(Batch batch)
+    {
+        _batches.Add(batch);
+        Volatile.Write(ref _maxTimestamp, Math.Max(_maxTimestamp, batch.Timestamp));
+        Volatile.Write(ref _currentOffset, batch.End);
+        Volatile.Write(ref _size, _size + batch.Size);
     }
 
     /// <inheritdoc/>
@@ -160,56 +169,26 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
             return EmptyStorageReadLease.Instance;
         }
 
-        var batchOffset = FindBatchOffsetForRead(startOffset);
-        if (batchOffset == null)
-        {
-            return EmptyStorageReadLease.Instance;
-        }
-
         var batchOffsets = new List<int>();
         var batches = new List<byte[]>();
         var totalBytes = 0;
 
-        // Find starting index
-        int startIdx;
-        lock (_writeLock)
+        for (var index = IndexOf(startOffset); ; index++)
         {
-            startIdx = _offsetsInOrder.BinarySearch(batchOffset.Value);
-            if (startIdx < 0) startIdx = ~startIdx;
-        }
-
-        for (int i = startIdx; i < _offsetsInOrder.Count; i++)
-        {
-            long offset;
-            lock (_writeLock)
+            Batch batch;
+            byte[]? data;
+            lock (_gate)
             {
-                if (i >= _offsetsInOrder.Count) break;
-                offset = _offsetsInOrder[i];
+                if (index >= _batches.Count)
+                    break;
+                batch = _batches[index];
+                data = batch.Pending;
             }
 
-            byte[]? data = null;
-
-            // Check pending batches first
-            lock (_writeLock)
-            {
-                var pendingIdx = _pendingBatches.FindIndex(b => b.Offset == offset);
-                if (pendingIdx >= 0)
-                {
-                    data = _pendingBatches[pendingIdx].Data;
-                }
-            }
-
-            // If not in pending, fetch from S3 (with cache)
-            if (data == null)
-            {
-                data = await FetchBatchFromS3Async(offset, cancellationToken);
-            }
-
-            if (data == null) continue;
-
-            if (totalBytes > 0 && totalBytes + data.Length > maxBytes)
+            if (totalBytes > 0 && totalBytes + batch.Size > maxBytes)
                 break;
 
+            data ??= await FetchAsync(batch.Offset, cancellationToken).ConfigureAwait(false);
             batchOffsets.Add(totalBytes);
             batches.Add(data);
             totalBytes += data.Length;
@@ -245,49 +224,40 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
     /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
-        lock (_writeLock)
-        {
-            if (_timestampsInOrder.Count == 0) return null;
-
-            var idx = _timestampsInOrder.BinarySearch(targetTimestamp);
-            if (idx < 0) idx = ~idx;
-            if (idx >= _timestampsInOrder.Count) return null;
-
-            return _timestampIndex.GetValueOrDefault(_timestampsInOrder[idx]);
-        }
+        lock (_gate)
+            return _batches.Find(batch => batch.Timestamp >= targetTimestamp)?.Offset;
     }
 
     /// <inheritdoc/>
-    public void DeleteStorage()
-    {
-        // Delete all objects with prefix
-        var listRequest = new ListObjectsV2Request
-        {
-            BucketName = _bucketName,
-            Prefix = $"{_prefix}/{_baseOffset:D20}/"
-        };
+    public void DeleteStorage() => DeleteAsync(_s3Client, _bucketName, SegmentPrefix).GetAwaiter().GetResult();
 
-        var response = _s3Client.ListObjectsV2Async(listRequest).GetAwaiter().GetResult();
-        foreach (var obj in response.S3Objects)
+    /// <summary>Deletes every object below the prefix.</summary>
+    internal static async Task DeleteAsync(IAmazonS3 client, string bucketName, string prefix)
+    {
+        await foreach (var page in ListAsync(client, bucketName, prefix).ConfigureAwait(false))
         {
-            _s3Client.DeleteObjectAsync(_bucketName, obj.Key).GetAwaiter().GetResult();
+            foreach (var item in page.S3Objects ?? [])
+                await client.DeleteObjectAsync(bucketName, item.Key).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>What is below the prefix, a page of up to a thousand keys at a time.</summary>
+    internal static async IAsyncEnumerable<ListObjectsV2Response> ListAsync(
+        IAmazonS3 client, string bucketName, string prefix, string? delimiter = null)
+    {
+        var request = new ListObjectsV2Request { BucketName = bucketName, Prefix = prefix, Delimiter = delimiter };
+        ListObjectsV2Response page;
+        do
+        {
+            page = await client.ListObjectsV2Async(request).ConfigureAwait(false);
+            yield return page;
+            request.ContinuationToken = page.NextContinuationToken;
+        }
+        while (page.IsTruncated == true);
     }
 
     /// <inheritdoc/>
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-
-        lock (_writeLock)
-        {
-            if (_pendingBatches.Count > 0)
-            {
-                FlushToS3Async(CancellationToken.None).GetAwaiter().GetResult();
-            }
-        }
-    }
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -295,188 +265,161 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
         if (_disposed) return;
         _disposed = true;
 
-        await FlushToS3Async(CancellationToken.None);
+        await FlushToS3Async(CancellationToken.None).ConfigureAwait(false);
+        _flushing.Dispose();
     }
 
+    // A batch counts as written once it is in the bucket: until then it is read from here, and tried again with the next
+    // flush where the bucket did not take it.
     private async Task FlushToS3Async(CancellationToken cancellationToken)
     {
-        List<BatchRecord> toFlush;
-        lock (_writeLock)
+        await _flushing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            if (_pendingBatches.Count == 0) return;
-            toFlush = [.. _pendingBatches];
-            _pendingBatches.Clear();
+            List<Batch> toFlush;
+            lock (_gate)
+                toFlush = _batches.FindAll(batch => batch.Pending is not null);
+            if (toFlush.Count == 0)
+                return;
+
+            await Task.WhenAll(toFlush.Select(batch => UploadAsync(batch, cancellationToken))).ConfigureAwait(false);
+            await SaveIndexAsync(cancellationToken).ConfigureAwait(false);
         }
-
-        // Upload each batch to S3
-        var uploadTasks = toFlush.Select(async batch =>
+        finally
         {
-            var key = GetS3Key(batch.Offset);
-            using var stream = new MemoryStream(batch.Data);
-            var request = new PutObjectRequest
-            {
-                BucketName = _bucketName,
-                Key = key,
-                InputStream = stream,
-                ContentType = "application/octet-stream"
-            };
-
-            // Add metadata
-            request.Metadata.Add("offset", batch.Offset.ToString());
-            request.Metadata.Add("timestamp", batch.Timestamp.ToString());
-            request.Metadata.Add("record-count", batch.RecordCount.ToString());
-
-            await _s3Client.PutObjectAsync(request, cancellationToken);
-
-            // Add to cache
-            AddToCache(key, batch.Data);
-        });
-
-        await Task.WhenAll(uploadTasks);
-
-        // Save index
-        await SaveIndexToS3Async(cancellationToken);
+            _flushing.Release();
+        }
     }
 
-    private async Task<byte[]?> FetchBatchFromS3Async(long offset, CancellationToken cancellationToken)
+    private async Task UploadAsync(Batch batch, CancellationToken cancellationToken)
     {
-        if (!_offsetToKey.TryGetValue(offset, out var key))
-            return null;
+        var key = KeyOf(batch.Offset);
+        var data = batch.Pending!;
+        await PutAsync(key, data, "application/octet-stream", cancellationToken).ConfigureAwait(false);
+        AddToCache(key, data);
+        lock (_gate)
+        {
+            batch.Pending = null;
+            _pending--;
+        }
+    }
 
-        // Check cache first
+    private async Task PutAsync(string key, byte[] data, string contentType, CancellationToken cancellationToken)
+    {
+        using var stream = new MemoryStream(data);
+        await _s3Client.PutObjectAsync(
+            new PutObjectRequest { BucketName = _bucketName, Key = key, InputStream = stream, ContentType = contentType },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    // A batch that is missing is an error. To leave it out would be to tell the reader that there is none.
+    private async Task<byte[]> FetchAsync(long offset, CancellationToken cancellationToken)
+    {
+        var key = KeyOf(offset);
         if (_batchCache.TryGetValue(key, out var cached))
             return cached;
 
-        try
-        {
-            var response = await _s3Client.GetObjectAsync(_bucketName, key, cancellationToken);
-            using var ms = new MemoryStream();
-            await response.ResponseStream.CopyToAsync(ms, cancellationToken);
-            var data = ms.ToArray();
+        var data = await GetAsync(key, cancellationToken).ConfigureAwait(false);
+        AddToCache(key, data);
+        return data;
+    }
 
-            AddToCache(key, data);
-            return data;
-        }
-        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            return null;
-        }
+    private async Task<byte[]> GetAsync(string key, CancellationToken cancellationToken)
+    {
+        using var response = await _s3Client.GetObjectAsync(_bucketName, key, cancellationToken).ConfigureAwait(false);
+        using var data = new MemoryStream();
+        await response.ResponseStream.CopyToAsync(data, cancellationToken).ConfigureAwait(false);
+        return data.ToArray();
     }
 
     private void AddToCache(string key, byte[] data)
     {
         // Simple LRU-ish eviction: remove oldest entries when over limit
-        while (_batchCache.Count >= _maxCacheSize)
-        {
-            var keyToRemove = _batchCache.Keys.FirstOrDefault();
-            if (keyToRemove != null)
-            {
-                _batchCache.TryRemove(keyToRemove, out _);
-            }
-        }
+        while (_batchCache.Count >= _maxCacheSize && _batchCache.Keys.FirstOrDefault() is { } keyToRemove)
+            _batchCache.TryRemove(keyToRemove, out _);
 
         _batchCache[key] = data;
     }
 
-    private async Task LoadIndexFromS3()
+    // The batches are those in the bucket. The index saves reading each of them for its end and its timestamp; one it does
+    // not know, because the broker stopped before the index was written, is read.
+    private async Task LoadAsync()
     {
-        var indexKey = $"{_prefix}/{_baseOffset:D20}/_index.json";
+        var indexed = await LoadIndexAsync().ConfigureAwait(false);
+        await foreach (var page in ListAsync(_s3Client, _bucketName, SegmentPrefix).ConfigureAwait(false))
+        {
+            foreach (var item in page.S3Objects ?? [])
+            {
+                if (!item.Key.EndsWith(BatchSuffix, StringComparison.Ordinal))
+                    continue;
+
+                var offset = long.Parse(item.Key.AsSpan(SegmentPrefix.Length, item.Key.Length - SegmentPrefix.Length - BatchSuffix.Length), CultureInfo.InvariantCulture);
+                if (indexed.TryGetValue(offset, out var entry) && entry.End > offset && entry.Size == item.Size)
+                {
+                    Add(new Batch(offset, entry.End, entry.Timestamp, entry.Size));
+                    continue;
+                }
+
+                var batch = Batch.Of(await GetAsync(item.Key, CancellationToken.None).ConfigureAwait(false));
+                batch.Pending = null;
+                Add(batch);
+            }
+        }
+    }
+
+    private async Task<Dictionary<long, S3IndexEntry>> LoadIndexAsync()
+    {
         try
         {
-            var response = await _s3Client.GetObjectAsync(_bucketName, indexKey);
-            using var reader = new StreamReader(response.ResponseStream);
-            var json = await reader.ReadToEndAsync();
-            var index = System.Text.Json.JsonSerializer.Deserialize<S3Index>(json);
-
-            if (index != null)
-            {
-                foreach (var entry in index.Offsets)
-                {
-                    _offsetToKey[entry.Offset] = entry.Key;
-                    _offsetsInOrder.Add(entry.Offset);
-
-                    if (entry.Timestamp > 0)
-                    {
-                        _timestampIndex.TryAdd(entry.Timestamp, entry.Offset);
-                        _timestampsInOrder.Add(entry.Timestamp);
-                        if (entry.Timestamp > _maxTimestamp)
-                        {
-                            _maxTimestamp = entry.Timestamp;
-                        }
-                    }
-
-                    _firstOffset ??= entry.Offset;
-                    _currentOffset = entry.Offset + entry.RecordCount;
-                    _size += entry.Size;
-                }
-            }
+            var json = await GetAsync(SegmentPrefix + IndexName, CancellationToken.None).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<S3Index>(json)!.Offsets.ToDictionary(entry => entry.Offset);
         }
-        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        catch (Exception ex) when (ex is AmazonS3Exception { StatusCode: HttpStatusCode.NotFound } or JsonException or ArgumentException)
         {
-            // No index yet, starting fresh
+            return [];
         }
     }
 
-    private async Task SaveIndexToS3Async(CancellationToken cancellationToken)
+    private Task SaveIndexAsync(CancellationToken cancellationToken)
     {
-        var index = new S3Index
+        S3Index index;
+        lock (_gate)
         {
-            Offsets = _offsetsInOrder.Select(o =>
+            index = new S3Index
             {
-                _offsetToKey.TryGetValue(o, out var key);
-                _timestampIndex.TryGetValue(o, out var ts);
-                return new S3IndexEntry
-                {
-                    Offset = o,
-                    Key = key ?? GetS3Key(o),
-                    Timestamp = ts,
-                    RecordCount = 0, // Will be populated from batch
-                    Size = 0
-                };
-            }).ToList()
-        };
+                Offsets = [.. _batches.Where(batch => batch.Pending is null)
+                    .Select(batch => new S3IndexEntry { Offset = batch.Offset, End = batch.End, Timestamp = batch.Timestamp, Size = batch.Size })],
+            };
+        }
 
-        var json = System.Text.Json.JsonSerializer.Serialize(index);
-        var indexKey = $"{_prefix}/{_baseOffset:D20}/_index.json";
-
-        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
-        var request = new PutObjectRequest
-        {
-            BucketName = _bucketName,
-            Key = indexKey,
-            InputStream = stream,
-            ContentType = "application/json"
-        };
-
-        await _s3Client.PutObjectAsync(request, cancellationToken);
+        return PutAsync(SegmentPrefix + IndexName, JsonSerializer.SerializeToUtf8Bytes(index), "application/json", cancellationToken);
     }
 
-    private string GetS3Key(long offset) => $"{_prefix}/{_baseOffset:D20}/{offset:D20}.batch";
+    private string SegmentPrefix => $"{_prefix}/{_baseOffset:D20}/";
 
-    private long? FindBatchOffsetForRead(long requestedOffset)
+    private string KeyOf(long offset) => $"{SegmentPrefix}{offset:D20}{BatchSuffix}";
+
+    // The batch that holds the offset, or the one before it where the offset is in none.
+    private int IndexOf(long offset)
     {
-        lock (_writeLock)
+        lock (_gate)
         {
-            if (_offsetsInOrder.Count == 0) return null;
-
-            var idx = _offsetsInOrder.BinarySearch(requestedOffset);
-            if (idx < 0)
+            int low = 0, high = _batches.Count - 1;
+            while (low < high)
             {
-                idx = ~idx - 1;
-                if (idx < 0) idx = 0;
+                var middle = low + (high - low + 1) / 2;
+                if (_batches[middle].Offset <= offset)
+                    low = middle;
+                else
+                    high = middle - 1;
             }
 
-            return idx < _offsetsInOrder.Count ? _offsetsInOrder[idx] : null;
+            return low;
         }
     }
 
-    private static (long baseOffset, int recordCount, long maxTimestamp) ParseBatchHeader(ReadOnlySpan<byte> recordBatch)
-    {
-        var baseOffset = BinaryPrimitives.ReadInt64BigEndian(recordBatch);
-        var maxTimestamp = BinaryPrimitives.ReadInt64BigEndian(recordBatch.Slice(35));
-        var recordCount = BinaryPrimitives.ReadInt32BigEndian(recordBatch.Slice(57));
-        return (baseOffset, recordCount, maxTimestamp);
-    }
+    private const string BatchSuffix = ".batch";
+    private const string IndexName = "_index.json";
 
     private sealed class S3Index
     {
@@ -486,9 +429,8 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
     private sealed class S3IndexEntry
     {
         public long Offset { get; set; }
-        public string Key { get; set; } = "";
+        public long End { get; set; }
         public long Timestamp { get; set; }
-        public int RecordCount { get; set; }
         public long Size { get; set; }
     }
 }

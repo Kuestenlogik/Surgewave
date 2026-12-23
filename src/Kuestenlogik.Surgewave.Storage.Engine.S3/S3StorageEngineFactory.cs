@@ -1,3 +1,4 @@
+using System.Globalization;
 using Amazon.S3;
 using Kuestenlogik.Surgewave.Storage;
 
@@ -10,6 +11,9 @@ public sealed class S3StorageEngineFactory : ISurgewaveStorageEngineFactory
 {
     private readonly Func<IAmazonS3> _clientFactory;
     private readonly string _bucketName;
+
+    // For what is asked outside of a segment. Not disposed: the factory may hand out one client to all.
+    private readonly Lazy<IAmazonS3> _client;
     private readonly string _prefix;
     private readonly ISurgewaveBufferPool? _bufferPool;
     private readonly int _batchFlushCount;
@@ -27,6 +31,7 @@ public sealed class S3StorageEngineFactory : ISurgewaveStorageEngineFactory
         long defaultMaxSize = 1024L * 1024 * 1024)
     {
         _clientFactory = clientFactory;
+        _client = new Lazy<IAmazonS3>(clientFactory);
         _bucketName = bucketName;
         _prefix = prefix;
         _bufferPool = bufferPool;
@@ -38,15 +43,10 @@ public sealed class S3StorageEngineFactory : ISurgewaveStorageEngineFactory
     /// <inheritdoc/>
     public ISurgewaveStorageEngine Create(string directory, long baseOffset, long maxSize)
     {
-        // For S3, we use the directory as an additional prefix component
-        var fullPrefix = string.IsNullOrEmpty(directory)
-            ? _prefix
-            : $"{_prefix}/{directory.Replace('\\', '/').TrimStart('/')}";
-
         return new S3StorageEngine(
             _clientFactory(),
             _bucketName,
-            fullPrefix,
+            PrefixOf(directory),
             baseOffset,
             maxSize,
             createNew: true,
@@ -58,14 +58,10 @@ public sealed class S3StorageEngineFactory : ISurgewaveStorageEngineFactory
     /// <inheritdoc/>
     public ISurgewaveStorageEngine Open(string directory, long baseOffset)
     {
-        var fullPrefix = string.IsNullOrEmpty(directory)
-            ? _prefix
-            : $"{_prefix}/{directory.Replace('\\', '/').TrimStart('/')}";
-
         return new S3StorageEngine(
             _clientFactory(),
             _bucketName,
-            fullPrefix,
+            PrefixOf(directory),
             baseOffset,
             _defaultMaxSize,
             createNew: false,
@@ -73,4 +69,32 @@ public sealed class S3StorageEngineFactory : ISurgewaveStorageEngineFactory
             _batchFlushCount,
             _maxCacheSize);
     }
+
+    /// <summary>The base offsets of the segments there are in the bucket for the directory.</summary>
+    internal async Task<IReadOnlyList<long>> FindSegmentsAsync(string directory)
+    {
+        var prefix = PrefixOf(directory) + "/";
+        var found = new List<long>();
+        await foreach (var page in S3StorageEngine.ListAsync(_client.Value, _bucketName, prefix, delimiter: "/").ConfigureAwait(false))
+        {
+            foreach (var segment in page.CommonPrefixes ?? [])
+            {
+                if (long.TryParse(segment.AsSpan(prefix.Length).TrimEnd('/'), CultureInfo.InvariantCulture, out var baseOffset))
+                    found.Add(baseOffset);
+            }
+        }
+
+        found.Sort();
+        return found;
+    }
+
+    /// <summary>Deletes what the bucket has for the directory.</summary>
+    internal async Task DeleteAsync(string directory)
+    {
+        await S3StorageEngine.DeleteAsync(_client.Value, _bucketName, PrefixOf(directory) + "/").ConfigureAwait(false);
+    }
+
+    private string PrefixOf(string directory) => string.IsNullOrEmpty(directory)
+        ? _prefix.TrimEnd('/')
+        : $"{_prefix}/{directory.Replace('\\', '/').Trim('/')}";
 }

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Kuestenlogik.Surgewave.Core.Storage;
 
 /// <summary>
@@ -19,6 +21,29 @@ public interface ILogSegmentFactory
     /// Whether this factory creates persistent (file-based) segments.
     /// </summary>
     bool IsPersistent { get; }
+
+    /// <summary>
+    /// The base offsets of the segments there are for a partition, in order: what a broker that starts again opens. By
+    /// default those of the files and directories that are named after a base offset, whatever an engine calls them
+    /// behind it. A factory whose segments are elsewhere looks there.
+    /// </summary>
+    /// <param name="baseDirectory">The directory the segments were created with.</param>
+    IReadOnlyList<long> FindSegments(string baseDirectory)
+        => [.. Directory.EnumerateFileSystemEntries(baseDirectory)
+            .Where(path => Path.GetExtension(path) is not (".index" or ".timeindex"))
+            .Select(path => Path.GetFileNameWithoutExtension(path))
+            .Where(name => name.Length == 20 && name.All(char.IsAsciiDigit))
+            .Select(name => long.Parse(name, CultureInfo.InvariantCulture))
+            .Distinct()
+            .Order()];
+
+    /// <summary>
+    /// Deletes the segments of a partition that are elsewhere than in its directory, which is deleted with all it has.
+    /// </summary>
+    /// <param name="baseDirectory">The directory the segments were created with.</param>
+    void DeleteSegments(string baseDirectory)
+    {
+    }
 }
 
 /// <summary>

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Storage.Engine;
 using LightningDB;
 
@@ -12,14 +13,18 @@ namespace Kuestenlogik.Surgewave.Storage.Engine.Lmdb;
 public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
 {
     private readonly LightningEnvironment _env;
+    private readonly LightningDatabase _dataDb;
+    private readonly LightningDatabase _metaDb;
+    private readonly LightningDatabase _tsDb;
     private readonly string _dbPath;
     private readonly long _baseOffset;
     private readonly long _maxSize;
     private readonly ISurgewaveBufferPool _bufferPool;
 
-    private const string DataDbName = "data";
-    private const string MetaDbName = "meta";
-    private const string TimestampDbName = "timestamp";
+    // Not "data", "meta" and "timestamp": those of earlier versions are in another order.
+    private const string DataDbName = "batches";
+    private const string MetaDbName = "state";
+    private const string TimestampDbName = "timestamps";
 
     private long _currentOffset;
     private long _size;
@@ -71,26 +76,23 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         _env = new LightningEnvironment(dbPath)
         {
             MaxDatabases = 3,
-            MapSize = maxSize * 2 // Allow some headroom
+            // Pages that are half full, and room for the engine itself, which a small segment does not leave.
+            MapSize = maxSize * 2 + 16 * 1024 * 1024
         };
         _env.Open(EnvironmentOpenFlags.WriteMap | EnvironmentOpenFlags.MapAsync);
 
-        // Create databases
+        // Create databases. Opened once: LMDB does not take that from two transactions at a time.
         using (var txn = _env.BeginTransaction())
         {
-            txn.OpenDatabase(DataDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.Create | DatabaseOpenFlags.IntegerKey });
-            txn.OpenDatabase(MetaDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.Create });
-            txn.OpenDatabase(TimestampDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.Create | DatabaseOpenFlags.IntegerKey });
+            _dataDb = txn.OpenDatabase(DataDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.Create });
+            _metaDb = txn.OpenDatabase(MetaDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.Create });
+            _tsDb = txn.OpenDatabase(TimestampDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.Create });
             txn.Commit();
         }
 
         if (!createNew)
         {
             LoadMetadata();
-        }
-        else
-        {
-            SaveMetadata();
         }
     }
 
@@ -106,31 +108,29 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         lock (_writeLock)
         {
             using var txn = _env.BeginTransaction();
-            using var dataDb = txn.OpenDatabase(DataDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.IntegerKey });
-            using var tsDb = txn.OpenDatabase(TimestampDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.IntegerKey });
 
             // Write batch data (key = offset as big-endian for proper ordering)
             var keyBuffer = new byte[8];
             BinaryPrimitives.WriteInt64BigEndian(keyBuffer, batchBaseOffset);
-            txn.Put(dataDb, keyBuffer, recordBatch.ToArray());
+            txn.Put(_dataDb, keyBuffer, recordBatch.ToArray());
 
             // Update timestamp index
             if (maxTimestamp > 0)
             {
                 var tsKey = new byte[8];
                 BinaryPrimitives.WriteInt64BigEndian(tsKey, maxTimestamp);
-                txn.Put(tsDb, tsKey, keyBuffer, PutOptions.NoOverwrite);
-
-                if (maxTimestamp > _maxTimestamp)
-                {
-                    Volatile.Write(ref _maxTimestamp, maxTimestamp);
-                }
+                txn.Put(_tsDb, tsKey, keyBuffer, PutOptions.NoOverwrite);
             }
 
+            // With the batch: a broker that does not stop in order finds both or neither.
+            var end = batchBaseOffset + RecordBatchSpan.OffsetsOf(recordBatch);
+            var maxSeen = Math.Max(_maxTimestamp, maxTimestamp);
+            SaveMetadata(txn, end, _size + recordBatch.Length, maxSeen, _firstOffset ?? batchBaseOffset);
             txn.Commit();
 
             _firstOffset ??= batchBaseOffset;
-            Volatile.Write(ref _currentOffset, batchBaseOffset + recordCount);
+            Volatile.Write(ref _maxTimestamp, maxSeen);
+            Volatile.Write(ref _currentOffset, end);
             Volatile.Write(ref _size, _size + recordBatch.Length);
         }
 
@@ -159,10 +159,9 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         }
 
         using var txn = _env.BeginTransaction(TransactionBeginFlags.ReadOnly);
-        using var dataDb = txn.OpenDatabase(DataDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.IntegerKey });
 
         // Find starting position
-        var batchOffset = FindBatchOffsetForRead(txn, dataDb, startOffset);
+        var batchOffset = FindBatchOffsetForRead(txn, startOffset);
         if (batchOffset == null)
         {
             return ValueTask.FromResult<IStorageReadLease>(EmptyStorageReadLease.Instance);
@@ -172,7 +171,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         var batches = new List<byte[]>();
         var totalBytes = 0;
 
-        using var cursor = txn.CreateCursor(dataDb);
+        using var cursor = txn.CreateCursor(_dataDb);
         var keyBuffer = new byte[8];
         BinaryPrimitives.WriteInt64BigEndian(keyBuffer, batchOffset.Value);
 
@@ -220,7 +219,6 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
 
         lock (_writeLock)
         {
-            SaveMetadata();
             _env.Flush(true);
         }
 
@@ -233,24 +231,20 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         using var txn = _env.BeginTransaction(TransactionBeginFlags.ReadOnly);
-        using var tsDb = txn.OpenDatabase(TimestampDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.IntegerKey });
-        using var cursor = txn.CreateCursor(tsDb);
+        using var cursor = txn.CreateCursor(_tsDb);
 
         var tsKey = new byte[8];
         BinaryPrimitives.WriteInt64BigEndian(tsKey, targetTimestamp);
 
-        var resultCode = cursor.SetRange(tsKey);
-        if (resultCode == MDBResultCode.Success)
+        // The first batch, not the lowest timestamp: producers' clocks differ.
+        long? first = null;
+        for (var resultCode = cursor.SetRange(tsKey); resultCode == MDBResultCode.Success; resultCode = cursor.Next().resultCode)
         {
-            var current = cursor.GetCurrent();
-            var offsetBytes = current.value.CopyToNewArray();
-            if (offsetBytes.Length == 8)
-            {
-                return BinaryPrimitives.ReadInt64BigEndian(offsetBytes);
-            }
+            var offset = BinaryPrimitives.ReadInt64BigEndian(cursor.GetCurrent().value.CopyToNewArray());
+            first = Math.Min(first ?? offset, offset);
         }
 
-        return null;
+        return first;
     }
 
     /// <inheritdoc/>
@@ -268,7 +262,9 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         if (_disposed) return;
         _disposed = true;
 
-        SaveMetadata();
+        _dataDb.Dispose();
+        _metaDb.Dispose();
+        _tsDb.Dispose();
         _env.Dispose();
     }
 
@@ -279,9 +275,9 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         return ValueTask.CompletedTask;
     }
 
-    private long? FindBatchOffsetForRead(LightningTransaction txn, LightningDatabase dataDb, long requestedOffset)
+    private long? FindBatchOffsetForRead(LightningTransaction txn, long requestedOffset)
     {
-        using var cursor = txn.CreateCursor(dataDb);
+        using var cursor = txn.CreateCursor(_dataDb);
         var keyBuffer = new byte[8];
         BinaryPrimitives.WriteInt64BigEndian(keyBuffer, requestedOffset);
 
@@ -331,48 +327,38 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
     private void LoadMetadata()
     {
         using var txn = _env.BeginTransaction(TransactionBeginFlags.ReadOnly);
-        using var metaDb = txn.OpenDatabase(MetaDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.None });
 
-        if (txn.TryGet(metaDb, "currentOffset"u8.ToArray(), out var value))
+        if (txn.TryGet(_metaDb, "currentOffset"u8.ToArray(), out var value))
         {
             _currentOffset = BinaryPrimitives.ReadInt64LittleEndian(value.AsSpan());
         }
-        if (txn.TryGet(metaDb, "size"u8.ToArray(), out value))
+        if (txn.TryGet(_metaDb, "size"u8.ToArray(), out value))
         {
             _size = BinaryPrimitives.ReadInt64LittleEndian(value.AsSpan());
         }
-        if (txn.TryGet(metaDb, "maxTimestamp"u8.ToArray(), out value))
+        if (txn.TryGet(_metaDb, "maxTimestamp"u8.ToArray(), out value))
         {
             _maxTimestamp = BinaryPrimitives.ReadInt64LittleEndian(value.AsSpan());
         }
-        if (txn.TryGet(metaDb, "firstOffset"u8.ToArray(), out value))
+        if (txn.TryGet(_metaDb, "firstOffset"u8.ToArray(), out value))
         {
             _firstOffset = BinaryPrimitives.ReadInt64LittleEndian(value.AsSpan());
         }
     }
 
-    private void SaveMetadata()
+    private void SaveMetadata(LightningTransaction txn, long currentOffset, long size, long maxTimestamp, long firstOffset)
     {
-        using var txn = _env.BeginTransaction();
-        using var metaDb = txn.OpenDatabase(MetaDbName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.None });
-        var buffer = new byte[8];
+        Save("currentOffset"u8, currentOffset);
+        Save("size"u8, size);
+        Save("maxTimestamp"u8, maxTimestamp);
+        Save("firstOffset"u8, firstOffset);
 
-        BinaryPrimitives.WriteInt64LittleEndian(buffer, _currentOffset);
-        txn.Put(metaDb, "currentOffset"u8.ToArray(), buffer);
-
-        BinaryPrimitives.WriteInt64LittleEndian(buffer, _size);
-        txn.Put(metaDb, "size"u8.ToArray(), buffer);
-
-        BinaryPrimitives.WriteInt64LittleEndian(buffer, _maxTimestamp);
-        txn.Put(metaDb, "maxTimestamp"u8.ToArray(), buffer);
-
-        if (_firstOffset.HasValue)
+        void Save(ReadOnlySpan<byte> key, long value)
         {
-            BinaryPrimitives.WriteInt64LittleEndian(buffer, _firstOffset.Value);
-            txn.Put(metaDb, "firstOffset"u8.ToArray(), buffer);
+            var buffer = new byte[8];
+            BinaryPrimitives.WriteInt64LittleEndian(buffer, value);
+            txn.Put(_metaDb, key.ToArray(), buffer);
         }
-
-        txn.Commit();
     }
 
     private static (long baseOffset, int recordCount, long maxTimestamp) ParseBatchHeader(ReadOnlySpan<byte> recordBatch)

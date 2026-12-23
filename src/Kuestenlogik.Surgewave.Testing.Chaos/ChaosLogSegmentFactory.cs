@@ -42,4 +42,10 @@ public sealed class ChaosLogSegmentFactory : ILogSegmentFactory
 
     /// <inheritdoc />
     public bool IsPersistent => _inner.IsPersistent;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<long> FindSegments(string baseDirectory) => _inner.FindSegments(baseDirectory);
+
+    /// <inheritdoc/>
+    public void DeleteSegments(string baseDirectory) => _inner.DeleteSegments(baseDirectory);
 }

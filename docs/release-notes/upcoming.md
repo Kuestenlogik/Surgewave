@@ -1652,6 +1652,28 @@ A Raft node that had just taken a snapshot said it was stopped while it was stil
 entries the snapshot covers. Where the next node started on the same directory in the same process, as an embedded broker that
 is restarted does, the file could replace what that one had written, and the log was damaged. The stop now waits for the disk.
 
+### The storage engines find their data after a restart
+
+A broker or embedded runtime on SQLite, LMDB, RocksDB, S3 or the object store started empty after a restart, although
+the data was there: only files named `*.log` were taken for segments. A topic went on at offset 0, over what it had.
+`ILogSegmentFactory` has two new members with defaults, `FindSegments` and `DeleteSegments`; a factory whose segments are
+files or directories named after their offset needs neither. Deleting a topic deletes its objects in S3 and in the
+object store as well.
+
+The engines themselves are fixed along the way:
+
+- **SQLite** could not create a segment at all.
+- **LMDB** kept its keys in the wrong order, so that reads left out batches, and reads and writes at the same time could
+  fail. The batches an earlier version wrote are not read.
+- **RocksDB** and **LMDB** write a batch and what they note about it in one step; after a crash the two could differ.
+- **S3** and the **object store** dropped the batches of an upload that failed. They keep them, serve them, and try again.
+  A listing of more than 1000 objects is read to its end.
+- The **object store** kept the partitions of every topic under the same name, `partition/{n}`, so that topics overwrote each
+  other. The names are `{topic}/{partition}` now; objects of earlier versions are not read. Its buffer is written to the
+  store after `FlushInterval` also when nothing more arrives.
+
+What each engine can lose when the process is killed: `docs/storage/index.md`.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
