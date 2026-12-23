@@ -442,15 +442,9 @@ public sealed partial class PartitionLog : IPartitionLog
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(timeout);
 
-            try
-            {
-                await waiter.Tcs.Task.WaitAsync(cts.Token);
-                return true;
-            }
-            catch (OperationCanceledException)
-            {
-                return false;
-            }
+            // Not by an exception: a fetch of many partitions waits on all of them and gives up on all but one.
+            await ((Task)waiter.Tcs.Task.WaitAsync(cts.Token)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            return waiter.Tcs.Task.IsCompletedSuccessfully;
         }
         finally
         {

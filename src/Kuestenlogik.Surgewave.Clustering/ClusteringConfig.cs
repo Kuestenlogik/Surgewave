@@ -100,6 +100,18 @@ public sealed class ClusteringConfig : IValidatableConfig
     [Range(1, int.MaxValue)]
     public int MinInSyncReplicas { get; set; } = 1;
 
+    /// <summary>
+    /// How long a leader holds the fetch of a follower it has nothing new for, in milliseconds: Kafka's
+    /// <c>replica.fetch.wait.max.ms</c>. A record that is appended ends the wait. A follower is heard of once per
+    /// fetch, and one that is silent for ten seconds leaves the in-sync replicas, hence the limit.
+    /// </summary>
+    [Range(10, 5_000)]
+    public int ReplicaFetchWaitMaxMs { get; set; } = 500;
+
+    /// <summary>The most bytes a follower fetches of a partition at a time: Kafka's <c>replica.fetch.max.bytes</c>.</summary>
+    [Range(1, int.MaxValue)]
+    public int ReplicaFetchMaxBytes { get; set; } = 1024 * 1024;
+
     // Controller settings
     /// <summary>Whether leadership is moved back to the preferred replicas on its own.</summary>
     public bool AllowAutoLeaderRebalance { get; set; } = true;
@@ -467,7 +479,9 @@ public sealed class ClusteringConfig : IValidatableConfig
         int raftConnectTimeoutMs = 3000,
         int raftRequestTimeoutMs = 5000,
         bool uncleanLeaderElectionEnable = false,
-        IReadOnlyList<ListenerSpec>? clientListeners = null)
+        IReadOnlyList<ListenerSpec>? clientListeners = null,
+        int replicaFetchWaitMaxMs = 500,
+        int replicaFetchMaxBytes = 1024 * 1024)
     {
         return new ClusteringConfig
         {
@@ -493,6 +507,8 @@ public sealed class ClusteringConfig : IValidatableConfig
             InterBrokerCertificatePassword = interBrokerCertificatePassword,
             InterBrokerCaCertificatePath = interBrokerCaCertificatePath,
             MinInSyncReplicas = minInSyncReplicas,
+            ReplicaFetchWaitMaxMs = replicaFetchWaitMaxMs,
+            ReplicaFetchMaxBytes = replicaFetchMaxBytes,
             AllowAutoLeaderRebalance = allowAutoLeaderRebalance,
             LeaderImbalanceCheckIntervalSeconds = leaderImbalanceCheckIntervalSeconds,
             ControlledShutdownMaxRetries = controlledShutdownMaxRetries,

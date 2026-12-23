@@ -709,54 +709,25 @@ public sealed partial class ReplicationServer : IAsyncDisposable
     /// <summary>Fixed serialized size of one fetch partition response, excluding the record batches.</summary>
     private const int FetchPartitionFixedBytes = 4 + 2 + 8 + 8 + 8 + 4 + 4 + 4;
 
+    /// <summary>What pass 1 of <see cref="HandleFetchAsync"/> read.</summary>
+    /// <param name="Topics">The partitions by topic.</param>
+    /// <param name="BodySize">The exact size of the response.</param>
+    /// <param name="CanWait">Whether nothing was there, and every partition can tell when that changes.</param>
+    private readonly record struct FetchRead(
+        List<(byte[] Name, List<FetchPartitionResult> Partitions)> Topics, int BodySize, bool CanWait);
+
     private async Task<PooledFrame> HandleFetchAsync(ReplicationRequest request, CancellationToken ct)
     {
         var fetchRequest = request.FetchRequest!;
-        var replicaId = fetchRequest.ReplicaId;
 
-        // Pass 1 — read the requested batches and pre-compute the exact response size, so pass 2 can
-        // serialize into a single right-sized frame: no MemoryStream growth chain, no ToArray copy,
-        // and each record batch is copied exactly once (into the frame the transport writes).
-        var bodySize = 4 + 4 + 2 + 4 + 4; // correlation id + throttle + error code + session id + topic count
-        var topics = new List<(byte[] Name, List<FetchPartitionResult> Partitions)>(fetchRequest.Topics.Count);
+        // The fetch is also the follower's report of how far it is, which the first read passes on: a producer that
+        // waits for that does not wait for the end of this fetch.
+        var deadline = Environment.TickCount64 + fetchRequest.MaxWaitMs;
+        var read = await ReadForFollowerAsync(fetchRequest, reportPosition: true, ct);
+        while (read.CanWait && await WaitForAppendAsync(fetchRequest, deadline, ct))
+            read = await ReadForFollowerAsync(fetchRequest, reportPosition: false, ct);
 
-        foreach (var topicData in fetchRequest.Topics)
-        {
-            var name = System.Text.Encoding.UTF8.GetBytes(topicData.Topic);
-            bodySize += 2 + name.Length + 4; // name length + name + partition count
-            var partitions = new List<FetchPartitionResult>(topicData.Partitions.Count);
-
-            foreach (var partitionData in topicData.Partitions)
-            {
-                var tp = new TopicPartition { Topic = topicData.Topic, Partition = partitionData.Partition };
-
-                if (!_replicaManager.IsLeader(tp))
-                {
-                    partitions.Add(new FetchPartitionResult(
-                        partitionData.Partition, ClusterRpcStatus.NotLeaderForPartition, 0L, 0L, default, 0));
-                    bodySize += FetchPartitionFixedBytes;
-                    continue;
-                }
-
-                // Contiguous read: one slice over the concatenated batches instead of a List<byte[]> plus
-                // its per-batch heap arrays. The returned memory stays valid until pass 2 copies it into
-                // the frame (same lifetime the client fetch path already relies on).
-                var (records, _) = await _logManager.ReadBatchesContiguousAsync(
-                    tp, partitionData.FetchOffset, partitionData.PartitionMaxBytes, ct);
-
-                // Update follower position for ISR tracking
-                _replicaManager.UpdateFollowerFetchPosition(tp, replicaId, partitionData.FetchOffset);
-
-                var hw = _replicaManager.GetHighWatermark(tp);
-                var log = _logManager.GetOrCreateLog(tp);
-
-                partitions.Add(new FetchPartitionResult(
-                    partitionData.Partition, ClusterRpcStatus.None, hw, log.LogStartOffset, records, records.Length));
-                bodySize += FetchPartitionFixedBytes + records.Length;
-            }
-
-            topics.Add((name, partitions));
-        }
+        var (topics, bodySize, _) = read;
 
         // Pass 2 — serialize into the exact-size frame.
         var frame = NewFrame(bodySize, out var o);
@@ -793,6 +764,102 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         }
 
         return frame;
+    }
+
+    /// <summary>
+    /// Holds a fetch that found nothing until something is appended to one of its partitions, or until
+    /// <paramref name="deadline"/>: the follower's <c>replica.fetch.wait.max.ms</c>. Answered at once, the follower paused
+    /// before it asked again, and a record written meanwhile waited for the end of the pause.
+    /// </summary>
+    /// <returns>Whether to read again.</returns>
+    private async Task<bool> WaitForAppendAsync(ReplicaFetchRequest fetchRequest, long deadline, CancellationToken ct)
+    {
+        var left = deadline - Environment.TickCount64;
+        if (left <= 0)
+            return false;
+
+        using var enough = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        enough.CancelAfter(TimeSpan.FromMilliseconds(left));
+        var logs = new List<(IPartitionLog Log, long Offset)>();
+        foreach (var topic in fetchRequest.Topics)
+        {
+            foreach (var partition in topic.Partitions)
+            {
+                // The log is gone: the topic was deleted since the read, which the next read says.
+                if (_logManager.GetLog(new TopicPartition { Topic = topic.Topic, Partition = partition.Partition }) is not { } log)
+                    return true;
+                logs.Add((log, partition.FetchOffset));
+            }
+        }
+
+        // A leader's log counts what is appended; what is committed is the partition state's to say.
+        var waits = logs.ConvertAll(l => l.Log.WaitForDataAsync(l.Offset, Timeout.InfiniteTimeSpan, enough.Token));
+
+        var first = await Task.WhenAny(waits);
+        await enough.CancelAsync();
+        await Task.WhenAll(waits);
+        ct.ThrowIfCancellationRequested();
+        return await first;
+    }
+
+    /// <summary>
+    /// Pass 1 of a fetch — read the requested batches and pre-compute the exact response size, so pass 2 can
+    /// serialize into a single right-sized frame: no MemoryStream growth chain, no ToArray copy,
+    /// and each record batch is copied exactly once (into the frame the transport writes).
+    /// </summary>
+    private async Task<FetchRead> ReadForFollowerAsync(ReplicaFetchRequest fetchRequest, bool reportPosition, CancellationToken ct)
+    {
+        var bodySize = 4 + 4 + 2 + 4 + 4; // correlation id + throttle + error code + session id + topic count
+        var topics = new List<(byte[] Name, List<FetchPartitionResult> Partitions)>(fetchRequest.Topics.Count);
+        var canWait = fetchRequest.Topics.Count > 0;
+
+        foreach (var topicData in fetchRequest.Topics)
+        {
+            var name = System.Text.Encoding.UTF8.GetBytes(topicData.Topic);
+            bodySize += 2 + name.Length + 4; // name length + name + partition count
+            var partitions = new List<FetchPartitionResult>(topicData.Partitions.Count);
+
+            foreach (var partitionData in topicData.Partitions)
+            {
+                var tp = new TopicPartition { Topic = topicData.Topic, Partition = partitionData.Partition };
+
+                if (!_replicaManager.IsLeader(tp))
+                {
+                    // The follower is told of this now, as Kafka does it.
+                    canWait = false;
+                    partitions.Add(new FetchPartitionResult(
+                        partitionData.Partition, ClusterRpcStatus.NotLeaderForPartition, 0L, 0L, default, 0));
+                    bodySize += FetchPartitionFixedBytes;
+                    continue;
+                }
+
+                // Read before the records: a log that already reached further and still gives nothing has nothing to
+                // wait for, it would end the wait at once and for ever.
+                var log = _logManager.GetOrCreateLog(tp);
+                var reached = log.HighWatermark > partitionData.FetchOffset;
+
+                // Contiguous read: one slice over the concatenated batches instead of a List<byte[]> plus
+                // its per-batch heap arrays. The returned memory stays valid until pass 2 copies it into
+                // the frame (same lifetime the client fetch path already relies on).
+                var (records, _) = await _logManager.ReadBatchesContiguousAsync(
+                    tp, partitionData.FetchOffset, partitionData.PartitionMaxBytes, ct);
+                canWait &= records.Length == 0 && !reached;
+
+                // Update follower position for ISR tracking
+                if (reportPosition)
+                    _replicaManager.UpdateFollowerFetchPosition(tp, fetchRequest.ReplicaId, partitionData.FetchOffset);
+
+                var hw = _replicaManager.GetHighWatermark(tp);
+
+                partitions.Add(new FetchPartitionResult(
+                    partitionData.Partition, ClusterRpcStatus.None, hw, log.LogStartOffset, records, records.Length));
+                bodySize += FetchPartitionFixedBytes + records.Length;
+            }
+
+            topics.Add((name, partitions));
+        }
+
+        return new FetchRead(topics, bodySize, canWait);
     }
 
     private static PooledFrame BuildErrorResponse(int correlationId, ClusterRpcStatus errorCode)

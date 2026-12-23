@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
@@ -29,14 +30,26 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
     /// <summary>Upper bound on the per-leader backoff, so a peer that comes back is picked up promptly.</summary>
     private static readonly TimeSpan MaxLeaderBackoff = TimeSpan.FromSeconds(30);
 
+    /// <summary>How often the fetcher looks for leaders to fetch from: new ones, and those that failed.</summary>
+    private static readonly TimeSpan LeaderCheckInterval = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// How long past the wait it asked for a leader may take with its answer: Kafka's <c>replica.socket.timeout.ms</c>.
+    /// A fetch stands at the leader most of the time, and a host that vanishes says nothing to a peer that only reads.
+    /// </summary>
+    internal TimeSpan ResponseTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
     private CancellationTokenSource? _cts;
     private Task? _fetchLoopTask;
 
-    /// <summary>How long the fetcher waits after a fetch that brought nothing.</summary>
-    public TimeSpan FetchInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>
+    /// How long a leader may hold a fetch it has nothing for, and so the pace of fetches that bring nothing: a leader
+    /// that answers those at once is not asked again before this has passed.
+    /// </summary>
+    public TimeSpan FetchInterval { get; set; }
 
-    /// <summary>The most bytes one fetch asks for.</summary>
-    public int MaxFetchBytes { get; set; } = 1024 * 1024; // 1MB per fetch
+    /// <summary>The most bytes one fetch asks for of a partition.</summary>
+    public int MaxFetchBytes { get; set; }
 
     /// <summary>Creates the fetcher that copies partitions from their leaders.</summary>
     public ReplicaFetcher(
@@ -55,6 +68,8 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         _config = config;
         _peerTransport = peerTransport;
         _metrics = metrics;
+        FetchInterval = TimeSpan.FromMilliseconds(config.ReplicaFetchWaitMaxMs);
+        MaxFetchBytes = config.ReplicaFetchMaxBytes;
     }
 
     /// <summary>Starts the fetcher.</summary>
@@ -79,6 +94,9 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         {
             try { await _fetchLoopTask; } catch (OperationCanceledException) { }
         }
+
+        // The loop has ended, so no leader's fetches begin after this.
+        await Task.WhenAll(_leaderGates.Values.Select(g => g.Fetches));
 
         foreach (var conn in _leaderConnections.Values)
         {
@@ -114,6 +132,9 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         }
     }
 
+    /// <summary>The fetches from a leader that are under way, for a test to wait for their end.</summary>
+    internal Task FetchesFrom(int leaderId) => _leaderGates.TryGetValue(leaderId, out var gate) ? gate.Fetches : Task.CompletedTask;
+
     private long GetLocalLogEndOffset(TopicPartition tp)
     {
         var replica = _replicaManager.GetReplica(tp);
@@ -126,14 +147,6 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         {
             try
             {
-                await Task.Delay(FetchInterval, ct);
-
-                // Group partitions by leader
-                var partitionsByLeader = _fetchStates.Values
-                    .Where(s => s.IsActive)
-                    .GroupBy(s => s.LeaderId)
-                    .ToList();
-
                 // Each leader is dispatched on its own schedule and NOT awaited here. The previous
                 // shape awaited Task.WhenAll over every leader, which made the round only as fast as
                 // its slowest peer: a dead leader burns three connection attempts with backoff
@@ -143,11 +156,12 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
                 //
                 // Concurrency stays bounded by the per-leader gate rather than by the join: at most
                 // one fetch is in flight per leader, and a failing leader is backed off so it stops
-                // paying the connection cost every 500 ms.
+                // paying the connection cost every 500 ms. A leader that answers keeps its gate and is
+                // asked again without this loop.
                 var now = DateTimeOffset.UtcNow;
-                foreach (var group in partitionsByLeader)
+                foreach (var leaderId in _fetchStates.Values.Where(s => s.IsActive).Select(s => s.LeaderId).Distinct())
                 {
-                    var gate = _leaderGates.GetOrAdd(group.Key, static _ => new LeaderFetchGate());
+                    var gate = _leaderGates.GetOrAdd(leaderId, static _ => new LeaderFetchGate());
 
                     if (now < gate.NextAttemptUtc)
                         continue;
@@ -155,8 +169,10 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
                     if (!gate.TryEnter())
                         continue;
 
-                    _ = FetchFromLeaderGuardedAsync(group.Key, group.ToList(), gate, ct);
+                    gate.Fetches = FetchFromLeaderGuardedAsync(leaderId, gate, ct);
                 }
+
+                await Task.Delay(LeaderCheckInterval, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -171,25 +187,42 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
     }
 
     /// <summary>
-    /// Runs one leader's fetch, then releases its gate and records whether it worked.
+    /// Fetches from one leader for as long as it answers and leads something this broker follows, then releases its gate.
     /// </summary>
     /// <remarks>
-    /// Deliberately fire-and-forget from the loop's point of view — see the comment there. It cannot
+    /// <para>The next fetch goes out as soon as the last one is stored. It is what tells the leader how far this
+    /// follower is, and a producer with <c>acks=all</c> waits for that: with a pause between the fetches it waited out
+    /// the pause.</para>
+    /// <para>Deliberately fire-and-forget from the loop's point of view — see the comment there. It cannot
     /// leak an exception, because <see cref="FetchFromLeaderAsync"/> swallows everything and reports
-    /// through its return value instead.
+    /// through its return value instead.</para>
     /// </remarks>
-    private async Task FetchFromLeaderGuardedAsync(
-        int leaderId, List<FetchState> partitions, LeaderFetchGate gate, CancellationToken ct)
+    private async Task FetchFromLeaderGuardedAsync(int leaderId, LeaderFetchGate gate, CancellationToken ct)
     {
         try
         {
-            if (await FetchFromLeaderAsync(leaderId, partitions, ct).ConfigureAwait(false))
+            while (!ct.IsCancellationRequested)
             {
-                gate.RecordSuccess();
-                return;
-            }
+                var partitions = _fetchStates.Values.Where(s => s.IsActive && s.LeaderId == leaderId).ToList();
+                if (partitions.Count == 0)
+                    return;
 
-            gate.RecordFailure(FetchInterval, MaxLeaderBackoff);
+                var started = Stopwatch.GetTimestamp();
+                if (await FetchFromLeaderAsync(leaderId, partitions, ct).ConfigureAwait(false) is not { } advanced)
+                {
+                    if (!ct.IsCancellationRequested)
+                        gate.RecordFailure(FetchInterval, MaxLeaderBackoff);
+                    return;
+                }
+
+                gate.RecordSuccess();
+
+                // Nothing new, and sooner than the leader was allowed to take: it does not hold a fetch (a broker of an
+                // earlier version), or answered with an error. Asked again at once it would be asked without end.
+                var left = FetchInterval - Stopwatch.GetElapsedTime(started);
+                if (!advanced && left > TimeSpan.Zero)
+                    await Task.Delay(left, ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
         }
         finally
         {
@@ -197,29 +230,35 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         }
     }
 
-    /// <summary>Returns false when this leader could not be reached or the fetch threw.</summary>
-    private async Task<bool> FetchFromLeaderAsync(int leaderId, List<FetchState> partitions, CancellationToken ct)
+    /// <summary>
+    /// Fetches once. Returns whether the fetch brought a partition forward, or null when this leader could not be
+    /// reached or the fetch threw.
+    /// </summary>
+    private async Task<bool?> FetchFromLeaderAsync(int leaderId, List<FetchState> partitions, CancellationToken ct)
     {
         try
         {
             var connection = await GetOrCreateConnectionAsync(leaderId, ct);
             if (connection == null)
-                return false;
+                return null;
 
             // Build fetch request
             var fetchRequest = BuildFetchRequest(partitions);
 
             // Send request and get response. The response owns the pooled body its record slices point
             // into; dispose it only after ProcessFetchResponseAsync has appended every batch.
-            using var response = await connection.SendFetchRequestAsync(fetchRequest, ct);
+            using var answered = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            answered.CancelAfter(FetchInterval + ResponseTimeout);
+            using var response = await connection.SendFetchRequestAsync(fetchRequest, answered.Token);
 
             // Process response
-            await ProcessFetchResponseAsync(partitions, response, ct);
-            return true;
+            return await ProcessFetchResponseAsync(partitions, response, ct);
         }
         catch (Exception ex)
         {
-            LogFetchFromLeaderError(leaderId, ex);
+            // This broker stops, with a fetch standing at the leader as there nearly always is one.
+            if (!ct.IsCancellationRequested)
+                LogFetchFromLeaderError(leaderId, ex);
 
             // Remove connection on error
             if (_leaderConnections.TryRemove(leaderId, out var conn))
@@ -227,7 +266,7 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
                 await conn.DisposeAsync();
             }
 
-            return false;
+            return null;
         }
     }
 
@@ -244,6 +283,9 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
     {
         private int _inFlight;
         private int _consecutiveFailures;
+
+        /// <summary>The fetches that hold the gate, or held it last.</summary>
+        public Task Fetches { get; set; } = Task.CompletedTask;
 
         public DateTimeOffset NextAttemptUtc { get; private set; } = DateTimeOffset.MinValue;
 
@@ -287,7 +329,7 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         return new ReplicaFetchRequest
         {
             ReplicaId = _config.BrokerId,
-            MaxWaitMs = 500,
+            MaxWaitMs = (int)FetchInterval.TotalMilliseconds,
             MinBytes = 1,
             MaxBytes = MaxFetchBytes * partitions.Count,
             IsolationLevel = 0, // READ_UNCOMMITTED for replication
@@ -295,8 +337,11 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         };
     }
 
-    private async Task ProcessFetchResponseAsync(List<FetchState> partitions, ReplicaFetchResponse response, CancellationToken ct)
+    /// <summary>Stores what the leader sent. Returns whether that brought a partition forward.</summary>
+    private async Task<bool> ProcessFetchResponseAsync(List<FetchState> partitions, ReplicaFetchResponse response, CancellationToken ct)
     {
+        var asked = partitions.ToHashSet();
+        var advanced = false;
         foreach (var topicResponse in response.Topics)
         {
             foreach (var partitionResponse in topicResponse.Partitions)
@@ -307,7 +352,9 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
                     Partition = partitionResponse.Partition
                 };
 
-                if (!_fetchStates.TryGetValue(tp, out var state))
+                // Another state than the one asked for: the partition went to another leader, or to this one again,
+                // while the fetch stood there. What the leader of before says of it no longer counts.
+                if (!_fetchStates.TryGetValue(tp, out var state) || !asked.Contains(state))
                     continue;
 
                 if (partitionResponse.ErrorCode != 0)
@@ -319,7 +366,9 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
                 // Append fetched data to local log
                 if (partitionResponse.RecordBatch.Length > 0)
                 {
+                    var before = state.FetchOffset;
                     await AppendFetchedDataAsync(tp, state, partitionResponse, ct);
+                    advanced |= state.FetchOffset > before;
                 }
                 else
                 {
@@ -338,6 +387,8 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
                 state.LeaderHighWatermark = partitionResponse.HighWatermark;
             }
         }
+
+        return advanced;
     }
 
     private async Task AppendFetchedDataAsync(

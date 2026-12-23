@@ -104,6 +104,7 @@ public static partial class SurgewaveBrokerServices
                 clusterId: c.ClusterId, dataDirectory: c.DataDirectory,
                 clusterNodes: c.ClusterNodes, replicationPort: c.ReplicationPort,
                 minInSyncReplicas: c.MinInSyncReplicas,
+                replicaFetchWaitMaxMs: c.ReplicaFetchWaitMaxMs, replicaFetchMaxBytes: c.ReplicaFetchMaxBytes,
                 allowAutoLeaderRebalance: c.AllowAutoLeaderRebalance,
                 leaderImbalanceCheckIntervalSeconds: c.LeaderImbalanceCheckIntervalSeconds,
                 controlledShutdownMaxRetries: c.ControlledShutdownMaxRetries,
