@@ -14,6 +14,7 @@ public sealed class PluginPackageManager
     private const string PluginSettingsFileName = SurgewavePackageConventions.PluginSettingsFileName;
     private const string LibDirectory = "lib";
     private const string DepsDirectory = "deps";
+    private const string RuntimesDirectory = "runtimes";
     private const string PackageExtension = ".swpkg";
     private const string SharedDirectory = "shared";
 
@@ -351,6 +352,19 @@ public sealed class PluginPackageManager
                 }
             }
 
+            // Native libraries stay where the build put them: runtimes/<rid>/native/, one directory per platform.
+            var runtimes = Path.Combine(buildOutputDir, RuntimesDirectory);
+            if (Directory.Exists(runtimes))
+            {
+                foreach (var native in Directory.GetDirectories(runtimes).Select(rid => Path.Combine(rid, "native")).Where(Directory.Exists))
+                {
+                    foreach (var library in Directory.GetFiles(native))
+                    {
+                        archive.CreateEntryFromFile(library, Path.GetRelativePath(buildOutputDir, library).Replace('\\', '/'));
+                    }
+                }
+            }
+
             var readme = Path.Combine(buildOutputDir, "..", "README.md");
             if (File.Exists(readme))
             {
@@ -619,7 +633,8 @@ public sealed class PluginPackageManager
             var relativePath = entryPath.Substring(SharedDirectory.Length + 1);
             candidate = Path.Combine(pluginDir, relativePath);
         }
-        else if (entryPath.StartsWith($"{DepsDirectory}/", StringComparison.OrdinalIgnoreCase))
+        else if (entryPath.StartsWith($"{DepsDirectory}/", StringComparison.OrdinalIgnoreCase) ||
+                 entryPath.StartsWith($"{RuntimesDirectory}/", StringComparison.OrdinalIgnoreCase))
         {
             candidate = Path.Combine(pluginDir, entryPath);
         }

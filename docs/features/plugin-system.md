@@ -97,6 +97,10 @@ Surgewave Plugin Packages are ZIP archives containing:
 - `plugin.json` -- manifest (id, version, targets)
 - `lib/` -- DLL assemblies per role (broker, worker, control)
 - `deps/` -- external dependencies
+- `runtimes/<rid>/native/` -- native libraries, one directory per platform (`linux-x64`, `win-x64`, ...)
+
+Packing takes the native libraries from `runtimes/` of the publish output, where a framework-dependent `dotnet publish`
+puts them. The broker loads the one for its platform when an assembly of the plugin asks for it.
 
 ## Creating Plugins
 

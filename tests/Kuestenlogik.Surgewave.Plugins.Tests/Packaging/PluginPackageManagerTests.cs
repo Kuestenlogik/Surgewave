@@ -127,6 +127,32 @@ public sealed class PluginPackageManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task PackInstall_Roundtrip_BringsTheNativeLibrariesOfEveryPlatform()
+    {
+        var manifestPath = WriteManifest("native.plugin", "1.0.0", ["native-plugin.dll"]);
+        WriteStubDll("native-plugin.dll");
+        string[] libraries =
+        [
+            Path.Combine("runtimes", "linux-x64", "native", "libprobe.so"),
+            Path.Combine("runtimes", "win-x64", "native", "probe.dll"),
+        ];
+        var managed = Path.Combine("runtimes", "win", "lib", "net10.0", "managed.dll");
+        foreach (var file in libraries.Append(managed))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_buildDir, file))!);
+            await File.WriteAllTextAsync(Path.Combine(_buildDir, file), file);
+        }
+
+        var pkg = await _manager.PackAsync(_buildDir, manifestPath, _outputDir);
+        var result = await _manager.InstallAsync(pkg, _pluginsDir);
+
+        Assert.True(result.Success);
+        foreach (var library in libraries)
+            Assert.Equal(library, await File.ReadAllTextAsync(Path.Combine(_pluginsDir, "native.plugin", library)));
+        Assert.False(File.Exists(Path.Combine(_pluginsDir, "native.plugin", managed)));
+    }
+
+    [Fact]
     public async Task Install_AlreadyInstalled_FailsWithoutForce()
     {
         var manifestPath = WriteManifest("dup.plugin", "1.0.0", ["dup.dll"]);
