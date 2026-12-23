@@ -227,8 +227,8 @@ For Kafka Streams applications with `group.protocol=streams` (KIP-1071). They ap
 | `MinInSyncReplicas` | int | 1 | Minimum ISR count |
 | `ReplicaLagTimeMaxMs` | int | 10000 | Max replica lag time |
 | `ReplicaLagMaxMessages` | long | 4000 | Max replica lag messages |
-| `ReplicaFetchMaxBytes` | int | 1048576 | Max fetch size (1MB) |
-| `ReplicaFetchWaitMaxMs` | int | 500 | Max fetch wait time |
+| `ReplicaFetchMaxBytes` | int | 1048576 | Max fetch size per partition (1MB) |
+| `ReplicaFetchWaitMaxMs` | int | 500 | How long a leader holds a follower's fetch it has nothing for, 10 to 5000 |
 
 ## Raft Consensus (KRaft)
 
