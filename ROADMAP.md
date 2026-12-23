@@ -31,7 +31,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 ### v0.8 — Streams & client parity
 
 - [#173](https://github.com/Kuestenlogik/Surgewave/issues/173) **deps: the same package is pinned at different versions across the repos** `area:multi`
-- [#175](https://github.com/Kuestenlogik/Surgewave/issues/175) **ci: seven sibling repos have no CI at all** `area:multi`
 - [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
 - [#274](https://github.com/Kuestenlogik/Surgewave/issues/274) **bug(deploy): Control UI liveness, scaling a live release, and what was rendered but not run** 
 
@@ -45,7 +44,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 
 - [#4](https://github.com/Kuestenlogik/Surgewave/issues/4) **G1 — Native non-.NET clients (Python, Go, Rust)** `area:multi`
 - [#6](https://github.com/Kuestenlogik/Surgewave/issues/6) **G4 — Real Jepsen run** `area:clustering` `track:cluster-correctness`
-- [#7](https://github.com/Kuestenlogik/Surgewave/issues/7) **G12 — Cluster-linking-grade geo-replication** `area:clustering`
 - [#26](https://github.com/Kuestenlogik/Surgewave/issues/26) **Branch protection for external PRs** `area:multi`
 - [#27](https://github.com/Kuestenlogik/Surgewave/issues/27) **Getting-started video (5-minute demo)** `area:docs`
 - [#153](https://github.com/Kuestenlogik/Surgewave/issues/153) **Extract the client-side runtime (Core / Protocol / Transport / Client) into its own repository** `area:multi`
@@ -57,7 +55,6 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 - [Kuestenlogik/Surgewave.Samples.Akka#20](https://github.com/Kuestenlogik/Surgewave.Samples.Akka/issues/20) **deps: 10.0.x Microsoft and System pins to 10.0.13** 
 - [Kuestenlogik/Surgewave.Samples#17](https://github.com/Kuestenlogik/Surgewave.Samples/issues/17) **deps: 10.0.x Microsoft and System pins to 10.0.13** 
 - [Kuestenlogik/Surgewave.Bootcamp#6](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/6) **deps: SSH.NET and SQLitePCLRaw with known advisories in the lessons** 
-- [#185](https://github.com/Kuestenlogik/Surgewave/issues/185) **Document the public API of the src/ libraries and drop the CS1591/CS1573 suppression** 
 - [Kuestenlogik/Surgewave.Bootcamp#8](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/8) **Lesson code: clear the analyzer warnings and fix unit-11/lesson-6 (SurgewaveAdminClient no longer exists)** 
 - [Kuestenlogik/Surgewave.Ai#44](https://github.com/Kuestenlogik/Surgewave.Ai/issues/44) **MCP tools call the broker's gRPC API with the caller's token, not the server's own identity** 
 - [Kuestenlogik/Surgewave.Bootcamp#1](https://github.com/Kuestenlogik/Surgewave.Bootcamp/issues/1) **Lessons need an API-currency pass against Surgewave 0.3.x** 
@@ -66,4 +63,4 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 
 ---
 
-*Generated 2026-12-22 from [Project #4](https://github.com/orgs/Kuestenlogik/projects/4).*
+*Generated 2026-12-23 from [Project #4](https://github.com/orgs/Kuestenlogik/projects/4).*
