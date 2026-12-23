@@ -1691,6 +1691,13 @@ broker application does. Name `file` where files were meant, pass a log segment 
 - Topics that an earlier version mirrored are ordinary topics after its restart, and stay so. To mirror them on, delete
   them, and the link makes them anew.
 
+### The operator manifests are gone from this repository (#274)
+
+`deployments/kubernetes/operator` (the `SurgewaveCluster` CRD, the operator's Deployment and RBAC, and an example
+cluster) is removed. This repository has no operator source, and the registry has no operator image, so
+`kubectl apply -k` installed a Deployment whose image could not be pulled. On Kubernetes, use the Helm chart or the
+plain manifests in `deployments/kubernetes`; both are started and checked in CI.
+
 ### <Title of the breaking change> (#issue)
 
 <What changed on the wire / API / package surface, what to do to migrate.>
