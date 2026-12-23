@@ -629,6 +629,16 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
                 if ((txn.State is TransactionState.PrepareCommit or TransactionState.PrepareAbort) && !txn.CompletionInProgress)
                 {
                     commit = txn.State == TransactionState.PrepareCommit;
+                    if (txn.OutcomeUnrecorded)
+                    {
+                        // No marker before the outcome is durable: another coordinator could decide otherwise.
+                        var recorded = await RecordOutcomeAsync(txn, cancellationToken);
+                        if (recorded != TxnErrorStatus.None)
+                        {
+                            _logger.LogWarning("The outcome of {TransactionalId}, {State}, is still not recorded: {Status}", txn.TransactionalId, txn.State, recorded);
+                            continue;
+                        }
+                    }
                     txn.CompletionInProgress = true;
                     _logger.LogInformation("Completing transaction {TransactionalId} left in {State}", txn.TransactionalId, txn.State);
                 }
@@ -645,7 +655,6 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
                     {
                         // Not durable, so no marker is written; the next pass tries again.
                         _logger.LogWarning("The timeout abort of {TransactionalId} was not recorded: {Status}", txn.TransactionalId, prepared);
-                        txn.CompletionInProgress = false;
                         continue;
                     }
                 }
@@ -834,9 +843,30 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
     private async Task<TxnErrorStatus> PrepareAsync(TransactionMetadata txn, bool commit, CancellationToken cancellationToken)
     {
         txn.State = commit ? TransactionState.PrepareCommit : TransactionState.PrepareAbort;
-        txn.CompletionInProgress = true;
         txn.LastActivityTime = DateTimeOffset.UtcNow;
-        return await PersistAsync(txn, cancellationToken);
+        return await RecordOutcomeAsync(txn, cancellationToken);
+    }
+
+    /// <summary>
+    /// Persists a prepared transaction, whose outcome is decided. Where it is recorded, the caller completes the
+    /// transaction; where it is not, too few replicas in sync for example, the expiry pass records and completes it.
+    /// Called with the lock held.
+    /// </summary>
+    private async Task<TxnErrorStatus> RecordOutcomeAsync(TransactionMetadata txn, CancellationToken cancellationToken)
+    {
+        txn.CompletionInProgress = true;
+        txn.OutcomeUnrecorded = true;
+        try
+        {
+            var recorded = await PersistAsync(txn, cancellationToken);
+            txn.OutcomeUnrecorded = recorded != TxnErrorStatus.None;
+            return recorded;
+        }
+        finally
+        {
+            if (txn.OutcomeUnrecorded)
+                txn.CompletionInProgress = false;
+        }
     }
 
     /// <summary>
@@ -849,15 +879,26 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
         if (outstanding.Count == 0)
             return true;
 
-        var written = await _markers.WriteAsync(txn, outstanding, commit, _coordinatorEpoch, cancellationToken);
-        txn.MarkersWritten.UnionWith(written);
-        if (txn.MarkersWritten.Count >= txn.Partitions.Count)
-            return true;
-
-        _logger.LogWarning(
-            "Transaction {TransactionalId}: {Count} partition(s) have no {Marker} marker yet; the next pass writes them",
-            txn.TransactionalId, outstanding.Count - written.Count, commit ? "COMMIT" : "ABORT");
-        return false;
+        var complete = false;
+        try
+        {
+            var written = await _markers.WriteAsync(txn, outstanding, commit, _coordinatorEpoch, cancellationToken);
+            txn.MarkersWritten.UnionWith(written);
+            complete = txn.MarkersWritten.Count >= txn.Partitions.Count;
+            if (!complete)
+            {
+                _logger.LogWarning(
+                    "Transaction {TransactionalId}: {Count} partition(s) have no {Marker} marker yet; the next pass writes them",
+                    txn.TransactionalId, outstanding.Count - written.Count, commit ? "COMMIT" : "ABORT");
+            }
+            return complete;
+        }
+        finally
+        {
+            // Also where the client went away and the writing was cancelled: from here on the expiry pass has it.
+            if (!complete)
+                txn.CompletionInProgress = false;
+        }
     }
 
     /// <summary>
@@ -878,7 +919,6 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
             await txn.Lock.WaitAsync(CancellationToken.None);
             try
             {
-                txn.CompletionInProgress = false;
                 return txn.NextProducerId != -1 ? (txn.NextProducerId, (short)0) : (txn.ProducerId, txn.ProducerEpoch);
             }
             finally

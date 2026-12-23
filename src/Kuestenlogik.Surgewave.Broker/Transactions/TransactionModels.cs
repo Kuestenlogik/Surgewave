@@ -57,6 +57,12 @@ internal sealed class TransactionMetadata
     public bool CompletionInProgress { get; set; }
 
     /// <summary>
+    /// The outcome of this prepared transaction has not reached <c>__transaction_state</c> yet: no marker is written
+    /// before it has. Not persisted: a transaction read from there has its outcome there.
+    /// </summary>
+    public bool OutcomeUnrecorded { get; set; }
+
+    /// <summary>
     /// The partitions of this prepared transaction whose marker is written, so a pass that completes it writes only
     /// the others. Not persisted: a coordinator that takes the transaction over writes every marker again.
     /// </summary>
