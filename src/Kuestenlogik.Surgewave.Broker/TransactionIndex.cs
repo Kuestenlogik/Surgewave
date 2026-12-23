@@ -17,7 +17,12 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// - Consumer only sees messages up to LSO
 /// - Messages from aborted transactions are skipped
 /// </summary>
-public sealed class TransactionIndex : ITransactionOutcomes
+/// <remarks>
+/// The partition's log knows this from its own batches (<see cref="ProducerHistory"/>), also after a restart and where this
+/// broker followed another leader before. What is kept here is for the batches that go elsewhere than into this broker's log.
+/// </remarks>
+/// <param name="logs">The logs of the broker.</param>
+public sealed class TransactionIndex(LogManager? logs = null) : ITransactionOutcomes
 {
     private readonly ChangeSignal _ended = new();
 
@@ -46,6 +51,9 @@ public sealed class TransactionIndex : ITransactionOutcomes
     /// </summary>
     public void RecordTransactionalBatch(TopicPartition partition, long producerId, long baseOffset)
     {
+        if (HistoryOf(partition)?.HasOpenTransaction(producerId) == true)
+            return;
+
         var partitionTxns = _inFlightTransactions.GetOrAdd(partition, _ => new ConcurrentDictionary<long, long>());
 
         // Only record the first offset for this producer's transaction
@@ -111,7 +119,7 @@ public sealed class TransactionIndex : ITransactionOutcomes
                 stable = Math.Min(stable, firstOffset);
         }
 
-        return stable;
+        return HistoryOf(partition)?.LastStableOffset(stable) ?? stable;
     }
 
     /// <summary>
@@ -136,6 +144,9 @@ public sealed class TransactionIndex : ITransactionOutcomes
     /// </summary>
     public bool IsBatchAborted(TopicPartition partition, long producerId, long batchBaseOffset)
     {
+        if (HistoryOf(partition)?.IsAborted(producerId, batchBaseOffset) == true)
+            return true;
+
         if (!_abortedTransactions.TryGetValue(partition, out var abortedTxns))
         {
             return false;
@@ -210,6 +221,8 @@ public sealed class TransactionIndex : ITransactionOutcomes
 
         return result;
     }
+
+    private ProducerHistory? HistoryOf(TopicPartition partition) => logs?.GetLog(partition)?.Producers;
 
     private static long GetBatchBaseOffset(byte[] batch)
     {

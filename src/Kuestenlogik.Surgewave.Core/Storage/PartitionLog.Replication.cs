@@ -100,6 +100,7 @@ public sealed partial class PartitionLog
             LogStartOffset = offset;
             SaveLogStartOffset();
             _knownHighWatermark = null;
+            ForgetProducers(offset);
             return offset;
         });
     }
@@ -207,6 +208,7 @@ public sealed partial class PartitionLog
                     }
 
                     _epochs.CutAt(end);
+                    CutProducersAt(end);
                     return end;
                 }
             }

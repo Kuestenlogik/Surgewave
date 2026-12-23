@@ -414,10 +414,6 @@ public sealed class NativeDataHandler : INativeRequestHandler
                 {
                     TransactionalBatches.MarkTransactional(
                         recordBatch.AsSpan(0, recordBatchLength), transaction.ProducerId, transaction.ProducerEpoch);
-
-                    // Before the append, with an offset the batch cannot be below: a read_committed fetch that comes
-                    // between the two would otherwise take the batch for one of a committed transaction.
-                    _transactions!.RecordTransactionalBatch(topicPartition, transaction.ProducerId, log.NextOffset);
                 }
 
                 // Trusted: the serializer just wrote this batch's CRC, so the append does not need

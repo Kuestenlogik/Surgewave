@@ -920,7 +920,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
                     CheckIsrForPartition(tp);
                 }
 
-                _logManager.SaveHighWatermarks();
+                _logManager.SavePartitionStates();
                 await DeleteRetiredLogsAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
