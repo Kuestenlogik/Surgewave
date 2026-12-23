@@ -11,21 +11,32 @@ public sealed class ProduceRequest : KafkaRequest
 {
     /// <summary>Transactional ID (v3+), null if not transactional</summary>
     public string? TransactionalId { get; init; }
+
+    /// <summary>Which replicas confirm the write: 0 none, 1 the leader, -1 all that are in sync.</summary>
     public required short RequiredAcks { get; init; }
+
+    /// <summary>The timeout to await a response in milliseconds.</summary>
     public required int TimeoutMs { get; init; }
+
+    /// <summary>Each topic to produce to.</summary>
     public required List<TopicProduceData> TopicData { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicProduceData
     {
         /// <summary>Topic name (v0-12)</summary>
         public string? Name { get; init; }
         /// <summary>Topic ID (v13+)</summary>
         public Guid TopicId { get; init; }
+
+        /// <summary>Each partition to produce to.</summary>
         public required List<PartitionProduceData> PartitionData { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionProduceData
     {
+        /// <summary>The partition index.</summary>
         public required int Index { get; init; }
         /// <summary>
         /// Raw Kafka RecordBatch bytes. When parsed from a pooled request buffer via
@@ -36,6 +47,7 @@ public sealed class ProduceRequest : KafkaRequest
         public required ReadOnlyMemory<byte> Records { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 9;
@@ -111,6 +123,7 @@ public sealed class ProduceRequest : KafkaRequest
             writer.WriteVarInt(0);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ProduceRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         // Zero-copy: reuse the underlying MemoryStream buffer directly instead of
@@ -277,7 +290,13 @@ public sealed class ProduceRequest : KafkaRequest
 /// </summary>
 public sealed class ProduceResponse : KafkaResponse
 {
+    /// <summary>Each produce response.</summary>
     public required List<TopicProduceResponse> Responses { get; init; }
+
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public required int ThrottleTimeMs { get; init; }
 
     /// <summary>
@@ -346,21 +365,38 @@ public sealed class ProduceResponse : KafkaResponse
         };
     }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicProduceResponse
     {
         /// <summary>Topic name (v0-12)</summary>
         public string? Name { get; init; }
         /// <summary>Topic ID (v13+)</summary>
         public Guid TopicId { get; init; }
+
+        /// <summary>Each partition that we produced to within the topic.</summary>
         public required List<PartitionProduceResponse> PartitionResponses { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionProduceResponse
     {
+        /// <summary>The partition index.</summary>
         public required int Index { get; init; }
+
+        /// <summary>The error code, or 0 if there was no error.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The base offset.</summary>
         public required long BaseOffset { get; init; }
+
+        /// <summary>
+        /// The timestamp returned by broker after appending the messages. If CreateTime is used for the topic, the
+        /// timestamp will be -1. If LogAppendTime is used for the topic, the timestamp will be the broker local time
+        /// when the messages are appended.
+        /// </summary>
         public long LogAppendTimeMs { get; init; } = -1;
+
+        /// <summary>The log start offset.</summary>
         public long LogStartOffset { get; init; } = -1;
 
         /// <summary>
@@ -390,6 +426,7 @@ public sealed class ProduceResponse : KafkaResponse
         public required int LeaderEpoch { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Response Header

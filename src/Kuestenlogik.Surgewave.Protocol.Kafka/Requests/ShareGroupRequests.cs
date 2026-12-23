@@ -25,6 +25,7 @@ public sealed class ShareGroupHeartbeatRequest : KafkaRequest
     /// <summary>The subscribed topic names, or null if unchanged since last heartbeat.</summary>
     public List<string>? SubscribedTopicNames { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -51,6 +52,7 @@ public sealed class ShareGroupHeartbeatRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ShareGroupHeartbeatRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -112,12 +114,14 @@ public sealed class ShareGroupHeartbeatResponse : KafkaResponse
     /// <summary>The assignment, or null if not provided.</summary>
     public AssignmentInfo? Assignment { get; init; }
 
+    /// <summary>An assignment, as the response carries it.</summary>
     public sealed class AssignmentInfo
     {
         /// <summary>The partitions assigned to the member.</summary>
         public required List<TopicPartitions> TopicPartitions { get; init; }
     }
 
+    /// <summary>A topic with its partitions, as the response carries it.</summary>
     public sealed class TopicPartitions
     {
         /// <summary>The topic ID.</summary>
@@ -127,6 +131,7 @@ public sealed class ShareGroupHeartbeatResponse : KafkaResponse
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -165,6 +170,7 @@ public sealed class ShareGroupHeartbeatResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ShareGroupHeartbeatResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -235,6 +241,7 @@ public sealed class ShareGroupDescribeRequest : KafkaRequest
     /// <summary>Whether to include authorized operations.</summary>
     public bool IncludeAuthorizedOperations { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -251,6 +258,7 @@ public sealed class ShareGroupDescribeRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ShareGroupDescribeRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupCount = reader.ReadVarInt() - 1;
@@ -287,6 +295,7 @@ public sealed class ShareGroupDescribeResponse : KafkaResponse
     /// <summary>Each described group.</summary>
     public required List<DescribedGroup> Groups { get; init; }
 
+    /// <summary>A group, as the response carries it.</summary>
     public sealed class DescribedGroup
     {
         /// <summary>The describe error code, or 0 if there was no error.</summary>
@@ -317,6 +326,7 @@ public sealed class ShareGroupDescribeResponse : KafkaResponse
         public int AuthorizedOperations { get; init; } = int.MinValue;
     }
 
+    /// <summary>A member, as the response carries it.</summary>
     public sealed class Member
     {
         /// <summary>The member ID.</summary>
@@ -341,12 +351,14 @@ public sealed class ShareGroupDescribeResponse : KafkaResponse
         public required AssignmentInfo Assignment { get; init; }
     }
 
+    /// <summary>An assignment, as the response carries it.</summary>
     public sealed class AssignmentInfo
     {
         /// <summary>The assigned topic-partitions to the member.</summary>
         public required List<ShareTopicPartitions> TopicPartitions { get; init; }
     }
 
+    /// <summary>A topic with its partitions, as the response carries it.</summary>
     public sealed class ShareTopicPartitions
     {
         /// <summary>The topic ID.</summary>
@@ -359,6 +371,7 @@ public sealed class ShareGroupDescribeResponse : KafkaResponse
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -422,6 +435,7 @@ public sealed class ShareGroupDescribeResponse : KafkaResponse
         writer.WriteVarInt(0); // Assignment tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ShareGroupDescribeResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -581,6 +595,7 @@ public sealed class ShareFetchRequest : KafkaRequest
     /// <summary>The partitions to remove from this share session.</summary>
     public required List<ForgottenTopic> ForgottenTopicsData { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class FetchTopic
     {
         /// <summary>The unique topic ID.</summary>
@@ -590,6 +605,7 @@ public sealed class ShareFetchRequest : KafkaRequest
         public required List<FetchPartition> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class FetchPartition
     {
         /// <summary>The partition index.</summary>
@@ -599,6 +615,7 @@ public sealed class ShareFetchRequest : KafkaRequest
         public required List<AcknowledgementBatch> AcknowledgementBatches { get; init; }
     }
 
+    /// <summary>A range of records to acknowledge, as the request carries it.</summary>
     public sealed class AcknowledgementBatch
     {
         /// <summary>First offset of batch of records to acknowledge.</summary>
@@ -611,6 +628,7 @@ public sealed class ShareFetchRequest : KafkaRequest
         public required List<sbyte> AcknowledgeTypes { get; init; }
     }
 
+    /// <summary>A topic to leave out of the session from now on, as the request carries it.</summary>
     public sealed class ForgottenTopic
     {
         /// <summary>The unique topic ID.</summary>
@@ -620,6 +638,7 @@ public sealed class ShareFetchRequest : KafkaRequest
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -686,6 +705,7 @@ public sealed class ShareFetchRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ShareFetchRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString();
@@ -828,6 +848,7 @@ public sealed class ShareFetchResponse : KafkaResponse
     /// <summary>Endpoints for all current leaders with NOT_LEADER_OR_FOLLOWER error.</summary>
     public required List<NodeEndpoint> NodeEndpoints { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class ShareFetchableTopicResponse
     {
         /// <summary>The unique topic ID.</summary>
@@ -837,6 +858,7 @@ public sealed class ShareFetchResponse : KafkaResponse
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the response carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -864,6 +886,7 @@ public sealed class ShareFetchResponse : KafkaResponse
         public required List<AcquiredRecords> AcquiredRecords { get; init; }
     }
 
+    /// <summary>A leader of a partition with its epoch, as the response carries it.</summary>
     public sealed class LeaderIdAndEpoch
     {
         /// <summary>The ID of the current leader or -1 if the leader is unknown.</summary>
@@ -873,6 +896,7 @@ public sealed class ShareFetchResponse : KafkaResponse
         public int LeaderEpoch { get; init; }
     }
 
+    /// <summary>A range of records the member now holds, as the response carries it.</summary>
     public sealed class AcquiredRecords
     {
         /// <summary>The earliest offset in this batch of acquired records.</summary>
@@ -885,6 +909,7 @@ public sealed class ShareFetchResponse : KafkaResponse
         public short DeliveryCount { get; init; }
     }
 
+    /// <summary>A broker with its address, as the response carries it.</summary>
     public sealed class NodeEndpoint
     {
         /// <summary>The ID of the associated node.</summary>
@@ -900,6 +925,7 @@ public sealed class ShareFetchResponse : KafkaResponse
         public string? Rack { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -961,6 +987,7 @@ public sealed class ShareFetchResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ShareFetchResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -1100,6 +1127,7 @@ public sealed class ShareAcknowledgeRequest : KafkaRequest
     /// <summary>The topics containing records to acknowledge.</summary>
     public required List<AcknowledgeTopic> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class AcknowledgeTopic
     {
         /// <summary>The unique topic ID.</summary>
@@ -1109,6 +1137,7 @@ public sealed class ShareAcknowledgeRequest : KafkaRequest
         public required List<AcknowledgePartition> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class AcknowledgePartition
     {
         /// <summary>The partition index.</summary>
@@ -1118,6 +1147,7 @@ public sealed class ShareAcknowledgeRequest : KafkaRequest
         public required List<AcknowledgementBatch> AcknowledgementBatches { get; init; }
     }
 
+    /// <summary>A range of records to acknowledge, as the request carries it.</summary>
     public sealed class AcknowledgementBatch
     {
         /// <summary>First offset of batch of records to acknowledge.</summary>
@@ -1130,6 +1160,7 @@ public sealed class ShareAcknowledgeRequest : KafkaRequest
         public required List<sbyte> AcknowledgeTypes { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -1174,6 +1205,7 @@ public sealed class ShareAcknowledgeRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ShareAcknowledgeRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString();
@@ -1276,6 +1308,7 @@ public sealed class ShareAcknowledgeResponse : KafkaResponse
     /// <summary>Endpoints for all current leaders with NOT_LEADER_OR_FOLLOWER error.</summary>
     public required List<NodeEndpoint> NodeEndpoints { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class ShareAcknowledgeTopicResponse
     {
         /// <summary>The unique topic ID.</summary>
@@ -1285,6 +1318,7 @@ public sealed class ShareAcknowledgeResponse : KafkaResponse
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the response carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -1300,6 +1334,7 @@ public sealed class ShareAcknowledgeResponse : KafkaResponse
         public required LeaderIdAndEpoch CurrentLeader { get; init; }
     }
 
+    /// <summary>A leader of a partition with its epoch, as the response carries it.</summary>
     public sealed class LeaderIdAndEpoch
     {
         /// <summary>The ID of the current leader or -1 if the leader is unknown.</summary>
@@ -1309,6 +1344,7 @@ public sealed class ShareAcknowledgeResponse : KafkaResponse
         public int LeaderEpoch { get; init; }
     }
 
+    /// <summary>A broker with its address, as the response carries it.</summary>
     public sealed class NodeEndpoint
     {
         /// <summary>The ID of the associated node.</summary>
@@ -1324,6 +1360,7 @@ public sealed class ShareAcknowledgeResponse : KafkaResponse
         public string? Rack { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -1371,6 +1408,7 @@ public sealed class ShareAcknowledgeResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ShareAcknowledgeResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -1473,6 +1511,7 @@ public sealed class DescribeShareGroupOffsetsRequest : KafkaRequest
     /// <summary>The groups to describe offsets for.</summary>
     public required List<DescribeGroup> Groups { get; init; }
 
+    /// <summary>A group, as the request carries it.</summary>
     public sealed class DescribeGroup
     {
         /// <summary>The group identifier.</summary>
@@ -1482,6 +1521,7 @@ public sealed class DescribeShareGroupOffsetsRequest : KafkaRequest
         public List<DescribeTopic>? Topics { get; init; }
     }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class DescribeTopic
     {
         /// <summary>The topic name.</summary>
@@ -1491,6 +1531,7 @@ public sealed class DescribeShareGroupOffsetsRequest : KafkaRequest
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -1526,6 +1567,7 @@ public sealed class DescribeShareGroupOffsetsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeShareGroupOffsetsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupCount = reader.ReadVarInt() - 1;
@@ -1591,6 +1633,7 @@ public sealed class DescribeShareGroupOffsetsResponse : KafkaResponse
     /// <summary>The results for each group.</summary>
     public required List<DescribeGroupResult> Groups { get; init; }
 
+    /// <summary>A group and its outcome, as the response carries it.</summary>
     public sealed class DescribeGroupResult
     {
         /// <summary>The group identifier.</summary>
@@ -1606,6 +1649,7 @@ public sealed class DescribeShareGroupOffsetsResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class DescribeTopicResult
     {
         /// <summary>The topic name.</summary>
@@ -1618,6 +1662,7 @@ public sealed class DescribeShareGroupOffsetsResponse : KafkaResponse
         public required List<DescribePartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class DescribePartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -1639,6 +1684,7 @@ public sealed class DescribeShareGroupOffsetsResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -1684,6 +1730,7 @@ public sealed class DescribeShareGroupOffsetsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DescribeShareGroupOffsetsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -1782,6 +1829,7 @@ public sealed class AlterShareGroupOffsetsRequest : KafkaRequest
     /// <summary>The topics to alter offsets for.</summary>
     public required List<AlterTopic> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class AlterTopic
     {
         /// <summary>The topic name.</summary>
@@ -1791,6 +1839,7 @@ public sealed class AlterShareGroupOffsetsRequest : KafkaRequest
         public required List<AlterPartition> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class AlterPartition
     {
         /// <summary>The partition index.</summary>
@@ -1800,6 +1849,7 @@ public sealed class AlterShareGroupOffsetsRequest : KafkaRequest
         public long StartOffset { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -1824,6 +1874,7 @@ public sealed class AlterShareGroupOffsetsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AlterShareGroupOffsetsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -1887,6 +1938,7 @@ public sealed class AlterShareGroupOffsetsResponse : KafkaResponse
     /// <summary>The results for each topic.</summary>
     public required List<AlterTopicResult> Responses { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class AlterTopicResult
     {
         /// <summary>The topic name.</summary>
@@ -1899,6 +1951,7 @@ public sealed class AlterShareGroupOffsetsResponse : KafkaResponse
         public required List<AlterPartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class AlterPartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -1911,6 +1964,7 @@ public sealed class AlterShareGroupOffsetsResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -1940,6 +1994,7 @@ public sealed class AlterShareGroupOffsetsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static AlterShareGroupOffsetsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -2011,12 +2066,14 @@ public sealed class DeleteShareGroupOffsetsRequest : KafkaRequest
     /// <summary>The topics to delete offsets for.</summary>
     public required List<DeleteTopic> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class DeleteTopic
     {
         /// <summary>The topic name.</summary>
         public required string TopicName { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -2034,6 +2091,7 @@ public sealed class DeleteShareGroupOffsetsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DeleteShareGroupOffsetsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -2082,6 +2140,7 @@ public sealed class DeleteShareGroupOffsetsResponse : KafkaResponse
     /// <summary>The results for each topic.</summary>
     public required List<DeleteTopicResult> Responses { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class DeleteTopicResult
     {
         /// <summary>The topic name.</summary>
@@ -2097,6 +2156,7 @@ public sealed class DeleteShareGroupOffsetsResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -2119,6 +2179,7 @@ public sealed class DeleteShareGroupOffsetsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DeleteShareGroupOffsetsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

@@ -16,6 +16,7 @@ public class DeleteVersionCommand : CommandBase
     private readonly Option<bool> _permanentOpt = new("--permanent", "-p") { Description = "Permanently delete (hard delete)" };
     private readonly Option<bool> _yesOpt = new("--yes", "-y") { Description = "Skip confirmation prompt" };
 
+    /// <summary>Creates the <c>delete-version</c> command.</summary>
     public DeleteVersionCommand() : base("delete-version", "Delete a specific schema version")
     {
         Arguments.Add(_subjectArg);

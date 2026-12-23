@@ -54,6 +54,7 @@ public abstract class Connector : IConnector
     /// <inheritdoc />
     public abstract IReadOnlyList<IDictionary<string, string>> TaskConfigs(int maxTasks);
 
+    /// <summary>Releases what the connector holds.</summary>
     protected virtual void Dispose(bool disposing)
     {
         if (!_disposed)
@@ -62,6 +63,7 @@ public abstract class Connector : IConnector
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         Dispose(true);

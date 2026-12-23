@@ -20,6 +20,7 @@ public sealed class WebSocketHandler
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<WebSocketHandler> _logger;
 
+    /// <summary>Creates the WebSocket handler.</summary>
     public WebSocketHandler(
         GatewayConfig config,
         ClusterRegistry clusterRegistry,

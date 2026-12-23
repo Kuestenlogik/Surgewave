@@ -16,6 +16,7 @@ internal static class QuotasJsonOptions
 /// </summary>
 public class QuotasCommand : CommandBase
 {
+    /// <summary>Creates the <c>quotas</c> command.</summary>
     public QuotasCommand() : base("quotas", "Quota management operations (produce/fetch rate limiting)")
     {
         Aliases.Add("quota");
@@ -29,6 +30,7 @@ public class QuotasCommand : CommandBase
 /// </summary>
 public class QuotaConfigCommand : CommandBase
 {
+    /// <summary>Creates the <c>config</c> command.</summary>
     public QuotaConfigCommand() : base("config", "View or modify quota configuration")
     {
         Subcommands.Add(new QuotaConfigShowCommand());
@@ -110,6 +112,7 @@ public class QuotaConfigCommand : CommandBase
 /// </summary>
 public class QuotaConfigShowCommand : CommandBase
 {
+    /// <summary>Creates the <c>show</c> command.</summary>
     public QuotaConfigShowCommand() : base("show", "Show current quota configuration")
     {
         this.SetAction(ExecuteAsync);
@@ -192,6 +195,7 @@ public class QuotaConfigSetCommand : CommandBase
     private readonly Option<long?> _requestRateOption = new("--request-rate") { Description = "Request rate limit in requests/second" };
     private readonly Option<bool?> _enabledOption = new("--enabled") { Description = "Enable or disable quotas" };
 
+    /// <summary>Creates the <c>set</c> command.</summary>
     public QuotaConfigSetCommand() : base("set", "Update quota configuration")
     {
         Options.Add(_produceRateOption);
@@ -258,6 +262,7 @@ public class QuotaConfigSetCommand : CommandBase
 /// </summary>
 public class QuotaClientsCommand : CommandBase
 {
+    /// <summary>Creates the <c>clients</c> command.</summary>
     public QuotaClientsCommand() : base("clients", "View client quota usage")
     {
         Subcommands.Add(new QuotaClientsListCommand());
@@ -352,6 +357,7 @@ public class QuotaClientsCommand : CommandBase
 /// </summary>
 public class QuotaClientsListCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public QuotaClientsListCommand() : base("list", "List clients with quota tracking")
     {
         Aliases.Add("ls");
@@ -445,6 +451,7 @@ public class QuotaClientsDescribeCommand : CommandBase
 {
     private readonly Argument<string[]> _clientIdsArg = new("client-ids") { Description = "The client IDs to describe", Arity = ArgumentArity.OneOrMore };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public QuotaClientsDescribeCommand() : base("describe", "Describe client quota usage")
     {
         Aliases.Add("show");

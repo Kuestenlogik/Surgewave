@@ -9,6 +9,7 @@ public sealed class WebSocketCleanupService : BackgroundService
     private readonly GatewayConfig _config;
     private readonly ILogger<WebSocketCleanupService> _logger;
 
+    /// <summary>Creates the WebSocket cleanup service.</summary>
     public WebSocketCleanupService(
         WebSocketSessionManager sessionManager,
         GatewayConfig config,
@@ -19,6 +20,7 @@ public sealed class WebSocketCleanupService : BackgroundService
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!_config.WebSocket.Enabled)
@@ -55,6 +57,7 @@ public sealed class WebSocketCleanupService : BackgroundService
         _logger.LogInformation("WebSocket cleanup service stopped");
     }
 
+    /// <inheritdoc/>
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         _logger.LogInformation("Closing all WebSocket sessions...");

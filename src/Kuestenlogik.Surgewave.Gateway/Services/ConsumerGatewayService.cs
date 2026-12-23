@@ -14,12 +14,14 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
     private readonly ClusterRegistry _registry;
     private readonly ILogger<ConsumerGatewayService> _logger;
 
+    /// <summary>Creates the consumer gateway service.</summary>
     public ConsumerGatewayService(ClusterRegistry registry, ILogger<ConsumerGatewayService> logger)
     {
         _registry = registry;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public override async Task Consume(
         ConsumeRequest request,
         IServerStreamWriter<ConsumeResponse> responseStream,
@@ -83,6 +85,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<FetchResponse> Fetch(FetchRequest request, ServerCallContext context)
     {
         var client = _registry.GetClient(request.ClusterId);
@@ -132,6 +135,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<CommitResponse> Commit(CommitRequest request, ServerCallContext context)
     {
         var client = _registry.GetClient(request.ClusterId);
@@ -172,6 +176,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<FetchOffsetsResponse> FetchOffsets(FetchOffsetsRequest request, ServerCallContext context)
     {
         var client = _registry.GetClient(request.ClusterId);
@@ -211,6 +216,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<ListOffsetsResponse> ListOffsets(ListOffsetsRequest request, ServerCallContext context)
     {
         var client = _registry.GetClient(request.ClusterId);
@@ -274,6 +280,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override Task<SubscribeResponse> Subscribe(SubscribeRequest request, ServerCallContext context)
     {
         // Subscribe is typically handled via consumer group protocol (JoinGroup/SyncGroup)
@@ -290,6 +297,7 @@ public sealed class ConsumerGatewayService : ConsumerService.ConsumerServiceBase
         });
     }
 
+    /// <inheritdoc/>
     public override Task<UnsubscribeResponse> Unsubscribe(UnsubscribeRequest request, ServerCallContext context)
     {
         // Unsubscribe is typically handled via consumer group protocol (LeaveGroup)

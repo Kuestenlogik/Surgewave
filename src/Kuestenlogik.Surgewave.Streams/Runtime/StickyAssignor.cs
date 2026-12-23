@@ -7,8 +7,10 @@ namespace Kuestenlogik.Surgewave.Streams.Runtime;
 /// </summary>
 public sealed class StickyAssignor : IPartitionAssignor
 {
+    /// <summary>The only instance there has to be.</summary>
     public static readonly StickyAssignor Instance = new();
 
+    /// <inheritdoc/>
     public Dictionary<int, List<TopicPartition>> Assign(
         IReadOnlyList<TopicPartition> partitions,
         int numThreads,

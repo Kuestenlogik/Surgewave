@@ -17,6 +17,7 @@ public sealed class ObjectStoreLogSegmentFactory : ILogSegmentFactory
     /// </summary>
     public bool IsPersistent => true;
 
+    /// <summary>Creates a log segment factory over the given engine factory.</summary>
     public ObjectStoreLogSegmentFactory(ObjectStoreEngineFactory engineFactory)
     {
         _engineFactory = engineFactory ?? throw new ArgumentNullException(nameof(engineFactory));
@@ -35,6 +36,7 @@ public sealed class ObjectStoreLogSegmentFactory : ILogSegmentFactory
         return new ObjectStoreLogSegmentFactory(engineFactory);
     }
 
+    /// <inheritdoc/>
     public ILogSegment CreateSegment(
         string baseDirectory,
         long baseOffset,

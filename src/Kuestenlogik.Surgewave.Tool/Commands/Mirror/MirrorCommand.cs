@@ -5,6 +5,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Mirror;
 /// </summary>
 public class MirrorCommand : CommandBase
 {
+    /// <summary>Creates the <c>mirror</c> command.</summary>
     public MirrorCommand() : base("mirror", "Manage mirror topics and cross-cluster replication")
     {
         Subcommands.Add(new CreateMirrorCommand());

@@ -13,8 +13,10 @@ using Kuestenlogik.Surgewave.Connect.Nodes.Logic;
     Tags = "transform,extract,field,unwrap")]
 public sealed class ExtractFieldNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(ExtractFieldNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for extracted records")

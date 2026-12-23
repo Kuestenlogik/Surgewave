@@ -332,6 +332,7 @@ public sealed class WasmPluginInstance : IAsyncDisposable
             _lastError);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

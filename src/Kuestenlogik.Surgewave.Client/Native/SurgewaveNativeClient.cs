@@ -266,6 +266,7 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
     /// </summary>
     internal Task<Exception> ConnectionEnded => _connectionManager.ConnectionEnded;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await _routes.DisposeAsync().ConfigureAwait(false);

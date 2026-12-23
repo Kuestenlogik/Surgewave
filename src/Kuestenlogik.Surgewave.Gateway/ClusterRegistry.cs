@@ -13,6 +13,7 @@ public sealed class ClusterRegistry : IAsyncDisposable
     private readonly string _defaultCluster;
     private readonly ILogger<ClusterRegistry> _logger;
 
+    /// <summary>Creates the cluster registry.</summary>
     public ClusterRegistry(
         GatewayConfig config,
         ILogger<ClusterRegistry> logger)
@@ -126,6 +127,7 @@ public sealed class ClusterRegistry : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await DisposeAllAsync();

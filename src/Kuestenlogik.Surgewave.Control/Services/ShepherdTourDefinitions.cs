@@ -2,8 +2,10 @@ using Kuestenlogik.Surgewave.Control.Models;
 
 namespace Kuestenlogik.Surgewave.Control.Services;
 
+/// <summary>The guided tours Control offers.</summary>
 public static class ShepherdTourDefinitions
 {
+    /// <summary>Shows what Control is and where things are.</summary>
     public static readonly ShepherdTourDefinition Welcome = new()
     {
         Id = "welcome",
@@ -57,6 +59,7 @@ public static class ShepherdTourDefinitions
         ]
     };
 
+    /// <summary>Shows how to manage topics.</summary>
     public static readonly ShepherdTourDefinition Topics = new()
     {
         Id = "topics",
@@ -102,6 +105,7 @@ public static class ShepherdTourDefinitions
         ]
     };
 
+    /// <summary>Shows how to watch consumer groups.</summary>
     public static readonly ShepherdTourDefinition Consumers = new()
     {
         Id = "consumers",
@@ -139,6 +143,7 @@ public static class ShepherdTourDefinitions
         ]
     };
 
+    /// <summary>Shows how to work with connectors.</summary>
     public static readonly ShepherdTourDefinition Connectors = new()
     {
         Id = "connectors",
@@ -174,6 +179,7 @@ public static class ShepherdTourDefinitions
         ]
     };
 
+    /// <summary>Shows how to build a pipeline.</summary>
     public static readonly ShepherdTourDefinition Pipelines = new()
     {
         Id = "pipelines",
@@ -207,6 +213,7 @@ public static class ShepherdTourDefinitions
         ]
     };
 
+    /// <summary>Shows how to manage access control lists.</summary>
     public static readonly ShepherdTourDefinition Security = new()
     {
         Id = "security",
@@ -242,6 +249,7 @@ public static class ShepherdTourDefinitions
         ]
     };
 
+    /// <summary>Shows metrics and alerts.</summary>
     public static readonly ShepherdTourDefinition Monitoring = new()
     {
         Id = "monitoring",
@@ -275,6 +283,7 @@ public static class ShepherdTourDefinitions
         ]
     };
 
+    /// <summary>All tours.</summary>
     public static IReadOnlyList<ShepherdTourDefinition> All { get; } =
     [
         Welcome,
@@ -298,6 +307,7 @@ public static class ShepherdTourDefinitions
         ["/metrics"] = Monitoring
     };
 
+    /// <summary>The tour for a page; null when it has none.</summary>
     public static ShepherdTourDefinition? GetByPage(string page)
     {
         var normalizedPage = page.TrimEnd('/');
@@ -306,6 +316,7 @@ public static class ShepherdTourDefinitions
         return PageMap.GetValueOrDefault(normalizedPage);
     }
 
+    /// <summary>The tour with an id; null when there is none.</summary>
     public static ShepherdTourDefinition? GetById(string id)
     {
         return All.FirstOrDefault(t =>

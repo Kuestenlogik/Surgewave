@@ -20,11 +20,13 @@ public sealed class RemoteSchemaStore : ISchemaStore
         PropertyNameCaseInsensitive = true
     };
 
+    /// <summary>Creates a store that answers from the registry the client is connected to.</summary>
     public RemoteSchemaStore(HttpClient client)
     {
         _client = client;
     }
 
+    /// <inheritdoc/>
     public Schema RegisterSchema(string subject, string schemaString, SchemaType schemaType,
         IReadOnlyList<SchemaReference>? references = null)
     {
@@ -42,6 +44,7 @@ public sealed class RemoteSchemaStore : ISchemaStore
         };
     }
 
+    /// <inheritdoc/>
     public Schema? GetLatestSchema(string subject)
     {
         try
@@ -61,6 +64,7 @@ public sealed class RemoteSchemaStore : ISchemaStore
         catch (HttpRequestException) { return null; }
     }
 
+    /// <inheritdoc/>
     public Schema? GetSchema(string subject, int version)
     {
         try
@@ -80,6 +84,7 @@ public sealed class RemoteSchemaStore : ISchemaStore
         catch (HttpRequestException) { return null; }
     }
 
+    /// <inheritdoc/>
     public Schema? GetSchemaById(int id)
     {
         try
@@ -99,6 +104,7 @@ public sealed class RemoteSchemaStore : ISchemaStore
         catch (HttpRequestException) { return null; }
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<string> GetSubjects(bool includeDeleted = false)
     {
         try
@@ -108,6 +114,7 @@ public sealed class RemoteSchemaStore : ISchemaStore
         catch (HttpRequestException) { return []; }
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<int> GetVersions(string subject, bool includeDeleted = false)
     {
         try
@@ -117,6 +124,7 @@ public sealed class RemoteSchemaStore : ISchemaStore
         catch (HttpRequestException) { return []; }
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<int> DeleteSubject(string subject, bool permanent = false)
     {
         var response = _client.DeleteAsync($"subjects/{subject}").GetAwaiter().GetResult();
@@ -124,6 +132,7 @@ public sealed class RemoteSchemaStore : ISchemaStore
         return response.Content.ReadFromJsonAsync<List<int>>(JsonOpts).GetAwaiter().GetResult() ?? [];
     }
 
+    /// <inheritdoc/>
     public int? DeleteVersion(string subject, int version, bool permanent = false)
     {
         var response = _client.DeleteAsync($"subjects/{subject}/versions/{version}").GetAwaiter().GetResult();
@@ -131,10 +140,13 @@ public sealed class RemoteSchemaStore : ISchemaStore
         return response.Content.ReadFromJsonAsync<int>(JsonOpts).GetAwaiter().GetResult();
     }
 
+    /// <inheritdoc/>
     public CompatibilityMode GetCompatibility(string subject) => CompatibilityMode.Backward;
 
+    /// <inheritdoc/>
     public void SetCompatibility(string subject, CompatibilityMode compatibility) { }
 
+    /// <inheritdoc/>
     public IReadOnlyList<Schema> GetSchemasForCompatibilityCheck(string subject, CompatibilityMode mode) => [];
 
     private sealed record RegisterResult(int Id, int Version);

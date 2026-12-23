@@ -31,6 +31,7 @@ public sealed class DisaggregatedSubsystem : IAsyncDisposable
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
+    /// <summary>Creates the subsystem over the manifests, the local segments and the remote storage.</summary>
     public DisaggregatedSubsystem(
         IPartitionManifestStore manifests,
         IWalSegmentSource segments,
@@ -68,6 +69,7 @@ public sealed class DisaggregatedSubsystem : IAsyncDisposable
     /// <summary>Snapshot of partitions currently managed by the background loop.</summary>
     public IReadOnlyList<TopicPartition> WatchedPartitions() => _watched.Keys.ToArray();
 
+    /// <summary>Starts the loop that uploads sealed segments. Calling it again changes nothing.</summary>
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         if (_loop is not null) return Task.CompletedTask;
@@ -78,6 +80,7 @@ public sealed class DisaggregatedSubsystem : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    /// <summary>Stops the loop and waits until it has ended.</summary>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         if (_loop is null) return;
@@ -95,6 +98,7 @@ public sealed class DisaggregatedSubsystem : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await StopAsync(CancellationToken.None).ConfigureAwait(false);

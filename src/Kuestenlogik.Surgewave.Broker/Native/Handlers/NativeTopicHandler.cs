@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Handlers;
 /// </summary>
 public sealed class NativeTopicHandler : NativeHandlerBase
 {
+    /// <param name="logManager">The logs of the broker.</param>
     /// <param name="cluster">The view of the cluster as it is when a request arrives; null on a broker that runs alone.</param>
     public NativeTopicHandler(LogManager logManager, Func<ClusterView?>? cluster = null)
     {

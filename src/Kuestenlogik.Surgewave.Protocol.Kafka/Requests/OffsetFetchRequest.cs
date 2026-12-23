@@ -18,6 +18,7 @@ public sealed class OffsetFetchRequest : KafkaRequest
     /// <summary>Groups array for v8+ requests (multi-group batch fetch)</summary>
     public List<OffsetFetchRequestGroup>? Groups { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
@@ -123,6 +124,7 @@ public sealed class OffsetFetchRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static OffsetFetchRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = ProtocolVersions.IsFlexible(ApiKey.OffsetFetch, apiVersion);
@@ -299,20 +301,26 @@ public sealed class OffsetFetchRequest : KafkaRequest
 /// </summary>
 public sealed class OffsetFetchRequestGroup
 {
+    /// <summary>The id of the group.</summary>
     public required string GroupId { get; init; }
     /// <summary>MemberId for KIP-848 consumer protocol (v9+)</summary>
     public string? MemberId { get; init; }
     /// <summary>MemberEpoch for KIP-848 consumer protocol (v9+), -1 if not used</summary>
     public int MemberEpoch { get; init; } = -1;
+
+    /// <summary>The topics, each with its partitions.</summary>
     public List<TopicPartitionRequest>? Topics { get; init; }
 }
 
+/// <summary>The partitions of one topic whose offsets are asked for.</summary>
 public sealed class TopicPartitionRequest
 {
     /// <summary>Topic name (v1-9)</summary>
     public required string Topic { get; init; }
     /// <summary>Topic ID (v10+)</summary>
     public Guid TopicId { get; init; }
+
+    /// <summary>The partitions of the topic.</summary>
     public required List<int> PartitionIndexes { get; init; }
 }
 
@@ -324,6 +332,10 @@ public sealed class TopicPartitionRequest
 /// </summary>
 public sealed class OffsetFetchResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
     /// <summary>Topics for v1-7 responses</summary>
     public List<TopicPartitionOffset>? Topics { get; init; }
@@ -332,6 +344,7 @@ public sealed class OffsetFetchResponse : KafkaResponse
     /// <summary>Groups array for v8+ responses</summary>
     public List<OffsetFetchResponseGroup>? Groups { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Response Header
@@ -445,25 +458,43 @@ public sealed class OffsetFetchResponse : KafkaResponse
 /// </summary>
 public sealed class OffsetFetchResponseGroup
 {
+    /// <summary>The id of the group.</summary>
     public required string GroupId { get; init; }
+
+    /// <summary>The topics, each with its partitions.</summary>
     public List<TopicPartitionOffset>? Topics { get; init; }
+
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public ErrorCode ErrorCode { get; init; }
 }
 
+/// <summary>The committed offsets of one topic.</summary>
 public sealed class TopicPartitionOffset
 {
     /// <summary>Topic name (v1-9)</summary>
     public required string Topic { get; init; }
     /// <summary>Topic ID (v10+)</summary>
     public Guid TopicId { get; init; }
+
+    /// <summary>The partitions of the topic.</summary>
     public required List<PartitionOffsetMetadata> Partitions { get; init; }
 }
 
+/// <summary>The committed offset of one partition.</summary>
 public sealed class PartitionOffsetMetadata
 {
+    /// <summary>The number of the partition.</summary>
     public required int PartitionIndex { get; init; }
+
+    /// <summary>The committed offset.</summary>
     public required long CommittedOffset { get; init; }
+
+    /// <summary>The leader epoch of the committed offset, or -1.</summary>
     public int CommittedLeaderEpoch { get; init; } = -1;
+
+    /// <summary>The text the consumer has stored with the offset, or <c>null</c>.</summary>
     public string? Metadata { get; init; }
+
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
 }

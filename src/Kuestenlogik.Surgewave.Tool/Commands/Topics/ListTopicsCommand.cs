@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Topics;
 /// </summary>
 public class ListTopicsCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListTopicsCommand() : base("list", "List all topics")
     {
         Aliases.Add("ls");

@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Transactions;
 /// </summary>
 public readonly record struct DescribeTransactionsRequestPayload
 {
+    /// <summary>Ids of the transactional producers.</summary>
     public List<string> TransactionalIds { get; init; }
 
     /// <summary>
@@ -82,9 +83,13 @@ public readonly record struct DescribeTransactionsRequestPayload
 /// </summary>
 public readonly record struct TransactionPartition
 {
+    /// <summary>Name of the topic.</summary>
     public string Topic { get; init; }
+
+    /// <summary>Partition of the topic.</summary>
     public int Partition { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static TransactionPartition Read(ref SurgewavePayloadReader reader)
     {
         return new TransactionPartition
@@ -94,18 +99,21 @@ public readonly record struct TransactionPartition
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(Topic);
         writer.WriteInt32(Partition);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(Topic);
         writer.WriteInt32(Partition);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize() =>
         2 + System.Text.Encoding.UTF8.GetByteCount(Topic ?? "") + // Topic
         4;                                            // Partition
@@ -116,13 +124,25 @@ public readonly record struct TransactionPartition
 /// </summary>
 public readonly record struct TransactionDescription
 {
+    /// <summary>Id of the transactional producer.</summary>
     public string TransactionalId { get; init; }
+
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
+
+    /// <summary>State it is in.</summary>
     public string State { get; init; }
+
+    /// <summary>Id of the producer.</summary>
     public long ProducerId { get; init; }
+
+    /// <summary>Epoch of the producer, which shuts out older instances of it.</summary>
     public short ProducerEpoch { get; init; }
+
+    /// <summary>The partitions.</summary>
     public List<TransactionPartition> Partitions { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static TransactionDescription Read(ref SurgewavePayloadReader reader)
     {
         var txnId = reader.ReadString() ?? string.Empty;
@@ -149,6 +169,7 @@ public readonly record struct TransactionDescription
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(TransactionalId);
@@ -167,6 +188,7 @@ public readonly record struct TransactionDescription
         }
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(TransactionalId);
@@ -185,6 +207,7 @@ public readonly record struct TransactionDescription
         }
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         var size = 2 + System.Text.Encoding.UTF8.GetByteCount(TransactionalId ?? "") + // TransactionalId
@@ -212,7 +235,10 @@ public readonly record struct TransactionDescription
 /// </summary>
 public readonly record struct DescribeTransactionsResponsePayload
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
+
+    /// <summary>The transactions.</summary>
     public List<TransactionDescription> Transactions { get; init; }
 
     /// <summary>

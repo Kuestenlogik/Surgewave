@@ -25,6 +25,7 @@ public sealed class PluginPackageManager
 
     private readonly ILogger<PluginPackageManager>? _logger;
 
+    /// <summary>Creates the manager that installs, lists and removes plugins.</summary>
     public PluginPackageManager(ILogger<PluginPackageManager>? logger = null)
     {
         _logger = logger;
@@ -33,10 +34,16 @@ public sealed class PluginPackageManager
     /// <summary>
     /// Installs a plugin package to the specified plugins directory.
     /// </summary>
+    /// <param name="packagePath">The package file.</param>
+    /// <param name="pluginsDir">The directory plugins are installed in.</param>
+    /// <param name="force">Whether an installed version is replaced.</param>
+    /// <param name="expectedSha256">The SHA-256 hash the package must have, or <c>null</c> to skip the check.</param>
     /// <param name="verifier">
     /// Optional signature verifier. If <c>null</c> and <paramref name="requireSigned"/> is <c>true</c>,
     /// a <see cref="BuiltinEcdsaSigner"/> over <c>{pluginsDir}/trusted-keys</c> is used as fallback.
     /// </param>
+    /// <param name="requireSigned">Whether a package without a valid signature is refused.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     public async Task<PluginInstallResult> InstallAsync(
         string packagePath,
         string pluginsDir,
@@ -233,7 +240,12 @@ public sealed class PluginPackageManager
     /// <summary>
     /// Creates a plugin package from build output.
     /// </summary>
+    /// <param name="buildOutputDir">The directory with the built assemblies.</param>
+    /// <param name="manifestPath">The manifest file, or <c>null</c> to look for it in the build output.</param>
+    /// <param name="outputPath">The package file to write.</param>
     /// <param name="signer">Optional signer. When non-null, a detached signature is written alongside the package.</param>
+    /// <param name="version">The version of the package, or <c>null</c> to take the one from the manifest.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     public async Task<string> PackAsync(
         string buildOutputDir,
         string? manifestPath,

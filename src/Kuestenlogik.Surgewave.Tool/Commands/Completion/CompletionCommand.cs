@@ -9,6 +9,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Completion;
 /// </summary>
 public class CompletionCommand : CommandBase
 {
+    /// <summary>Creates the <c>completion</c> command.</summary>
     public CompletionCommand() : base("completion", "Generate shell completion scripts")
     {
         Subcommands.Add(new BashCompletionCommand());
@@ -18,8 +19,10 @@ public class CompletionCommand : CommandBase
     }
 }
 
+/// <summary>Generates bash completion script.</summary>
 public class BashCompletionCommand : CommandBase
 {
+    /// <summary>Creates the <c>bash</c> command.</summary>
     public BashCompletionCommand() : base("bash", "Generate bash completion script")
     {
         this.SetAction(Execute);
@@ -74,8 +77,10 @@ public class BashCompletionCommand : CommandBase
     }
 }
 
+/// <summary>Generates PowerShell completion script.</summary>
 public class PowerShellCompletionCommand : CommandBase
 {
+    /// <summary>Creates the <c>powershell</c> command.</summary>
     public PowerShellCompletionCommand() : base("powershell", "Generate PowerShell completion script")
     {
         this.SetAction(Execute);
@@ -119,8 +124,10 @@ public class PowerShellCompletionCommand : CommandBase
     }
 }
 
+/// <summary>Generates zsh completion script.</summary>
 public class ZshCompletionCommand : CommandBase
 {
+    /// <summary>Creates the <c>zsh</c> command.</summary>
     public ZshCompletionCommand() : base("zsh", "Generate zsh completion script")
     {
         this.SetAction(Execute);
@@ -200,8 +207,10 @@ public class ZshCompletionCommand : CommandBase
     }
 }
 
+/// <summary>Generates fish completion script.</summary>
 public class FishCompletionCommand : CommandBase
 {
+    /// <summary>Creates the <c>fish</c> command.</summary>
     public FishCompletionCommand() : base("fish", "Generate fish completion script")
     {
         this.SetAction(Execute);

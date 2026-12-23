@@ -21,6 +21,7 @@ public sealed class AlertEvaluationWorker : BackgroundService
     private readonly IAlertEvaluationTurn? _turn;
     private readonly ILogger<AlertEvaluationWorker>? _logger;
 
+    /// <summary>Creates a worker that evaluates the rules at an interval.</summary>
     public AlertEvaluationWorker(
         IAlertingService alerting,
         IServiceScopeFactory scopeFactory,
@@ -35,6 +36,7 @@ public sealed class AlertEvaluationWorker : BackgroundService
         _turn = turn;
     }
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger?.LogInformation("Server-side alert evaluation running every {Interval}s", _interval.TotalSeconds);

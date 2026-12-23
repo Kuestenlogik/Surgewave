@@ -96,6 +96,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
     private readonly SetCompatibilityConfigDelegate _setCompatibilityConfig;
     private readonly GetSchemaTypesDelegate _getSchemaTypes;
 
+    /// <summary>Creates the service over the functions of the schema registry it exposes.</summary>
     public SchemaRegistryServiceImpl(
         ListSubjectsDelegate listSubjects,
         GetSubjectVersionsDelegate getSubjectVersions,
@@ -122,6 +123,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         _getSchemaTypes = getSchemaTypes;
     }
 
+    /// <inheritdoc/>
     public override Task<ListSubjectsResponse> ListSubjects(ListSubjectsRequest request, ServerCallContext context)
     {
         var subjects = _listSubjects(request.IncludeDeleted);
@@ -135,6 +137,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<GetSubjectVersionsResponse> GetSubjectVersions(GetSubjectVersionsRequest request, ServerCallContext context)
     {
         var versions = _getSubjectVersions(request.Subject, request.IncludeDeleted);
@@ -148,6 +151,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<RegisterSchemaResponse> RegisterSchema(RegisterSchemaRequest request, ServerCallContext context)
     {
         var references = request.References.Count > 0
@@ -168,6 +172,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         });
     }
 
+    /// <inheritdoc/>
     public override Task<GetSchemaByIdResponse> GetSchemaById(GetSchemaByIdRequest request, ServerCallContext context)
     {
         var schema = _getSchemaById(request.Id);
@@ -207,6 +212,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<GetSchemaByVersionResponse> GetSchemaByVersion(GetSchemaByVersionRequest request, ServerCallContext context)
     {
         var schema = _getSchemaByVersion(request.Subject, request.Version);
@@ -249,6 +255,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<DeleteSubjectResponse> DeleteSubject(DeleteSubjectRequest request, ServerCallContext context)
     {
         var deletedVersions = _deleteSubject(request.Subject, request.Permanent);
@@ -262,6 +269,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<DeleteSchemaVersionResponse> DeleteSchemaVersion(DeleteSchemaVersionRequest request, ServerCallContext context)
     {
         var deletedVersion = _deleteSchemaVersion(request.Subject, request.Version, request.Permanent);
@@ -285,6 +293,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         });
     }
 
+    /// <inheritdoc/>
     public override Task<CheckCompatibilityResponse> CheckCompatibility(CheckCompatibilityRequest request, ServerCallContext context)
     {
         var references = request.References.Count > 0
@@ -312,6 +321,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<GetCompatibilityConfigResponse> GetCompatibilityConfig(GetCompatibilityConfigRequest request, ServerCallContext context)
     {
         var level = _getCompatibilityConfig(request.Subject);
@@ -323,6 +333,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         });
     }
 
+    /// <inheritdoc/>
     public override Task<SetCompatibilityConfigResponse> SetCompatibilityConfig(SetCompatibilityConfigRequest request, ServerCallContext context)
     {
         var level = _setCompatibilityConfig(request.Subject, (int)request.Level);
@@ -334,6 +345,7 @@ public class SchemaRegistryServiceImpl : SchemaRegistryService.SchemaRegistrySer
         });
     }
 
+    /// <inheritdoc/>
     public override Task<GetSchemaTypesResponse> GetSchemaTypes(GetSchemaTypesRequest request, ServerCallContext context)
     {
         var types = _getSchemaTypes();

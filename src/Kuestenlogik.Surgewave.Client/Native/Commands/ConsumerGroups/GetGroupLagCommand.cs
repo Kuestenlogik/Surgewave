@@ -11,17 +11,22 @@ public sealed class GetGroupLagCommand : ISurgewaveCommand<ConsumerGroupLag>
 {
     private readonly GetGroupLagRequestPayload _request;
 
+    /// <summary>Creates the command for the given group.</summary>
     public GetGroupLagCommand(string groupId)
     {
         _request = new GetGroupLagRequestPayload { GroupId = groupId };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetGroupLag;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public ConsumerGroupLag ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = GetGroupLagResponsePayload.Read(ref reader);

@@ -11,12 +11,14 @@ public sealed class DescribeUserScramCredentialsRequest : KafkaRequest
     /// </summary>
     public List<UserName>? Users { get; init; }
 
+    /// <summary>A user, as the request carries it.</summary>
     public sealed class UserName
     {
         /// <summary>The user name.</summary>
         public required string Name { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -39,6 +41,7 @@ public sealed class DescribeUserScramCredentialsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeUserScramCredentialsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         List<UserName>? users = null;
@@ -87,6 +90,7 @@ public sealed class DescribeUserScramCredentialsResponse : KafkaResponse
     /// <summary>The results per user.</summary>
     public required List<DescribeUserScramCredentialsResult> Results { get; init; }
 
+    /// <summary>A user with their SCRAM credentials and the outcome, as the response carries it.</summary>
     public sealed class DescribeUserScramCredentialsResult
     {
         /// <summary>The user name.</summary>
@@ -102,6 +106,7 @@ public sealed class DescribeUserScramCredentialsResponse : KafkaResponse
         public required List<CredentialInfo> CredentialInfos { get; init; }
     }
 
+    /// <summary>A SCRAM credential, as the response carries it.</summary>
     public sealed class CredentialInfo
     {
         /// <summary>
@@ -114,6 +119,7 @@ public sealed class DescribeUserScramCredentialsResponse : KafkaResponse
         public required int Iterations { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -144,6 +150,7 @@ public sealed class DescribeUserScramCredentialsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DescribeUserScramCredentialsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -211,6 +218,7 @@ public sealed class AlterUserScramCredentialsRequest : KafkaRequest
     /// <summary>The credential upsertions.</summary>
     public required List<ScramCredentialUpsertion> Upsertions { get; init; }
 
+    /// <summary>A SCRAM credential to delete, as the request carries it.</summary>
     public sealed class ScramCredentialDeletion
     {
         /// <summary>The user name.</summary>
@@ -223,6 +231,7 @@ public sealed class AlterUserScramCredentialsRequest : KafkaRequest
         public required sbyte Mechanism { get; init; }
     }
 
+    /// <summary>A SCRAM credential to store, as the request carries it.</summary>
     public sealed class ScramCredentialUpsertion
     {
         /// <summary>The user name.</summary>
@@ -244,6 +253,7 @@ public sealed class AlterUserScramCredentialsRequest : KafkaRequest
         public required byte[] SaltedPassword { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -271,6 +281,7 @@ public sealed class AlterUserScramCredentialsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AlterUserScramCredentialsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var deletionCount = reader.ReadVarInt() - 1;
@@ -327,6 +338,7 @@ public sealed class AlterUserScramCredentialsResponse : KafkaResponse
     /// <summary>The results for each user.</summary>
     public required List<AlterUserScramCredentialsResult> Results { get; init; }
 
+    /// <summary>A user and its outcome, as the response carries it.</summary>
     public sealed class AlterUserScramCredentialsResult
     {
         /// <summary>The user name.</summary>
@@ -339,6 +351,7 @@ public sealed class AlterUserScramCredentialsResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -358,6 +371,7 @@ public sealed class AlterUserScramCredentialsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static AlterUserScramCredentialsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

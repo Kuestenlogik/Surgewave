@@ -31,7 +31,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.StreamsGroups;
 /// </summary>
 public readonly record struct StreamsGroupDescribeResponsePayload
 {
+    /// <summary>How long the client should wait because of a quota, in milliseconds.</summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The groups.</summary>
     public DescribedStreamsGroup[] Groups { get; init; }
 
     /// <summary>
@@ -269,12 +272,25 @@ public readonly record struct StreamsGroupDescribeResponsePayload
 /// </summary>
 public readonly record struct DescribedStreamsGroup
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public short ErrorCode { get; init; }
+
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>State the group is in.</summary>
     public string GroupState { get; init; }
+
+    /// <summary>Epoch of the group, which rises with every change to its members.</summary>
     public int GroupEpoch { get; init; }
+
+    /// <summary>Epoch of the topology, which rises when the application changes it.</summary>
     public int TopologyEpoch { get; init; }
+
+    /// <summary>Epoch of the group the assignment was worked out for.</summary>
     public int AssignmentEpoch { get; init; }
+
+    /// <summary>Members of the group.</summary>
     public StreamsGroupMember[] Members { get; init; }
 }
 
@@ -283,13 +299,30 @@ public readonly record struct DescribedStreamsGroup
 /// </summary>
 public readonly record struct StreamsGroupMember
 {
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Id a static member keeps over restarts; null for a dynamic member.</summary>
     public string? InstanceId { get; init; }
+
+    /// <summary>Rack the member is in; null when it did not say.</summary>
     public string? RackId { get; init; }
+
+    /// <summary>Client id the member gave.</summary>
     public string ClientId { get; init; }
+
+    /// <summary>Host the member connects from.</summary>
     public string ClientHost { get; init; }
+
+    /// <summary>Id of the process the member runs in.</summary>
     public Guid ProcessId { get; init; }
+
+    /// <summary>Epoch of the topology, which rises when the application changes it.</summary>
     public int TopologyEpoch { get; init; }
+
+    /// <summary>Tasks the member has been given.</summary>
     public StreamsTaskAssignment Assignment { get; init; }
+
+    /// <summary>Whether the member uses the classic protocol.</summary>
     public bool IsClassic { get; init; }
 }

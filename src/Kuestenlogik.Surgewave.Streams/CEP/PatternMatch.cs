@@ -82,11 +82,22 @@ public sealed class PatternMatch<T> : IReadOnlyDictionary<string, IReadOnlyList<
     public long EndTimestamp => _endTimestamp;
 
     // IReadOnlyDictionary implementation
+    /// <inheritdoc/>
     public IReadOnlyList<T> this[string key] => Get(key);
+
+    /// <inheritdoc/>
     public IEnumerable<string> Keys => _events.Keys;
+
+    /// <inheritdoc/>
     public IEnumerable<IReadOnlyList<T>> Values => _events.Values.Select(l => (IReadOnlyList<T>)l);
+
+    /// <inheritdoc/>
     public int Count => _events.Count;
+
+    /// <inheritdoc/>
     public bool ContainsKey(string key) => _events.ContainsKey(key);
+
+    /// <inheritdoc/>
     public bool TryGetValue(string key, out IReadOnlyList<T> value)
     {
         if (_events.TryGetValue(key, out var list))
@@ -97,6 +108,8 @@ public sealed class PatternMatch<T> : IReadOnlyDictionary<string, IReadOnlyList<
         value = Array.Empty<T>();
         return false;
     }
+
+    /// <inheritdoc/>
     public IEnumerator<KeyValuePair<string, IReadOnlyList<T>>> GetEnumerator()
     {
         return _events.Select(kv => new KeyValuePair<string, IReadOnlyList<T>>(kv.Key, kv.Value)).GetEnumerator();

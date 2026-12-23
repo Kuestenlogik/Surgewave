@@ -27,6 +27,7 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
     // In-flight batch tracking for pipelining
     private readonly SemaphoreSlim _inFlightSemaphore;
 
+    /// <summary>Creates a producer that gathers records for one partition and sends them in batches.</summary>
     public SurgewaveBatchingProducer(
         SurgewaveNativeClient client,
         string topic,
@@ -308,6 +309,7 @@ public sealed class SurgewaveBatchingProducer : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

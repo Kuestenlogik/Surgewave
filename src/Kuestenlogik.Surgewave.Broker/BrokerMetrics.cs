@@ -10,7 +10,10 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetrics
 {
+    /// <summary>Name of the meter the broker's metrics are recorded under.</summary>
     public const string MeterName = "Kuestenlogik.Surgewave.Broker";
+
+    /// <summary>Name of the source the broker's traces are recorded under.</summary>
     public const string ActivitySourceName = "Kuestenlogik.Surgewave.Broker";
 
     private readonly Meter _meter;
@@ -125,6 +128,7 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
     private Func<long>? _getDelayedPending;
     private Func<long>? _getTtlTracked;
 
+    /// <summary>Creates the broker metrics.</summary>
     public BrokerMetrics()
     {
         _meter = new Meter(MeterName, "1.0.0");
@@ -471,11 +475,17 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
     }
 
     // === Connection Tracking ===
+    /// <summary>Counts a connection that was opened.</summary>
     public void RecordConnectionOpened() => _connectionsTotal.Add(1);
+
+    /// <summary>Counts an open connection.</summary>
     public void IncrementActiveConnections() => _activeConnections.Add(1);
+
+    /// <summary>Takes a closed connection off the open ones.</summary>
     public void DecrementActiveConnections() => _activeConnections.Add(-1);
 
     // === Request Tracking ===
+    /// <inheritdoc/>
     public void RecordRequest(string apiKey, double durationMs)
     {
         var tags = new TagList { { "api_key", apiKey } };
@@ -484,6 +494,7 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
     }
 
     // === Produce Tracking ===
+    /// <inheritdoc/>
     public void RecordProduce(string topic, int partition, int messageCount, long bytes, double latencyMs)
     {
         var tags = new TagList { { "topic", topic }, { "partition", partition } };
@@ -492,6 +503,7 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
         _produceLatency.Record(latencyMs, tags);
     }
 
+    /// <inheritdoc/>
     public void RecordProduceError(string topic, int partition, string errorCode)
     {
         var tags = new TagList { { "topic", topic }, { "partition", partition }, { "error_code", errorCode } };
@@ -499,6 +511,7 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
     }
 
     // === Fetch Tracking ===
+    /// <inheritdoc/>
     public void RecordFetch(string topic, int partition, int messageCount, long bytes, double latencyMs)
     {
         var tags = new TagList { { "topic", topic }, { "partition", partition } };
@@ -508,14 +521,19 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
     }
 
     // === Consumer Group Tracking ===
+    /// <summary>Counts a consumer group with members.</summary>
     public void IncrementActiveConsumerGroups() => _activeConsumerGroups.Add(1);
+
+    /// <summary>Takes a consumer group off those with members.</summary>
     public void DecrementActiveConsumerGroups() => _activeConsumerGroups.Add(-1);
 
+    /// <summary>Counts that a group spread its partitions anew.</summary>
     public void RecordRebalance(string groupId)
     {
         _rebalancesTotal.Add(1, new TagList { { "group_id", groupId } });
     }
 
+    /// <summary>Counts a commit of offsets and how long it took.</summary>
     public void RecordCommit(string groupId, double latencyMs)
     {
         _commitLatency.Record(latencyMs, new TagList { { "group_id", groupId } });
@@ -560,12 +578,14 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
     public void DecrementGroupsWithHighLag() => _groupsWithHighLag.Add(-1);
 
     // === Transaction Tracking ===
+    /// <summary>Counts a transaction that began.</summary>
     public void RecordTransactionStarted(string transactionalId)
     {
         _transactionsTotal.Add(1, new TagList { { "transactional_id", transactionalId } });
         _activeTransactions.Add(1);
     }
 
+    /// <summary>Counts a committed transaction and how long it took.</summary>
     public void RecordTransactionCommitted(string transactionalId, double durationMs)
     {
         var tags = new TagList { { "transactional_id", transactionalId } };
@@ -574,6 +594,7 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
         _activeTransactions.Add(-1);
     }
 
+    /// <summary>Counts an aborted transaction and how long it took.</summary>
     public void RecordTransactionAborted(string transactionalId, double durationMs)
     {
         var tags = new TagList { { "transactional_id", transactionalId } };
@@ -582,23 +603,27 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
         _activeTransactions.Add(-1);
     }
 
+    /// <summary>Counts a transaction that took too long.</summary>
     public void RecordTransactionTimeout(string transactionalId)
     {
         _transactionTimeoutsTotal.Add(1, new TagList { { "transactional_id", transactionalId } });
         _activeTransactions.Add(-1);
     }
 
+    /// <summary>Counts a producer that was shut out by a newer instance.</summary>
     public void RecordTransactionFencing(string transactionalId)
     {
         _transactionFencingTotal.Add(1, new TagList { { "transactional_id", transactionalId } });
     }
 
+    /// <summary>Counts offsets that wait for a transaction to end.</summary>
     public void RecordPendingOffsets(string transactionalId, int count)
     {
         _pendingOffsetsTotal.Add(count, new TagList { { "transactional_id", transactionalId } });
     }
 
     // === Quota Tracking ===
+    /// <summary>Counts a request that was slowed down by a quota, and for how long.</summary>
     public void RecordThrottle(string clientId, double throttleTimeMs)
     {
         var tags = new TagList { { "client_id", clientId } };
@@ -607,11 +632,13 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
     }
 
     // === Error Tracking ===
+    /// <inheritdoc/>
     public void RecordError(string errorType)
     {
         _errorsTotal.Add(1, new TagList { { "type", errorType } });
     }
 
+    /// <summary>Counts an error.</summary>
     public void RecordError(string errorType, string topic, int partition)
     {
         _errorsTotal.Add(1, new TagList { { "type", errorType }, { "topic", topic }, { "partition", partition } });
@@ -662,29 +689,38 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
     }
 
     // === Replication Tracking ===
+    /// <summary>Counts a copy that is up to date.</summary>
     public void IncrementIsrCount(string topic, int partition)
     {
         _isrCount.Add(1, new TagList { { "topic", topic }, { "partition", partition } });
     }
 
+    /// <summary>Takes a copy off those that are up to date.</summary>
     public void DecrementIsrCount(string topic, int partition)
     {
         _isrCount.Add(-1, new TagList { { "topic", topic }, { "partition", partition } });
     }
 
     // IClusteringMetrics implementation
+    /// <inheritdoc/>
     public void RecordReplicaJoinedIsr(string topic, int partition) => IncrementIsrCount(topic, partition);
+
+    /// <inheritdoc/>
     public void RecordReplicaLeftIsr(string topic, int partition) => DecrementIsrCount(topic, partition);
 
+    /// <inheritdoc/>
     public void RecordReplicationBytes(string topic, int partition, long bytes)
     {
         _replicationBytesTotal.Add(bytes, new TagList { { "topic", topic }, { "partition", partition } });
     }
 
+    /// <inheritdoc/>
     public void RecordReplicationLag(string topic, int partition, double lagMs)
     {
         _replicationLag.Record(lagMs, new TagList { { "topic", topic }, { "partition", partition } });
     }
+
+    /// <inheritdoc/>
     public void RecordReplicationFetch(string topic, int partition, long offsets)
     {
         _replicationFetchOffsets.Record(offsets, new TagList { { "topic", topic }, { "partition", partition } });
@@ -864,6 +900,7 @@ public sealed class BrokerMetrics : IDisposable, IClusteringMetrics, IBrokerMetr
         });
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _meter.Dispose();

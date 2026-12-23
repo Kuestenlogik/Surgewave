@@ -35,6 +35,7 @@ public sealed class SetupCommand : CommandBase
         Description = "Skip prompts and emit a default 'none-selected' setup. Useful for CI dry-runs.",
     };
 
+    /// <summary>Creates the <c>setup</c> command.</summary>
     public SetupCommand() : base("setup", "Interactive deployment wizard — emits setup scripts + appsettings skeleton.")
     {
         Options.Add(_outputDirOpt);

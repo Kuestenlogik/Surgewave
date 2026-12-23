@@ -13,6 +13,7 @@ public sealed class QuotaApiClient : IQuotaApiClient
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
+    /// <summary>Creates the quota API client.</summary>
     public QuotaApiClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
@@ -23,6 +24,7 @@ public sealed class QuotaApiClient : IQuotaApiClient
         };
     }
 
+    /// <inheritdoc/>
     public async Task<QuotaConfigModel?> GetConfigAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -35,6 +37,7 @@ public sealed class QuotaApiClient : IQuotaApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<QuotaConfigModel?> UpdateConfigAsync(UpdateQuotaConfigRequest request, CancellationToken cancellationToken = default)
     {
         try
@@ -51,6 +54,7 @@ public sealed class QuotaApiClient : IQuotaApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ClientQuotaStatsModel>> ListClientStatsAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -64,6 +68,7 @@ public sealed class QuotaApiClient : IQuotaApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<ClientQuotaStatsModel?> GetClientStatsAsync(string clientId, CancellationToken cancellationToken = default)
     {
         try

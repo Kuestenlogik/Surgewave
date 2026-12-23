@@ -39,6 +39,7 @@ public enum PluginCategory
 /// </summary>
 public static class PluginCategoryClassifier
 {
+    /// <summary>Picks the category that the tags of a package point to.</summary>
     public static PluginCategory Classify(IReadOnlyList<string>? tags)
     {
         if (tags is null || tags.Count == 0) return PluginCategory.Other;

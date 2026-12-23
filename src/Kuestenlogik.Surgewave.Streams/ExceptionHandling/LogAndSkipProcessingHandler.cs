@@ -11,17 +11,20 @@ public sealed class LogAndSkipProcessingHandler : IProcessingExceptionHandler
     private readonly ILogger _logger;
     private readonly StreamsMetrics? _metrics;
 
+    /// <summary>Creates a handler that logs nothing.</summary>
     public LogAndSkipProcessingHandler()
         : this(NullLogger.Instance, null)
     {
     }
 
+    /// <summary>Creates a handler that logs and counts.</summary>
     public LogAndSkipProcessingHandler(ILogger logger, StreamsMetrics? metrics)
     {
         _logger = logger;
         _metrics = metrics;
     }
 
+    /// <inheritdoc/>
     public ProcessingHandlerResponse Handle(
         string topic,
         int partition,

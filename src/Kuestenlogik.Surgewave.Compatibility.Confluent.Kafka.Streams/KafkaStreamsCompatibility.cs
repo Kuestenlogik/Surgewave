@@ -11,11 +11,23 @@ namespace Kuestenlogik.Surgewave.Compatibility.Confluent.Kafka.Streams;
 
 // Stream type aliases
 public interface IKStream<TKey, TValue> : IStream<TKey, TValue>;
+
+/// <summary>The Kafka Streams name of <see cref="ITable{TKey, TValue}"/>.</summary>
 public interface IKTable<TKey, TValue> : ITable<TKey, TValue>;
+
+/// <summary>The Kafka Streams name of <see cref="IGroupedStream{TKey, TValue}"/>.</summary>
 public interface IKGroupedStream<TKey, TValue> : IGroupedStream<TKey, TValue>;
+
+/// <summary>The Kafka Streams name of <see cref="IGroupedTable{TKey, TValue}"/>.</summary>
 public interface IKGroupedTable<TKey, TValue> : IGroupedTable<TKey, TValue>;
+
+/// <summary>The Kafka Streams name of <see cref="IGlobalTable{TKey, TValue}"/>.</summary>
 public interface IGlobalKTable<TKey, TValue> : IGlobalTable<TKey, TValue>;
+
+/// <summary>The Kafka Streams name of <see cref="ITimeWindowedStream{TKey, TValue}"/>.</summary>
 public interface ITimeWindowedKStream<TKey, TValue> : ITimeWindowedStream<TKey, TValue>;
+
+/// <summary>The Kafka Streams name of <see cref="ISessionWindowedStream{TKey, TValue}"/>.</summary>
 public interface ISessionWindowedKStream<TKey, TValue> : ISessionWindowedStream<TKey, TValue>;
 
 /// <summary>

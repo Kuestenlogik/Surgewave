@@ -3,6 +3,9 @@ using Kuestenlogik.Surgewave.Control.Models.Collaboration;
 
 namespace Kuestenlogik.Surgewave.Control.Services.Collaboration;
 
+/// <summary>
+/// Who has which pipeline open, and what they commented, asked to approve and locked. Kept in memory.
+/// </summary>
 public sealed class CollaborationStateService
 {
     private static readonly string[] PresetColors =
@@ -18,6 +21,7 @@ public sealed class CollaborationStateService
 
     // --- Presence ---
 
+    /// <summary>Notes that a user opened a pipeline and gives them a color.</summary>
     public void UserJoined(string pipelineId, PresenceInfo user)
     {
         var session = _sessions.GetOrAdd(pipelineId, _ => new ConcurrentDictionary<string, PresenceInfo>());
@@ -25,6 +29,7 @@ public sealed class CollaborationStateService
         session[user.ConnectionId] = user;
     }
 
+    /// <summary>Notes that a user closed a pipeline and releases their locks.</summary>
     public void UserLeft(string pipelineId, string connectionId)
     {
         if (_sessions.TryGetValue(pipelineId, out var session))
@@ -49,6 +54,7 @@ public sealed class CollaborationStateService
         }
     }
 
+    /// <summary>The users who have a pipeline open.</summary>
     public IReadOnlyList<PresenceInfo> GetPresence(string pipelineId)
     {
         if (_sessions.TryGetValue(pipelineId, out var session))
@@ -58,6 +64,7 @@ public sealed class CollaborationStateService
         return [];
     }
 
+    /// <summary>Moves a user's pointer.</summary>
     public void UpdateCursor(string pipelineId, string connectionId, double x, double y)
     {
         if (_sessions.TryGetValue(pipelineId, out var session) &&
@@ -70,6 +77,7 @@ public sealed class CollaborationStateService
 
     // --- Comments ---
 
+    /// <summary>Adds a comment to its pipeline.</summary>
     public void AddComment(PipelineComment comment)
     {
         var comments = _comments.GetOrAdd(comment.PipelineId, _ => []);
@@ -79,6 +87,7 @@ public sealed class CollaborationStateService
         }
     }
 
+    /// <summary>The comments on a pipeline.</summary>
     public IReadOnlyList<PipelineComment> GetComments(string pipelineId)
     {
         if (_comments.TryGetValue(pipelineId, out var comments))
@@ -91,6 +100,7 @@ public sealed class CollaborationStateService
         return [];
     }
 
+    /// <summary>Marks a comment as settled.</summary>
     public void ResolveComment(string pipelineId, string commentId)
     {
         if (_comments.TryGetValue(pipelineId, out var comments))
@@ -108,6 +118,7 @@ public sealed class CollaborationStateService
 
     // --- Approvals ---
 
+    /// <summary>Adds a request to approve a pipeline.</summary>
     public void RequestApproval(ApprovalRequest request)
     {
         var approvals = _approvals.GetOrAdd(request.PipelineId, _ => []);
@@ -117,6 +128,7 @@ public sealed class CollaborationStateService
         }
     }
 
+    /// <summary>Approves or rejects a request.</summary>
     public void ReviewApproval(string pipelineId, string approvalId, ApprovalStatus status, string reviewer)
     {
         if (_approvals.TryGetValue(pipelineId, out var approvals))
@@ -134,6 +146,7 @@ public sealed class CollaborationStateService
         }
     }
 
+    /// <summary>The requests to approve a pipeline.</summary>
     public IReadOnlyList<ApprovalRequest> GetApprovals(string pipelineId)
     {
         if (_approvals.TryGetValue(pipelineId, out var approvals))
@@ -148,12 +161,14 @@ public sealed class CollaborationStateService
 
     // --- Node Locking ---
 
+    /// <summary>Locks a node for a connection; false when somebody already holds it.</summary>
     public bool TryLockNode(string pipelineId, string nodeId, string connectionId)
     {
         var locks = _nodeLocks.GetOrAdd(pipelineId, _ => new ConcurrentDictionary<string, string>());
         return locks.TryAdd(nodeId, connectionId);
     }
 
+    /// <summary>Releases a node if this connection holds it.</summary>
     public void UnlockNode(string pipelineId, string nodeId, string connectionId)
     {
         if (_nodeLocks.TryGetValue(pipelineId, out var locks))
@@ -162,6 +177,7 @@ public sealed class CollaborationStateService
         }
     }
 
+    /// <summary>Connection that holds a node; null when it is free.</summary>
     public string? GetNodeLockOwner(string pipelineId, string nodeId)
     {
         if (_nodeLocks.TryGetValue(pipelineId, out var locks) &&
@@ -172,6 +188,7 @@ public sealed class CollaborationStateService
         return null;
     }
 
+    /// <summary>The locked nodes of a pipeline with the connection that holds each.</summary>
     public IReadOnlyDictionary<string, string> GetNodeLocks(string pipelineId)
     {
         if (_nodeLocks.TryGetValue(pipelineId, out var locks))
@@ -183,6 +200,7 @@ public sealed class CollaborationStateService
 
     // --- Color Assignment ---
 
+    /// <summary>Picks a color nobody in the pipeline has yet.</summary>
     public string AssignColor(string pipelineId)
     {
         if (_sessions.TryGetValue(pipelineId, out var session))

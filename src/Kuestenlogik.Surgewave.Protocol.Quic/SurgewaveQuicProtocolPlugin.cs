@@ -12,13 +12,20 @@ namespace Kuestenlogik.Surgewave.Protocol.Quic;
 /// </summary>
 public sealed class SurgewaveQuicProtocolPlugin : IProtocolPlugin
 {
+    /// <inheritdoc/>
     public string FeatureId => "Surgewave.Protocol.Quic";
+
+    /// <inheritdoc/>
     public string DisplayName => "Raw QUIC Transport";
+
+    /// <inheritdoc/>
     public int DefaultPort => 9094;
 
+    /// <inheritdoc/>
     public bool IsConfigEnabled(IConfiguration configuration)
         => configuration.GetValue<bool>("Surgewave:Quic:Enabled", false);
 
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
         => services.AddSurgewaveQuic(configuration);
 }

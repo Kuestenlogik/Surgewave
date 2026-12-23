@@ -28,18 +28,24 @@ public class ProduceException : SurgewaveClientException, IRecoverableException
     /// </summary>
     public string? RecoverySuggestion => Diagnostics.RecoverySuggestion.ForErrorCode(ErrorCode);
 
+    /// <summary>Creates a new <see cref="ProduceException"/> with its default message.</summary>
     public ProduceException() { }
 
+    /// <summary>Creates a new <see cref="ProduceException"/> with the given message.</summary>
     public ProduceException(string message) : base(message)
     {
         ErrorCode = ErrorCode.Unknown;
     }
 
+    /// <summary>
+    /// Creates a new <see cref="ProduceException"/> with the given message and its cause.
+    /// </summary>
     public ProduceException(string message, Exception innerException) : base(message, innerException)
     {
         ErrorCode = ErrorCode.Unknown;
     }
 
+    /// <summary>Creates the exception for an error code of the broker, with a message made from it.</summary>
     public ProduceException(ErrorCode errorCode, string? topic = null, int? partition = null)
         : base(FormatMessage(errorCode, topic, partition))
     {
@@ -48,6 +54,7 @@ public class ProduceException : SurgewaveClientException, IRecoverableException
         Partition = partition;
     }
 
+    /// <summary>Creates the exception for an error code of the broker, with the given message.</summary>
     public ProduceException(string message, ErrorCode errorCode, string? topic = null, int? partition = null)
         : base(message)
     {

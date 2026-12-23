@@ -52,6 +52,7 @@ public sealed class WebSocketSession : IAsyncDisposable
     /// </summary>
     public bool IsConnected => _webSocket.State == WebSocketState.Open && _disposed == 0;
 
+    /// <summary>Creates the WebSocket session.</summary>
     public WebSocketSession(
         System.Net.WebSockets.WebSocket webSocket,
         string clusterId,
@@ -198,6 +199,7 @@ public sealed class WebSocketSession : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await CloseAsync();

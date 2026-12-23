@@ -17,6 +17,7 @@ public class ListAclsCommand : CommandBase
     private readonly Option<string?> _resourceOpt = new("--resource", "-r") { Description = "Filter by resource name" };
     private readonly Option<string?> _resourceTypeOpt = new("--resource-type", "-t") { Description = "Filter by resource type (topic, group, cluster, transactional-id)", DefaultValueFactory = _ => null };
 
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListAclsCommand() : base("list", "List all ACLs")
     {
         Aliases.Add("ls");

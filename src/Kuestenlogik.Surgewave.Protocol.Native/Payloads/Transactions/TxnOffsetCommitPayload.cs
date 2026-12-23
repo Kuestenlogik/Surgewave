@@ -7,10 +7,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Transactions;
 /// </summary>
 public readonly record struct TxnOffsetCommitPartition
 {
+    /// <summary>Partition of the topic.</summary>
     public int Partition { get; init; }
+
+    /// <summary>Offset the group goes on from.</summary>
     public long CommittedOffset { get; init; }
+
+    /// <summary>A note kept with the offset; null for none.</summary>
     public string? Metadata { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static TxnOffsetCommitPartition Read(ref SurgewavePayloadReader reader)
     {
         return new TxnOffsetCommitPartition
@@ -21,6 +27,7 @@ public readonly record struct TxnOffsetCommitPartition
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(Partition);
@@ -28,6 +35,7 @@ public readonly record struct TxnOffsetCommitPartition
         writer.WriteString(Metadata);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(Partition);
@@ -35,6 +43,7 @@ public readonly record struct TxnOffsetCommitPartition
         writer.WriteString(Metadata);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize() =>
         4 +                                           // Partition
         8 +                                           // CommittedOffset
@@ -47,10 +56,19 @@ public readonly record struct TxnOffsetCommitPartition
 /// </summary>
 public readonly record struct TxnOffsetCommitRequestPayload
 {
+    /// <summary>Id of the transactional producer.</summary>
     public string TransactionalId { get; init; }
+
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Id of the producer.</summary>
     public long ProducerId { get; init; }
+
+    /// <summary>Epoch of the producer, which shuts out older instances of it.</summary>
     public short ProducerEpoch { get; init; }
+
+    /// <summary>Offsets to commit, by topic.</summary>
     public Dictionary<string, List<TxnOffsetCommitPartition>> Topics { get; init; }
 
     /// <summary>
@@ -208,6 +226,7 @@ public readonly record struct TxnOffsetCommitRequestPayload
 /// </summary>
 public readonly record struct TxnOffsetCommitResponsePayload
 {
+    /// <summary>What became of each partition, by topic.</summary>
     public Dictionary<string, List<PartitionResult>> Topics { get; init; }
 
     /// <summary>

@@ -9,8 +9,10 @@ namespace Kuestenlogik.Surgewave.Schema.Registry.Handlers;
 /// </summary>
 public sealed class JsonSchemaHandler : ISchemaTypeHandler
 {
+    /// <inheritdoc/>
     public string TypeName => "JSON";
 
+    /// <inheritdoc/>
     public (bool IsValid, string? Error) Validate(string schemaString)
     {
         try
@@ -33,6 +35,7 @@ public sealed class JsonSchemaHandler : ISchemaTypeHandler
         }
     }
 
+    /// <inheritdoc/>
     public CompatibilityResult CheckCompatibility(
         string newSchemaString,
         IReadOnlyList<Schema> existingSchemas,

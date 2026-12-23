@@ -12,6 +12,7 @@ internal static class ConnectJsonOptions
 /// </summary>
 public class ConnectCommand : CommandBase
 {
+    /// <summary>Creates the <c>connect</c> command.</summary>
     public ConnectCommand() : base("connect", "Manage Kafka Connect connectors")
     {
         Subcommands.Add(new ListConnectorsCommand());

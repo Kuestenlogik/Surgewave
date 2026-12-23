@@ -5,11 +5,19 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class AddPartitionsToTxnRequest : KafkaRequest
 {
+    /// <summary>The transactional id corresponding to the transaction.</summary>
     public required string TransactionalId { get; init; }
+
+    /// <summary>Current producer id in use by the transactional id.</summary>
     public required long ProducerId { get; init; }
+
+    /// <summary>Current epoch associated with the producer id.</summary>
     public required short ProducerEpoch { get; init; }
+
+    /// <summary>The partitions to add to the transaction.</summary>
     public required Dictionary<string, List<int>> Topics { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
@@ -58,6 +66,7 @@ public sealed class AddPartitionsToTxnRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AddPartitionsToTxnRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = ProtocolVersions.IsFlexible(ApiKey.AddPartitionsToTxn, apiVersion);
@@ -153,15 +162,26 @@ public sealed class AddPartitionsToTxnRequest : KafkaRequest
 /// </summary>
 public sealed class AddPartitionsToTxnResponse : KafkaResponse
 {
+    /// <summary>
+    /// Duration in milliseconds for which the request was throttled due to a quota violation, or zero if the request
+    /// did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The outcome of each partition, by topic.</summary>
     public required Dictionary<string, List<PartitionResult>> Results { get; init; }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
+        /// <summary>The number of the partition.</summary>
         public required int Partition { get; init; }
+
+        /// <summary>The response top level error code.</summary>
         public required ErrorCode ErrorCode { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 3;

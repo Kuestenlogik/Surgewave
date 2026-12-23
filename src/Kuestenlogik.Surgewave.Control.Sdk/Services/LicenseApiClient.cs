@@ -14,8 +14,10 @@ public sealed class LicenseApiClient : ILicenseApiClient
 
     private readonly HttpClient _http;
 
+    /// <summary>Creates the license API client.</summary>
     public LicenseApiClient(HttpClient http) => _http = http;
 
+    /// <inheritdoc/>
     public async Task<LicenseStatusModel?> GetStatusAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -28,6 +30,7 @@ public sealed class LicenseApiClient : ILicenseApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<LicensePluginRowModel>> GetPluginsAsync(CancellationToken cancellationToken = default)
     {
         try

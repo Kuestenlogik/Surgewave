@@ -11,6 +11,7 @@ public sealed partial class TenantManager
     private readonly ConcurrentDictionary<TenantId, Tenant> _tenants = new();
     private readonly ILogger<TenantManager> _logger;
 
+    /// <summary>Creates the tenant manager.</summary>
     public TenantManager(ILogger<TenantManager> logger)
     {
         _logger = logger;

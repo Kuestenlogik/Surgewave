@@ -53,6 +53,7 @@ public sealed class ConsumerGroupHeartbeatRequest : KafkaRequest
     /// </summary>
     public string? SubscribedTopicRegex { get; init; }
 
+    /// <summary>An assignor, as the request carries it.</summary>
     public sealed class Assignor
     {
         /// <summary>The topic ID.</summary>
@@ -62,6 +63,7 @@ public sealed class ConsumerGroupHeartbeatRequest : KafkaRequest
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -116,6 +118,7 @@ public sealed class ConsumerGroupHeartbeatRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ConsumerGroupHeartbeatRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -218,12 +221,14 @@ public sealed class ConsumerGroupHeartbeatResponse : KafkaResponse
     /// <summary>The assignment.</summary>
     public Assignment? MemberAssignment { get; init; }
 
+    /// <summary>An assignment, as the response carries it.</summary>
     public sealed class Assignment
     {
         /// <summary>The assigned topics/partitions.</summary>
         public required List<TopicPartitions> TopicPartitions { get; init; }
     }
 
+    /// <summary>A topic with its partitions, as the response carries it.</summary>
     public sealed class TopicPartitions
     {
         /// <summary>The topic ID.</summary>
@@ -233,6 +238,7 @@ public sealed class ConsumerGroupHeartbeatResponse : KafkaResponse
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -276,6 +282,7 @@ public sealed class ConsumerGroupHeartbeatResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ConsumerGroupHeartbeatResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -344,6 +351,7 @@ public sealed class ConsumerGroupDescribeRequest : KafkaRequest
     /// <summary>Whether to include authorized operations.</summary>
     public bool IncludeAuthorizedOperations { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -360,6 +368,7 @@ public sealed class ConsumerGroupDescribeRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ConsumerGroupDescribeRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupCount = reader.ReadVarInt() - 1;
@@ -396,6 +405,7 @@ public sealed class ConsumerGroupDescribeResponse : KafkaResponse
     /// <summary>Each described group.</summary>
     public required List<DescribedGroup> Groups { get; init; }
 
+    /// <summary>A group, as the response carries it.</summary>
     public sealed class DescribedGroup
     {
         /// <summary>The describe error code, or 0 if there was no error.</summary>
@@ -426,6 +436,7 @@ public sealed class ConsumerGroupDescribeResponse : KafkaResponse
         public int AuthorizedOperations { get; init; } = int.MinValue;
     }
 
+    /// <summary>A member, as the response carries it.</summary>
     public sealed class Member
     {
         /// <summary>The member ID.</summary>
@@ -462,12 +473,14 @@ public sealed class ConsumerGroupDescribeResponse : KafkaResponse
         public sbyte MemberType { get; init; } = -1;
     }
 
+    /// <summary>An assignment, as the response carries it.</summary>
     public sealed class Assignment
     {
         /// <summary>The assigned topics/partitions.</summary>
         public required List<TopicPartitions> TopicPartitions { get; init; }
     }
 
+    /// <summary>A topic with its partitions, as the response carries it.</summary>
     public sealed class TopicPartitions
     {
         /// <summary>The topic ID.</summary>
@@ -480,6 +493,7 @@ public sealed class ConsumerGroupDescribeResponse : KafkaResponse
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -559,6 +573,7 @@ public sealed class ConsumerGroupDescribeResponse : KafkaResponse
         writer.WriteVarInt(0); // Assignment tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ConsumerGroupDescribeResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

@@ -21,6 +21,7 @@ public class UninstallPluginCommand : CommandBase
         DefaultValueFactory = _ => "plugins"
     };
 
+    /// <summary>Creates the <c>uninstall</c> command.</summary>
     public UninstallPluginCommand() : base("uninstall", "Uninstall a plugin")
     {
         Arguments.Add(_pluginIdArg);

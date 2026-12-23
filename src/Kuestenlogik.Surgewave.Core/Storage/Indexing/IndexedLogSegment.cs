@@ -13,6 +13,7 @@ public sealed class IndexedLogSegment : ILogSegment, IFileLogSegment, IMemoryLog
     private readonly string _baseDirectory;
     private long _filePosition; // Track file position for custom indexers
 
+    /// <summary>Wraps a segment so that the given indexers see every batch written to it.</summary>
     public IndexedLogSegment(ILogSegment inner, CustomIndexerRegistry indexers, string baseDirectory)
     {
         _inner = inner;
@@ -25,30 +26,49 @@ public sealed class IndexedLogSegment : ILogSegment, IFileLogSegment, IMemoryLog
     }
 
     // Delegate all ILogSegment properties to inner
+    /// <inheritdoc/>
     public long BaseOffset => _inner.BaseOffset;
+
+    /// <inheritdoc/>
     public long CurrentOffset => _inner.CurrentOffset;
+
+    /// <inheritdoc/>
     public long Size => _inner.Size;
+
+    /// <inheritdoc/>
     public bool IsFull => _inner.IsFull;
+
+    /// <inheritdoc/>
     public DateTime CreatedAt => _inner.CreatedAt;
+
+    /// <inheritdoc/>
     public long MaxTimestamp => _inner.MaxTimestamp;
 
     // IFileLogSegment implementation
+    /// <inheritdoc/>
     public string LogFilePath => (_inner as IFileLogSegment)?.LogFilePath ?? string.Empty;
+
+    /// <inheritdoc/>
     public SafeFileHandle SafeFileHandle => (_inner as IFileLogSegment)?.SafeFileHandle!;
 
     // This is a decorator: only the wrapped segment knows whether its file holds the raw batch
     // stream, so the capability is forwarded rather than answered here (#78).
+    /// <inheritdoc/>
     public bool SupportsCoreByteRangeReads => _inner.SupportsCoreByteRangeReads;
 
     // IMemoryLogSegment implementation
+    /// <inheritdoc/>
     public ReadOnlyMemory<byte> GetMemorySlice(long position, int length)
         => (_inner as IMemoryLogSegment)?.GetMemorySlice(position, length) ?? default;
 
+    /// <inheritdoc/>
     public long? GetFirstMessageOffset() => _inner.GetFirstMessageOffset();
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendBatchAsync(byte[] recordBatch, CancellationToken cancellationToken = default)
         => AppendBatchAsync(recordBatch.AsMemory(), cancellationToken);
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendBatchAsync(byte[] buffer, int offset, int length, CancellationToken cancellationToken = default)
         => AppendBatchAsync(buffer.AsMemory(offset, length), cancellationToken);
 
@@ -73,6 +93,7 @@ public sealed class IndexedLogSegment : ILogSegment, IFileLogSegment, IMemoryLog
         return result;
     }
 
+    /// <inheritdoc/>
     public async ValueTask FlushAsync(CancellationToken cancellationToken = default)
     {
         await _inner.FlushAsync(cancellationToken);
@@ -80,24 +101,30 @@ public sealed class IndexedLogSegment : ILogSegment, IFileLogSegment, IMemoryLog
         await _indexers.SaveAllAsync(_baseDirectory, _inner.BaseOffset, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public ValueTask<List<byte[]>> ReadBatchesAsync(long startOffset, int maxBytes, CancellationToken cancellationToken = default)
         => _inner.ReadBatchesAsync(startOffset, maxBytes, cancellationToken);
 
+    /// <inheritdoc/>
     public ValueTask<(ReadOnlyMemory<byte> Data, List<int> BatchOffsets)> ReadBatchesContiguousAsync(long startOffset, int maxBytes, CancellationToken cancellationToken = default)
         => _inner.ReadBatchesContiguousAsync(startOffset, maxBytes, cancellationToken);
 
+    /// <inheritdoc/>
     public long? GetFilePositionForOffset(long startOffset)
         => _inner.GetFilePositionForOffset(startOffset);
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
         => _inner.FindOffsetByTimestamp(targetTimestamp);
 
+    /// <inheritdoc/>
     public void DeleteFiles()
     {
         _indexers.DeleteAllFiles(_baseDirectory, _inner.BaseOffset);
         _inner.DeleteFiles();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         // Save custom indexes before disposing
@@ -141,8 +168,10 @@ public sealed class IndexedLogSegmentFactory : ILogSegmentFactory
         _registryFactory = registryFactory;
     }
 
+    /// <inheritdoc/>
     public bool IsPersistent => _innerFactory.IsPersistent;
 
+    /// <inheritdoc/>
     public ILogSegment CreateSegment(string baseDirectory, long baseOffset, bool createNew, long maxSegmentSize = ILogSegment.DefaultMaxSegmentSize)
     {
         var inner = _innerFactory.CreateSegment(baseDirectory, baseOffset, createNew, maxSegmentSize);

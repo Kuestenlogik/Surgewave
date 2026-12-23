@@ -5,9 +5,13 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Plugins;
 /// </summary>
 public readonly record struct GetPluginRequestPayload
 {
+    /// <summary>Id of the package.</summary>
     public string PackageId { get; init; }
+
+    /// <summary>Version of the package; null for the newest.</summary>
     public string? Version { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static GetPluginRequestPayload Read(ref SurgewavePayloadReader reader)
     {
         return new GetPluginRequestPayload
@@ -17,18 +21,21 @@ public readonly record struct GetPluginRequestPayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(PackageId);
         writer.WriteNullableString(Version);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(PackageId);
         writer.WriteNullableString(Version);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         return 2 + System.Text.Encoding.UTF8.GetByteCount(PackageId ?? "")
@@ -41,9 +48,13 @@ public readonly record struct GetPluginRequestPayload
 /// </summary>
 public readonly record struct GetPluginResponsePayload
 {
+    /// <summary>Whether the package was found.</summary>
     public bool Found { get; init; }
+
+    /// <summary>The plugin; null when it was not found.</summary>
     public PluginInfoPayload? Plugin { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static GetPluginResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var found = reader.ReadBoolean();
@@ -60,6 +71,7 @@ public readonly record struct GetPluginResponsePayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteBoolean(Found);
@@ -69,6 +81,7 @@ public readonly record struct GetPluginResponsePayload
         }
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteBoolean(Found);
@@ -78,6 +91,7 @@ public readonly record struct GetPluginResponsePayload
         }
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         int size = 1; // Found

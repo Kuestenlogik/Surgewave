@@ -19,6 +19,7 @@ public static class MarketplaceApi
         WriteIndented = true
     };
 
+    /// <summary>Maps the endpoints that search, download, publish and remove packages.</summary>
     public static IEndpointRouteBuilder MapMarketplaceApi(
         this IEndpointRouteBuilder app,
         IPackageStorageService storage,

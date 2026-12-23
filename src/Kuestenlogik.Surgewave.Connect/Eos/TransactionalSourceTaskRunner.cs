@@ -32,9 +32,13 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
     private volatile bool _isPaused;
     private readonly SemaphoreSlim _pauseSemaphore = new(1, 1);
 
+    /// <inheritdoc/>
     public int TaskId { get; }
+
+    /// <inheritdoc/>
     public TaskRunnerState State { get; private set; } = TaskRunnerState.Unassigned;
 
+    /// <summary>Creates the runner that writes the records of a source and its offsets in one transaction.</summary>
     public TransactionalSourceTaskRunner(
         string connectorName,
         int taskId,
@@ -59,6 +63,7 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
         _transactionalId = $"{workerConfig.TransactionIdPrefix}-{connectorName}-{taskId}";
     }
 
+    /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -82,6 +87,7 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public async Task StopAsync()
     {
         _logger.LogInformation("Stopping transactional source task {Connector}/{TaskId}", _connectorName, TaskId);
@@ -110,6 +116,7 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
         _logger.LogInformation("Transactional source task {Connector}/{TaskId} stopped", _connectorName, TaskId);
     }
 
+    /// <inheritdoc/>
     public async Task PauseAsync()
     {
         if (_isPaused) return;
@@ -121,6 +128,7 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
         _logger.LogInformation("Transactional source task {Connector}/{TaskId} paused", _connectorName, TaskId);
     }
 
+    /// <inheritdoc/>
     public Task ResumeAsync()
     {
         if (!_isPaused) return Task.CompletedTask;
@@ -279,6 +287,7 @@ public sealed class TransactionalSourceTaskRunner : ITaskRunner
         State = TaskRunnerState.Failed;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

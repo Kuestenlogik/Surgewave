@@ -16,6 +16,7 @@ public sealed partial class MetadataService
     private readonly ClusteringConfig _config;
     private readonly RaftNode? _raftNode;
 
+    /// <summary>Creates the service over the cluster state and, if there is one, the Raft node.</summary>
     public MetadataService(
         ILogger<MetadataService> logger,
         ClusterState clusterState,
@@ -208,12 +209,25 @@ public sealed partial class MetadataService
 /// </summary>
 public sealed class RaftStateInfo
 {
+    /// <summary>The id of the node.</summary>
     public int NodeId { get; init; }
+
+    /// <summary>The role of the node: follower, candidate or leader.</summary>
     public required string State { get; init; }
+
+    /// <summary>The current term.</summary>
     public int CurrentTerm { get; init; }
+
+    /// <summary>The node that leads the term, or <c>null</c> if it is not known.</summary>
     public int? LeaderId { get; init; }
+
+    /// <summary>The index of the last entry a majority holds.</summary>
     public long CommitIndex { get; init; }
+
+    /// <summary>The index of the last entry this node holds.</summary>
     public long LastLogIndex { get; init; }
+
+    /// <summary>Whether this node is the leader.</summary>
     public bool IsLeader { get; init; }
 }
 
@@ -222,12 +236,25 @@ public sealed class RaftStateInfo
 /// </summary>
 public sealed class ClusterMetadataSnapshot
 {
+    /// <summary>The version of the metadata. It grows with every change.</summary>
     public long Version { get; init; }
+
+    /// <summary>The id of the controller.</summary>
     public int ControllerId { get; init; }
+
+    /// <summary>The epoch of the controller.</summary>
     public int ControllerEpoch { get; init; }
+
+    /// <summary>The brokers of the cluster.</summary>
     public List<BrokerNode> Brokers { get; init; } = [];
+
+    /// <summary>The topics of the cluster.</summary>
     public List<TopicMetadata> Topics { get; init; } = [];
+
+    /// <summary>The partitions of all topics.</summary>
     public List<PartitionSnapshot> Partitions { get; init; } = [];
+
+    /// <summary>The state of the Raft node, or <c>null</c> without one.</summary>
     public RaftStateInfo? RaftState { get; init; }
 }
 
@@ -236,10 +263,21 @@ public sealed class ClusterMetadataSnapshot
 /// </summary>
 public sealed class PartitionSnapshot
 {
+    /// <summary>The topic of the partition.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>The number of the partition.</summary>
     public int Partition { get; init; }
+
+    /// <summary>The broker that leads the partition, or -1.</summary>
     public int Leader { get; init; }
+
+    /// <summary>The epoch of the leader. It grows with every new leader.</summary>
     public int LeaderEpoch { get; init; }
+
+    /// <summary>The brokers that hold a replica, the preferred leader first.</summary>
     public List<int> Replicas { get; init; } = [];
+
+    /// <summary>The brokers whose replica is in sync.</summary>
     public List<int> Isr { get; init; } = [];
 }

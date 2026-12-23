@@ -34,6 +34,10 @@ public sealed partial class GatedControllerReplicaRpc : IIsrChangeNotifier
     private readonly IIsrChangeNotifier? _kafkaWireFallback;
     private readonly ILogger<GatedControllerReplicaRpc> _logger;
 
+    /// <summary>
+    /// Creates the client that uses the native protocol with brokers that speak it, and the Kafka protocol with
+    /// others.
+    /// </summary>
     public GatedControllerReplicaRpc(
         ClusterState clusterState,
         IIsrChangeNotifier nativeClient,
@@ -46,6 +50,7 @@ public sealed partial class GatedControllerReplicaRpc : IIsrChangeNotifier
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public Task<bool> NotifyIsrChangedAsync(
         TopicPartition tp,
         int leaderId,

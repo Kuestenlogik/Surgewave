@@ -13,6 +13,7 @@ public class FailoverMirrorCommand : CommandBase
     private readonly Option<string> _linkOption = new("--link", "-l") { Description = "Cluster link ID the mirror topic belongs to", Required = true };
     private readonly Option<bool> _yesOption = new("--yes", "-y") { Description = "Skip confirmation prompt" };
 
+    /// <summary>Creates the <c>failover</c> command.</summary>
     public FailoverMirrorCommand() : base("failover", "Fail over a mirror topic to writable (unplanned migration)")
     {
         Arguments.Add(_topicArgument);

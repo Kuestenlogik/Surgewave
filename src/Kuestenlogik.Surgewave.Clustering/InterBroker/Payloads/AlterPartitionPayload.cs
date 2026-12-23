@@ -20,6 +20,7 @@ public readonly record struct AlterPartitionPayload(
     IReadOnlyList<int> NewIsr)
     : ISerializablePayload<AlterPartitionPayload>
 {
+    /// <inheritdoc/>
     public static AlterPartitionPayload Read(ref SurgewavePayloadReader reader)
     {
         var leaderId = reader.ReadInt32();
@@ -29,6 +30,7 @@ public readonly record struct AlterPartitionPayload(
         return new(leaderId, leaderEpoch, tp, newIsr);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(LeaderId);
@@ -38,6 +40,7 @@ public readonly record struct AlterPartitionPayload(
         foreach (var id in NewIsr) writer.WriteInt32(id);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(LeaderId);
@@ -47,6 +50,7 @@ public readonly record struct AlterPartitionPayload(
         foreach (var id in NewIsr) writer.WriteInt32(id);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize()
         => 4 + 4 + InterBrokerWire.SizeOf(Tp) + 4 + NewIsr.Count * 4;
 }

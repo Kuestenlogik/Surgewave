@@ -40,6 +40,7 @@ public class PluginDiffCommand : CommandBase
         DefaultValueFactory = _ => "plugins",
     };
 
+    /// <summary>Creates the <c>diff</c> command.</summary>
     public PluginDiffCommand() : base("diff", "Diff an installed plugin against a candidate .swpkg file (manifest, assemblies, bundled defaults)")
     {
         Arguments.Add(_idArg);

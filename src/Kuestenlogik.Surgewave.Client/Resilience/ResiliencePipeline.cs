@@ -107,6 +107,7 @@ public sealed class ResiliencePipeline : IDisposable
         }, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

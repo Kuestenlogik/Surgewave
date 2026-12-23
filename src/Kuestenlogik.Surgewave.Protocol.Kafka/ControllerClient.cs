@@ -23,6 +23,7 @@ public sealed partial class ControllerClient : IDisposable, IIsrChangeNotifier
     private int _correlationId;
     private bool _disposed;
 
+    /// <summary>Creates the client that talks to other brokers over the Kafka protocol.</summary>
     public ControllerClient(
         ConnectionPool connectionPool,
         ClusterState clusterState,
@@ -201,6 +202,7 @@ public sealed partial class ControllerClient : IDisposable, IIsrChangeNotifier
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

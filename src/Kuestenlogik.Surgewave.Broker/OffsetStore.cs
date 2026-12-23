@@ -44,7 +44,12 @@ public sealed class OffsetStore : IDisposable, ICoordinatorStateOwner
     /// A store over the broker's <c>__consumer_offsets</c>. It serves nothing until it is told what this broker
     /// leads: <see cref="FollowLeadershipOf"/> in a cluster, <see cref="StartLocalAsync"/> for a broker on its own.
     /// </summary>
+    /// <param name="logManager">The logs of the broker.</param>
+    /// <param name="serializer">Writes the record batches.</param>
     /// <param name="partitionCount">The topic's partition count — the one groups are hashed over.</param>
+    /// <param name="logger">Receives what is worth logging.</param>
+    /// <param name="commitTimeout">How long a commit waits for the in-sync replicas.</param>
+    /// <param name="timeProvider">The clock, the one of the system by default.</param>
     public OffsetStore(
         LogManager logManager,
         RecordBatchSerializer serializer,
@@ -358,6 +363,7 @@ public sealed class OffsetStore : IDisposable, ICoordinatorStateOwner
     /// <inheritdoc cref="CoordinatorStateLog.StartLocalAsync"/>
     public Task StartLocalAsync(CancellationToken cancellationToken) => _log.StartLocalAsync(cancellationToken);
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         // Nothing to flush: every commit was in the log before it was answered.

@@ -16,8 +16,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Icon = "AccountTree")]
 public sealed class MultiOutputNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(MultiOutputNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("route.field", ConfigType.String, "", Importance.High,
             "JSON field to evaluate for routing")

@@ -14,6 +14,7 @@ public class DescribeSubjectCommand : CommandBase
     private readonly Argument<string> _subjectArg = new("subject") { Description = "Subject name" };
     private readonly Option<bool> _includeDeletedOpt = new("--include-deleted", "-d") { Description = "Include soft-deleted versions" };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeSubjectCommand() : base("describe", "Describe a subject and its versions")
     {
         Aliases.Add("show");

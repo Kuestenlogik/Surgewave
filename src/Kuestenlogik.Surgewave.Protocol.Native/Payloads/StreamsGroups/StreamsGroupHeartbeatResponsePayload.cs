@@ -19,12 +19,25 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.StreamsGroups;
 /// </summary>
 public readonly record struct StreamsGroupHeartbeatResponsePayload
 {
+    /// <summary>How long the client should wait because of a quota, in milliseconds.</summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public short ErrorCode { get; init; }
+
+    /// <summary>Why it failed, in words; null when it did not.</summary>
     public string? ErrorMessage { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string? MemberId { get; init; }
+
+    /// <summary>Epoch of the member; 0 to join, -1 to leave.</summary>
     public int MemberEpoch { get; init; }
+
+    /// <summary>How often the member should send a heartbeat, in milliseconds.</summary>
     public int HeartbeatIntervalMs { get; init; }
+
+    /// <summary>Tasks the member has been given.</summary>
     public StreamsTaskAssignment Assignment { get; init; }
 
     /// <summary>

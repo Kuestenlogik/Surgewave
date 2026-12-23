@@ -5,6 +5,7 @@ namespace Kuestenlogik.Surgewave.Control.Models;
 /// </summary>
 public static class InstructionTemplates
 {
+    /// <summary>The blocks by name.</summary>
     public static readonly Dictionary<string, string> Templates = new()
     {
         ["concise"] = "Be concise and direct. Avoid unnecessary filler words.",

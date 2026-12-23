@@ -227,6 +227,7 @@ public sealed class ClusterState
         }
     }
 
+    /// <summary>Adds the broker, or replaces what is known about it.</summary>
     public void AddBroker(BrokerNode broker)
     {
         lock (_brokerLock)
@@ -285,17 +286,20 @@ public sealed class ClusterState
         _membershipChanged.Notify();
     }
 
+    /// <summary>Forgets the broker.</summary>
     public void RemoveBroker(int brokerId)
     {
         lock (_brokerLock)
             _brokers.TryRemove(brokerId, out _);
     }
 
+    /// <summary>The broker of the given id, or <c>null</c> if it is not known.</summary>
     public BrokerNode? GetBroker(int brokerId)
     {
         return _brokers.TryGetValue(brokerId, out var broker) ? broker : null;
     }
 
+    /// <summary>Adds the topic, or replaces what is known about it.</summary>
     public void AddTopic(TopicMetadata topic)
     {
         _topics[topic.Name] = topic;
@@ -323,6 +327,7 @@ public sealed class ClusterState
         return true;
     }
 
+    /// <summary>Forgets the topic and the state of its partitions.</summary>
     public void RemoveTopic(string topicName)
     {
         _topics.TryRemove(topicName, out _);
@@ -339,6 +344,7 @@ public sealed class ClusterState
         _topicsChanged.Notify();
     }
 
+    /// <summary>The topic of the given name, or <c>null</c> if it is not known.</summary>
     public TopicMetadata? GetTopic(string topicName)
     {
         return _topics.TryGetValue(topicName, out var topic) ? topic : null;
@@ -378,16 +384,19 @@ public sealed class ClusterState
         return null;
     }
 
+    /// <summary>The state of the partition, or <c>null</c> if it is not known.</summary>
     public PartitionState? GetPartitionState(TopicPartition tp)
     {
         return _partitionStates.TryGetValue(tp, out var state) ? state : null;
     }
 
+    /// <summary>The state of the partition, created empty if it is not known.</summary>
     public PartitionState GetOrCreatePartitionState(TopicPartition tp)
     {
         return _partitionStates.GetOrAdd(tp, _ => new PartitionState { TopicPartition = tp });
     }
 
+    /// <summary>Changes the state of the partition under its lock.</summary>
     public void UpdatePartitionState(TopicPartition tp, Action<PartitionState> update)
     {
         lock (_stateLock)
@@ -470,11 +479,15 @@ public sealed class ClusterState
     /// <paramref name="leader"/> where one of them is named (#334), and starts with <paramref name="initialIsr"/>
     /// in sync where one is given (#306).
     /// </summary>
+    /// <param name="tp">The partition.</param>
+    /// <param name="replicas">The brokers that hold a replica, the preferred leader first.</param>
+    /// <param name="minIsr">How many replicas have to be in sync for a write with <c>acks=all</c>.</param>
     /// <param name="initialIsr">
     /// The replicas a new partition starts with in sync: their logs are as empty as the leader's. Without it the
     /// partition starts with its leader alone, and the others join as they catch up. Ignored for a partition that
     /// has a leader: its ISR is what that leader has reported.
     /// </param>
+    /// <param name="leader">The broker that leads the partition, or <c>null</c> to take the first replica.</param>
     public void AssignReplicas(
         TopicPartition tp, List<int> replicas, int minIsr = 1, IReadOnlyList<int>? initialIsr = null, int? leader = null)
     {
@@ -505,6 +518,8 @@ public sealed class ClusterState
     /// Changes the replicas of a partition that has some (#249). Its leader and leader epoch stay; a replica that is
     /// taken out is out of the ISR too.
     /// </summary>
+    /// <param name="tp">The partition.</param>
+    /// <param name="replicas">The brokers that hold a replica, the preferred leader first.</param>
     /// <param name="adding">Those of <paramref name="replicas"/> the reassignment brings in; empty once it is done.</param>
     /// <param name="removing">Those of <paramref name="replicas"/> it takes out in the end; empty once it is done.</param>
     /// <returns>
@@ -752,6 +767,7 @@ public sealed class ClusterState
 }
 
 /// <summary>A partition whose replicas are being moved, as it was when it was looked at (#249).</summary>
+/// <param name="Partition">The partition.</param>
 /// <param name="Replicas">All its replicas: those of the target first, then those to be taken out.</param>
 /// <param name="Adding">The replicas brought in.</param>
 /// <param name="Removing">The replicas to be taken out.</param>

@@ -51,6 +51,7 @@ public sealed class BrokerHeartbeatRequest : KafkaRequest
     /// </summary>
     public List<Guid>? CordonedLogDirs { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions of BrokerHeartbeat are flexible (v0+)
@@ -110,6 +111,7 @@ public sealed class BrokerHeartbeatRequest : KafkaRequest
         return temp.ToArray();
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static BrokerHeartbeatRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var brokerId = reader.ReadInt32();
@@ -193,6 +195,7 @@ public sealed class BrokerHeartbeatResponse : KafkaResponse
     /// </summary>
     public bool ShouldShutDown { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions are flexible
@@ -208,6 +211,7 @@ public sealed class BrokerHeartbeatResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static BrokerHeartbeatResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

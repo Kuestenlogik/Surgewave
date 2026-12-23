@@ -36,6 +36,7 @@ public sealed partial class PartitionReassignmentManager : IAsyncDisposable
     private int _disposed;
     private Task? _monitorTask;
 
+    /// <summary>Creates the manager that moves the replicas of partitions between brokers.</summary>
     public PartitionReassignmentManager(
         ILogger<PartitionReassignmentManager> logger,
         ClusterState clusterState,

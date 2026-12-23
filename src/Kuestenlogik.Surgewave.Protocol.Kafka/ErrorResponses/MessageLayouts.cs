@@ -61,8 +61,14 @@ internal static class MessageLayouts
 internal sealed record MessageLayout(string Name, VersionSpan Versions, VersionSpan Flexible, IReadOnlyList<FieldLayout> Fields);
 
 /// <summary>A field of a message or a structure.</summary>
+/// <param name="Name">The name of the topic.</param>
 /// <param name="Type">Kafka's name for the type of the field, or of an array's elements; <c>struct</c> for a structure.</param>
+/// <param name="IsArray">Whether the field is an array.</param>
+/// <param name="Versions">The versions of the message that have the field.</param>
+/// <param name="Nullable">The versions in which the field can be null.</param>
+/// <param name="IsTagged">Whether the field is a tagged field.</param>
 /// <param name="Default">The value Kafka gives a field that is not set, where it is not the type's zero.</param>
+/// <param name="Fields">The fields of a nested structure.</param>
 internal sealed record FieldLayout(
     string Name, string Type, bool IsArray, VersionSpan Versions, VersionSpan Nullable, bool IsTagged, string? Default, IReadOnlyList<FieldLayout> Fields)
 {

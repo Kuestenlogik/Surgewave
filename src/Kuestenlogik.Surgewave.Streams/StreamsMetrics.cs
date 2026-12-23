@@ -25,7 +25,10 @@ public sealed class StreamsMetrics : IDisposable
     private bool _disposed;
 
     // OpenTelemetry instrumentation
+    /// <summary>Meter the numbers are recorded under.</summary>
     public Meter Meter { get; }
+
+    /// <summary>Source the traces are recorded under.</summary>
     public ActivitySource ActivitySource { get; }
 
     private readonly Counter<long> _otelRecordsProcessed;
@@ -53,16 +56,37 @@ public sealed class StreamsMetrics : IDisposable
     private long _retriesExhausted;
 
     // Interlocked counters (backward-compat)
+    /// <summary>Records that were processed.</summary>
     public long ProcessedRecords => _processedRecords;
+
+    /// <summary>Bytes that were processed.</summary>
     public long ProcessedBytes => _processedBytes;
+
+    /// <summary>When a record was processed last, in Unix milliseconds.</summary>
     public long LastProcessedTimestamp => _lastProcessedTimestamp;
+
+    /// <summary>Records that could not be read.</summary>
     public long DeserializationErrors => _deserializationErrors;
+
+    /// <summary>Records that could not be written.</summary>
     public long ProductionErrors => _productionErrors;
+
+    /// <summary>Records that could not be processed.</summary>
     public long ProcessingErrors => _processingErrors;
+
+    /// <summary>Records that came too late for their window.</summary>
     public long LateRecords => _lateRecords;
+
+    /// <summary>How often the rate limit held records back.</summary>
     public long RateLimitThrottles => _rateLimitThrottles;
+
+    /// <summary>How long the rate limit held records back, in milliseconds.</summary>
     public long RateLimitWaitTimeMs => _rateLimitWaitTimeMs;
+
+    /// <summary>Records that have not been read.</summary>
     public long CurrentLag => _currentLag;
+
+    /// <summary>Records written to a dead letter topic.</summary>
     public long DlqMessages => _dlqMessages;
 
     private long _storesRestored;
@@ -72,13 +96,22 @@ public sealed class StreamsMetrics : IDisposable
     private long _uncaughtExceptions;
     private long _threadReplacements;
 
+    /// <summary>Stores that were restored.</summary>
     public long StoresRestored => _storesRestored;
+
+    /// <summary>Records that were read to restore stores.</summary>
     public long RecordsRestored => _recordsRestored;
 
+    /// <summary>Threads that are running.</summary>
     public long ActiveStreamThreads => _activeStreamThreads;
+
+    /// <summary>Exceptions nobody caught.</summary>
     public long UncaughtExceptions => _uncaughtExceptions;
+
+    /// <summary>Threads that were replaced after an exception.</summary>
     public long ThreadReplacements => _threadReplacements;
 
+    /// <summary>Creates the streams metrics.</summary>
     public StreamsMetrics()
     {
         Meter = new Meter("Kuestenlogik.Surgewave.Streams");
@@ -147,6 +180,7 @@ public sealed class StreamsMetrics : IDisposable
             description: "Total number of records restored from changelog");
     }
 
+    /// <summary>Counts a processed record.</summary>
     public void RecordProcessed(int bytes)
     {
         Interlocked.Increment(ref _processedRecords);
@@ -158,35 +192,41 @@ public sealed class StreamsMetrics : IDisposable
         _otelBytesProcessed.Add(bytes);
     }
 
+    /// <summary>Counts a record that could not be read.</summary>
     public void RecordDeserializationError()
     {
         Interlocked.Increment(ref _deserializationErrors);
         _otelErrors.Add(1, new KeyValuePair<string, object?>("error.type", "deserialization"));
     }
 
+    /// <summary>Counts a record that could not be written.</summary>
     public void RecordProductionError()
     {
         Interlocked.Increment(ref _productionErrors);
         _otelErrors.Add(1, new KeyValuePair<string, object?>("error.type", "production"));
     }
 
+    /// <summary>Counts a record that could not be processed.</summary>
     public void RecordProcessingError()
     {
         Interlocked.Increment(ref _processingErrors);
         _otelErrors.Add(1, new KeyValuePair<string, object?>("error.type", "processing"));
     }
 
+    /// <summary>Counts a record that came too late for its window.</summary>
     public void RecordLateRecord()
     {
         Interlocked.Increment(ref _lateRecords);
         _otelLateRecords.Add(1);
     }
 
+    /// <summary>Records how long a record took.</summary>
     public void RecordProcessingLatency(double latencyMs)
     {
         _otelProcessingLatency.Record(latencyMs);
     }
 
+    /// <summary>Counts that the rate limit held a record back.</summary>
     public void RecordRateLimitThrottle(int waitMs)
     {
         Interlocked.Increment(ref _rateLimitThrottles);
@@ -194,39 +234,62 @@ public sealed class StreamsMetrics : IDisposable
         _otelRateLimitThrottles.Add(1);
     }
 
+    /// <summary>Sets how many records have not been read.</summary>
     public void UpdateLag(long lag)
     {
         Interlocked.Exchange(ref _currentLag, lag);
     }
 
+    /// <summary>Counts a record written to a dead letter topic.</summary>
     public void RecordDlqMessage()
     {
         Interlocked.Increment(ref _dlqMessages);
         _otelDlqMessages.Add(1);
     }
 
+    /// <summary>The numbers of a node.</summary>
     public ProcessorNodeMetrics GetOrCreateNodeMetrics(string nodeName)
     {
         return _nodeMetrics.GetOrAdd(nodeName, name => new ProcessorNodeMetrics(Meter, name));
     }
 
+    /// <summary>The numbers of a store.</summary>
     public StateStoreMetrics GetOrCreateStoreMetrics(string storeName, Func<long>? entryCountProvider = null)
     {
         return _storeMetrics.GetOrAdd(storeName, name => new StateStoreMetrics(Meter, name, entryCountProvider));
     }
 
+    /// <summary>The numbers of each node, by its name.</summary>
     public IReadOnlyDictionary<string, ProcessorNodeMetrics> NodeMetrics => _nodeMetrics;
+
+    /// <summary>The numbers of each store, by its name.</summary>
     public IReadOnlyDictionary<string, StateStoreMetrics> StoreMetrics => _storeMetrics;
 
+    /// <summary>Records that were dropped because the buffer was full.</summary>
     public long BackpressureDropped => _backpressureDropped;
+
+    /// <summary>How many records are in the buffer.</summary>
     public long BackpressureBufferSize => _backpressureBufferSize;
+
+    /// <summary>How often the buffer was nearly full.</summary>
     public long HighWatermarkHits => _highWatermarkHits;
+
+    /// <summary>How often the buffer had room again.</summary>
     public long LowWatermarkResumes => _lowWatermarkResumes;
+
+    /// <summary>How often reading was paused.</summary>
     public long ConsumerPauses => _consumerPauses;
+
+    /// <summary>How often reading went on.</summary>
     public long ConsumerResumes => _consumerResumes;
+
+    /// <summary>How often a record was tried again.</summary>
     public long Retries => _retries;
+
+    /// <summary>Records that were given up after the last try.</summary>
     public long RetriesExhausted => _retriesExhausted;
 
+    /// <summary>Counts a dropped record.</summary>
     public void RecordBackpressureDrop()
     {
         Interlocked.Increment(ref _backpressureDropped);
@@ -245,38 +308,49 @@ public sealed class StreamsMetrics : IDisposable
     /// <summary>Records that a consumer partition was resumed after backpressure cleared.</summary>
     public void RecordConsumerResume() => Interlocked.Increment(ref _consumerResumes);
 
+    /// <summary>Sets how many records are in the buffer.</summary>
     public void UpdateBackpressureBufferSize(long size)
     {
         Interlocked.Exchange(ref _backpressureBufferSize, size);
     }
 
+    /// <summary>Counts another try.</summary>
     public void RecordRetry()
     {
         Interlocked.Increment(ref _retries);
         _otelRetries.Add(1);
     }
 
+    /// <summary>Counts a record that was given up.</summary>
     public void RecordRetryExhausted()
     {
         Interlocked.Increment(ref _retriesExhausted);
         _otelRetriesExhausted.Add(1);
     }
 
+    /// <summary>Counts a thread that began.</summary>
     public void IncrementActiveThreads() => Interlocked.Increment(ref _activeStreamThreads);
+
+    /// <summary>Counts a thread that ended.</summary>
     public void DecrementActiveThreads() => Interlocked.Decrement(ref _activeStreamThreads);
 
+    /// <summary>Counts an exception nobody caught.</summary>
     public void RecordUncaughtException()
     {
         Interlocked.Increment(ref _uncaughtExceptions);
         _otelErrors.Add(1, new KeyValuePair<string, object?>("error.type", "uncaught"));
     }
 
+    /// <summary>Counts a thread that was replaced.</summary>
     public void RecordThreadReplacement()
     {
         Interlocked.Increment(ref _threadReplacements);
     }
 
+    /// <summary>Counts a store that was restored.</summary>
     public void RecordStoreRestored() => Interlocked.Increment(ref _storesRestored);
+
+    /// <summary>Counts records that were read to restore stores.</summary>
     public void RecordRestoredRecords(long count) => Interlocked.Add(ref _recordsRestored, count);
 
     /// <summary>
@@ -306,6 +380,7 @@ public sealed class StreamsMetrics : IDisposable
         return activity;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed)

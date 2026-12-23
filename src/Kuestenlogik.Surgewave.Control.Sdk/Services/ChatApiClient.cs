@@ -5,6 +5,7 @@ using Kuestenlogik.Surgewave.Control.Models.Chat;
 
 namespace Kuestenlogik.Surgewave.Control.Services;
 
+/// <summary>Chats with a pipeline through the broker's REST API.</summary>
 public sealed class ChatApiClient : IChatApiClient
 {
     private static readonly JsonSerializerOptions s_sseJsonOptions = new()
@@ -14,11 +15,13 @@ public sealed class ChatApiClient : IChatApiClient
 
     private readonly HttpClient _httpClient;
 
+    /// <summary>Creates the chat API client.</summary>
     public ChatApiClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
     }
 
+    /// <inheritdoc/>
     public async Task<ChatResponse> SendMessageAsync(string pipelineId, string message, string? sessionId = null, CancellationToken ct = default)
     {
         var request = new ChatRequest { Message = message, SessionId = sessionId };
@@ -29,6 +32,7 @@ public sealed class ChatApiClient : IChatApiClient
             ?? throw new InvalidOperationException("Failed to deserialize chat response");
     }
 
+    /// <inheritdoc/>
     public async Task<AsyncChatResponse> SendMessageFireAndForgetAsync(string pipelineId, string message, string? sessionId = null, CancellationToken ct = default)
     {
         var request = new ChatRequest { Message = message, SessionId = sessionId };
@@ -39,6 +43,7 @@ public sealed class ChatApiClient : IChatApiClient
             ?? throw new InvalidOperationException("Failed to deserialize async chat response");
     }
 
+    /// <inheritdoc/>
     public async IAsyncEnumerable<ChatStreamEvent> StreamMessageAsync(
         string pipelineId,
         string message,
@@ -94,6 +99,7 @@ public sealed class ChatApiClient : IChatApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<ChatHistoryResponse> GetHistoryAsync(string pipelineId, string sessionId, CancellationToken ct = default)
     {
         var response = await _httpClient.GetFromJsonAsync<ChatHistoryResponse>(
@@ -101,6 +107,7 @@ public sealed class ChatApiClient : IChatApiClient
         return response ?? throw new InvalidOperationException("Failed to deserialize chat history");
     }
 
+    /// <inheritdoc/>
     public async Task<ChatSessionListResponse> ListSessionsAsync(string pipelineId, CancellationToken ct = default)
     {
         var response = await _httpClient.GetFromJsonAsync<ChatSessionListResponse>(
@@ -108,12 +115,14 @@ public sealed class ChatApiClient : IChatApiClient
         return response ?? new ChatSessionListResponse { PipelineId = pipelineId };
     }
 
+    /// <inheritdoc/>
     public async Task DeleteSessionAsync(string pipelineId, string sessionId, CancellationToken ct = default)
     {
         var response = await _httpClient.DeleteAsync($"/api/pipelines/{pipelineId}/chat/sessions/{sessionId}", ct);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task<ChatTopicInfo> GetTopicsAsync(string pipelineId, CancellationToken ct = default)
     {
         var response = await _httpClient.GetFromJsonAsync<ChatTopicInfo>(

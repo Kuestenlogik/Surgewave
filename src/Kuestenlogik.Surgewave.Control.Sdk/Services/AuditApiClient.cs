@@ -13,6 +13,7 @@ public sealed class AuditApiClient : IAuditApiClient
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
+    /// <summary>Creates the audit API client.</summary>
     public AuditApiClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
@@ -23,6 +24,7 @@ public sealed class AuditApiClient : IAuditApiClient
         };
     }
 
+    /// <inheritdoc/>
     public async Task<AuditQueryResult> QueryEventsAsync(
         DateTimeOffset? start = null,
         DateTimeOffset? end = null,
@@ -72,6 +74,7 @@ public sealed class AuditApiClient : IAuditApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<AuditStatsModel?> GetStatsAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -84,6 +87,7 @@ public sealed class AuditApiClient : IAuditApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<AuditConfigModel?> GetConfigAsync(CancellationToken cancellationToken = default)
     {
         try

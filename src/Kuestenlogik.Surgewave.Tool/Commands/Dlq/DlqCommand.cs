@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Dlq;
 /// </summary>
 public class DlqCommand : CommandBase
 {
+    /// <summary>Creates the <c>dlq</c> command.</summary>
     public DlqCommand() : base("dlq", "Manage Dead Letter Queues")
     {
         Subcommands.Add(new ListDlqTopicsCommand());

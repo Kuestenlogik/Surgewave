@@ -9,7 +9,10 @@ namespace Kuestenlogik.Surgewave.Gateway;
 /// </summary>
 public sealed class GatewayMetrics : IDisposable
 {
+    /// <summary>Name of the meter the gateway's metrics are recorded under.</summary>
     public const string MeterName = "Kuestenlogik.Surgewave.Gateway";
+
+    /// <summary>Name of the source the gateway's traces are recorded under.</summary>
     public const string ActivitySourceName = "Kuestenlogik.Surgewave.Gateway";
 
     private readonly Meter _meter;
@@ -51,6 +54,7 @@ public sealed class GatewayMetrics : IDisposable
     private readonly ObservableGauge<int> _registeredClusters;
     private Func<int>? _getClusterCount;
 
+    /// <summary>Creates the gateway metrics.</summary>
     public GatewayMetrics()
     {
         _meter = new Meter(MeterName, "1.0.0");
@@ -175,6 +179,7 @@ public sealed class GatewayMetrics : IDisposable
 
     // === Activity/Tracing Methods ===
 
+    /// <summary>Starts the trace of a gRPC request; null when nobody listens.</summary>
     public Activity? StartGrpcRequestActivity(string service, string method)
     {
         var activity = _activitySource.StartActivity($"gateway.grpc.{service}.{method}", ActivityKind.Server);
@@ -184,6 +189,7 @@ public sealed class GatewayMetrics : IDisposable
         return activity;
     }
 
+    /// <summary>Starts the trace of records being produced; null when nobody listens.</summary>
     public Activity? StartProduceActivity(string topic, int partition, string? clusterId = null)
     {
         var activity = _activitySource.StartActivity("gateway.produce", ActivityKind.Producer);
@@ -196,6 +202,7 @@ public sealed class GatewayMetrics : IDisposable
         return activity;
     }
 
+    /// <summary>Starts the trace of records being fetched; null when nobody listens.</summary>
     public Activity? StartFetchActivity(string topic, int partition, string? clusterId = null)
     {
         var activity = _activitySource.StartActivity("gateway.fetch", ActivityKind.Consumer);
@@ -208,6 +215,7 @@ public sealed class GatewayMetrics : IDisposable
         return activity;
     }
 
+    /// <summary>Starts the trace of a WebSocket session; null when nobody listens.</summary>
     public Activity? StartWebSocketSessionActivity(string sessionId, string? clusterId = null)
     {
         var activity = _activitySource.StartActivity("gateway.websocket.session", ActivityKind.Server);
@@ -218,6 +226,7 @@ public sealed class GatewayMetrics : IDisposable
         return activity;
     }
 
+    /// <summary>Starts the trace of a message on a WebSocket; null when nobody listens.</summary>
     public Activity? StartWebSocketMessageActivity(string sessionId, string messageType)
     {
         var activity = _activitySource.StartActivity($"gateway.websocket.{messageType}", ActivityKind.Server);
@@ -226,6 +235,7 @@ public sealed class GatewayMetrics : IDisposable
         return activity;
     }
 
+    /// <summary>Starts the trace of a request to a broker; null when nobody listens.</summary>
     public Activity? StartBrokerRequestActivity(string clusterId, string operation)
     {
         var activity = _activitySource.StartActivity("gateway.broker.request", ActivityKind.Client);
@@ -236,6 +246,7 @@ public sealed class GatewayMetrics : IDisposable
 
     // === gRPC Recording Methods ===
 
+    /// <summary>Counts a gRPC request and how long it took.</summary>
     public void RecordGrpcRequest(string service, string method, double durationMs, bool success)
     {
         var tags = new TagList { { "service", service }, { "method", method } };
@@ -249,6 +260,7 @@ public sealed class GatewayMetrics : IDisposable
 
     // === Produce Recording Methods ===
 
+    /// <summary>Counts produced records, their bytes and how long the broker took.</summary>
     public void RecordProduce(string topic, int partition, int messageCount, long bytes, double latencyMs)
     {
         var tags = new TagList { { "topic", topic }, { "partition", partition } };
@@ -257,6 +269,7 @@ public sealed class GatewayMetrics : IDisposable
         _produceLatency.Record(latencyMs, tags);
     }
 
+    /// <summary>Counts a failed produce.</summary>
     public void RecordProduceError(string topic, int partition, string errorCode)
     {
         _grpcErrorsTotal.Add(1, new TagList
@@ -269,6 +282,7 @@ public sealed class GatewayMetrics : IDisposable
 
     // === Fetch Recording Methods ===
 
+    /// <summary>Counts fetched records, their bytes and how long the broker took.</summary>
     public void RecordFetch(string topic, int partition, int messageCount, long bytes, double latencyMs)
     {
         var tags = new TagList { { "topic", topic }, { "partition", partition } };
@@ -279,6 +293,7 @@ public sealed class GatewayMetrics : IDisposable
 
     // === WebSocket Recording Methods ===
 
+    /// <summary>Counts a WebSocket that was opened.</summary>
     public void RecordWsConnectionOpened(string? clusterId = null)
     {
         var tags = clusterId != null ? new TagList { { "cluster_id", clusterId } } : default;
@@ -286,12 +301,14 @@ public sealed class GatewayMetrics : IDisposable
         _wsConnectionsActive.Add(1, tags);
     }
 
+    /// <summary>Counts a WebSocket that was closed.</summary>
     public void RecordWsConnectionClosed(string? clusterId = null)
     {
         var tags = clusterId != null ? new TagList { { "cluster_id", clusterId } } : default;
         _wsConnectionsActive.Add(-1, tags);
     }
 
+    /// <summary>Counts a message a client sent over its WebSocket.</summary>
     public void RecordWsMessageReceived(string messageType, int bytes)
     {
         var tags = new TagList { { "message_type", messageType } };
@@ -299,6 +316,7 @@ public sealed class GatewayMetrics : IDisposable
         _wsBytesReceivedTotal.Add(bytes, tags);
     }
 
+    /// <summary>Counts a message sent to a client over its WebSocket.</summary>
     public void RecordWsMessageSent(string messageType, int bytes)
     {
         var tags = new TagList { { "message_type", messageType } };
@@ -306,11 +324,13 @@ public sealed class GatewayMetrics : IDisposable
         _wsBytesSentTotal.Add(bytes, tags);
     }
 
+    /// <summary>Records how long the gateway took for a WebSocket message.</summary>
     public void RecordWsMessageLatency(string messageType, double latencyMs)
     {
         _wsMessageLatency.Record(latencyMs, new TagList { { "message_type", messageType } });
     }
 
+    /// <summary>Counts a new subscription to a topic.</summary>
     public void RecordWsSubscriptionCreated(string topic)
     {
         var tags = new TagList { { "topic", topic } };
@@ -318,11 +338,13 @@ public sealed class GatewayMetrics : IDisposable
         _wsSubscriptionsActive.Add(1, tags);
     }
 
+    /// <summary>Counts a subscription that ended.</summary>
     public void RecordWsSubscriptionClosed(string topic)
     {
         _wsSubscriptionsActive.Add(-1, new TagList { { "topic", topic } });
     }
 
+    /// <summary>Counts an error reported to a WebSocket client.</summary>
     public void RecordWsError(string errorCode)
     {
         _wsErrorsTotal.Add(1, new TagList { { "error_code", errorCode } });
@@ -330,16 +352,19 @@ public sealed class GatewayMetrics : IDisposable
 
     // === Broker Connection Recording Methods ===
 
+    /// <summary>Counts a connection to a broker that was opened.</summary>
     public void RecordBrokerConnectionOpened(string clusterId)
     {
         _brokerConnectionsActive.Add(1, new TagList { { "cluster_id", clusterId } });
     }
 
+    /// <summary>Counts a connection to a broker that was closed.</summary>
     public void RecordBrokerConnectionClosed(string clusterId)
     {
         _brokerConnectionsActive.Add(-1, new TagList { { "cluster_id", clusterId } });
     }
 
+    /// <summary>Counts a connection to a broker that could not be made.</summary>
     public void RecordBrokerConnectionFailure(string clusterId, string reason)
     {
         _brokerConnectionFailures.Add(1, new TagList
@@ -349,6 +374,7 @@ public sealed class GatewayMetrics : IDisposable
         });
     }
 
+    /// <summary>Records how long a broker took for a request.</summary>
     public void RecordBrokerRequestLatency(string clusterId, string operation, double latencyMs)
     {
         _brokerRequestLatency.Record(latencyMs, new TagList
@@ -358,6 +384,7 @@ public sealed class GatewayMetrics : IDisposable
         });
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _meter.Dispose();

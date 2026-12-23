@@ -36,6 +36,7 @@ public sealed partial class NativeTransactionMarkerReplicator : ITransactionMark
     private readonly int _localBrokerId;
     private readonly ILogger<NativeTransactionMarkerReplicator> _logger;
 
+    /// <summary>Creates the replicator that sends transaction markers over the native protocol.</summary>
     public NativeTransactionMarkerReplicator(
         ConnectionPool connectionPool,
         ClusterState clusterState,
@@ -48,6 +49,7 @@ public sealed partial class NativeTransactionMarkerReplicator : ITransactionMark
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<MarkerReplicationResult> ReplicateMarkersAsync(
         string transactionalId,
         long producerId,

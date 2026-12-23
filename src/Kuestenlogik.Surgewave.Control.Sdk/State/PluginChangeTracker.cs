@@ -13,12 +13,16 @@ public sealed class PluginChangeTracker
 {
     private readonly HashSet<string> _changed = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>A plugin was changed.</summary>
     public event Action? StateChanged;
 
+    /// <summary>Whether plugins were changed that only take effect after a restart.</summary>
     public bool PendingRestart => _changed.Count > 0;
 
+    /// <summary>Ids of the plugins that were changed.</summary>
     public IReadOnlyCollection<string> ChangedPackages => _changed;
 
+    /// <summary>Notes that a plugin was changed.</summary>
     public void MarkChanged(string packageId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packageId);

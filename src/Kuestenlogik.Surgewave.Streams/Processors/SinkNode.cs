@@ -8,9 +8,14 @@ namespace Kuestenlogik.Surgewave.Streams.Processors;
 public sealed class SinkNode<TKey, TValue> : ProcessorNode
 {
     private readonly SinkFormat<TKey, TValue>? _format;
+
+    /// <summary>Topic the records are written to.</summary>
     public string Topic { get; }
+
+    /// <summary>Writes the records: it gets the topic, key, value and timestamp.</summary>
     public Action<string, byte[], byte[], long>? OutputHandler { get; set; }
 
+    /// <summary>Creates the sink node.</summary>
     public SinkNode(string name, string topic, ISerde<TKey> keySerde, ISerde<TValue> valueSerde)
         : this(name, topic, keySerde, valueSerde, produced: null)
     {
@@ -24,8 +29,10 @@ public sealed class SinkNode<TKey, TValue> : ProcessorNode
         _format = produced is null ? null : new SinkFormat<TKey, TValue>(keySerde, valueSerde, produced);
     }
 
+    /// <inheritdoc/>
     public override void Init(ProcessorContext context) => Context = context;
 
+    /// <inheritdoc/>
     public override void Process(byte[] key, byte[] value, long timestamp)
     {
         var record = _format?.Convert(Topic, key, value) ?? new OutputRecord(Topic, null, key, value);
@@ -35,5 +42,6 @@ public sealed class SinkNode<TKey, TValue> : ProcessorNode
             Context?.Producer?.Send(record);
     }
 
+    /// <inheritdoc/>
     public override void Close() { }
 }

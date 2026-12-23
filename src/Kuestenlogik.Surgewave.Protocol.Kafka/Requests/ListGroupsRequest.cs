@@ -6,6 +6,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class ListGroupsRequest : KafkaRequest
 {
+    /// <summary>The states of the groups we want to list. If empty, all groups are returned with their state.</summary>
     public List<string>? StatesFilter { get; init; } // v4+
 
     /// <summary>v5+: the group types to list (classic, consumer, share, streams); empty means all.</summary>
@@ -14,6 +15,7 @@ public sealed class ListGroupsRequest : KafkaRequest
     /// <summary>v6+ (KIP-1388): only groups with at least one committed offset are listed.</summary>
     public bool RequireCommittedOffsets { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -37,6 +39,7 @@ public sealed class ListGroupsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ListGroupsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         var typesFilter = new List<string>();
@@ -109,20 +112,35 @@ public sealed class ListGroupsRequest : KafkaRequest
 /// </summary>
 public sealed class ListGroupsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; } // v1+
+
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
+
+    /// <summary>Each group in the response.</summary>
     public required List<ListedGroup> Groups { get; init; }
 
+    /// <summary>A group, as the response carries it.</summary>
     public sealed class ListedGroup
     {
+        /// <summary>The group ID.</summary>
         public required string GroupId { get; init; }
+
+        /// <summary>The group protocol type.</summary>
         public required string ProtocolType { get; init; }
+
+        /// <summary>The group state name.</summary>
         public string? GroupState { get; init; } // v4+
 
         /// <summary>v5+: the group's type — classic, consumer, share or streams (KIP-848).</summary>
         public string GroupType { get; init; } = "classic";
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 3;

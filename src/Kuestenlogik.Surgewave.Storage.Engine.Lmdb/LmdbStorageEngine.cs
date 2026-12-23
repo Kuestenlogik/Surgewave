@@ -29,14 +29,28 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
 
     private readonly object _writeLock = new();
 
+    /// <inheritdoc/>
     public long BaseOffset => _baseOffset;
+
+    /// <inheritdoc/>
     public long CurrentOffset => Volatile.Read(ref _currentOffset);
+
+    /// <inheritdoc/>
     public long Size => Volatile.Read(ref _size);
+
+    /// <inheritdoc/>
     public bool IsFull => Size >= _maxSize;
+
+    /// <inheritdoc/>
     public DateTime CreatedAt { get; }
+
+    /// <inheritdoc/>
     public long MaxTimestamp => Volatile.Read(ref _maxTimestamp);
+
+    /// <inheritdoc/>
     public long? FirstOffset => _firstOffset;
 
+    /// <summary>Opens the segment kept in the LMDB environment at the given path, or creates it.</summary>
     public LmdbStorageEngine(
         string dbPath,
         long baseOffset,
@@ -80,6 +94,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ReadOnlySpan<byte> recordBatch,
         CancellationToken cancellationToken = default)
@@ -122,6 +137,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         return ValueTask.FromResult((batchBaseOffset, recordCount));
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ISurgewaveBuffer recordBatch,
         CancellationToken cancellationToken = default)
@@ -129,6 +145,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         return AppendAsync(recordBatch.Span, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public ValueTask<IStorageReadLease> ReadAsync(
         long startOffset,
         int maxBytes,
@@ -196,6 +213,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         return ValueTask.FromResult<IStorageReadLease>(lease);
     }
 
+    /// <inheritdoc/>
     public ValueTask FlushAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -209,6 +227,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -234,6 +253,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         return null;
     }
 
+    /// <inheritdoc/>
     public void DeleteStorage()
     {
         if (Directory.Exists(_dbPath))
@@ -242,6 +262,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -251,6 +272,7 @@ public sealed class LmdbStorageEngine : ISurgewaveStorageEngine
         _env.Dispose();
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
         Dispose();

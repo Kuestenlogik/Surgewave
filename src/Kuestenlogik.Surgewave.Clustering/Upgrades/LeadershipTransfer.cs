@@ -17,6 +17,7 @@ public sealed partial class LeadershipTransfer
     private readonly ClusteringConfig _config;
     private readonly RollingUpgradeConfig _upgradeConfig;
 
+    /// <summary>Creates the transfer that moves the leadership of this broker's partitions to others.</summary>
     public LeadershipTransfer(
         ILogger<LeadershipTransfer> logger,
         ClusterState clusterState,

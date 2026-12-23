@@ -9,10 +9,13 @@ namespace Kuestenlogik.Surgewave.Transport.Tcp;
 /// </summary>
 public sealed class TcpPeerTransport : IPeerTransport
 {
+    /// <summary>The name the transport is registered and configured under.</summary>
     public const string TransportName = "tcp";
 
+    /// <inheritdoc/>
     public string Name => TransportName;
 
+    /// <inheritdoc/>
     public async ValueTask<IPeerConnection> ConnectAsync(
         string host,
         int port,
@@ -35,6 +38,7 @@ public sealed class TcpPeerTransport : IPeerTransport
         }
     }
 
+    /// <inheritdoc/>
     public IPeerListener CreateListener(IPEndPoint endpoint)
     {
         ArgumentNullException.ThrowIfNull(endpoint);

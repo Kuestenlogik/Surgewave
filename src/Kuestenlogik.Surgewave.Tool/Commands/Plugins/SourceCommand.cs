@@ -10,6 +10,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Plugins;
 /// </summary>
 public class SourceCommand : CommandBase
 {
+    /// <summary>Creates the <c>source</c> command.</summary>
     public SourceCommand() : base("source", "[deprecated] Manage CLI-local plugin sources — use 'plugins repo' instead")
     {
         Subcommands.Add(new SourceListCommand());
@@ -34,6 +35,7 @@ public class SourceCommand : CommandBase
 /// </summary>
 public class SourceListCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public SourceListCommand() : base("list", "List configured plugin sources")
     {
         Aliases.Add("ls");
@@ -98,6 +100,7 @@ public class SourceAddCommand : CommandBase
         Description = "API key for authenticated feeds"
     };
 
+    /// <summary>Creates the <c>add</c> command.</summary>
     public SourceAddCommand() : base("add", "Add a new plugin source")
     {
         Arguments.Add(_nameArg);
@@ -163,6 +166,7 @@ public class SourceRemoveCommand : CommandBase
         Description = "Source name to remove"
     };
 
+    /// <summary>Creates the <c>remove</c> command.</summary>
     public SourceRemoveCommand() : base("remove", "Remove a plugin source")
     {
         Arguments.Add(_nameArg);

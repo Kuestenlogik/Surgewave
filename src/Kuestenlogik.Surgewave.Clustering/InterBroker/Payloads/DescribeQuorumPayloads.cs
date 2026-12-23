@@ -12,16 +12,20 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 /// </summary>
 public readonly record struct DescribeQuorumPayload : ISerializablePayload<DescribeQuorumPayload>
 {
+    /// <inheritdoc/>
     public static DescribeQuorumPayload Read(ref SurgewavePayloadReader reader) => default;
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 0;
 }
 
@@ -32,6 +36,7 @@ public readonly record struct DescribeQuorumPayload : ISerializablePayload<Descr
 public readonly record struct DescribeQuorumResponsePayload(ClusterRpcStatus Status, QuorumDescription? Quorum)
     : ISerializablePayload<DescribeQuorumResponsePayload>
 {
+    /// <inheritdoc/>
     public static DescribeQuorumResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var status = (ClusterRpcStatus)reader.ReadInt16();
@@ -51,6 +56,7 @@ public readonly record struct DescribeQuorumResponsePayload(ClusterRpcStatus Sta
             voterSet.IsEmpty ? null : VoterSetEntry.Decode(voterSet.ToArray())));
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt16((short)Status);
@@ -75,6 +81,7 @@ public readonly record struct DescribeQuorumResponsePayload(ClusterRpcStatus Sta
         writer.WriteBytes(quorum.VoterSet is { } voterSet ? VoterSetEntry.Encode(voterSet) : []);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt16((short)Status);
@@ -99,6 +106,7 @@ public readonly record struct DescribeQuorumResponsePayload(ClusterRpcStatus Sta
         writer.WriteBytes(quorum.VoterSet is { } voterSet ? VoterSetEntry.Encode(voterSet) : []);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() =>
         Status != ClusterRpcStatus.None || Quorum is not { } quorum
             ? 2

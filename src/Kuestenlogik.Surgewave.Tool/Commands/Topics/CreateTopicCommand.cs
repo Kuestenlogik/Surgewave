@@ -13,6 +13,7 @@ public class CreateTopicCommand : CommandBase
     private readonly Option<int> _partitionsOpt = new("--partitions", "-p") { Description = "Number of partitions", DefaultValueFactory = _ => 1 };
     private readonly Option<short> _replicationOpt = new("--replication-factor", "-r") { Description = "Replication factor", DefaultValueFactory = _ => (short)1 };
 
+    /// <summary>Creates the <c>create</c> command.</summary>
     public CreateTopicCommand() : base("create", "Create a new topic")
     {
         Arguments.Add(_topicArg);

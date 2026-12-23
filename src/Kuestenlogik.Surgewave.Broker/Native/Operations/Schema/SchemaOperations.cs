@@ -8,35 +8,46 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Operations.Schema;
 
 #region List Subjects
 
+/// <summary>Asks for the subjects.</summary>
 public readonly record struct ListSubjectsRequest
 {
+    /// <summary>Whether to list deleted ones as well.</summary>
     public required bool IncludeDeleted { get; init; }
 }
 
+/// <summary>The subjects.</summary>
 public readonly record struct ListSubjectsResult
 {
+    /// <summary>The subjects.</summary>
     public required IReadOnlyList<string> Subjects { get; init; }
 }
 
+/// <summary>Lists the subjects.</summary>
 public sealed class ListSubjectsOperation : IOperationHandler<ListSubjectsRequest, ListSubjectsResult>
 {
     private readonly SchemaStore _schemaStore;
 
+    /// <summary>Creates the operation.</summary>
     public ListSubjectsOperation(SchemaStore schemaStore) => _schemaStore = schemaStore;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListSubjects;
 
+    /// <inheritdoc/>
     public ListSubjectsRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new() { IncludeDeleted = reader.Remaining > 0 && reader.ReadUInt8() == 1 };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in ListSubjectsRequest request) { }
 
+    /// <inheritdoc/>
     public Task<ListSubjectsResult> ExecuteAsync(ListSubjectsRequest request, CancellationToken cancellationToken)
     {
         var subjects = _schemaStore.GetSubjects(request.IncludeDeleted);
         return Task.FromResult(new ListSubjectsResult { Subjects = subjects });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ListSubjectsResult response)
     {
         writer.WriteInt32(response.Subjects.Count);
@@ -49,25 +60,35 @@ public sealed class ListSubjectsOperation : IOperationHandler<ListSubjectsReques
 
 #region Get Subject Versions
 
+/// <summary>Asks for the versions of a subject.</summary>
 public readonly record struct GetSubjectVersionsRequest
 {
+    /// <summary>Subject the schema is in.</summary>
     public required string Subject { get; init; }
+
+    /// <summary>Whether to list deleted ones as well.</summary>
     public required bool IncludeDeleted { get; init; }
 }
 
+/// <summary>The versions of a subject.</summary>
 public readonly record struct GetSubjectVersionsResult
 {
+    /// <summary>The versions.</summary>
     public required IReadOnlyList<int> Versions { get; init; }
 }
 
+/// <summary>Lists the versions of a subject.</summary>
 public sealed class GetSubjectVersionsOperation : IOperationHandler<GetSubjectVersionsRequest, GetSubjectVersionsResult>
 {
     private readonly SchemaStore _schemaStore;
 
+    /// <summary>Creates the operation.</summary>
     public GetSubjectVersionsOperation(SchemaStore schemaStore) => _schemaStore = schemaStore;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetSubjectVersions;
 
+    /// <inheritdoc/>
     public GetSubjectVersionsRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new()
         {
@@ -75,8 +96,10 @@ public sealed class GetSubjectVersionsOperation : IOperationHandler<GetSubjectVe
             IncludeDeleted = reader.Remaining > 0 && reader.ReadUInt8() == 1
         };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in GetSubjectVersionsRequest request) { }
 
+    /// <inheritdoc/>
     public Task<GetSubjectVersionsResult> ExecuteAsync(GetSubjectVersionsRequest request, CancellationToken cancellationToken)
     {
         var versions = _schemaStore.GetVersions(request.Subject, request.IncludeDeleted);
@@ -87,6 +110,7 @@ public sealed class GetSubjectVersionsOperation : IOperationHandler<GetSubjectVe
         return Task.FromResult(new GetSubjectVersionsResult { Versions = versions });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetSubjectVersionsResult response)
     {
         writer.WriteInt32(response.Versions.Count);
@@ -99,31 +123,43 @@ public sealed class GetSubjectVersionsOperation : IOperationHandler<GetSubjectVe
 
 #region Register Schema
 
+/// <summary>Asks to register a schema.</summary>
 public readonly record struct RegisterSchemaRequest
 {
+    /// <summary>Subject the schema is in.</summary>
     public required string Subject { get; init; }
+
+    /// <summary>Kind of schema: AVRO, JSON or PROTOBUF.</summary>
     public required string SchemaTypeString { get; init; }
+
+    /// <summary>The schema itself.</summary>
     public required string SchemaString { get; init; }
 }
 
+/// <summary>The id and version a schema got.</summary>
 public readonly record struct RegisterSchemaResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required SchemaRegistrationPayload Response { get; init; }
 }
 
+/// <summary>Registers a schema if it goes with earlier versions.</summary>
 public sealed class RegisterSchemaOperation : IOperationHandler<RegisterSchemaRequest, RegisterSchemaResult>
 {
     private readonly SchemaStore _schemaStore;
     private readonly CompatibilityChecker _compatibilityChecker;
 
+    /// <summary>Creates the operation.</summary>
     public RegisterSchemaOperation(SchemaStore schemaStore, CompatibilityChecker compatibilityChecker)
     {
         _schemaStore = schemaStore;
         _compatibilityChecker = compatibilityChecker;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.RegisterSchema;
 
+    /// <inheritdoc/>
     public RegisterSchemaRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new()
         {
@@ -132,8 +168,10 @@ public sealed class RegisterSchemaOperation : IOperationHandler<RegisterSchemaRe
             SchemaString = reader.ReadString() ?? string.Empty
         };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in RegisterSchemaRequest request) { }
 
+    /// <inheritdoc/>
     public Task<RegisterSchemaResult> ExecuteAsync(RegisterSchemaRequest request, CancellationToken cancellationToken)
     {
         if (!SchemaTypes.TryParse(request.SchemaTypeString, out var schemaType))
@@ -165,6 +203,7 @@ public sealed class RegisterSchemaOperation : IOperationHandler<RegisterSchemaRe
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in RegisterSchemaResult response)
         => response.Response.WriteTo(writer);
 }
@@ -173,29 +212,39 @@ public sealed class RegisterSchemaOperation : IOperationHandler<RegisterSchemaRe
 
 #region Get Schema By Id
 
+/// <summary>Asks for a schema by its id.</summary>
 public readonly record struct GetSchemaByIdRequest
 {
+    /// <summary>Id of the schema.</summary>
     public required int SchemaId { get; init; }
 }
 
+/// <summary>The schema.</summary>
 public readonly record struct GetSchemaByIdResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required SchemaPayload Response { get; init; }
 }
 
+/// <summary>Finds a schema by its id.</summary>
 public sealed class GetSchemaByIdOperation : IOperationHandler<GetSchemaByIdRequest, GetSchemaByIdResult>
 {
     private readonly SchemaStore _schemaStore;
 
+    /// <summary>Creates the operation.</summary>
     public GetSchemaByIdOperation(SchemaStore schemaStore) => _schemaStore = schemaStore;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetSchemaById;
 
+    /// <inheritdoc/>
     public GetSchemaByIdRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new() { SchemaId = reader.ReadInt32() };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in GetSchemaByIdRequest request) { }
 
+    /// <inheritdoc/>
     public Task<GetSchemaByIdResult> ExecuteAsync(GetSchemaByIdRequest request, CancellationToken cancellationToken)
     {
         var schema = _schemaStore.GetSchemaById(request.SchemaId);
@@ -205,6 +254,7 @@ public sealed class GetSchemaByIdOperation : IOperationHandler<GetSchemaByIdRequ
         return Task.FromResult(new GetSchemaByIdResult { Response = ConvertToPayload(schema) });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetSchemaByIdResult response)
         => response.Response.WriteTo(writer);
 
@@ -243,25 +293,35 @@ public sealed class GetSchemaByIdOperation : IOperationHandler<GetSchemaByIdRequ
 
 #region Get Schema By Version
 
+/// <summary>Asks for a schema by its subject and version.</summary>
 public readonly record struct GetSchemaByVersionRequest
 {
+    /// <summary>Subject the schema is in.</summary>
     public required string Subject { get; init; }
+
+    /// <summary>Version of the schema.</summary>
     public required int Version { get; init; }
 }
 
+/// <summary>The schema.</summary>
 public readonly record struct GetSchemaByVersionResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required SchemaPayload Response { get; init; }
 }
 
+/// <summary>Finds a schema by its subject and version.</summary>
 public sealed class GetSchemaByVersionOperation : IOperationHandler<GetSchemaByVersionRequest, GetSchemaByVersionResult>
 {
     private readonly SchemaStore _schemaStore;
 
+    /// <summary>Creates the operation.</summary>
     public GetSchemaByVersionOperation(SchemaStore schemaStore) => _schemaStore = schemaStore;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetSchemaByVersion;
 
+    /// <inheritdoc/>
     public GetSchemaByVersionRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new()
         {
@@ -269,8 +329,10 @@ public sealed class GetSchemaByVersionOperation : IOperationHandler<GetSchemaByV
             Version = reader.ReadInt32()
         };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in GetSchemaByVersionRequest request) { }
 
+    /// <inheritdoc/>
     public Task<GetSchemaByVersionResult> ExecuteAsync(GetSchemaByVersionRequest request, CancellationToken cancellationToken)
     {
         SchemaRegistry.Schema? schema = request.Version == -1
@@ -289,6 +351,7 @@ public sealed class GetSchemaByVersionOperation : IOperationHandler<GetSchemaByV
         return Task.FromResult(new GetSchemaByVersionResult { Response = ConvertToPayload(schema) });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetSchemaByVersionResult response)
         => response.Response.WriteTo(writer);
 
@@ -327,25 +390,35 @@ public sealed class GetSchemaByVersionOperation : IOperationHandler<GetSchemaByV
 
 #region Delete Subject
 
+/// <summary>Asks to delete a subject.</summary>
 public readonly record struct DeleteSubjectRequest
 {
+    /// <summary>Subject the schema is in.</summary>
     public required string Subject { get; init; }
+
+    /// <summary>Whether it is gone for good; otherwise it can be brought back.</summary>
     public required bool Permanent { get; init; }
 }
 
+/// <summary>The versions that were deleted.</summary>
 public readonly record struct DeleteSubjectResult
 {
+    /// <summary>The versions that were deleted.</summary>
     public required IReadOnlyList<int> DeletedVersions { get; init; }
 }
 
+/// <summary>Deletes a subject.</summary>
 public sealed class DeleteSubjectOperation : IOperationHandler<DeleteSubjectRequest, DeleteSubjectResult>
 {
     private readonly SchemaStore _schemaStore;
 
+    /// <summary>Creates the operation.</summary>
     public DeleteSubjectOperation(SchemaStore schemaStore) => _schemaStore = schemaStore;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DeleteSubject;
 
+    /// <inheritdoc/>
     public DeleteSubjectRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new()
         {
@@ -353,8 +426,10 @@ public sealed class DeleteSubjectOperation : IOperationHandler<DeleteSubjectRequ
             Permanent = reader.Remaining > 0 && reader.ReadUInt8() == 1
         };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in DeleteSubjectRequest request) { }
 
+    /// <inheritdoc/>
     public Task<DeleteSubjectResult> ExecuteAsync(DeleteSubjectRequest request, CancellationToken cancellationToken)
     {
         var deletedVersions = _schemaStore.DeleteSubject(request.Subject, request.Permanent);
@@ -365,6 +440,7 @@ public sealed class DeleteSubjectOperation : IOperationHandler<DeleteSubjectRequ
         return Task.FromResult(new DeleteSubjectResult { DeletedVersions = deletedVersions });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in DeleteSubjectResult response)
     {
         writer.WriteInt32(response.DeletedVersions.Count);
@@ -377,26 +453,38 @@ public sealed class DeleteSubjectOperation : IOperationHandler<DeleteSubjectRequ
 
 #region Delete Schema Version
 
+/// <summary>Asks to delete a version of a subject.</summary>
 public readonly record struct DeleteSchemaVersionRequest
 {
+    /// <summary>Subject the schema is in.</summary>
     public required string Subject { get; init; }
+
+    /// <summary>Version of the schema.</summary>
     public required int Version { get; init; }
+
+    /// <summary>Whether it is gone for good; otherwise it can be brought back.</summary>
     public required bool Permanent { get; init; }
 }
 
+/// <summary>The version that was deleted.</summary>
 public readonly record struct DeleteSchemaVersionResult
 {
+    /// <summary>The version that was deleted.</summary>
     public required int DeletedVersion { get; init; }
 }
 
+/// <summary>Deletes a version of a subject.</summary>
 public sealed class DeleteSchemaVersionOperation : IOperationHandler<DeleteSchemaVersionRequest, DeleteSchemaVersionResult>
 {
     private readonly SchemaStore _schemaStore;
 
+    /// <summary>Creates the operation.</summary>
     public DeleteSchemaVersionOperation(SchemaStore schemaStore) => _schemaStore = schemaStore;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DeleteSchemaVersion;
 
+    /// <inheritdoc/>
     public DeleteSchemaVersionRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new()
         {
@@ -405,8 +493,10 @@ public sealed class DeleteSchemaVersionOperation : IOperationHandler<DeleteSchem
             Permanent = reader.Remaining > 0 && reader.ReadUInt8() == 1
         };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in DeleteSchemaVersionRequest request) { }
 
+    /// <inheritdoc/>
     public Task<DeleteSchemaVersionResult> ExecuteAsync(DeleteSchemaVersionRequest request, CancellationToken cancellationToken)
     {
         var deletedVersion = _schemaStore.DeleteVersion(request.Subject, request.Version, request.Permanent);
@@ -418,6 +508,7 @@ public sealed class DeleteSchemaVersionOperation : IOperationHandler<DeleteSchem
         return Task.FromResult(new DeleteSchemaVersionResult { DeletedVersion = deletedVersion.Value });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in DeleteSchemaVersionResult response)
         => writer.WriteInt32(response.DeletedVersion);
 }
@@ -426,32 +517,46 @@ public sealed class DeleteSchemaVersionOperation : IOperationHandler<DeleteSchem
 
 #region Check Compatibility
 
+/// <summary>Asks whether a schema could be registered.</summary>
 public readonly record struct CheckCompatibilityRequest
 {
+    /// <summary>Subject the schema is in.</summary>
     public required string Subject { get; init; }
+
+    /// <summary>Kind of schema: AVRO, JSON or PROTOBUF.</summary>
     public required string SchemaTypeString { get; init; }
+
+    /// <summary>The schema itself.</summary>
     public required string SchemaString { get; init; }
+
+    /// <summary>Version to hold it against.</summary>
     public required int VersionToCheck { get; init; }
 }
 
+/// <summary>Whether the schema could be registered.</summary>
 public readonly record struct CheckCompatibilityResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required CompatibilityResultPayload Response { get; init; }
 }
 
+/// <summary>Holds a schema against an earlier version.</summary>
 public sealed class CheckCompatibilityOperation : IOperationHandler<CheckCompatibilityRequest, CheckCompatibilityResult>
 {
     private readonly SchemaStore _schemaStore;
     private readonly CompatibilityChecker _compatibilityChecker;
 
+    /// <summary>Creates the operation.</summary>
     public CheckCompatibilityOperation(SchemaStore schemaStore, CompatibilityChecker compatibilityChecker)
     {
         _schemaStore = schemaStore;
         _compatibilityChecker = compatibilityChecker;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CheckCompatibility;
 
+    /// <inheritdoc/>
     public CheckCompatibilityRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new()
         {
@@ -461,8 +566,10 @@ public sealed class CheckCompatibilityOperation : IOperationHandler<CheckCompati
             VersionToCheck = reader.Remaining >= 4 ? reader.ReadInt32() : -1
         };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in CheckCompatibilityRequest request) { }
 
+    /// <inheritdoc/>
     public Task<CheckCompatibilityResult> ExecuteAsync(CheckCompatibilityRequest request, CancellationToken cancellationToken)
     {
         if (!SchemaTypes.TryParse(request.SchemaTypeString, out var schemaType))
@@ -489,6 +596,7 @@ public sealed class CheckCompatibilityOperation : IOperationHandler<CheckCompati
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in CheckCompatibilityResult response)
         => response.Response.WriteTo(writer);
 }
@@ -497,30 +605,42 @@ public sealed class CheckCompatibilityOperation : IOperationHandler<CheckCompati
 
 #region Get Compatibility Config
 
+/// <summary>Asks what new versions must stay compatible with.</summary>
 public readonly record struct GetCompatibilityConfigRequest
 {
+    /// <summary>The subject; null for all.</summary>
     public required string? Subject { get; init; }
 }
 
+/// <summary>What new versions must stay compatible with.</summary>
 public readonly record struct GetCompatibilityConfigResult
 {
+    /// <summary>What new versions must stay compatible with, such as <c>BACKWARD</c>.</summary>
     public required string Compatibility { get; init; }
+
+    /// <summary>Whether the setting is that of all subjects.</summary>
     public required bool IsGlobal { get; init; }
 }
 
+/// <summary>Finds what new versions must stay compatible with.</summary>
 public sealed class GetCompatibilityConfigOperation : IOperationHandler<GetCompatibilityConfigRequest, GetCompatibilityConfigResult>
 {
     private readonly SchemaStore _schemaStore;
 
+    /// <summary>Creates the operation.</summary>
     public GetCompatibilityConfigOperation(SchemaStore schemaStore) => _schemaStore = schemaStore;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetCompatibilityConfig;
 
+    /// <inheritdoc/>
     public GetCompatibilityConfigRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new() { Subject = reader.Remaining > 0 ? reader.ReadString() : null };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in GetCompatibilityConfigRequest request) { }
 
+    /// <inheritdoc/>
     public Task<GetCompatibilityConfigResult> ExecuteAsync(GetCompatibilityConfigRequest request, CancellationToken cancellationToken)
     {
         CompatibilityMode compatibility;
@@ -544,6 +664,7 @@ public sealed class GetCompatibilityConfigOperation : IOperationHandler<GetCompa
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetCompatibilityConfigResult response)
     {
         writer.WriteString(response.Compatibility);
@@ -555,25 +676,35 @@ public sealed class GetCompatibilityConfigOperation : IOperationHandler<GetCompa
 
 #region Set Compatibility Config
 
+/// <summary>Asks to change what new versions must stay compatible with.</summary>
 public readonly record struct SetCompatibilityConfigRequest
 {
+    /// <summary>The subject; null for all.</summary>
     public required string? Subject { get; init; }
+
+    /// <summary>What new versions must stay compatible with, such as <c>BACKWARD</c>.</summary>
     public required string CompatibilityString { get; init; }
 }
 
+/// <summary>What new versions must now stay compatible with.</summary>
 public readonly record struct SetCompatibilityConfigResult
 {
+    /// <summary>What new versions must stay compatible with, such as <c>BACKWARD</c>.</summary>
     public required string Compatibility { get; init; }
 }
 
+/// <summary>Changes what new versions must stay compatible with.</summary>
 public sealed class SetCompatibilityConfigOperation : IOperationHandler<SetCompatibilityConfigRequest, SetCompatibilityConfigResult>
 {
     private readonly SchemaStore _schemaStore;
 
+    /// <summary>Creates the operation.</summary>
     public SetCompatibilityConfigOperation(SchemaStore schemaStore) => _schemaStore = schemaStore;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.SetCompatibilityConfig;
 
+    /// <inheritdoc/>
     public SetCompatibilityConfigRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new()
         {
@@ -581,8 +712,10 @@ public sealed class SetCompatibilityConfigOperation : IOperationHandler<SetCompa
             CompatibilityString = reader.ReadString() ?? "BACKWARD"
         };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in SetCompatibilityConfigRequest request) { }
 
+    /// <inheritdoc/>
     public Task<SetCompatibilityConfigResult> ExecuteAsync(SetCompatibilityConfigRequest request, CancellationToken cancellationToken)
     {
         if (!Enum.TryParse<CompatibilityMode>(request.CompatibilityString, true, out var compatibility))
@@ -596,6 +729,7 @@ public sealed class SetCompatibilityConfigOperation : IOperationHandler<SetCompa
         return Task.FromResult(new SetCompatibilityConfigResult { Compatibility = compatibility.ToString().ToUpperInvariant() });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in SetCompatibilityConfigResult response)
         => writer.WriteString(response.Compatibility);
 }
@@ -604,25 +738,32 @@ public sealed class SetCompatibilityConfigOperation : IOperationHandler<SetCompa
 
 #region Get Schema Types
 
+/// <summary>The kinds of schemas.</summary>
 public readonly record struct GetSchemaTypesResult
 {
+    /// <summary>Names of the kinds.</summary>
     public required IReadOnlyList<string> Types { get; init; }
 }
 
+/// <summary>Lists the kinds of schemas.</summary>
 public sealed class GetSchemaTypesOperation : INoRequestOperationHandler<GetSchemaTypesResult>
 {
     private readonly CompatibilityChecker _compatibilityChecker;
 
+    /// <summary>Creates the operation.</summary>
     public GetSchemaTypesOperation(CompatibilityChecker compatibilityChecker) => _compatibilityChecker = compatibilityChecker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetSchemaTypes;
 
+    /// <inheritdoc/>
     public Task<GetSchemaTypesResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var types = _compatibilityChecker.GetSupportedTypes().ToList();
         return Task.FromResult(new GetSchemaTypesResult { Types = types });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetSchemaTypesResult response)
     {
         writer.WriteInt32(response.Types.Count);

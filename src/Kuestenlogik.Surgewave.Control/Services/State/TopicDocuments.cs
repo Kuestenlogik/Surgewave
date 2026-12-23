@@ -41,6 +41,7 @@ public sealed partial class TopicDocuments : BackgroundService, ISharedDocuments
         _cipher = new DocumentCipher(options.Key!);
     }
 
+    /// <inheritdoc/>
     public event Action<IReadOnlyCollection<string>>? Changed;
 
     /// <summary>Whether the topic was read to its end and is followed: only then the state can be changed.</summary>
@@ -53,6 +54,7 @@ public sealed partial class TopicDocuments : BackgroundService, ISharedDocuments
         }
     }
 
+    /// <inheritdoc/>
     public IReadOnlyDictionary<string, string> Get(string prefix)
     {
         ImmutableDictionary<string, string> documents;
@@ -62,6 +64,7 @@ public sealed partial class TopicDocuments : BackgroundService, ISharedDocuments
     }
 
     // The services that write are not asynchronous. On a thread of the pool, for the caller may be the only one of a circuit.
+    /// <inheritdoc/>
     public bool Write(IReadOnlyDictionary<string, string?> documents) =>
         Task.Run(() => WriteAsync(documents)).GetAwaiter().GetResult();
 
@@ -115,6 +118,7 @@ public sealed partial class TopicDocuments : BackgroundService, ISharedDocuments
         }
     }
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)

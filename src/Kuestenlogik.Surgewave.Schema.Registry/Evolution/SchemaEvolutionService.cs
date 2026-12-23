@@ -38,6 +38,7 @@ public sealed class SchemaEvolutionService : BackgroundService
     /// </summary>
     public event Action<SchemaChange, SchemaImpactReport>? OnSchemaChangeDetected;
 
+    /// <summary>Creates the service that analyzes how the schemas of a subject have changed.</summary>
     public SchemaEvolutionService(
         SchemaEvolutionConfig config,
         ISchemaStore store,
@@ -106,6 +107,7 @@ public sealed class SchemaEvolutionService : BackgroundService
         };
     }
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!_config.Enabled)

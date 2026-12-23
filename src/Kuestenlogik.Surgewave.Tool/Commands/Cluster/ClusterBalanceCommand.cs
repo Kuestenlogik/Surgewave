@@ -16,6 +16,7 @@ public class ClusterBalanceCommand : CommandBase
     private readonly Option<bool> _executeOpt = new("--execute") { Description = "Execute rebalance" };
     private readonly Option<string?> _topicsOpt = new("--topics", "-t") { Description = "Comma-separated list of topics (status/dry-run only; --execute always balances all topics)" };
 
+    /// <summary>Creates the <c>balance</c> command.</summary>
     public ClusterBalanceCommand() : base("balance", "Check and manage cluster balance")
     {
         Options.Add(_statusOpt);

@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Transport;
 /// </summary>
 public class TransportStatusCommand : CommandBase
 {
+    /// <summary>Creates the <c>status</c> command.</summary>
     public TransportStatusCommand() : base("status", "Show transport connection status")
     {
         this.SetAction(ExecuteAsync);

@@ -22,6 +22,7 @@ public class LagCommand : CommandBase
         Description = "Show summary only (no per-partition details)"
     };
 
+    /// <summary>Creates the <c>lag</c> command.</summary>
     public LagCommand() : base("lag", "Show consumer group lag")
     {
         Arguments.Add(_groupArg);

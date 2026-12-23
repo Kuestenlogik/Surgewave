@@ -5,7 +5,10 @@ namespace Kuestenlogik.Surgewave.Streams.InteractiveQueries;
 /// </summary>
 public sealed class StoreQueryParameters<TStore>
 {
+    /// <summary>The name of the store to query.</summary>
     public string StoreName { get; }
+
+    /// <summary>The kind of store that is expected under the name.</summary>
     public IQueryableStoreType<TStore> StoreType { get; }
 
     private StoreQueryParameters(string storeName, IQueryableStoreType<TStore> storeType)

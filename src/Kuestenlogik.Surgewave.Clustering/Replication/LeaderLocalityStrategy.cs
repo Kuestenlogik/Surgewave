@@ -36,6 +36,7 @@ public sealed partial class LeaderLocalityStrategy
     private readonly ILogger<LeaderLocalityStrategy> _logger;
     private readonly LeaderLocalityOptions _options;
 
+    /// <summary>Creates the strategy that places leaders close to the consumers of a partition.</summary>
     public LeaderLocalityStrategy(
         ClusterState clusterState,
         ConsumerRackTracker rackTracker,

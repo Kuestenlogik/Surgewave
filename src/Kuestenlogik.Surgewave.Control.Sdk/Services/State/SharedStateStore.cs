@@ -7,6 +7,7 @@ public sealed class SharedStateStore<T> : IStateStore<T>
     private readonly ISharedDocuments _shared;
     private readonly IStateDocuments<T> _documents;
 
+    /// <summary>Creates a store over documents that several instances of Control share.</summary>
     public SharedStateStore(ISharedDocuments shared, IStateDocuments<T> documents)
     {
         _shared = shared;
@@ -18,13 +19,17 @@ public sealed class SharedStateStore<T> : IStateStore<T>
         };
     }
 
+    /// <inheritdoc/>
     public event Action? Changed;
 
+    /// <inheritdoc/>
     public bool IsShared => true;
 
+    /// <inheritdoc/>
     public T Load() => _documents.Assemble(
         _documents.Prefixes.SelectMany(_shared.Get).ToDictionary(StringComparer.Ordinal));
 
+    /// <inheritdoc/>
     public bool Save(T before, T after)
     {
         var was = _documents.Divide(before);

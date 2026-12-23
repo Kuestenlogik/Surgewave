@@ -20,19 +20,24 @@ public abstract class ProcessorConnector : Connector, IProcessorNode
     /// <summary>Processor nodes have one output port.</summary>
     public override int OutputPorts => 1;
 
+    /// <inheritdoc/>
     public override string Version => "1.0.0";
 
+    /// <summary>The configuration the connector was started with.</summary>
     protected IDictionary<string, string> ConnectorConfig { get; private set; } = new Dictionary<string, string>();
 
+    /// <inheritdoc/>
     public override void Start(IDictionary<string, string> config)
     {
         ConnectorConfig = config;
     }
 
+    /// <inheritdoc/>
     public override void Stop()
     {
     }
 
+    /// <inheritdoc/>
     public override IReadOnlyList<IDictionary<string, string>> TaskConfigs(int maxTasks)
     {
         return [new Dictionary<string, string>(ConnectorConfig)];
@@ -44,11 +49,19 @@ public abstract class ProcessorConnector : Connector, IProcessorNode
 /// </summary>
 public abstract class ProcessorTask : SinkTask
 {
+    /// <inheritdoc/>
     public override string Version => "1.0.0";
 
+    /// <summary>The configuration the task was started with.</summary>
     protected IDictionary<string, string> TaskConfig { get; private set; } = new Dictionary<string, string>();
+
+    /// <summary>The topic results are written to, or <c>null</c> if the node has none.</summary>
     protected string? OutputTopic { get; private set; }
+
+    /// <summary>The topic failed records are written to, or <c>null</c> if the node has none.</summary>
     protected string? ErrorTopic { get; private set; }
+
+    /// <summary>The id of the node in its pipeline.</summary>
     protected string NodeId { get; private set; } = "";
     private string _pipelineId = "";
 
@@ -80,6 +93,7 @@ public abstract class ProcessorTask : SinkTask
     /// </summary>
     public List<SourceRecord> EmittedRecords { get; } = [];
 
+    /// <inheritdoc/>
     public override void Initialize(TaskContext context)
     {
         base.Initialize(context);
@@ -88,6 +102,7 @@ public abstract class ProcessorTask : SinkTask
         _schemaRegistry = context.SchemaRegistry;
     }
 
+    /// <inheritdoc/>
     public override void Start(IDictionary<string, string> config)
     {
         TaskConfig = config;
@@ -97,6 +112,7 @@ public abstract class ProcessorTask : SinkTask
         _pipelineId = config.TryGetValue("pipeline.id", out var pid) ? pid : "";
     }
 
+    /// <inheritdoc/>
     public override void Stop()
     {
     }
@@ -193,6 +209,7 @@ public abstract class ProcessorTask : SinkTask
             MetricsCollector?.RecordProcessed(_pipelineId, NodeId, 0);
     }
 
+    /// <summary>The headers as UTF-8 text, or <c>null</c> if there are none.</summary>
     protected static Dictionary<string, string>? ConvertHeaders(IReadOnlyDictionary<string, byte[]>? headers)
     {
         if (headers is null || headers.Count == 0)
@@ -201,6 +218,7 @@ public abstract class ProcessorTask : SinkTask
         return headers.ToDictionary(h => h.Key, h => Encoding.UTF8.GetString(h.Value));
     }
 
+    /// <summary>The headers as UTF-8 bytes, or <c>null</c> if there are none.</summary>
     protected static Dictionary<string, byte[]>? ConvertToByteHeaders(Dictionary<string, string>? headers)
     {
         if (headers is null || headers.Count == 0)
@@ -257,6 +275,7 @@ public abstract class ProcessorTask : SinkTask
         }
     }
 
+    /// <summary>The key of the record as UTF-8 text.</summary>
     protected static string GetKeyString(SinkRecord record)
     {
         return record.Key is not null ? Encoding.UTF8.GetString(record.Key) : "";

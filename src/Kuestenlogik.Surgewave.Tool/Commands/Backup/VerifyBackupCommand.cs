@@ -25,6 +25,7 @@ public class VerifyBackupCommand : CommandBase
         DefaultValueFactory = _ => true
     };
 
+    /// <summary>Creates the <c>verify</c> command.</summary>
     public VerifyBackupCommand() : base("verify", "Verify backup integrity by checking checksums")
     {
         Options.Add(_inputOpt);

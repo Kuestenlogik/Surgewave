@@ -31,6 +31,7 @@ public sealed class NativeGroupCoordinator
     private readonly HashSet<string> _memberless = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
 
+    /// <summary>Creates the native group coordinator.</summary>
     public NativeGroupCoordinator(
         ILogger<NativeGroupCoordinator> logger, OffsetStore? offsetStore = null, TimeProvider? timeProvider = null)
     {
@@ -153,6 +154,7 @@ public sealed class NativeGroupCoordinator
         return new SyncGroupResult { ErrorCode = ToNativeErrorCode(synced.Status), Assignment = synced.Assignment };
     }
 
+    /// <summary>Notes that a member is alive.</summary>
     public HeartbeatResult Heartbeat(string groupId, string memberId, int generationId)
         => new()
         {
@@ -161,6 +163,7 @@ public sealed class NativeGroupCoordinator
                 : GroupNotFound
         };
 
+    /// <summary>Takes a member out of its group.</summary>
     public LeaveGroupResult LeaveGroup(string groupId, string memberId)
     {
         if (!Exists(groupId))
@@ -171,6 +174,7 @@ public sealed class NativeGroupCoordinator
         return new LeaveGroupResult { ErrorCode = 0 };
     }
 
+    /// <summary>The groups.</summary>
     public List<GroupInfo> ListGroups()
     {
         var groups = _groups.ListGroups(statesFilter: null)
@@ -185,6 +189,7 @@ public sealed class NativeGroupCoordinator
         return groups;
     }
 
+    /// <summary>A group with its members.</summary>
     public DescribeGroupResult DescribeGroup(string groupId)
     {
         if (_groups.GenerationOf(groupId) is not { } generation)
@@ -214,6 +219,7 @@ public sealed class NativeGroupCoordinator
         };
     }
 
+    /// <summary>Deletes a group without members.</summary>
     public DeleteGroupResult DeleteGroup(string groupId)
     {
         if (!Exists(groupId))
@@ -256,6 +262,7 @@ public sealed class NativeGroupCoordinator
     public void SetCoordinatorLocator(Kuestenlogik.Surgewave.Coordination.Coordinators.ICoordinatorLocator coordinators)
         => _coordinators = coordinators;
 
+    /// <summary>The broker that coordinates a group or transactional id.</summary>
     public FindCoordinatorResult FindCoordinator(string key, byte keyType)
     {
         // It answered broker 0 at localhost:9092 whatever the broker's id, host and port were. Without a locator
@@ -306,6 +313,9 @@ public sealed class NativeGroupCoordinator
         _ => 21, // CoordinatorNotAvailable
     };
 
+    /// <param name="groupId">The id of the group.</param>
+    /// <param name="topic">The name of the topic.</param>
+    /// <param name="partition">The partition.</param>
     /// <param name="requireStable">
     /// Refuse while a transaction holds an offset for the partition that is neither committed nor aborted yet, rather
     /// than answer the one before it.

@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Streams;
 public sealed class KeyValueStoreSupplier<TKey, TValue> : IStoreSupplier<IKeyValueStore<TKey, TValue>>
     where TKey : notnull
 {
+    /// <inheritdoc/>
     public string Name { get; }
     private readonly IComparer<TKey>? _comparer;
 
@@ -33,12 +34,14 @@ public sealed class KeyValueStoreSupplier<TKey, TValue> : IStoreSupplier<IKeyVal
     /// </summary>
     public ISerde<TValue>? ValueSerde { get; init; }
 
+    /// <summary>Creates the key value store supplier.</summary>
     public KeyValueStoreSupplier(string name, IComparer<TKey>? comparer = null)
     {
         Name = name;
         _comparer = comparer;
     }
 
+    /// <inheritdoc/>
     public IKeyValueStore<TKey, TValue> Get()
     {
         var store = new InMemoryKeyValueStore<TKey, TValue>(Name, _comparer);

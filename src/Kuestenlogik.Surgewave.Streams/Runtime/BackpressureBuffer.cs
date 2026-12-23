@@ -26,11 +26,19 @@ public sealed class BackpressureBuffer : IDisposable
     private long _droppedCount;
     private bool _disposed;
 
+    /// <summary>How many records are in the buffer.</summary>
     public int CurrentSize => _channel.Reader.Count;
+
+    /// <summary>How many records were dropped.</summary>
     public long DroppedCount => Interlocked.Read(ref _droppedCount);
+
+    /// <summary>Whether the buffer is so full that reading should pause.</summary>
     public bool IsAboveHighWatermark => CurrentSize >= _highWatermark;
+
+    /// <summary>Whether the buffer is so empty that reading can go on.</summary>
     public bool IsBelowLowWatermark => CurrentSize <= _lowWatermark;
 
+    /// <summary>Creates the backpressure buffer.</summary>
     public BackpressureBuffer(BackpressureConfig config, StreamsMetrics metrics)
     {
         _config = config;
@@ -115,6 +123,7 @@ public sealed class BackpressureBuffer : IDisposable
         _channel.Writer.TryComplete();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed)

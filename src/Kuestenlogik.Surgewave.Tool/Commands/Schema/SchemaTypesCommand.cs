@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Schema;
 /// </summary>
 public class SchemaTypesCommand : CommandBase
 {
+    /// <summary>Creates the <c>types</c> command.</summary>
     public SchemaTypesCommand() : base("types", "List supported schema types")
     {
         this.SetAction(ExecuteAsync);

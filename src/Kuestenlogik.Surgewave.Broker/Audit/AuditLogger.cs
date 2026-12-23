@@ -44,6 +44,7 @@ public sealed class AuditLogger : IAsyncDisposable, IAuditLogger
     /// </summary>
     public int RecentEventCount => _recentEvents.Count;
 
+    /// <summary>Creates the audit logger.</summary>
     public AuditLogger(BrokerConfig config, ILogger<AuditLogger> logger, AuditTopicSink? topicSink = null)
     {
         _config = config;
@@ -520,6 +521,7 @@ public sealed class AuditLogger : IAsyncDisposable, IAuditLogger
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

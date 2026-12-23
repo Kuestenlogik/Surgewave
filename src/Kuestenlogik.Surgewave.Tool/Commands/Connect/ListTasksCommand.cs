@@ -13,6 +13,7 @@ public class ListTasksCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("connector") { Description = "Connector name" };
 
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListTasksCommand() : base("list", "List tasks for a connector")
     {
         Aliases.Add("ls");

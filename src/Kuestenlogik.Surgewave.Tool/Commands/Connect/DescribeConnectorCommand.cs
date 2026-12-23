@@ -13,6 +13,7 @@ public class DescribeConnectorCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("name") { Description = "Connector name" };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeConnectorCommand() : base("describe", "Describe a connector")
     {
         Aliases.Add("show");

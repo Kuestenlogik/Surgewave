@@ -11,17 +11,22 @@ public sealed class DescribeGroupCommand : ISurgewaveCommand<ConsumerGroupDescri
 {
     private readonly DescribeGroupRequestPayload _request;
 
+    /// <summary>Creates the command for the given group.</summary>
     public DescribeGroupCommand(string groupId)
     {
         _request = new DescribeGroupRequestPayload { GroupId = groupId };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DescribeGroup;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public ConsumerGroupDescription ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = DescribeGroupResponsePayload.Read(ref reader);

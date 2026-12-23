@@ -12,6 +12,7 @@ public sealed class PartitionBackpressureTracker
     private readonly int _lowWatermark;
     private readonly ConcurrentDictionary<(string Topic, int Partition), int> _counters = new();
 
+    /// <summary>Creates the partition backpressure tracker.</summary>
     public PartitionBackpressureTracker(BackpressureConfig config)
     {
         _config = config;

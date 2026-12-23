@@ -13,6 +13,7 @@ public sealed class OffsetForLeaderEpochRequest : KafkaRequest
     /// <summary>Topics to get offsets for.</summary>
     public required List<TopicRequest> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicRequest
     {
         /// <summary>The topic name.</summary>
@@ -22,6 +23,7 @@ public sealed class OffsetForLeaderEpochRequest : KafkaRequest
         public required List<PartitionRequest> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionRequest
     {
         /// <summary>The partition index.</summary>
@@ -38,6 +40,7 @@ public sealed class OffsetForLeaderEpochRequest : KafkaRequest
         public required int LeaderEpoch { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var isFlexible = ApiVersion >= 4;
@@ -103,6 +106,7 @@ public sealed class OffsetForLeaderEpochRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static OffsetForLeaderEpochRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var isFlexible = apiVersion >= 4;
@@ -177,6 +181,7 @@ public sealed class OffsetForLeaderEpochResponse : KafkaResponse
     /// <summary>Topics with epoch end offsets.</summary>
     public required List<TopicResponse> Topics { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicResponse
     {
         /// <summary>The topic name.</summary>
@@ -186,6 +191,7 @@ public sealed class OffsetForLeaderEpochResponse : KafkaResponse
         public required List<PartitionResponse> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResponse
     {
         /// <summary>The error code, or 0 if there was no error.</summary>
@@ -204,6 +210,7 @@ public sealed class OffsetForLeaderEpochResponse : KafkaResponse
         public long EndOffset { get; init; } = -1;
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var isFlexible = ApiVersion >= 4;
@@ -275,6 +282,7 @@ public sealed class OffsetForLeaderEpochResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static OffsetForLeaderEpochResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         var isFlexible = apiVersion >= 4;

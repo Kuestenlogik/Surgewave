@@ -44,8 +44,10 @@ public sealed class NativeRequestContext
     /// <summary>Header of the request currently being processed. Changes per request.</summary>
     public SurgewaveRequestHeader Header { get; private set; }
 
+    /// <summary>Configuration of the broker.</summary>
     public BrokerConfig Config { get; }
 
+    /// <summary>Whether answers to this client may be compressed.</summary>
     public bool ClientSupportsCompression => _responder.ClientSupportsCompression;
 
     /// <summary>
@@ -56,10 +58,12 @@ public sealed class NativeRequestContext
 
     internal void SetHeader(in SurgewaveRequestHeader header) => Header = header;
 
+    /// <summary>Answers the request.</summary>
     public Task SendResponseAsync(uint requestId, SurgewaveOpCode opCode, SurgewaveErrorCode errorCode,
         ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
         => _responder.SendResponseAsync(requestId, opCode, errorCode, payload, cancellationToken);
 
+    /// <summary>Answers the request with an error.</summary>
     public Task SendErrorAsync(uint requestId, SurgewaveOpCode opCode, SurgewaveErrorCode errorCode,
         string message, CancellationToken cancellationToken)
         => _responder.SendErrorAsync(requestId, opCode, errorCode, message, cancellationToken);

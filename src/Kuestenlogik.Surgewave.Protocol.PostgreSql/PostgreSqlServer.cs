@@ -23,6 +23,7 @@ public sealed class PostgreSqlServer : BackgroundService
     private TcpListener? _listener;
     private int _activeConnections;
 
+    /// <summary>Creates the server over the broker's log and, if there are any, its materialized views.</summary>
     public PostgreSqlServer(
         IOptions<PostgreSqlConfig> config,
         LogManager logManager,

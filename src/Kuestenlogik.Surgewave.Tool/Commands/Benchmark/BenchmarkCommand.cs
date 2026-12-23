@@ -26,6 +26,7 @@ public class BenchmarkCommand : CommandBase
     private readonly Option<bool> _cleanupOpt = new("--cleanup") { Description = "Delete benchmark topic after completion", DefaultValueFactory = _ => true };
     private readonly Option<int> _batchSizeOpt = new("--batch-size") { Description = "Batch size for producing/fetching (throughput mode)", DefaultValueFactory = _ => 1000 };
 
+    /// <summary>Creates the <c>benchmark</c> command.</summary>
     public BenchmarkCommand() : base("benchmark", "Run produce/consume performance benchmark")
     {
         Options.Add(_modeOpt);

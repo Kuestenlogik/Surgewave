@@ -26,6 +26,7 @@ public sealed class DescribeClusterRequest : KafkaRequest
     /// </summary>
     public bool IncludeFencedBrokers { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Request Header v2 (flexible)
@@ -50,6 +51,7 @@ public sealed class DescribeClusterRequest : KafkaRequest
         writer.WriteVarInt(0);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeClusterRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         // Get remaining bytes for KafkaProtocolReader
@@ -145,6 +147,7 @@ public sealed class DescribeClusterResponse : KafkaResponse
     /// </summary>
     public int ClusterAuthorizedOperations { get; init; } = int.MinValue;
 
+    /// <summary>A broker, as the response carries it.</summary>
     public sealed class DescribeClusterBroker
     {
         /// <summary>
@@ -173,6 +176,7 @@ public sealed class DescribeClusterResponse : KafkaResponse
         public bool IsFenced { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Response Header v1 (flexible)

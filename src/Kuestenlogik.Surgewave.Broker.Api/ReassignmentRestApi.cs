@@ -10,6 +10,7 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public static class ReassignmentRestApi
 {
+    /// <summary>Maps the endpoints that plan, start and follow partition reassignments.</summary>
     public static IEndpointRouteBuilder MapSurgewaveReassignment(
         this IEndpointRouteBuilder app,
         ReassignmentExecutor executor,

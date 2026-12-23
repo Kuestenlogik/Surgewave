@@ -15,6 +15,7 @@ public sealed partial class ClusterBalancer
     private readonly HeartbeatManager? _heartbeatManager;
     private readonly Func<int, bool>? _isFenced;
 
+    /// <summary>Creates the balancer that spreads partitions and leaders evenly. Fenced brokers receive none.</summary>
     public ClusterBalancer(
         ILogger<ClusterBalancer> logger,
         ClusterState clusterState,

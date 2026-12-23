@@ -24,6 +24,7 @@ public sealed class PluginDiscovery
     private readonly List<Assembly> _builtInAssemblies = new();
     private readonly object _lock = new();
 
+    /// <summary>Creates the discovery over the loader that opens the assemblies it finds.</summary>
     public PluginDiscovery(PluginLoader loader, ILogger<PluginDiscovery> logger)
     {
         _loader = loader;

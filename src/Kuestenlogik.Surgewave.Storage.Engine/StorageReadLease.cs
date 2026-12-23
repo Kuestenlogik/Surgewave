@@ -8,6 +8,7 @@ public sealed class StorageReadLease : IStorageReadLease
     private ISurgewaveBuffer? _data;
     private readonly IReadOnlyList<int> _batchOffsets;
 
+    /// <inheritdoc/>
     public ISurgewaveBuffer Data
     {
         get
@@ -17,14 +18,17 @@ public sealed class StorageReadLease : IStorageReadLease
         }
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<int> BatchOffsets => _batchOffsets;
 
+    /// <summary>Creates a lease over the data and the positions its batches begin at.</summary>
     public StorageReadLease(ISurgewaveBuffer data, IReadOnlyList<int> batchOffsets)
     {
         _data = data;
         _batchOffsets = batchOffsets;
     }
 
+    /// <inheritdoc/>
     public ISurgewaveBuffer GetBatch(int index)
     {
         ObjectDisposedException.ThrowIf(_data == null, this);
@@ -40,6 +44,7 @@ public sealed class StorageReadLease : IStorageReadLease
         return _data.Slice(start, end - start);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         var data = _data;

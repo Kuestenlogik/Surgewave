@@ -12,6 +12,7 @@ public sealed class SchemaPreviewService
     private readonly ISchemaRegistryClient _schemaClient;
     private readonly ConcurrentDictionary<string, SchemaFieldInfo[]?> _schemaCache = new();
 
+    /// <summary>Creates the schema preview service.</summary>
     public SchemaPreviewService(ISchemaRegistryClient schemaClient)
     {
         _schemaClient = schemaClient;

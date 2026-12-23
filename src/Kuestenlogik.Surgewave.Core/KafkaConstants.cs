@@ -84,18 +84,43 @@ public static class KafkaConstants
             CrcSize;
 
         // Field offsets from start of RecordBatch
+        /// <summary>Where the base offset begins.</summary>
         public const int BaseOffsetOffset = 0;
+
+        /// <summary>Where the batch length begins.</summary>
         public const int LengthOffset = BaseOffsetOffset + BaseOffsetSize; // 8
+
+        /// <summary>Where the leader epoch begins.</summary>
         public const int PartitionLeaderEpochOffset = LengthOffset + LengthSize; // 12
+
+        /// <summary>Where the magic byte is.</summary>
         public const int MagicOffset = PartitionLeaderEpochOffset + PartitionLeaderEpochSize; // 16
+
+        /// <summary>Where the checksum begins.</summary>
         public const int CrcOffset = MagicOffset + MagicSize; // 17
+
+        /// <summary>Where the attributes begin.</summary>
         public const int AttributesOffset = CrcOffset + CrcSize; // 21
+
+        /// <summary>Where the last offset delta begins.</summary>
         public const int LastOffsetDeltaOffset = AttributesOffset + AttributesSize; // 23
+
+        /// <summary>Where the base timestamp begins.</summary>
         public const int BaseTimestampOffset = LastOffsetDeltaOffset + LastOffsetDeltaSize; // 27
+
+        /// <summary>Where the largest timestamp begins.</summary>
         public const int MaxTimestampOffset = BaseTimestampOffset + BaseTimestampSize; // 35
+
+        /// <summary>Where the producer id begins.</summary>
         public const int ProducerIdOffset = MaxTimestampOffset + MaxTimestampSize; // 43
+
+        /// <summary>Where the producer epoch begins.</summary>
         public const int ProducerEpochOffset = ProducerIdOffset + ProducerIdSize; // 51
+
+        /// <summary>Where the base sequence number begins.</summary>
         public const int BaseSequenceOffset = ProducerEpochOffset + ProducerEpochSize; // 53
+
+        /// <summary>Where the number of records begins.</summary>
         public const int RecordsCountOffset = BaseSequenceOffset + BaseSequenceSize; // 57
     }
 

@@ -82,6 +82,7 @@ public static class NativeRequestFrameWriter
         }
     }
 
+    /// <summary>Writes the header and the payload of one request to the stream.</summary>
     public static async ValueTask WriteAsync(
         Stream stream,
         SurgewaveRequestHeader header,

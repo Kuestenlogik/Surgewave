@@ -23,6 +23,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
         _logManager = logManager;
     }
 
+    /// <inheritdoc/>
     public override async Task<CreateTopicResponse> CreateTopic(CreateTopicRequest request, ServerCallContext context)
     {
         try
@@ -97,6 +98,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<DeleteTopicResponse> DeleteTopic(DeleteTopicRequest request, ServerCallContext context)
     {
         try
@@ -144,6 +146,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override Task<ListTopicsResponse> ListTopics(ListTopicsRequest request, ServerCallContext context)
     {
         var topicMetadata = _logManager.KnownTopics()
@@ -170,6 +173,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override async Task<DescribeTopicResponse> DescribeTopic(DescribeTopicRequest request, ServerCallContext context)
     {
         var response = new DescribeTopicResponse();
@@ -209,6 +213,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<AlterConfigResponse> AlterConfig(AlterConfigRequest request, ServerCallContext context)
     {
         var response = new AlterConfigResponse
@@ -281,6 +286,7 @@ public class TopicServiceImpl : TopicService.TopicServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override Task<DescribeConfigResponse> DescribeConfig(DescribeConfigRequest request, ServerCallContext context)
     {
         var response = new DescribeConfigResponse();

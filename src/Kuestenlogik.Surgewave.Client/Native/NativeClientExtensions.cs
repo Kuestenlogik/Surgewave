@@ -12,6 +12,7 @@ public interface INativeClientSource
 /// <summary>What this package adds to the interface of a client.</summary>
 public static class NativeClientExtensions
 {
+    /// <summary>The operations of the native protocol on a client that is connected over it.</summary>
     extension(ISurgewaveClient client)
     {
         /// <summary>

@@ -12,6 +12,7 @@ public class RestartConnectorCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("name") { Description = "Connector name" };
 
+    /// <summary>Creates the <c>restart</c> command.</summary>
     public RestartConnectorCommand() : base("restart", "Restart a connector")
     {
         Arguments.Add(_nameArg);

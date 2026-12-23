@@ -13,6 +13,7 @@ public sealed class AclApiClient : IAclApiClient
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
+    /// <summary>Creates the ACL API client.</summary>
     public AclApiClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
@@ -23,6 +24,7 @@ public sealed class AclApiClient : IAclApiClient
         };
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<AclEntryModel>> ListAclsAsync(
         string? principal = null,
         AclResourceType? resourceType = null,
@@ -59,6 +61,7 @@ public sealed class AclApiClient : IAclApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<AclEntryModel?> CreateAclAsync(CreateAclRequest request, CancellationToken cancellationToken = default)
     {
         try
@@ -75,6 +78,7 @@ public sealed class AclApiClient : IAclApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<AclEntryModel>?> CreateAclsBatchAsync(IReadOnlyList<CreateAclRequest> requests, CancellationToken cancellationToken = default)
     {
         try
@@ -91,6 +95,7 @@ public sealed class AclApiClient : IAclApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<int> DeleteAclsAsync(
         string? principal = null,
         AclResourceType? resourceType = null,

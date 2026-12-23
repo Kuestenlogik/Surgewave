@@ -10,12 +10,14 @@ namespace Kuestenlogik.Surgewave.Control.Services.Alerting;
 /// </summary>
 public sealed class AlertNotificationDispatcher
 {
+    /// <summary>Name of the HTTP client notifications are sent with.</summary>
     public const string HttpClientName = "AlertNotifications";
     private const string PagerDutyEventsUrl = "https://events.pagerduty.com/v2/enqueue";
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<AlertNotificationDispatcher>? _logger;
 
+    /// <summary>Creates a dispatcher that sends over the named HTTP client.</summary>
     public AlertNotificationDispatcher(IHttpClientFactory httpClientFactory, ILogger<AlertNotificationDispatcher>? logger = null)
     {
         _httpClientFactory = httpClientFactory;

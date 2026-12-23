@@ -13,10 +13,19 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Telemetry;
 /// </summary>
 public readonly record struct PushTelemetryRequestPayload
 {
+    /// <summary>Id of the client.</summary>
     public Guid ClientInstanceId { get; init; }
+
+    /// <summary>Id of the set of metrics that is asked for.</summary>
     public int SubscriptionId { get; init; }
+
+    /// <summary>Whether the client is about to stop.</summary>
     public bool Terminating { get; init; }
+
+    /// <summary>How the metrics are compressed.</summary>
     public byte CompressionType { get; init; }
+
+    /// <summary>The metrics in OTLP form.</summary>
     public byte[] Metrics { get; init; }
 
     /// <summary>

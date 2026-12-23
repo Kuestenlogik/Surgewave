@@ -8,8 +8,10 @@ namespace Kuestenlogik.Surgewave.Streams.ExceptionHandling;
 /// </summary>
 public sealed class LogAndReplaceUncaughtExceptionHandler : IStreamsUncaughtExceptionHandler
 {
+    /// <summary>The only instance there has to be.</summary>
     public static readonly LogAndReplaceUncaughtExceptionHandler Instance = new();
 
+    /// <inheritdoc/>
     public StreamsUncaughtExceptionResponse Handle(string threadName, Exception exception)
     {
         return StreamsUncaughtExceptionResponse.ReplaceThread;
@@ -22,8 +24,10 @@ public sealed class LogAndReplaceUncaughtExceptionHandler : IStreamsUncaughtExce
 /// </summary>
 public sealed class LogAndShutdownClientHandler : IStreamsUncaughtExceptionHandler
 {
+    /// <summary>The only instance there has to be.</summary>
     public static readonly LogAndShutdownClientHandler Instance = new();
 
+    /// <inheritdoc/>
     public StreamsUncaughtExceptionResponse Handle(string threadName, Exception exception)
     {
         return StreamsUncaughtExceptionResponse.ShutdownClient;
@@ -35,8 +39,10 @@ public sealed class LogAndShutdownClientHandler : IStreamsUncaughtExceptionHandl
 /// </summary>
 public sealed class LogAndShutdownApplicationHandler : IStreamsUncaughtExceptionHandler
 {
+    /// <summary>The only instance there has to be.</summary>
     public static readonly LogAndShutdownApplicationHandler Instance = new();
 
+    /// <inheritdoc/>
     public StreamsUncaughtExceptionResponse Handle(string threadName, Exception exception)
     {
         return StreamsUncaughtExceptionResponse.ShutdownApplication;

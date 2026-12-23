@@ -7,6 +7,10 @@ namespace Kuestenlogik.Surgewave.Control.Services.State;
 /// <summary>Where the roles and the alerting of this host are kept: in its files, or in a topic all instances share.</summary>
 public static class ControlStateRegistration
 {
+    /// <summary>
+    /// Registers the stores for roles and alerts: files, or topics of the broker when
+    /// <see cref="SharedStateOptions"/> names one.
+    /// </summary>
     public static IServiceCollection AddControlState(this IServiceCollection services, IConfiguration configuration, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(services);

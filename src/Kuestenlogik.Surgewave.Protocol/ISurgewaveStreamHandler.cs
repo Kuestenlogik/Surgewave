@@ -32,5 +32,6 @@ public interface ISurgewaveStreamHandler
 /// </summary>
 public static class SurgewaveStreamHandlerHolder
 {
+    /// <summary>The handler of the running broker, or <c>null</c> if none has registered itself.</summary>
     public static ISurgewaveStreamHandler? Instance { get; set; }
 }

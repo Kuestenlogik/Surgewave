@@ -58,6 +58,7 @@ public sealed class WasmSinkTask : SinkTask
         _manager = manager;
     }
 
+    /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
         if (disposing)

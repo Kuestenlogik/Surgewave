@@ -19,6 +19,7 @@ public sealed class BackupService
     /// </summary>
     public event EventHandler<BackupProgressEventArgs>? ProgressChanged;
 
+    /// <summary>Creates the service that backs up the given data directory.</summary>
     public BackupService(string dataDirectory)
     {
         _dataDirectory = dataDirectory;
@@ -494,6 +495,7 @@ public sealed class FileBackupEventArgs : EventArgs
     /// <summary>Size of the file in bytes.</summary>
     public long FileSize { get; }
 
+    /// <summary>Creates the event for a file that was backed up.</summary>
     public FileBackupEventArgs(string filePath, long fileSize)
     {
         FilePath = filePath;
@@ -509,6 +511,7 @@ public sealed class BackupProgressEventArgs : EventArgs
     /// <summary>Current progress information.</summary>
     public BackupProgress Progress { get; }
 
+    /// <summary>Creates the event for the progress made so far.</summary>
     public BackupProgressEventArgs(BackupProgress progress)
     {
         Progress = progress;

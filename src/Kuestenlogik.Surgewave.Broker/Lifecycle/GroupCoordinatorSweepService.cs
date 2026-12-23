@@ -24,6 +24,7 @@ public sealed class GroupCoordinatorSweepService : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
 
+    /// <summary>Creates the group coordinator sweep service.</summary>
     public GroupCoordinatorSweepService(
         ConsumerGroupV2Coordinator consumerGroupV2,
         ShareGroupCoordinator shareGroup,
@@ -38,6 +39,7 @@ public sealed class GroupCoordinatorSweepService : IAsyncDisposable
         _interval = interval ?? TimeSpan.FromSeconds(30);
     }
 
+    /// <summary>Begins to look for members that have gone silent.</summary>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         if (_loop is not null) return Task.CompletedTask;
@@ -47,6 +49,7 @@ public sealed class GroupCoordinatorSweepService : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    /// <summary>Ends the search.</summary>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         await _cts.CancelAsync().ConfigureAwait(false);
@@ -94,6 +97,7 @@ public sealed class GroupCoordinatorSweepService : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

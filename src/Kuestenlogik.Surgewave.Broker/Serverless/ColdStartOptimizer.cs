@@ -14,6 +14,7 @@ public sealed class ColdStartOptimizer
     private readonly ILogger<ColdStartOptimizer> _logger;
     private readonly ServerlessConfig _config;
 
+    /// <summary>Creates the cold start optimizer.</summary>
     public ColdStartOptimizer(
         ILogger<ColdStartOptimizer> logger,
         ServerlessConfig config)

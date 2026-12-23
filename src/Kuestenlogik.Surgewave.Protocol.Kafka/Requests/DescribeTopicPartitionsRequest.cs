@@ -17,12 +17,14 @@ public sealed class DescribeTopicPartitionsRequest : KafkaRequest
     /// </summary>
     public Cursor? StartingCursor { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicRequest
     {
         /// <summary>The topic name.</summary>
         public required string Name { get; init; }
     }
 
+    /// <summary>A point to go on from, as the request carries it.</summary>
     public sealed class Cursor
     {
         /// <summary>The name for the topic to start from.</summary>
@@ -32,6 +34,7 @@ public sealed class DescribeTopicPartitionsRequest : KafkaRequest
         public int PartitionIndex { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -61,6 +64,7 @@ public sealed class DescribeTopicPartitionsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeTopicPartitionsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var topicCount = reader.ReadVarInt() - 1;
@@ -122,6 +126,7 @@ public sealed class DescribeTopicPartitionsResponse : KafkaResponse
     /// </summary>
     public Cursor? NextCursor { get; init; }
 
+    /// <summary>A topic, as the response carries it.</summary>
     public sealed class DescribeTopicPartitionsResponseTopic
     {
         /// <summary>The topic error code, or 0 if there was no error.</summary>
@@ -143,6 +148,7 @@ public sealed class DescribeTopicPartitionsResponse : KafkaResponse
         public int TopicAuthorizedOperations { get; init; } = int.MinValue;
     }
 
+    /// <summary>A partition, as the response carries it.</summary>
     public sealed class DescribeTopicPartitionsResponsePartition
     {
         /// <summary>The partition error code, or 0 if there was no error.</summary>
@@ -173,6 +179,7 @@ public sealed class DescribeTopicPartitionsResponse : KafkaResponse
         public required List<int> OfflineReplicas { get; init; }
     }
 
+    /// <summary>A point to go on from, as the response carries it.</summary>
     public sealed class Cursor
     {
         /// <summary>The name for the topic to start from.</summary>
@@ -182,6 +189,7 @@ public sealed class DescribeTopicPartitionsResponse : KafkaResponse
         public int PartitionIndex { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -258,6 +266,7 @@ public sealed class DescribeTopicPartitionsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DescribeTopicPartitionsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

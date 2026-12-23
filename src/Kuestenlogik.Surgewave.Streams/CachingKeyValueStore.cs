@@ -15,8 +15,13 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
     private readonly ConcurrentDictionary<TKey, CacheEntry> _cache = new();
     private long _dirtyCount;
 
+    /// <inheritdoc/>
     public string Name => _underlying.Name;
+
+    /// <inheritdoc/>
     public bool Persistent => _underlying.Persistent;
+
+    /// <inheritdoc/>
     public long ApproximateNumEntries => _underlying.ApproximateNumEntries;
 
     /// <summary>
@@ -29,17 +34,20 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
     /// </summary>
     public int CacheSize => _cache.Count;
 
+    /// <summary>Creates the caching key value store.</summary>
     public CachingKeyValueStore(IKeyValueStore<TKey, TValue> underlying, int maxCacheSize = 10_000)
     {
         _underlying = underlying;
         _maxCacheSize = maxCacheSize;
     }
 
+    /// <inheritdoc/>
     public void Init(ProcessorContext context)
     {
         _underlying.Init(context);
     }
 
+    /// <inheritdoc/>
     public TValue? Get(TKey key)
     {
         // Read from cache first
@@ -52,6 +60,7 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
         return _underlying.Get(key);
     }
 
+    /// <inheritdoc/>
     public void Put(TKey key, TValue value)
     {
         var entry = new CacheEntry(value, true);
@@ -74,6 +83,7 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
         }
     }
 
+    /// <inheritdoc/>
     public TValue? PutIfAbsent(TKey key, TValue value)
     {
         var existing = Get(key);
@@ -84,6 +94,7 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
         return value;
     }
 
+    /// <inheritdoc/>
     public void PutAll(IEnumerable<KeyValue<TKey, TValue>> entries)
     {
         foreach (var entry in entries)
@@ -92,6 +103,7 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
         }
     }
 
+    /// <inheritdoc/>
     public TValue? Delete(TKey key)
     {
         var existing = Get(key);
@@ -111,6 +123,7 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
         return existing;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> Range(TKey from, TKey to)
     {
         // Flush cache before range query to ensure consistency
@@ -118,6 +131,7 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
         return _underlying.Range(from, to);
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> All()
     {
         // Flush cache before full scan
@@ -125,12 +139,14 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
         return _underlying.All();
     }
 
+    /// <inheritdoc/>
     public void Flush()
     {
         FlushInternal();
         _underlying.Flush();
     }
 
+    /// <inheritdoc/>
     public void Close()
     {
         FlushInternal();
@@ -138,6 +154,7 @@ public sealed class CachingKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, TV
         _cache.Clear();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         Close();

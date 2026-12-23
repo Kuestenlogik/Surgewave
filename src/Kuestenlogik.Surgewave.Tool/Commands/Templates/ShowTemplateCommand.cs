@@ -18,6 +18,7 @@ public class ShowTemplateCommand : CommandBase
         Description = "Template ID"
     };
 
+    /// <summary>Creates the <c>show</c> command.</summary>
     public ShowTemplateCommand() : base("show", "Show details of a pipeline template")
     {
         Arguments.Add(_idArg);

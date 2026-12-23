@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Api.Grpc.Server;
 /// </summary>
 public sealed class GroupOffsets(IConsumerGroupCoordinator coordinator, ICoordinatorLocator locator)
 {
+    /// <summary>Commits the offsets of a group and gives back the outcome of each partition.</summary>
     public async Task<IReadOnlyList<OffsetCommitOutcome>> CommitAsync(
         string groupId, string? memberId, int generationId, IReadOnlyList<OffsetCommit> offsets, CancellationToken cancellationToken)
     {
@@ -35,6 +36,7 @@ public sealed class GroupOffsets(IConsumerGroupCoordinator coordinator, ICoordin
         return [.. result.Topics.SelectMany(t => t.Partitions.Select(p => new OffsetCommitOutcome(t.Topic ?? string.Empty, p.PartitionIndex, ErrorOf(p.Status))))];
     }
 
+    /// <summary>The committed offsets of a group for the given partitions.</summary>
     public IReadOnlyList<OffsetFetchOutcome> Fetch(string groupId, IReadOnlyList<GrpcTopicPartition> partitions)
     {
         if (!locator.IsLocal(CoordinatorKind.Group, groupId))

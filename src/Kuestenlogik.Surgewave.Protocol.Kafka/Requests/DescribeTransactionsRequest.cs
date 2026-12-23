@@ -10,6 +10,7 @@ public sealed class DescribeTransactionsRequest : KafkaRequest
     /// <summary>The transactional IDs to describe.</summary>
     public required List<string> TransactionalIds { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions are flexible (v0+)
@@ -25,6 +26,7 @@ public sealed class DescribeTransactionsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeTransactionsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var count = reader.ReadVarInt() - 1;
@@ -59,6 +61,7 @@ public sealed class DescribeTransactionsResponse : KafkaResponse
     /// <summary>The transaction states.</summary>
     public required List<TransactionState> TransactionStates { get; init; }
 
+    /// <summary>A transaction state, as the response carries it.</summary>
     public sealed class TransactionState
     {
         /// <summary>The error code, or 0 if there was no error.</summary>
@@ -89,6 +92,7 @@ public sealed class DescribeTransactionsResponse : KafkaResponse
         public required List<TopicPartition> Topics { get; init; }
     }
 
+    /// <summary>A topic with its partitions, as the response carries it.</summary>
     public sealed class TopicPartition
     {
         /// <summary>The topic name.</summary>
@@ -98,6 +102,7 @@ public sealed class DescribeTransactionsResponse : KafkaResponse
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions are flexible
@@ -137,6 +142,7 @@ public sealed class DescribeTransactionsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DescribeTransactionsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

@@ -34,6 +34,10 @@ public sealed partial class ClusterIdManager
     private string? _candidate;
     private bool _persisted;
 
+    /// <summary>
+    /// Creates the manager of the cluster id, taking the configured one and the data directory from the
+    /// configuration.
+    /// </summary>
     public ClusterIdManager(ClusteringConfig config, ILogger<ClusterIdManager> logger)
         : this(config.ClusterId, config.DataDirectory, logger)
     {

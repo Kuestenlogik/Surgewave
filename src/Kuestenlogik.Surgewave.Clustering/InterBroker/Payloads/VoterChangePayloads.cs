@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 /// </summary>
 public readonly record struct VoterChangePayload(VoterChange Change) : ISerializablePayload<VoterChangePayload>
 {
+    /// <inheritdoc/>
     public static VoterChangePayload Read(ref SurgewavePayloadReader reader)
     {
         var kind = (VoterChangeKind)reader.ReadUInt8();
@@ -33,6 +34,7 @@ public readonly record struct VoterChangePayload(VoterChange Change) : ISerializ
         return new(new VoterChange(kind, nodeId, directoryId, listeners, TimeSpan.FromMilliseconds(timeoutMs), awaitCommit));
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteUInt8((byte)Change.Kind);
@@ -49,6 +51,7 @@ public readonly record struct VoterChangePayload(VoterChange Change) : ISerializ
         }
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteUInt8((byte)Change.Kind);
@@ -65,6 +68,7 @@ public readonly record struct VoterChangePayload(VoterChange Change) : ISerializ
         }
     }
 
+    /// <inheritdoc/>
     public int EstimateSize()
     {
         var size = 1 + 4 + 4 + 16 + 4 + 1 + 4;
@@ -77,6 +81,7 @@ public readonly record struct VoterChangePayload(VoterChange Change) : ISerializ
 /// <summary>The leader's answer to a <see cref="VoterChangePayload"/>.</summary>
 public readonly record struct VoterChangeResponsePayload(VoterChangeResult Result) : ISerializablePayload<VoterChangeResponsePayload>
 {
+    /// <inheritdoc/>
     public static VoterChangeResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var outcome = (VoterChangeOutcome)reader.ReadInt16();
@@ -86,6 +91,7 @@ public readonly record struct VoterChangeResponsePayload(VoterChangeResult Resul
         return new(new VoterChangeResult(outcome, message, leaderId, leaderEpoch));
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt16((short)Result.Outcome);
@@ -94,6 +100,7 @@ public readonly record struct VoterChangeResponsePayload(VoterChangeResult Resul
         writer.WriteNullableString(Result.Message);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt16((short)Result.Outcome);
@@ -102,5 +109,6 @@ public readonly record struct VoterChangeResponsePayload(VoterChangeResult Resul
         writer.WriteNullableString(Result.Message);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2 + 4 + 4 + 1 + 2 + System.Text.Encoding.UTF8.GetByteCount(Result.Message ?? string.Empty);
 }

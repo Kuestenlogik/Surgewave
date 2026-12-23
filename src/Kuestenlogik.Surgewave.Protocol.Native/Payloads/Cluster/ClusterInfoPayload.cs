@@ -8,15 +8,34 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Cluster;
 /// </summary>
 public readonly record struct ClusterInfoPayload
 {
+    /// <summary>Id of the broker.</summary>
     public int BrokerId { get; init; }
+
+    /// <summary>Host clients reach the broker at.</summary>
     public string Host { get; init; }
+
+    /// <summary>Port clients reach the broker at.</summary>
     public int Port { get; init; }
+
+    /// <summary>Whether the broker is the controller.</summary>
     public bool IsController { get; init; }
+
+    /// <summary>Broker that is the controller.</summary>
     public int ControllerId { get; init; }
+
+    /// <summary>Epoch of the controller.</summary>
     public int ControllerEpoch { get; init; }
+
+    /// <summary>Whether the broker leads the metadata log.</summary>
     public bool IsRaftLeader { get; init; }
+
+    /// <summary>Term of the metadata log.</summary>
     public int RaftTerm { get; init; }
+
+    /// <summary>How many topics there are.</summary>
     public int TopicCount { get; init; }
+
+    /// <summary>How many partitions there are.</summary>
     public int TotalPartitions { get; init; }
 
     /// <summary>

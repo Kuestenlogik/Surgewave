@@ -43,11 +43,13 @@ public abstract class IdempotentSinkTask : SinkTask
         set => _logger = value ?? NullLogger.Instance;
     }
 
+    /// <inheritdoc/>
     public override void Initialize(TaskContext context)
     {
         base.Initialize(context);
     }
 
+    /// <inheritdoc/>
     public override void Start(IDictionary<string, string> config)
     {
         // Initialize deduplication store if not provided
@@ -66,6 +68,7 @@ public abstract class IdempotentSinkTask : SinkTask
     /// </summary>
     protected abstract void OnStart(IDictionary<string, string> config);
 
+    /// <inheritdoc/>
     public sealed override async Task PutAsync(IReadOnlyList<SinkRecord> records, CancellationToken cancellationToken)
     {
         EnsureInitialized();
@@ -115,6 +118,7 @@ public abstract class IdempotentSinkTask : SinkTask
     /// </summary>
     protected abstract Task PutNewRecordsAsync(IReadOnlyList<SinkRecord> records, CancellationToken cancellationToken);
 
+    /// <inheritdoc/>
     public override void Stop()
     {
         OnStop();
@@ -143,6 +147,7 @@ public abstract class IdempotentSinkTask : SinkTask
         return new InMemoryDeduplicationStore(maxSize);
     }
 
+    /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
         if (disposing)

@@ -32,6 +32,7 @@ public sealed partial class RaftPersistence
     private int _savedTerm = -1;
     private int? _savedVotedFor;
 
+    /// <summary>Creates the store that keeps term, vote, log and snapshot in the configured data directory.</summary>
     public RaftPersistence(ILogger<RaftPersistence> logger, ClusteringConfig config)
         : this(logger, config, DurableFile.FlushToDisk)
     {

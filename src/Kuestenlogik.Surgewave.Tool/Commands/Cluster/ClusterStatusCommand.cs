@@ -22,6 +22,7 @@ public class ClusterStatusCommand : CommandBase
         DefaultValueFactory = _ => 60,
     };
 
+    /// <summary>Creates the <c>status</c> command.</summary>
     public ClusterStatusCommand() : base("status", "Show cluster status")
     {
         Options.Add(_waitOpt);

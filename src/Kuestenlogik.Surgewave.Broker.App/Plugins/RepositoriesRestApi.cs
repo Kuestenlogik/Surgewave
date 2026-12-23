@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Broker.Plugins;
 /// </summary>
 public static class RepositoriesRestApi
 {
+    /// <summary>Maps the endpoints that list and change the plugin repositories.</summary>
     public static IEndpointRouteBuilder MapSurgewaveRepositories(
         this IEndpointRouteBuilder app,
         RepositoryStore store)

@@ -42,6 +42,7 @@ public class PackPluginCommand : CommandBase
         Description = "Version to stamp into the package, overriding the manifest's own field"
     };
 
+    /// <summary>Creates the <c>pack</c> command.</summary>
     public PackPluginCommand() : base("pack", "Create a plugin package from build output")
     {
         Options.Add(_projectOpt);

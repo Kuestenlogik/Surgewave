@@ -39,9 +39,11 @@ public sealed class MarketplaceBrowser
     private readonly IReadOnlyList<IConnectorRepository> _repositories;
     private IReadOnlyList<PluginMarketplaceEntry>? _cache;
 
+    /// <summary>Creates a browser over the given repositories.</summary>
     public MarketplaceBrowser(params IConnectorRepository[] repositories)
         : this((IReadOnlyList<IConnectorRepository>)repositories) { }
 
+    /// <summary>Creates a browser over the given repositories.</summary>
     public MarketplaceBrowser(IReadOnlyList<IConnectorRepository> repositories)
     {
         _repositories = repositories;

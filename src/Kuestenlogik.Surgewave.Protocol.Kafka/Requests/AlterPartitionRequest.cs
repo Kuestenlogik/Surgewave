@@ -19,6 +19,7 @@ public sealed class AlterPartitionRequest : KafkaRequest
     /// <summary>Each topic to alter.</summary>
     public required List<TopicData> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicData
     {
         /// <summary>The topic name (v0-1).</summary>
@@ -31,6 +32,7 @@ public sealed class AlterPartitionRequest : KafkaRequest
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -52,6 +54,7 @@ public sealed class AlterPartitionRequest : KafkaRequest
         public List<BrokerState>? NewIsrWithEpochs { get; init; }
     }
 
+    /// <summary>A broker state, as the request carries it.</summary>
     public sealed class BrokerState
     {
         /// <summary>The ID of the broker.</summary>
@@ -61,6 +64,7 @@ public sealed class AlterPartitionRequest : KafkaRequest
         public long BrokerEpoch { get; init; } = -1;
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -131,6 +135,7 @@ public sealed class AlterPartitionRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AlterPartitionRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var brokerId = reader.ReadInt32();
@@ -245,6 +250,7 @@ public sealed class AlterPartitionResponse : KafkaResponse
     /// <summary>Each topic.</summary>
     public required List<TopicData> Topics { get; init; }
 
+    /// <summary>A topic, as the response carries it.</summary>
     public sealed class TopicData
     {
         /// <summary>The topic name (v0-1).</summary>
@@ -257,6 +263,7 @@ public sealed class AlterPartitionResponse : KafkaResponse
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the response carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -281,6 +288,7 @@ public sealed class AlterPartitionResponse : KafkaResponse
         public int PartitionEpoch { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -334,6 +342,7 @@ public sealed class AlterPartitionResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static AlterPartitionResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

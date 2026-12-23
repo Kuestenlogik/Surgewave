@@ -10,6 +10,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Partitions;
 /// </summary>
 public class AssignmentCommand : CommandBase
 {
+    /// <summary>Creates the <c>assignment</c> command.</summary>
     public AssignmentCommand() : base("assignment", "Show current partition assignment across all brokers")
     {
         this.SetAction(ExecuteAsync);

@@ -22,21 +22,27 @@ public sealed class SurgewaveProtocolException : Exception
     /// </summary>
     public string? BrokerMessage { get; }
 
+    /// <summary>Creates a new <see cref="SurgewaveProtocolException"/> with its default message.</summary>
     public SurgewaveProtocolException()
         : base("Surgewave protocol error")
     {
     }
 
+    /// <summary>Creates a new <see cref="SurgewaveProtocolException"/> with the given message.</summary>
     public SurgewaveProtocolException(string message)
         : base(message)
     {
     }
 
+    /// <summary>Creates a new <see cref="SurgewaveProtocolException"/> with the given message and its cause.</summary>
     public SurgewaveProtocolException(string message, Exception innerException)
         : base(message, innerException)
     {
     }
 
+    /// <summary>
+    /// Creates the exception for an operation the broker answered with an error, and what the broker said about it.
+    /// </summary>
     public SurgewaveProtocolException(SurgewaveErrorCode errorCode, SurgewaveOpCode opCode, string? brokerMessage = null)
         : base(FormatMessage(errorCode, opCode, brokerMessage))
     {
@@ -45,6 +51,10 @@ public sealed class SurgewaveProtocolException : Exception
         BrokerMessage = brokerMessage;
     }
 
+    /// <summary>
+    /// Creates the exception for an operation the broker answered with an error, what the broker said about it, and
+    /// its cause.
+    /// </summary>
     public SurgewaveProtocolException(SurgewaveErrorCode errorCode, SurgewaveOpCode opCode, string? brokerMessage, Exception innerException)
         : base(FormatMessage(errorCode, opCode, brokerMessage), innerException)
     {

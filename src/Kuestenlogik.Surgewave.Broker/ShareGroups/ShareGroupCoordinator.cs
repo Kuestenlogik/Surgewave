@@ -39,6 +39,7 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
     private const int DefaultHeartbeatIntervalMs = 5000;
     private static readonly TimeSpan StaleHeartbeatTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>Creates the share group coordinator.</summary>
     public ShareGroupCoordinator(
         ILogger<ShareGroupCoordinator> logger,
         LogManager logManager,
@@ -229,6 +230,7 @@ public sealed class ShareGroupCoordinator : IShareGroupCoordinator, IShareGroupC
     // ShareGroupDescribe (API Key 77)
     // ─────────────────────────────────────────────────────────────
 
+    /// <inheritdoc/>
     public IReadOnlyList<ShareGroupDescription> Describe(IReadOnlyList<string> groupIds)
     {
         lock (_groupLock)

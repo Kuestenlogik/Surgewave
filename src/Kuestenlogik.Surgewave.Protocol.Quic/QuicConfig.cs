@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Quic;
 /// </summary>
 public sealed class QuicConfig : IValidatableConfig
 {
+    /// <summary>The configuration section the options are read from.</summary>
     public const string SectionName = "Surgewave:Quic";
 
     /// <summary>Enable the QUIC listener. Default: false.</summary>

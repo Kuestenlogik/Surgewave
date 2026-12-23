@@ -16,11 +16,19 @@ public sealed class SaslAuthenticator
     private readonly ScramAuthenticator? _scramSha512;
     private readonly OAuthBearerAuthenticator? _oauthBearer;
 
+    /// <summary>The name of SASL PLAIN.</summary>
     public const string MechanismPlain = "PLAIN";
+
+    /// <summary>The name of SASL SCRAM with SHA-256.</summary>
     public const string MechanismScramSha256 = "SCRAM-SHA-256";
+
+    /// <summary>The name of SASL SCRAM with SHA-512.</summary>
     public const string MechanismScramSha512 = "SCRAM-SHA-512";
+
+    /// <summary>The name of SASL OAUTHBEARER.</summary>
     public const string MechanismOAuthBearer = "OAUTHBEARER";
 
+    /// <summary>Creates the authenticator over the credentials of the broker.</summary>
     public SaslAuthenticator(
         CredentialStore credentialStore,
         IEnumerable<string>? enabledMechanisms = null,
@@ -260,10 +268,19 @@ public sealed class SaslAuthenticator
 /// </summary>
 public sealed class SaslAuthenticationResult
 {
+    /// <summary>Whether the authentication has succeeded.</summary>
     public bool IsSuccess { get; private init; }
+
+    /// <summary>Whether the authentication has ended, one way or the other.</summary>
     public bool IsComplete { get; private init; }
+
+    /// <summary>The name of the user.</summary>
     public string? Username { get; private init; }
+
+    /// <summary>What went wrong, or <c>null</c> if nothing did.</summary>
     public string? ErrorMessage { get; private init; }
+
+    /// <summary>What is sent to the client, or <c>null</c>.</summary>
     public byte[]? ResponseData { get; private init; }
 
     /// <summary>

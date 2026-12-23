@@ -16,6 +16,7 @@ public sealed class InlineTransformPipeline
 
     private readonly IInlineTransform[] _transforms;
 
+    /// <summary>Creates the inline transform pipeline.</summary>
     public InlineTransformPipeline(IReadOnlyList<IInlineTransform> transforms)
     {
         _transforms = [.. transforms];

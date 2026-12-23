@@ -5,12 +5,22 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Topics;
 /// </summary>
 public readonly record struct DescribeTopicResponsePayload
 {
+    /// <summary>Name of the topic.</summary>
     public string TopicName { get; init; }
+
+    /// <summary>How many partitions there are.</summary>
     public int PartitionCount { get; init; }
+
+    /// <summary>How many copies each partition has.</summary>
     public short ReplicationFactor { get; init; }
+
+    /// <summary>Whether the broker uses the topic for itself.</summary>
     public bool IsInternal { get; init; }
+
+    /// <summary>The partitions.</summary>
     public PartitionMetadataPayload[] Partitions { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static DescribeTopicResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var topicName = reader.ReadString() ?? string.Empty;
@@ -34,6 +44,7 @@ public readonly record struct DescribeTopicResponsePayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(TopicName);
@@ -48,6 +59,7 @@ public readonly record struct DescribeTopicResponsePayload
         }
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         // topicName(2+n) + partitionCount(4) + replicationFactor(2) + isInternal(1) + partitions

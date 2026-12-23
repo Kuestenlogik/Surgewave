@@ -11,6 +11,7 @@ public sealed class NativeSecurityHandler : INativeRequestHandler
     private readonly AclAuthorizer? _aclAuthorizer;
     private readonly BrokerConfig _config;
 
+    /// <inheritdoc/>
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
         SurgewaveOpCode.DescribeAcls,
@@ -18,12 +19,14 @@ public sealed class NativeSecurityHandler : INativeRequestHandler
         SurgewaveOpCode.DeleteAcls
     ];
 
+    /// <summary>Creates the native security handler.</summary>
     public NativeSecurityHandler(AclAuthorizer? aclAuthorizer, BrokerConfig config)
     {
         _aclAuthorizer = aclAuthorizer;
         _config = config;
     }
 
+    /// <inheritdoc/>
     public Task HandleAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         return context.Header.OpCode switch

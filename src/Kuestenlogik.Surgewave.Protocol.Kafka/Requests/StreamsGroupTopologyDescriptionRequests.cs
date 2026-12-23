@@ -12,6 +12,7 @@ public sealed class StreamsTopologyDescriptionData
     /// <summary>The global state stores of the topology.</summary>
     public required List<GlobalStore> GlobalStores { get; init; }
 
+    /// <summary>A subtopology of the described topology.</summary>
     public sealed class Subtopology
     {
         /// <summary>The subtopology identifier, unique within the topology.</summary>
@@ -21,6 +22,7 @@ public sealed class StreamsTopologyDescriptionData
         public required List<Node> Nodes { get; init; }
     }
 
+    /// <summary>A node of the described topology.</summary>
     public sealed class Node
     {
         /// <summary>The name of the node, e.g. KSTREAM-SOURCE-0000000000.</summary>
@@ -42,6 +44,7 @@ public sealed class StreamsTopologyDescriptionData
         public required List<string> Successors { get; init; }
     }
 
+    /// <summary>A global store of the described topology.</summary>
     public sealed class GlobalStore
     {
         /// <summary>The node that feeds the store.</summary>
@@ -155,6 +158,7 @@ public sealed class StreamsGroupTopologyDescriptionUpdateRequest : KafkaRequest
     /// <summary>The description.</summary>
     public required StreamsTopologyDescriptionData TopologyDescription { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
@@ -165,6 +169,7 @@ public sealed class StreamsGroupTopologyDescriptionUpdateRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static StreamsGroupTopologyDescriptionUpdateRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var request = new StreamsGroupTopologyDescriptionUpdateRequest
@@ -195,6 +200,7 @@ public sealed class StreamsGroupTopologyDescriptionUpdateResponse : KafkaRespons
     /// <summary>The top-level error message, or null if there was no error.</summary>
     public string? ErrorMessage { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -205,6 +211,7 @@ public sealed class StreamsGroupTopologyDescriptionUpdateResponse : KafkaRespons
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static StreamsGroupTopologyDescriptionUpdateResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

@@ -12,54 +12,68 @@ public ref struct SurgewavePayloadWriter
     private readonly Span<byte> _buffer;
     private int _position;
 
+    /// <summary>Creates a writer at the start of a buffer.</summary>
     public SurgewavePayloadWriter(Span<byte> buffer)
     {
         _buffer = buffer;
         _position = 0;
     }
 
+    /// <summary>How many bytes have been written.</summary>
     public int Position => _position;
+
+    /// <summary>The bytes that have been written.</summary>
     public Span<byte> Written => _buffer[.._position];
 
+    /// <summary>Writes a signed byte.</summary>
     public void WriteInt8(sbyte value) => _buffer[_position++] = (byte)value;
+
+    /// <summary>Writes a byte.</summary>
     public void WriteUInt8(byte value) => _buffer[_position++] = value;
 
+    /// <summary>Writes a signed number of 2 bytes.</summary>
     public void WriteInt16(short value)
     {
         BinaryPrimitives.WriteInt16BigEndian(_buffer[_position..], value);
         _position += 2;
     }
 
+    /// <summary>Writes a number of 2 bytes.</summary>
     public void WriteUInt16(ushort value)
     {
         BinaryPrimitives.WriteUInt16BigEndian(_buffer[_position..], value);
         _position += 2;
     }
 
+    /// <summary>Writes a signed number of 4 bytes.</summary>
     public void WriteInt32(int value)
     {
         BinaryPrimitives.WriteInt32BigEndian(_buffer[_position..], value);
         _position += 4;
     }
 
+    /// <summary>Writes a number of 4 bytes.</summary>
     public void WriteUInt32(uint value)
     {
         BinaryPrimitives.WriteUInt32BigEndian(_buffer[_position..], value);
         _position += 4;
     }
 
+    /// <summary>Writes a signed number of 8 bytes.</summary>
     public void WriteInt64(long value)
     {
         BinaryPrimitives.WriteInt64BigEndian(_buffer[_position..], value);
         _position += 8;
     }
 
+    /// <summary>Writes a number of 8 bytes.</summary>
     public void WriteUInt64(ulong value)
     {
         BinaryPrimitives.WriteUInt64BigEndian(_buffer[_position..], value);
         _position += 8;
     }
 
+    /// <summary>Writes text, or null.</summary>
     public void WriteString(string? value)
     {
         if (value == null)
@@ -75,6 +89,7 @@ public ref struct SurgewavePayloadWriter
         _position += byteCount;
     }
 
+    /// <summary>Writes bytes with their length in front.</summary>
     public void WriteBytes(ReadOnlySpan<byte> value)
     {
         WriteInt32(value.Length);
@@ -82,6 +97,7 @@ public ref struct SurgewavePayloadWriter
         _position += value.Length;
     }
 
+    /// <summary>Writes bytes without their length.</summary>
     public void WriteRaw(ReadOnlySpan<byte> value)
     {
         value.CopyTo(_buffer[_position..]);

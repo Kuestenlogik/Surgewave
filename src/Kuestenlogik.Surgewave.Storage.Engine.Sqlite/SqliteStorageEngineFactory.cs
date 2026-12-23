@@ -10,6 +10,7 @@ public sealed class SqliteStorageEngineFactory : ISurgewaveStorageEngineFactory
     private readonly ISurgewaveBufferPool? _bufferPool;
     private readonly long _defaultMaxSize;
 
+    /// <summary>Creates a factory for segments that are kept in SQLite.</summary>
     public SqliteStorageEngineFactory(
         ISurgewaveBufferPool? bufferPool = null,
         long defaultMaxSize = 1024L * 1024 * 1024)
@@ -18,6 +19,7 @@ public sealed class SqliteStorageEngineFactory : ISurgewaveStorageEngineFactory
         _defaultMaxSize = defaultMaxSize;
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Create(string directory, long baseOffset, long maxSize)
     {
         Directory.CreateDirectory(directory);
@@ -25,6 +27,7 @@ public sealed class SqliteStorageEngineFactory : ISurgewaveStorageEngineFactory
         return new SqliteStorageEngine(dbPath, baseOffset, maxSize, createNew: true, _bufferPool);
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Open(string directory, long baseOffset)
     {
         var dbPath = Path.Combine(directory, $"{baseOffset:D20}.db");

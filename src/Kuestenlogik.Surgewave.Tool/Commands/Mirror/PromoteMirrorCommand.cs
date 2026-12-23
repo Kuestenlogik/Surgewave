@@ -14,6 +14,7 @@ public class PromoteMirrorCommand : CommandBase
 
     private readonly Option<int> _waitOption = new("--wait") { Description = "Seconds to wait for the records still missing", DefaultValueFactory = _ => 30 };
 
+    /// <summary>Creates the <c>promote</c> command.</summary>
     public PromoteMirrorCommand() : base("promote", "Promote a mirror topic to writable (planned migration)")
     {
         Arguments.Add(_topicArgument);

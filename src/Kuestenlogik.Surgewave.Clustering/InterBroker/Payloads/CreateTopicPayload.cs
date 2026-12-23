@@ -9,6 +9,10 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 /// so a broker that is asked for one — CreateTopics, or a Metadata request that auto-creates — hands it on, as Kafka's
 /// brokers forward CreateTopics to the controller. The answer is the generic status frame.
 /// </summary>
+/// <param name="Topic">The name of the topic.</param>
+/// <param name="Partitions">The number of partitions.</param>
+/// <param name="ReplicationFactor">The number of replicas of each partition.</param>
+/// <param name="Config">The configuration of the topic, by key.</param>
 /// <param name="ReplicaAssignment">
 /// The replicas of each partition as the client chose them, the preferred leader first (#202); empty to have the
 /// controller place them.
@@ -18,6 +22,7 @@ public readonly record struct CreateTopicPayload(
     IReadOnlyList<IReadOnlyList<int>> ReplicaAssignment)
     : ISerializablePayload<CreateTopicPayload>
 {
+    /// <inheritdoc/>
     public static CreateTopicPayload Read(ref SurgewavePayloadReader reader)
     {
         var topic = reader.ReadString() ?? string.Empty;
@@ -43,6 +48,7 @@ public readonly record struct CreateTopicPayload(
         return new(topic, partitions, replicationFactor, config, assignment);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -63,6 +69,7 @@ public readonly record struct CreateTopicPayload(
         }
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -83,6 +90,7 @@ public readonly record struct CreateTopicPayload(
         }
     }
 
+    /// <inheritdoc/>
     public int EstimateSize()
         => 2 + System.Text.Encoding.UTF8.GetByteCount(Topic) + 4 + 2 + 4
             + Config.Sum(kv => 4 + System.Text.Encoding.UTF8.GetByteCount(kv.Key) + System.Text.Encoding.UTF8.GetByteCount(kv.Value))

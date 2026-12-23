@@ -17,6 +17,7 @@ public class ListDlqTopicsCommand : CommandBase
         DefaultValueFactory = _ => ".DLQ"
     };
 
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListDlqTopicsCommand() : base("list", "List all DLQ topics")
     {
         Aliases.Add("ls");

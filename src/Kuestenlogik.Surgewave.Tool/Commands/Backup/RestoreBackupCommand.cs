@@ -57,6 +57,7 @@ public class RestoreBackupCommand : CommandBase
         Description = "Point-in-time restore: per-partition offset cutoff in 'topic:partition=offset' form (repeatable). Only segments with BaseOffset <= cutoff are restored."
     };
 
+    /// <summary>Creates the <c>restore</c> command.</summary>
     public RestoreBackupCommand() : base("restore", "Restore Surgewave data from a backup")
     {
         Options.Add(_inputOpt);

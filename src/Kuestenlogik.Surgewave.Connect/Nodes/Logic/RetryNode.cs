@@ -16,8 +16,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "logic,retry,error,resilience")]
 public sealed class RetryNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(RetryNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for successful records")

@@ -9,6 +9,9 @@ namespace Kuestenlogik.Surgewave.Broker.Startup;
 /// waits on: it may be one of the voters the quorum is short of.
 /// </remarks>
 /// <param name="timeout">How long the broker may wait; zero for as long as it takes.</param>
+/// <param name="lifetime">Stops the application when the deadline has passed.</param>
+/// <param name="logger">Receives what is worth logging.</param>
+/// <param name="time">The clock, the one of the system by default.</param>
 internal sealed class CatchUpDeadline(TimeSpan timeout, IHostApplicationLifetime lifetime, ILogger logger, TimeProvider? time = null)
 {
     internal static readonly TimeSpan ReminderInterval = TimeSpan.FromSeconds(30);

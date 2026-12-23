@@ -22,17 +22,40 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.StreamsGroups;
 /// </summary>
 public readonly record struct StreamsGroupHeartbeatRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Epoch of the member; 0 to join, -1 to leave.</summary>
     public int MemberEpoch { get; init; }
+
+    /// <summary>Id a static member keeps over restarts; null for a dynamic member.</summary>
     public string? InstanceId { get; init; }
+
+    /// <summary>Rack the member is in; null when it did not say.</summary>
     public string? RackId { get; init; }
+
+    /// <summary>Id of the process the member runs in.</summary>
     public Guid ProcessId { get; init; }
+
+    /// <summary>Epoch of the topology, which rises when the application changes it.</summary>
     public int TopologyEpoch { get; init; }
+
+    /// <summary>Parts of the topology that run on their own.</summary>
     public SubtopologyInfo[] Subtopologies { get; init; }
+
+    /// <summary>Tasks the member works on.</summary>
     public StreamsTaskId[] ActiveTasks { get; init; }
+
+    /// <summary>Tasks the member keeps a copy of the state of.</summary>
     public StreamsTaskId[] StandbyTasks { get; init; }
+
+    /// <summary>Tasks the member is getting the state of, to take them over.</summary>
     public StreamsTaskId[] WarmupTasks { get; init; }
+
+    /// <summary>Whether the whole application should stop.</summary>
     public bool ShutdownApplication { get; init; }
 
     /// <summary>

@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Broker.Sql;
 /// </summary>
 public static class SqlRestApi
 {
+    /// <summary>Maps the endpoints that run SQL and manage continuous queries.</summary>
     public static IEndpointRouteBuilder MapSqlRestApi(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/sql")

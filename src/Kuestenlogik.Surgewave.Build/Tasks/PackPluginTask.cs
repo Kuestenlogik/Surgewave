@@ -35,6 +35,7 @@ public sealed class PackPluginTask : MsBuildTask
     [Output]
     public string? PackagePath { get; set; }
 
+    /// <inheritdoc/>
     public override bool Execute()
     {
         var manager = new PluginPackageManager();

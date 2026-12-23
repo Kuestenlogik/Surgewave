@@ -125,6 +125,7 @@ public sealed class WasmRuntime : IDisposable
         return LoadPlugin(wasmPath, manifest);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

@@ -19,11 +19,19 @@ public sealed class WindowStoreMetrics
     private long _totalFetches;
     private long _totalExpired;
 
+    /// <summary>Name of the store.</summary>
     public string StoreName { get; }
+
+    /// <summary>Writes to the store.</summary>
     public long TotalPuts => _totalPuts;
+
+    /// <summary>Reads from the store.</summary>
     public long TotalFetches => _totalFetches;
+
+    /// <summary>Windows that were dropped because they were old.</summary>
     public long TotalExpired => _totalExpired;
 
+    /// <summary>Creates the window store metrics.</summary>
     public WindowStoreMetrics(Meter meter, string storeName)
     {
         StoreName = storeName;

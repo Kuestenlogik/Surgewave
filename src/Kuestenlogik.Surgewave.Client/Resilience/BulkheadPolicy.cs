@@ -50,18 +50,24 @@ public sealed class BulkheadRejectedException : Exception
     /// </summary>
     public int QueueLength { get; }
 
+    /// <summary>Creates a new <see cref="BulkheadRejectedException"/> with its default message.</summary>
     public BulkheadRejectedException() : base("Bulkhead capacity exceeded.")
     {
     }
 
+    /// <summary>Creates a new <see cref="BulkheadRejectedException"/> with the given message.</summary>
     public BulkheadRejectedException(string message) : base(message)
     {
     }
 
+    /// <summary>
+    /// Creates a new <see cref="BulkheadRejectedException"/> with the given message and its cause.
+    /// </summary>
     public BulkheadRejectedException(string message, Exception innerException) : base(message, innerException)
     {
     }
 
+    /// <summary>Creates the exception with how many calls were running and waiting when this one was refused.</summary>
     public BulkheadRejectedException(int currentConcurrency, int queueLength)
         : base($"Bulkhead capacity exceeded. Concurrent: {currentConcurrency}, Queued: {queueLength}")
     {
@@ -322,6 +328,7 @@ public sealed class BulkheadPolicy : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

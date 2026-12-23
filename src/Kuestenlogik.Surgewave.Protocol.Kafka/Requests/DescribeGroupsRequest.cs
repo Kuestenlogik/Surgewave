@@ -6,9 +6,13 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class DescribeGroupsRequest : KafkaRequest
 {
+    /// <summary>The ids of the groups.</summary>
     public required List<string> GroupIds { get; init; }
+
+    /// <summary>Whether to include authorized operations.</summary>
     public bool IncludeAuthorizedOperations { get; init; } // v3+
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -24,6 +28,7 @@ public sealed class DescribeGroupsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeGroupsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 5;
@@ -87,33 +92,66 @@ public sealed class DescribeGroupsRequest : KafkaRequest
 /// </summary>
 public sealed class DescribeGroupsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; } // v1+
+
+    /// <summary>Each described group.</summary>
     public required List<DescribedGroup> Groups { get; init; }
 
+    /// <summary>A group, as the response carries it.</summary>
     public sealed class DescribedGroup
     {
         /// <summary>v6+: the message for ErrorCode, null when there is none.</summary>
         public string? ErrorMessage { get; init; }
 
+        /// <summary>The describe error, or 0 if there was no error.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The group ID string.</summary>
         public required string GroupId { get; init; }
+
+        /// <summary>The group state string, or the empty string.</summary>
         public required string GroupState { get; init; }
+
+        /// <summary>The group protocol type, or the empty string.</summary>
         public required string ProtocolType { get; init; }
+
+        /// <summary>The group protocol data, or the empty string.</summary>
         public required string ProtocolData { get; init; }
+
+        /// <summary>The group members.</summary>
         public required List<GroupMember> Members { get; init; }
+
+        /// <summary>32-bit bitfield to represent authorized operations for this group.</summary>
         public int AuthorizedOperations { get; init; } // v3+
     }
 
+    /// <summary>A group member, as the response carries it.</summary>
     public sealed class GroupMember
     {
+        /// <summary>The member id.</summary>
         public required string MemberId { get; init; }
+
+        /// <summary>The unique identifier of the consumer instance provided by end user.</summary>
         public string? GroupInstanceId { get; init; } // v4+
+
+        /// <summary>The client ID used in the member's latest join group request.</summary>
         public required string ClientId { get; init; }
+
+        /// <summary>The client host.</summary>
         public required string ClientHost { get; init; }
+
+        /// <summary>The metadata corresponding to the current group protocol in use.</summary>
         public required byte[] MemberMetadata { get; init; }
+
+        /// <summary>The current assignment provided by the group leader.</summary>
         public required byte[] MemberAssignment { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 5;

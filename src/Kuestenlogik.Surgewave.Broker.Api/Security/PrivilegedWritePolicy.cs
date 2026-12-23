@@ -34,6 +34,7 @@ public sealed class PrivilegedWritePolicy
 {
     private readonly RestApiAuthConfig _config;
 
+    /// <summary>Creates the policy from the configuration of the REST API's authentication.</summary>
     public PrivilegedWritePolicy(RestApiAuthConfig config) => _config = config;
 
     /// <summary>

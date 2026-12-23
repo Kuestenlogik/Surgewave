@@ -12,6 +12,7 @@ public class ReassignStatusCommand : CommandBase
 {
     private readonly Option<string?> _planIdOpt = new("--plan-id") { Description = "Reassignment plan ID (omit to list all)" };
 
+    /// <summary>Creates the <c>reassign-status</c> command.</summary>
     public ReassignStatusCommand() : base("reassign-status", "Show reassignment plan status and progress")
     {
         Options.Add(_planIdOpt);

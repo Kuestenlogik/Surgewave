@@ -12,8 +12,10 @@ namespace Kuestenlogik.Surgewave.Broker.EmbeddedConnect;
 /// the request. A request is passed on once: two brokers that disagree about who runs the worker answer 503, not each
 /// other.
 /// </remarks>
+/// <param name="client">Sends the forwarded requests.</param>
 /// <param name="target">Where the broker that runs the worker serves REST, or gRPC with <c>true</c>; null when that is
 /// this broker.</param>
+/// <param name="logger">Receives what is worth logging.</param>
 internal sealed partial class ConnectForwarding(HttpClient client, Func<bool, ConnectForwarding.Target?> target, ILogger logger)
 {
     /// <summary>The broker that runs the worker, with the address of its endpoint where that is known.</summary>

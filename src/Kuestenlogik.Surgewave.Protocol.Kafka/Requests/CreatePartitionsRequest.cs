@@ -7,17 +7,29 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class CreatePartitionsRequest : KafkaRequest
 {
+    /// <summary>Each topic that we want to create new partitions inside.</summary>
     public required List<TopicPartitionCount> Topics { get; init; }
+
+    /// <summary>The time in ms to wait for the partitions to be created.</summary>
     public required int TimeoutMs { get; init; }
+
+    /// <summary>If true, then validate the request, but don't actually increase the number of partitions.</summary>
     public bool ValidateOnly { get; init; }
 
+    /// <summary>A topic with its new number of partitions, as the request carries it.</summary>
     public sealed class TopicPartitionCount
     {
+        /// <summary>The topic name.</summary>
         public required string Name { get; init; }
+
+        /// <summary>The new partition count.</summary>
         public required int Count { get; init; }
+
+        /// <summary>The new partition assignments.</summary>
         public List<List<int>>? Assignments { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -40,6 +52,7 @@ public sealed class CreatePartitionsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static CreatePartitionsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -159,16 +172,29 @@ public sealed class CreatePartitionsRequest : KafkaRequest
 /// </summary>
 public sealed class CreatePartitionsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The partition creation results for each topic.</summary>
     public required List<TopicResult> Results { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicResult
     {
+        /// <summary>The topic name.</summary>
         public required string Name { get; init; }
+
+        /// <summary>The result error, or zero if there was no error.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The result message, or null if there was no error.</summary>
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;

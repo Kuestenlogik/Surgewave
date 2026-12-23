@@ -6,11 +6,13 @@ using Kuestenlogik.Surgewave.Control.Models;
 
 namespace Kuestenlogik.Surgewave.Control.Services;
 
+/// <summary>Works with a cluster through the broker's REST API.</summary>
 public class SurgewaveApiClient : ISurgewaveApiClient
 {
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
+    /// <summary>Creates the Surgewave API client.</summary>
     public SurgewaveApiClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
@@ -30,6 +32,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 
     // Cluster operations
 
+    /// <inheritdoc/>
     public async Task<ClusterInfo?> GetClusterInfoAsync(string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -55,6 +58,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<BrokerInfo>> ListBrokersAsync(string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -82,6 +86,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 
     // Topic operations
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<TopicInfo>> ListTopicsAsync(string? clusterId = null, bool includeInternal = false, CancellationToken ct = default)
     {
         try
@@ -105,6 +110,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<TopicDescription?> DescribeTopicAsync(string topic, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -137,6 +143,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> CreateTopicAsync(CreateTopicRequest request, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -161,6 +168,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> DeleteTopicAsync(string topic, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -178,6 +186,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 
     // Consumer Group operations
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ConsumerGroupInfo>> ListConsumerGroupsAsync(string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -197,6 +206,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<ConsumerGroupDescription?> DescribeConsumerGroupAsync(string groupId, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -227,6 +237,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> DeleteConsumerGroupAsync(string groupId, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -244,6 +255,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 
     // Health - uses the standard ASP.NET Core health endpoint
 
+    /// <inheritdoc/>
     public async Task<bool> PingAsync(string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -257,6 +269,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<HealthDetails?> GetHealthDetailsAsync(CancellationToken ct = default)
     {
         try
@@ -277,6 +290,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 
     // Connector operations
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<string>> ListConnectorsAsync(string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -291,6 +305,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<ConnectorInfo?> GetConnectorAsync(string name, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -310,6 +325,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<ConnectorStatus?> GetConnectorStatusAsync(string name, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -330,6 +346,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> CreateConnectorAsync(string name, Dictionary<string, string> config, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -345,6 +362,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> DeleteConnectorAsync(string name, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -359,6 +377,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> PauseConnectorAsync(string name, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -373,6 +392,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> ResumeConnectorAsync(string name, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -387,6 +407,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> RestartConnectorAsync(string name, bool includeTasks = false, bool onlyFailed = false, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -402,6 +423,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ConnectorPluginInfo>> ListConnectorPluginsAsync(string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -421,6 +443,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 
     // Message Browser operations
 
+    /// <inheritdoc/>
     public async Task<MessagesResult?> GetMessagesAsync(string topic, int partition, long offset = 0, int limit = 20, CancellationToken ct = default)
     {
         try
@@ -451,6 +474,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<MessageDetail?> GetMessageAsync(string topic, int partition, long offset, CancellationToken ct = default)
     {
         try
@@ -477,6 +501,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 
     // Message Producer operations
 
+    /// <inheritdoc/>
     public async Task<ProduceMessageResult?> ProduceMessageAsync(string topic, ProduceMessageRequest request, CancellationToken ct = default)
     {
         try
@@ -503,6 +528,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ProduceMessageResult>> ProduceBatchAsync(string topic, IReadOnlyList<ProduceMessageRequest> requests, CancellationToken ct = default)
     {
         try
@@ -528,6 +554,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<long?> GetOffsetForTimestampAsync(string topic, int partition, DateTimeOffset timestamp, CancellationToken ct = default)
     {
         try
@@ -544,6 +571,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 
     // Consumer Lag operations
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ConsumerGroupLag>> GetAllConsumerLagsAsync(string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -561,6 +589,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<ConsumerGroupLag?> GetConsumerGroupLagAsync(string groupId, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -575,6 +604,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> ResetConsumerGroupOffsetsAsync(string groupId, string topic, string resetStrategy,
         DateTimeOffset? timestamp = null, long? offset = null, string? clusterId = null, CancellationToken ct = default)
     {
@@ -597,6 +627,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<BrokerConfigEntry>> GetBrokerConfigsAsync(int brokerId, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -626,6 +657,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> AlterBrokerConfigAsync(int brokerId, string key, string value, string? clusterId = null, CancellationToken ct = default)
     {
         try
@@ -657,6 +689,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 
     // SQL Query operations
 
+    /// <inheritdoc/>
     public async Task<SqlQueryResult?> ExecuteSqlAsync(string sql, CancellationToken ct = default)
     {
         try
@@ -677,6 +710,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<SqlContinuousQueryInfo?> CreateContinuousQueryAsync(string sql, string name, CancellationToken ct = default)
     {
         try
@@ -693,6 +727,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<SqlContinuousQueryInfo>> ListContinuousQueriesAsync(CancellationToken ct = default)
     {
         try
@@ -705,6 +740,7 @@ public class SurgewaveApiClient : ISurgewaveApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> TerminateContinuousQueryAsync(string queryId, CancellationToken ct = default)
     {
         try
@@ -832,12 +868,14 @@ public class SurgewaveApiClient : ISurgewaveApiClient
 }
 
 // Connector model records
+/// <summary>A connector with its configuration.</summary>
 public record ConnectorInfo(
     string Name,
     string Type,
     Dictionary<string, string> Config,
     List<int> TaskIds);
 
+/// <summary>How a connector and its tasks are doing.</summary>
 public record ConnectorStatus(
     string Name,
     string Type,
@@ -845,6 +883,8 @@ public record ConnectorStatus(
     string WorkerId,
     List<TaskStatus> Tasks);
 
+/// <summary>How a task of a connector is doing.</summary>
 public record TaskStatus(int Id, string State, string WorkerId);
 
+/// <summary>A kind of connector the broker offers.</summary>
 public record ConnectorPluginInfo(string ClassName, string Type, string Version);

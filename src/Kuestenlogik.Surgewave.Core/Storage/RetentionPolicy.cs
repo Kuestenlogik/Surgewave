@@ -23,6 +23,9 @@ public sealed record RetentionPolicy
     /// </summary>
     public int MinSegmentsToKeep { get; init; } = 1;
 
+    /// <summary>The retention that applies where none is configured.</summary>
     public static RetentionPolicy Default => new();
+
+    /// <summary>Keeps everything.</summary>
     public static RetentionPolicy Unlimited => new() { RetentionHours = -1, RetentionBytes = -1 };
 }

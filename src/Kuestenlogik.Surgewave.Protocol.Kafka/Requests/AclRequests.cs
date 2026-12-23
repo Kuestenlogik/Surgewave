@@ -6,14 +6,28 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class DescribeAclsRequest : KafkaRequest
 {
+    /// <summary>The resource type.</summary>
     public required AclResourceTypeFilter ResourceTypeFilter { get; init; }
+
+    /// <summary>The resource name, or null to match any resource name.</summary>
     public string? ResourceNameFilter { get; init; }
+
+    /// <summary>The resource pattern to match.</summary>
     public required AclPatternTypeFilter PatternTypeFilter { get; init; }
+
+    /// <summary>The principal to match, or null to match any principal.</summary>
     public string? PrincipalFilter { get; init; }
+
+    /// <summary>The host to match, or null to match any host.</summary>
     public string? HostFilter { get; init; }
+
+    /// <summary>The operation to match.</summary>
     public required AclOperationFilter OperationFilter { get; init; }
+
+    /// <summary>The permission to match.</summary>
     public required AclPermissionTypeFilter PermissionTypeFilter { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -33,6 +47,7 @@ public sealed class DescribeAclsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeAclsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -102,19 +117,35 @@ public sealed class DescribeAclsRequest : KafkaRequest
 /// </summary>
 public sealed class CreateAclsRequest : KafkaRequest
 {
+    /// <summary>The ACLs that we want to create.</summary>
     public required List<AclCreation> Creations { get; init; }
 
+    /// <summary>An access control entry to create, as the request carries it.</summary>
     public sealed class AclCreation
     {
+        /// <summary>The type of the resource.</summary>
         public required AclResourceTypeFilter ResourceType { get; init; }
+
+        /// <summary>The resource name for the ACL.</summary>
         public required string ResourceName { get; init; }
+
+        /// <summary>How the name of the resource is compared.</summary>
         public required AclPatternTypeFilter PatternType { get; init; }
+
+        /// <summary>The principal for the ACL.</summary>
         public required string Principal { get; init; }
+
+        /// <summary>The host for the ACL.</summary>
         public required string Host { get; init; }
+
+        /// <summary>The operation type for the ACL (read, write, etc.).</summary>
         public required AclOperationFilter Operation { get; init; }
+
+        /// <summary>The permission type for the ACL (allow, deny, etc.).</summary>
         public required AclPermissionTypeFilter PermissionType { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -138,6 +169,7 @@ public sealed class CreateAclsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static CreateAclsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -218,19 +250,35 @@ public sealed class CreateAclsRequest : KafkaRequest
 /// </summary>
 public sealed class DeleteAclsRequest : KafkaRequest
 {
+    /// <summary>The filters to use when deleting ACLs.</summary>
     public required List<AclFilter> Filters { get; init; }
 
+    /// <summary>A filter for access control entries to delete, as the request carries it.</summary>
     public sealed class AclFilter
     {
+        /// <summary>The resource type.</summary>
         public required AclResourceTypeFilter ResourceTypeFilter { get; init; }
+
+        /// <summary>The resource name, or null to match any resource name.</summary>
         public string? ResourceNameFilter { get; init; }
+
+        /// <summary>The pattern type.</summary>
         public required AclPatternTypeFilter PatternTypeFilter { get; init; }
+
+        /// <summary>The principal filter, or null to accept all principals.</summary>
         public string? PrincipalFilter { get; init; }
+
+        /// <summary>The host filter, or null to accept all hosts.</summary>
         public string? HostFilter { get; init; }
+
+        /// <summary>The operation to match.</summary>
         public required AclOperationFilter OperationFilter { get; init; }
+
+        /// <summary>The permission to match.</summary>
         public required AclPermissionTypeFilter PermissionTypeFilter { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -254,6 +302,7 @@ public sealed class DeleteAclsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DeleteAclsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -335,12 +384,25 @@ public sealed class DeleteAclsRequest : KafkaRequest
 /// </summary>
 public enum AclResourceTypeFilter : sbyte
 {
+    /// <summary>A value this version does not know.</summary>
     Unknown = 0,
+
+    /// <summary>In a filter: any value.</summary>
     Any = 1,
+
+    /// <summary>A topic.</summary>
     Topic = 2,
+
+    /// <summary>A consumer group.</summary>
     Group = 3,
+
+    /// <summary>The cluster itself.</summary>
     Cluster = 4,
+
+    /// <summary>The transactional id of a producer.</summary>
     TransactionalId = 5,
+
+    /// <summary>A delegation token.</summary>
     DelegationToken = 6
 }
 
@@ -349,10 +411,19 @@ public enum AclResourceTypeFilter : sbyte
 /// </summary>
 public enum AclPatternTypeFilter : sbyte
 {
+    /// <summary>A value this version does not know.</summary>
     Unknown = 0,
+
+    /// <summary>In a filter: any value.</summary>
     Any = 1,
+
+    /// <summary>Every pattern that covers the given name.</summary>
     Match = 2,
+
+    /// <summary>The name as a whole.</summary>
     Literal = 3,
+
+    /// <summary>Names that begin with the pattern.</summary>
     Prefixed = 4
 }
 
@@ -361,18 +432,43 @@ public enum AclPatternTypeFilter : sbyte
 /// </summary>
 public enum AclOperationFilter : sbyte
 {
+    /// <summary>A value this version does not know.</summary>
     Unknown = 0,
+
+    /// <summary>In a filter: any value.</summary>
     Any = 1,
+
+    /// <summary>Every operation.</summary>
     All = 2,
+
+    /// <summary>Reading records, or committing offsets for a group.</summary>
     Read = 3,
+
+    /// <summary>Writing records.</summary>
     Write = 4,
+
+    /// <summary>Creating the resource.</summary>
     Create = 5,
+
+    /// <summary>Deleting the resource.</summary>
     Delete = 6,
+
+    /// <summary>Changing the resource.</summary>
     Alter = 7,
+
+    /// <summary>Seeing that the resource exists, and its state.</summary>
     Describe = 8,
+
+    /// <summary>The operations between the brokers of a cluster.</summary>
     ClusterAction = 9,
+
+    /// <summary>Reading the configuration of the resource.</summary>
     DescribeConfigs = 10,
+
+    /// <summary>Changing the configuration of the resource.</summary>
     AlterConfigs = 11,
+
+    /// <summary>Producing with an idempotent producer.</summary>
     IdempotentWrite = 12
 }
 
@@ -381,9 +477,16 @@ public enum AclOperationFilter : sbyte
 /// </summary>
 public enum AclPermissionTypeFilter : sbyte
 {
+    /// <summary>A value this version does not know.</summary>
     Unknown = 0,
+
+    /// <summary>In a filter: any value.</summary>
     Any = 1,
+
+    /// <summary>The operation is denied.</summary>
     Deny = 2,
+
+    /// <summary>The operation is allowed.</summary>
     Allow = 3
 }
 
@@ -396,27 +499,54 @@ public enum AclPermissionTypeFilter : sbyte
 /// </summary>
 public sealed class DescribeAclsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public ErrorCode ErrorCode { get; init; }
+
+    /// <summary>The error message, or null if there was no error.</summary>
     public string? ErrorMessage { get; init; }
+
+    /// <summary>Each Resource that is referenced in an ACL.</summary>
     public required List<AclResource> Resources { get; init; }
 
+    /// <summary>A resource with its access control entries, as the response carries it.</summary>
     public sealed class AclResource
     {
+        /// <summary>The resource type.</summary>
         public required AclResourceTypeFilter ResourceType { get; init; }
+
+        /// <summary>The resource name.</summary>
         public required string ResourceName { get; init; }
+
+        /// <summary>The resource pattern type.</summary>
         public required AclPatternTypeFilter PatternType { get; init; }
+
+        /// <summary>The ACLs.</summary>
         public required List<AclBinding> Acls { get; init; }
     }
 
+    /// <summary>An access control entry, as the response carries it.</summary>
     public sealed class AclBinding
     {
+        /// <summary>The ACL principal.</summary>
         public required string Principal { get; init; }
+
+        /// <summary>The ACL host.</summary>
         public required string Host { get; init; }
+
+        /// <summary>The ACL operation.</summary>
         public required AclOperationFilter Operation { get; init; }
+
+        /// <summary>The ACL permission type.</summary>
         public required AclPermissionTypeFilter PermissionType { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -500,15 +630,26 @@ public sealed class DescribeAclsResponse : KafkaResponse
 /// </summary>
 public sealed class CreateAclsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The results for each ACL creation.</summary>
     public required List<AclCreationResult> Results { get; init; }
 
+    /// <summary>An access control entry and its outcome, as the response carries it.</summary>
     public sealed class AclCreationResult
     {
+        /// <summary>The result error, or zero if there was no error.</summary>
         public ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The result message, or null if there was no error.</summary>
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -556,29 +697,60 @@ public sealed class CreateAclsResponse : KafkaResponse
 /// </summary>
 public sealed class DeleteAclsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The results for each filter.</summary>
     public required List<AclFilterResult> FilterResults { get; init; }
 
+    /// <summary>A filter and its outcome, as the response carries it.</summary>
     public sealed class AclFilterResult
     {
+        /// <summary>The error code, or 0 if there was no error.</summary>
         public ErrorCode ErrorCode { get; init; }
+
+        /// <summary>What went wrong, or <c>null</c> if nothing did.</summary>
         public string? ErrorMessage { get; init; }
+
+        /// <summary>The ACLs which matched this filter.</summary>
         public required List<MatchingAcl> MatchingAcls { get; init; }
     }
 
+    /// <summary>An access control entry that matched, as the response carries it.</summary>
     public sealed class MatchingAcl
     {
+        /// <summary>The error code, or 0 if there was no error.</summary>
         public ErrorCode ErrorCode { get; init; }
+
+        /// <summary>What went wrong, or <c>null</c> if nothing did.</summary>
         public string? ErrorMessage { get; init; }
+
+        /// <summary>The ACL resource type.</summary>
         public required AclResourceTypeFilter ResourceType { get; init; }
+
+        /// <summary>The ACL resource name.</summary>
         public required string ResourceName { get; init; }
+
+        /// <summary>The ACL resource pattern type.</summary>
         public required AclPatternTypeFilter PatternType { get; init; }
+
+        /// <summary>The ACL principal.</summary>
         public required string Principal { get; init; }
+
+        /// <summary>The ACL host.</summary>
         public required string Host { get; init; }
+
+        /// <summary>The ACL operation.</summary>
         public required AclOperationFilter Operation { get; init; }
+
+        /// <summary>The ACL permission type.</summary>
         public required AclPermissionTypeFilter PermissionType { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;

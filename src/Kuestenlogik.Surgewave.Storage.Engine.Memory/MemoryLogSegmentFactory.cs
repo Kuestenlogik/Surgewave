@@ -9,8 +9,10 @@ namespace Kuestenlogik.Surgewave.Storage.Engine.Memory;
 /// </summary>
 public sealed class MemoryLogSegmentFactory : ILogSegmentFactory
 {
+    /// <inheritdoc/>
     public bool IsPersistent => false;
 
+    /// <inheritdoc/>
     public ILogSegment CreateSegment(string baseDirectory, long baseOffset, bool createNew, long maxSegmentSize = ILogSegment.DefaultMaxSegmentSize)
     {
         // Memory segments are always "new" - no persistence to recover from

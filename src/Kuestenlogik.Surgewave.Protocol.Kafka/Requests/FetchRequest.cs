@@ -7,13 +7,31 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed partial class FetchRequest : KafkaRequest
 {
+    /// <summary>The isolation level that gives all records.</summary>
     public const byte ReadUncommitted = 0;
+
+    /// <summary>The isolation level that leaves out open and aborted transactions.</summary>
     public const byte ReadCommitted = 1;
 
+    /// <summary>The broker ID of the follower, of -1 if this request is from a consumer.</summary>
     public required int ReplicaId { get; init; }
+
+    /// <summary>The maximum time in milliseconds to wait for the response.</summary>
     public required int MaxWaitMs { get; init; }
+
+    /// <summary>The minimum bytes to accumulate in the response.</summary>
     public required int MinBytes { get; init; }
+
+    /// <summary>The maximum bytes to fetch.  See KIP-74 for cases where this limit may not be honored.</summary>
     public required int MaxBytes { get; init; }
+
+    /// <summary>
+    /// This setting controls the visibility of transactional records. Using READ_UNCOMMITTED (isolation_level = 0)
+    /// makes all records visible. With READ_COMMITTED (isolation_level = 1), non-transactional and COMMITTED
+    /// transactional records are visible. To be more concrete, READ_COMMITTED returns all data from offsets smaller
+    /// than the current LSO (last stable offset), and enables the inclusion of the list of aborted transactions in
+    /// the result, which allows consumers to discard ABORTED transactional records.
+    /// </summary>
     public byte IsolationLevel { get; init; } = ReadUncommitted; // 0 = READ_UNCOMMITTED, 1 = READ_COMMITTED
     /// <summary>The fetch session ID (v7+)</summary>
     public int SessionId { get; init; }
@@ -21,6 +39,8 @@ public sealed partial class FetchRequest : KafkaRequest
     public int SessionEpoch { get; init; } = -1;
     /// <summary>Rack ID of the consumer (v11+)</summary>
     public string? RackId { get; init; }
+
+    /// <summary>The topics to fetch.</summary>
     public required List<FetchTopic> Topics { get; init; }
     /// <summary>Partitions to remove from incremental fetch (v7+)</summary>
     public List<ForgottenTopic>? ForgottenTopicsData { get; init; }
@@ -48,25 +68,34 @@ public sealed partial class FetchRequest : KafkaRequest
         public required long ReplicaEpoch { get; init; }
     }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class FetchTopic
     {
         /// <summary>Topic name (v0-12), null for v13+</summary>
         public string? Topic { get; init; }
         /// <summary>Topic ID (v13+)</summary>
         public Guid TopicId { get; init; }
+
+        /// <summary>The partitions to fetch.</summary>
         public required List<FetchPartition> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class FetchPartition
     {
+        /// <summary>The partition index.</summary>
         public required int Partition { get; init; }
         /// <summary>The current leader epoch (v9+), -1 if not specified</summary>
         public int CurrentLeaderEpoch { get; init; } = -1;
+
+        /// <summary>The message offset.</summary>
         public required long FetchOffset { get; init; }
         /// <summary>The epoch of the last fetched record (v12+), -1 if none</summary>
         public int LastFetchedEpoch { get; init; } = -1;
         /// <summary>The earliest available offset of the follower replica (v5+)</summary>
         public long LogStartOffset { get; init; } = -1;
+
+        /// <summary>The maximum bytes to fetch.  See KIP-74 for cases where this limit may not be honored.</summary>
         public required int MaxBytes { get; init; }
         /// <summary>The directory ID of the replica (v17+, KIP-858)</summary>
         public Guid ReplicaDirectoryId { get; init; }
@@ -74,13 +103,20 @@ public sealed partial class FetchRequest : KafkaRequest
         public long HighWatermark { get; init; } = long.MaxValue;
     }
 
+    /// <summary>A topic to leave out of the session from now on, as the request carries it.</summary>
     public sealed class ForgottenTopic
     {
+        /// <summary>The topic name.</summary>
         public string? Topic { get; init; }
+
+        /// <summary>The unique topic ID.</summary>
         public Guid TopicId { get; init; }
+
+        /// <summary>The partitions indexes to forget.</summary>
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 12;
@@ -278,11 +314,17 @@ public sealed partial class FetchRequest : KafkaRequest
 /// </summary>
 public sealed class FetchResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public required int ThrottleTimeMs { get; init; }
     /// <summary>Top level response error code (v7+)</summary>
     public ErrorCode ErrorCode { get; init; } = ErrorCode.None;
     /// <summary>The fetch session ID (v7+)</summary>
     public int SessionId { get; init; }
+
+    /// <summary>The response topics.</summary>
     public required List<FetchableTopicResponse> Responses { get; init; }
 
     /// <summary>
@@ -360,19 +402,28 @@ public sealed class FetchResponse : KafkaResponse
         };
     }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class FetchableTopicResponse
     {
         /// <summary>Topic name (v0-12)</summary>
         public string? Topic { get; init; }
         /// <summary>Topic ID (v13+)</summary>
         public Guid TopicId { get; init; }
+
+        /// <summary>The topic partitions.</summary>
         public required List<PartitionResponse> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResponse
     {
+        /// <summary>The topic partitions.</summary>
         public required int Partition { get; init; }
+
+        /// <summary>The error code, or 0 if there was no error.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The current high water mark.</summary>
         public required long HighWatermark { get; init; }
         /// <summary>Last stable offset for transactional reads (v4+)</summary>
         public long LastStableOffset { get; init; } = -1;
@@ -382,6 +433,7 @@ public sealed class FetchResponse : KafkaResponse
         public int PreferredReadReplica { get; init; } = -1;
         // ReadOnlyMemory, not byte[]: the fetch handler serves the record set straight from the
         // storage read without a defensive ToArray copy per partition (#78).
+        /// <summary>The record batches.</summary>
         public required ReadOnlyMemory<byte> RecordSet { get; init; }
 
         /// <summary>
@@ -436,6 +488,7 @@ public sealed class FetchResponse : KafkaResponse
         public required int Epoch { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Version 12+ uses flexible format (compact strings/arrays, tagged fields)

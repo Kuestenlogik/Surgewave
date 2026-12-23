@@ -8,7 +8,12 @@ namespace Kuestenlogik.Surgewave.Control.Services.Alerting;
 /// </summary>
 public sealed class AlertingStateDocument
 {
+    /// <summary>The rules.</summary>
     public List<AlertRule> Rules { get; set; } = [];
+
+    /// <summary>The channels.</summary>
     public List<NotificationChannel> Channels { get; set; } = [];
+
+    /// <summary>The events, newest first.</summary>
     public List<AlertEvent> Events { get; set; } = [];
 }

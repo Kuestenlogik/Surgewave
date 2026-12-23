@@ -37,6 +37,7 @@ public class SearchPluginsCommand : CommandBase
         DefaultValueFactory = _ => GetDefaultInstallDirectory()
     };
 
+    /// <summary>Creates the <c>search</c> command.</summary>
     public SearchPluginsCommand() : base("search", "Search for plugins in configured repositories")
     {
         Arguments.Add(_queryArg);

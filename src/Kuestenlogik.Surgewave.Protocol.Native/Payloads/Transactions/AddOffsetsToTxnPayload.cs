@@ -6,9 +6,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Transactions;
 /// </summary>
 public readonly record struct AddOffsetsToTxnRequestPayload
 {
+    /// <summary>Id of the transactional producer.</summary>
     public string TransactionalId { get; init; }
+
+    /// <summary>Id of the producer.</summary>
     public long ProducerId { get; init; }
+
+    /// <summary>Epoch of the producer, which shuts out older instances of it.</summary>
     public short ProducerEpoch { get; init; }
+
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
 
     /// <summary>
@@ -64,6 +71,7 @@ public readonly record struct AddOffsetsToTxnRequestPayload
 /// </summary>
 public readonly record struct AddOffsetsToTxnResponsePayload
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
 
     /// <summary>

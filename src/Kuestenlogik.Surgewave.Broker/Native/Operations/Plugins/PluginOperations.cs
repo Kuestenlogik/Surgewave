@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Operations.Plugins;
 /// </summary>
 public readonly record struct SearchPluginsResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required SearchPluginsResponsePayload Response { get; init; }
 }
 
@@ -23,19 +24,24 @@ public sealed class SearchPluginsOperation : IOperationHandler<SearchPluginsRequ
     private readonly ConnectorRepositoryManager _repositoryManager;
     private readonly PluginDiscovery? _pluginDiscovery;
 
+    /// <summary>Creates the operation.</summary>
     public SearchPluginsOperation(ConnectorRepositoryManager repositoryManager, PluginDiscovery? pluginDiscovery = null)
     {
         _repositoryManager = repositoryManager;
         _pluginDiscovery = pluginDiscovery;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.SearchPlugins;
 
+    /// <inheritdoc/>
     public SearchPluginsRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => SearchPluginsRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in SearchPluginsRequestPayload request) { }
 
+    /// <inheritdoc/>
     public async Task<SearchPluginsResult> ExecuteAsync(SearchPluginsRequestPayload request, CancellationToken cancellationToken)
     {
         // The repository search returns mainly NuGet hits. For the plugin marketplace UX
@@ -106,6 +112,7 @@ public sealed class SearchPluginsOperation : IOperationHandler<SearchPluginsRequ
         };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in SearchPluginsResult response)
         => response.Response.WriteTo(writer);
 
@@ -169,6 +176,7 @@ public sealed class SearchPluginsOperation : IOperationHandler<SearchPluginsRequ
 /// </summary>
 public readonly record struct GetPluginResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required GetPluginResponsePayload Response { get; init; }
 }
 
@@ -179,20 +187,25 @@ public sealed class GetPluginOperation : IOperationHandler<GetPluginRequestPaylo
 {
     private readonly ConnectorRepositoryManager _repositoryManager;
 
+    /// <summary>Creates the operation.</summary>
     public GetPluginOperation(ConnectorRepositoryManager repositoryManager)
         => _repositoryManager = repositoryManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetPlugin;
 
+    /// <inheritdoc/>
     public GetPluginRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => GetPluginRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in GetPluginRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.PackageId))
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "PackageId is required");
     }
 
+    /// <inheritdoc/>
     public async Task<GetPluginResult> ExecuteAsync(GetPluginRequestPayload request, CancellationToken cancellationToken)
     {
         var package = await _repositoryManager.GetPackageAsync(request.PackageId, request.Version, cancellationToken);
@@ -215,6 +228,7 @@ public sealed class GetPluginOperation : IOperationHandler<GetPluginRequestPaylo
         };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetPluginResult response)
         => response.Response.WriteTo(writer);
 
@@ -252,6 +266,7 @@ public sealed class GetPluginOperation : IOperationHandler<GetPluginRequestPaylo
 /// </summary>
 public readonly record struct InstallPluginResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required InstallPluginResponsePayload Response { get; init; }
 }
 
@@ -262,20 +277,25 @@ public sealed class InstallPluginOperation : IOperationHandler<InstallPluginRequ
 {
     private readonly ConnectorRepositoryManager _repositoryManager;
 
+    /// <summary>Creates the operation.</summary>
     public InstallPluginOperation(ConnectorRepositoryManager repositoryManager)
         => _repositoryManager = repositoryManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.InstallPlugin;
 
+    /// <inheritdoc/>
     public InstallPluginRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => InstallPluginRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in InstallPluginRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.PackageId))
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "PackageId is required");
     }
 
+    /// <inheritdoc/>
     public async Task<InstallPluginResult> ExecuteAsync(InstallPluginRequestPayload request, CancellationToken cancellationToken)
     {
         try
@@ -343,6 +363,7 @@ public sealed class InstallPluginOperation : IOperationHandler<InstallPluginRequ
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in InstallPluginResult response)
         => response.Response.WriteTo(writer);
 }
@@ -352,6 +373,7 @@ public sealed class InstallPluginOperation : IOperationHandler<InstallPluginRequ
 /// </summary>
 public readonly record struct UninstallPluginResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required UninstallPluginResponsePayload Response { get; init; }
 }
 
@@ -362,20 +384,25 @@ public sealed class UninstallPluginOperation : IOperationHandler<UninstallPlugin
 {
     private readonly ConnectorRepositoryManager _repositoryManager;
 
+    /// <summary>Creates the operation.</summary>
     public UninstallPluginOperation(ConnectorRepositoryManager repositoryManager)
         => _repositoryManager = repositoryManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.UninstallPlugin;
 
+    /// <inheritdoc/>
     public UninstallPluginRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => UninstallPluginRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in UninstallPluginRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.PackageId))
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "PackageId is required");
     }
 
+    /// <inheritdoc/>
     public Task<UninstallPluginResult> ExecuteAsync(UninstallPluginRequestPayload request, CancellationToken cancellationToken)
     {
         try
@@ -406,6 +433,7 @@ public sealed class UninstallPluginOperation : IOperationHandler<UninstallPlugin
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in UninstallPluginResult response)
         => response.Response.WriteTo(writer);
 }
@@ -415,6 +443,7 @@ public sealed class UninstallPluginOperation : IOperationHandler<UninstallPlugin
 /// </summary>
 public readonly record struct ListInstalledPluginsResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required ListInstalledPluginsResponsePayload Response { get; init; }
 }
 
@@ -425,11 +454,14 @@ public sealed class ListInstalledPluginsOperation : INoRequestOperationHandler<L
 {
     private readonly ConnectorRepositoryManager _repositoryManager;
 
+    /// <summary>Creates the operation.</summary>
     public ListInstalledPluginsOperation(ConnectorRepositoryManager repositoryManager)
         => _repositoryManager = repositoryManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListInstalledPlugins;
 
+    /// <inheritdoc/>
     public async Task<ListInstalledPluginsResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var installed = _repositoryManager.Installer.InstalledConnectors.Values;
@@ -466,6 +498,7 @@ public sealed class ListInstalledPluginsOperation : INoRequestOperationHandler<L
         };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ListInstalledPluginsResult response)
         => response.Response.WriteTo(writer);
 
@@ -503,6 +536,7 @@ public sealed class ListInstalledPluginsOperation : INoRequestOperationHandler<L
 /// </summary>
 public readonly record struct GetPluginDependenciesResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required GetPluginDependenciesResponsePayload Response { get; init; }
 }
 
@@ -513,20 +547,25 @@ public sealed class GetPluginDependenciesOperation : IOperationHandler<GetPlugin
 {
     private readonly ConnectorRepositoryManager _repositoryManager;
 
+    /// <summary>Creates the operation.</summary>
     public GetPluginDependenciesOperation(ConnectorRepositoryManager repositoryManager)
         => _repositoryManager = repositoryManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetPluginDependencies;
 
+    /// <inheritdoc/>
     public GetPluginDependenciesRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => GetPluginDependenciesRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in GetPluginDependenciesRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.PackageId))
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "PackageId is required");
     }
 
+    /// <inheritdoc/>
     public async Task<GetPluginDependenciesResult> ExecuteAsync(GetPluginDependenciesRequestPayload request, CancellationToken cancellationToken)
     {
         var tree = await _repositoryManager.GetDependencyTreeAsync(request.PackageId, cancellationToken);
@@ -549,6 +588,7 @@ public sealed class GetPluginDependenciesOperation : IOperationHandler<GetPlugin
         };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetPluginDependenciesResult response)
         => response.Response.WriteTo(writer);
 

@@ -7,17 +7,26 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class DeleteRecordsRequest : KafkaRequest
 {
+    /// <summary>Each topic that we want to delete records from.</summary>
     public required List<TopicPartitions> Topics { get; init; }
+
+    /// <summary>How long to wait for the deletion to complete, in milliseconds.</summary>
     public required int TimeoutMs { get; init; }
 
+    /// <summary>A topic with its partitions, as the request carries it.</summary>
     public sealed class TopicPartitions
     {
+        /// <summary>Each topic that we want to delete records from.</summary>
         public required string Topic { get; init; }
+
+        /// <summary>Each partition that we want to delete records from.</summary>
         public required List<PartitionOffset> Partitions { get; init; }
     }
 
+    /// <summary>A partition with an offset, as the request carries it.</summary>
     public sealed class PartitionOffset
     {
+        /// <summary>Each partition that we want to delete records from.</summary>
         public required int Partition { get; init; }
         /// <summary>
         /// Delete all records with offset less than this value.
@@ -26,6 +35,7 @@ public sealed class DeleteRecordsRequest : KafkaRequest
         public required long Offset { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -47,6 +57,7 @@ public sealed class DeleteRecordsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DeleteRecordsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -131,25 +142,40 @@ public sealed class DeleteRecordsRequest : KafkaRequest
 /// </summary>
 public sealed class DeleteRecordsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>Each topic that we wanted to delete records from.</summary>
     public required List<TopicResult> Topics { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicResult
     {
+        /// <summary>Each topic that we wanted to delete records from.</summary>
         public required string Topic { get; init; }
+
+        /// <summary>Each partition that we wanted to delete records from.</summary>
         public required List<PartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
+        /// <summary>Each partition that we wanted to delete records from.</summary>
         public required int Partition { get; init; }
         /// <summary>
         /// The new log start offset (lowest readable offset after deletion).
         /// </summary>
         public required long LowWatermark { get; init; }
+
+        /// <summary>The deletion error code, or 0 if the deletion succeeded.</summary>
         public required ErrorCode ErrorCode { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;

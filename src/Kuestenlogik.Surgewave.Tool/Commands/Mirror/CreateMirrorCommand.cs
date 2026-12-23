@@ -37,6 +37,7 @@ public class CreateMirrorCommand : CommandBase
 
     private readonly Option<bool> _emitHeartbeatsOption = new("--emit-heartbeats") { Description = "Emit heartbeat records for health monitoring (deploys heartbeat connector)", DefaultValueFactory = _ => true };
 
+    /// <summary>Creates the <c>create</c> command.</summary>
     public CreateMirrorCommand() : base("create", "Create a new replication flow")
     {
         Options.Add(_nameOption);

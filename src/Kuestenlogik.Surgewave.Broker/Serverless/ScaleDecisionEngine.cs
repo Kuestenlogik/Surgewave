@@ -14,6 +14,7 @@ public sealed class ScaleDecisionEngine
     private DateTimeOffset _lastScaleDecisionTime = DateTimeOffset.MinValue;
     private ScaleAction _lastScaleAction = ScaleAction.NoChange;
 
+    /// <summary>Creates the scale decision engine.</summary>
     public ScaleDecisionEngine(
         ILogger<ScaleDecisionEngine> logger,
         ServerlessConfig config)

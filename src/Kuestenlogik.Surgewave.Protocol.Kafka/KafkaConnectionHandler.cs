@@ -27,6 +27,7 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
     private readonly int _pipelineDepth;
     private readonly ILogger<KafkaConnectionHandler> _logger;
 
+    /// <summary>Creates the handler that serves the Kafka connections of the broker.</summary>
     public KafkaConnectionHandler(
         IEnumerable<IKafkaRequestHandler> handlers,
         int pipelineDepth,
@@ -69,6 +70,7 @@ public sealed class KafkaConnectionHandler : IConnectionHandler
             Log.OfferedWithoutHandler(_logger, string.Join(", ", apis));
     }
 
+    /// <inheritdoc/>
     public Task HandleConnectionAsync(
         Stream stream,
         ReadOnlyMemory<byte> magic,

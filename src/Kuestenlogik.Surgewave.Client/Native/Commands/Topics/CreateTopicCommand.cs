@@ -10,6 +10,7 @@ public sealed class CreateTopicCommand : VoidCommand
 {
     private readonly CreateTopicRequestPayload _payload;
 
+    /// <summary>Creates the command for a new topic with the given partitions, replicas and configuration.</summary>
     public CreateTopicCommand(string name, int partitions, short replicationFactor = 1, TopicConfigPayload[]? configs = null)
     {
         _payload = new CreateTopicRequestPayload
@@ -21,9 +22,12 @@ public sealed class CreateTopicCommand : VoidCommand
         };
     }
 
+    /// <inheritdoc/>
     public override SurgewaveOpCode OpCode => SurgewaveOpCode.CreateTopic;
 
+    /// <inheritdoc/>
     public override void WriteRequest(ref SurgewavePayloadWriter writer) => _payload.Write(ref writer);
 
+    /// <inheritdoc/>
     public override int EstimateRequestSize() => _payload.EstimateSize();
 }

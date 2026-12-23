@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Storage.Disaggregated.Wal;
 /// </summary>
 public static class StreamObjectKeyConvention
 {
+    /// <summary>Builds the key under which the object that begins at the given offset is stored.</summary>
     public static string Build(TopicPartition partition, long baseOffset) =>
         $"topics/{partition.Topic}/{partition.Partition}/stream-{baseOffset:D20}.so";
 }

@@ -96,12 +96,14 @@ public sealed class TopicBackedDeduplicationStore : IDeduplicationStore
         _initialized = true;
     }
 
+    /// <inheritdoc/>
     public Task<bool> IsProcessedAsync(string messageId, CancellationToken cancellationToken = default)
     {
         EnsureInitialized();
         return Task.FromResult(_processedMessages.ContainsKey(messageId));
     }
 
+    /// <inheritdoc/>
     public async Task MarkProcessedAsync(string messageId, ProcessedMetadata? metadata = null, CancellationToken cancellationToken = default)
     {
         EnsureInitialized();
@@ -114,6 +116,7 @@ public sealed class TopicBackedDeduplicationStore : IDeduplicationStore
         await _producer!.ProduceAsync(_topic, messageId, value, cancellationToken: cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async Task MarkProcessedBatchAsync(IEnumerable<string> messageIds, CancellationToken cancellationToken = default)
     {
         EnsureInitialized();
@@ -133,6 +136,7 @@ public sealed class TopicBackedDeduplicationStore : IDeduplicationStore
         await Task.WhenAll(tasks);
     }
 
+    /// <inheritdoc/>
     public async Task<int> CleanupAsync(TimeSpan maxAge, CancellationToken cancellationToken = default)
     {
         EnsureInitialized();
@@ -169,6 +173,7 @@ public sealed class TopicBackedDeduplicationStore : IDeduplicationStore
             throw new InvalidOperationException("Store not initialized. Call InitializeAsync first.");
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

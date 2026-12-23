@@ -32,6 +32,7 @@ public sealed partial class BrokerRegistrationCoordinator
     private readonly int _localBrokerId;
     private readonly ILogger<BrokerRegistrationCoordinator> _logger;
 
+    /// <summary>Creates the coordinator that a controller answers broker registrations with.</summary>
     public BrokerRegistrationCoordinator(
         ClusterMembershipService membership,
         IBrokerRegistrar registrar,
@@ -46,6 +47,9 @@ public sealed partial class BrokerRegistrationCoordinator
         _logger = logger;
     }
 
+    /// <summary>
+    /// Registers a broker, or refuses it when it belongs to another cluster or its epoch is outdated.
+    /// </summary>
     public async Task<BrokerRegistrationOutcome> RegisterAsync(BrokerRegistrationInput input, CancellationToken ct)
     {
         LogRegistration(input.BrokerId, input.ClusterId, input.IncarnationId);

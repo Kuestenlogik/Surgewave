@@ -12,6 +12,7 @@ public static class QuicTransportRegistration
 {
     private static bool _registered;
 
+    /// <summary>Registers QUIC for clients and between brokers. Calling it again changes nothing.</summary>
     public static void Register()
     {
         if (_registered) return;

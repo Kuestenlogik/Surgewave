@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Broker.Security.OAuthBearer;
 /// </summary>
 public sealed class OAuthBearerConfig
 {
+    /// <summary>Whether clients can authenticate with an OAuth bearer token.</summary>
     public bool Enabled { get; init; }
 
     /// <summary>OIDC discovery URL (the <c>.well-known/openid-configuration</c> endpoint).</summary>

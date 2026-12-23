@@ -15,6 +15,7 @@ public sealed partial class BundleRebalancer
     private readonly BundleConfig _config;
     private readonly Func<int, bool>? _isFenced;
 
+    /// <summary>Creates the rebalancer that moves whole bundles between brokers. Fenced brokers receive none.</summary>
     public BundleRebalancer(
         ILogger<BundleRebalancer> logger,
         BundleManager bundleManager,

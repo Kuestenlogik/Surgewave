@@ -7,11 +7,13 @@ public sealed class SurgewaveQueryContext
 {
     private readonly SurgewaveQueryOptions _options;
 
+    /// <summary>Creates the context with the given options.</summary>
     public SurgewaveQueryContext(SurgewaveQueryOptions options)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
     }
 
+    /// <summary>Creates the context for the given bootstrap servers, with every other option at its default.</summary>
     public SurgewaveQueryContext(string bootstrapServers)
         : this(new SurgewaveQueryOptions { BootstrapServers = bootstrapServers })
     {

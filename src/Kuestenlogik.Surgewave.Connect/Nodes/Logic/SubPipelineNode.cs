@@ -13,8 +13,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "logic,subpipeline,nested,compose")]
 public sealed class SubPipelineNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(SubProcessorTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("pipeline.id", ConfigType.String, "", Importance.High,
             "ID of the pipeline to execute")
@@ -82,8 +84,10 @@ internal sealed class SubProcessorTask : ProcessorTask
     Tags = "logic,subpipeline,output,return")]
 public sealed class SubPipelineOutputNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(SubPipelineOutputNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.Medium,
             "Default output topic (overridden by _subpipeline_return_topic header)")

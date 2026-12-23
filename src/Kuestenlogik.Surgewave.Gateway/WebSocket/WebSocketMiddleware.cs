@@ -17,6 +17,7 @@ public sealed class WebSocketMiddleware
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<WebSocketMiddleware> _logger;
 
+    /// <summary>Creates the WebSocket middleware.</summary>
     public WebSocketMiddleware(
         RequestDelegate next,
         GatewayConfig config,
@@ -33,6 +34,7 @@ public sealed class WebSocketMiddleware
         _logger = logger;
     }
 
+    /// <summary>Takes over requests that open a WebSocket and passes on all others.</summary>
     public async Task InvokeAsync(HttpContext context)
     {
         if (!context.WebSockets.IsWebSocketRequest)

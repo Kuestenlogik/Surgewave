@@ -37,6 +37,7 @@ public sealed class KafkaConsumer : IAsyncDisposable
     private int _correlationId = 100;
     private bool _disposed;
 
+    /// <summary>Creates the consumer from its configuration.</summary>
     public KafkaConsumer(ConsumerConfig config)
     {
         _config = config;
@@ -538,6 +539,7 @@ public sealed class KafkaConsumer : IAsyncDisposable
         return records;
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
         if (_disposed) return ValueTask.CompletedTask;

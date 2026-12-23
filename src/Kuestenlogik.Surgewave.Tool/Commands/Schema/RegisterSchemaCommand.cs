@@ -16,6 +16,7 @@ public class RegisterSchemaCommand : CommandBase
     private readonly Option<string?> _fileOpt = new("--file", "-f") { Description = "Read schema from file" };
     private readonly Option<string> _typeOpt = new("--type", "-t") { Description = "Schema type (AVRO, JSON, PROTOBUF, FLATBUFFERS)", DefaultValueFactory = _ => "AVRO" };
 
+    /// <summary>Creates the <c>register</c> command.</summary>
     public RegisterSchemaCommand() : base("register", "Register a new schema version")
     {
         Arguments.Add(_subjectArg);

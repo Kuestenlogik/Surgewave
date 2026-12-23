@@ -15,6 +15,7 @@ public sealed class AclAuthorizer : IAuthorizer
     private readonly HashSet<string> _superUsers;
     private readonly string? _aclFilePath;
 
+    /// <summary>Creates the ACL authorizer.</summary>
     public AclAuthorizer(
         ILogger<AclAuthorizer>? logger = null,
         bool allowIfNoAclFound = false,

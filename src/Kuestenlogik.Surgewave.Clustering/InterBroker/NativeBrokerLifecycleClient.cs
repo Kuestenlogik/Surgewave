@@ -32,6 +32,9 @@ public sealed partial class NativeBrokerLifecycleClient : IBrokerLifecycleRpc
 
     private bool _reportedUnreachableQuorum;
 
+    /// <summary>
+    /// Creates the client that registers this broker and sends its heartbeats over the native protocol.
+    /// </summary>
     public NativeBrokerLifecycleClient(
         ConnectionPool connectionPool,
         ClusterState clusterState,
@@ -47,6 +50,7 @@ public sealed partial class NativeBrokerLifecycleClient : IBrokerLifecycleRpc
         _resolver = new ControllerEndpointResolver(config, clusterState);
     }
 
+    /// <inheritdoc/>
     public async Task<BrokerRegistrationOutcome> RegisterAsync(BrokerRegistrationInput input, CancellationToken ct = default)
     {
         var outcome = await ExchangeAsync(
@@ -59,6 +63,7 @@ public sealed partial class NativeBrokerLifecycleClient : IBrokerLifecycleRpc
         return outcome ?? new BrokerRegistrationOutcome(ClusterRpcStatus.BrokerNotAvailable, -1);
     }
 
+    /// <inheritdoc/>
     public async Task<BrokerHeartbeatOutcome> HeartbeatAsync(BrokerHeartbeatInput input, CancellationToken ct = default)
     {
         var outcome = await ExchangeAsync(

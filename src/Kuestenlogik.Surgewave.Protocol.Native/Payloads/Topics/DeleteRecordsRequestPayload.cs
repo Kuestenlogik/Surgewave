@@ -5,8 +5,13 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Topics;
 /// </summary>
 public readonly record struct DeleteRecordsRequestPayload
 {
+    /// <summary>Name of the topic.</summary>
     public string TopicName { get; init; }
+
+    /// <summary>Partition of the topic.</summary>
     public int Partition { get; init; }
+
+    /// <summary>Offset of the first record to keep.</summary>
     public long BeforeOffset { get; init; }
 
     /// <summary>

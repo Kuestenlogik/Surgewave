@@ -34,12 +34,24 @@ public sealed class ListOffsetsRequest : KafkaRequest
         public const long EarliestPendingUploadOffset = -6;
     }
 
+    /// <summary>The broker ID of the requester, or -1 if this request is being made by a normal consumer.</summary>
     public required int ReplicaId { get; init; } // -1 for consumer
+
+    /// <summary>
+    /// This setting controls the visibility of transactional records. Using READ_UNCOMMITTED (isolation_level = 0)
+    /// makes all records visible. With READ_COMMITTED (isolation_level = 1), non-transactional and COMMITTED
+    /// transactional records are visible. To be more concrete, READ_COMMITTED returns all data from offsets smaller
+    /// than the current LSO (last stable offset), and enables the inclusion of the list of aborted transactions in
+    /// the result, which allows consumers to discard ABORTED transactional records.
+    /// </summary>
     public required byte IsolationLevel { get; init; } // 0 = READ_UNCOMMITTED, 1 = READ_COMMITTED (v2+)
+
+    /// <summary>Each topic in the request.</summary>
     public required List<TopicPartitionTimestamp> Topics { get; init; }
     /// <summary>Timeout in milliseconds for async remote storage (v10+, KIP-1075)</summary>
     public int TimeoutMs { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
@@ -99,6 +111,7 @@ public sealed class ListOffsetsRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ListOffsetsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         int replicaId = BinaryHelpers.ReadInt32BigEndian(reader);
@@ -222,14 +235,20 @@ public sealed class ListOffsetsRequest : KafkaRequest
 
 }
 
+/// <summary>The timestamps to look up in one topic.</summary>
 public sealed class TopicPartitionTimestamp
 {
+    /// <summary>The name of the topic.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>The partitions of the topic.</summary>
     public required List<PartitionTimestamp> Partitions { get; init; }
 }
 
+/// <summary>The timestamp to look up in one partition.</summary>
 public sealed class PartitionTimestamp
 {
+    /// <summary>The number of the partition.</summary>
     public required int PartitionIndex { get; init; }
     /// <summary>The current leader epoch (v4+), -1 if not specified</summary>
     public int CurrentLeaderEpoch { get; init; } = -1;
@@ -246,7 +265,13 @@ public sealed class PartitionTimestamp
 /// </summary>
 public sealed class ListOffsetsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>Each topic in the response.</summary>
     public required List<TopicPartitionOffsets> Topics { get; init; }
 
     /// <summary>
@@ -298,6 +323,7 @@ public sealed class ListOffsetsResponse : KafkaResponse
         };
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 6;
@@ -382,17 +408,31 @@ public sealed class ListOffsetsResponse : KafkaResponse
     }
 }
 
+/// <summary>The offsets found in one topic.</summary>
 public sealed class TopicPartitionOffsets
 {
+    /// <summary>The name of the topic.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>The partitions of the topic.</summary>
     public required List<PartitionOffsetInfo> Partitions { get; init; }
 }
 
+/// <summary>The offset found in one partition.</summary>
 public sealed class PartitionOffsetInfo
 {
+    /// <summary>The number of the partition.</summary>
     public required int PartitionIndex { get; init; }
+
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
+
+    /// <summary>The timestamp, in milliseconds since the epoch.</summary>
     public required long Timestamp { get; init; }
+
+    /// <summary>The offset.</summary>
     public required long Offset { get; init; }
+
+    /// <summary>The epoch of the leader, or -1.</summary>
     public int LeaderEpoch { get; init; } = -1;
 }

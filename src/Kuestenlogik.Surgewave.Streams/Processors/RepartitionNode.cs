@@ -57,8 +57,10 @@ public sealed class RepartitionNode<TKeyIn, TValueIn, TKeyOut> : ProcessorNode
         RepartitionTopic = $"{applicationId}-{name}-repartition";
     }
 
+    /// <inheritdoc/>
     public override void Init(ProcessorContext context) => Context = context;
 
+    /// <inheritdoc/>
     public override void Process(byte[] key, byte[] value, long timestamp)
     {
         byte[] outputKey;
@@ -84,6 +86,7 @@ public sealed class RepartitionNode<TKeyIn, TValueIn, TKeyOut> : ProcessorNode
         ForwardToChildren(outputKey, value, timestamp);
     }
 
+    /// <inheritdoc/>
     public override void Close() { }
 }
 
@@ -105,6 +108,7 @@ public sealed class RepartitionNode<TKey, TValue> : ProcessorNode
     /// </summary>
     public Action<string, byte[], byte[], long>? OutputHandler { get; set; }
 
+    /// <summary>Creates the repartition node.</summary>
     public RepartitionNode(
         string name,
         string applicationId,
@@ -117,8 +121,10 @@ public sealed class RepartitionNode<TKey, TValue> : ProcessorNode
         RepartitionTopic = $"{applicationId}-{name}-repartition";
     }
 
+    /// <inheritdoc/>
     public override void Init(ProcessorContext context) => Context = context;
 
+    /// <inheritdoc/>
     public override void Process(byte[] key, byte[] value, long timestamp)
     {
         // Write to repartition topic (same key, for partition redistribution)
@@ -128,5 +134,6 @@ public sealed class RepartitionNode<TKey, TValue> : ProcessorNode
         ForwardToChildren(key, value, timestamp);
     }
 
+    /// <inheritdoc/>
     public override void Close() { }
 }

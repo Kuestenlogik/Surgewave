@@ -23,6 +23,7 @@ public class CreateLinkCommand : CommandBase
     private readonly Option<string?> _securityProtocolOption = new("--security-protocol") { Description = "PLAINTEXT or SSL. A link that signs in is configured at the brokers (Surgewave:ClusterLinks)" };
     private readonly Option<string?> _caOption = new("--ssl-ca-location") { Description = "PEM file, at the brokers, of the CA that signed the remote brokers' certificates" };
 
+    /// <summary>Creates the <c>create</c> command.</summary>
     public CreateLinkCommand() : base("create", "Create a new cluster link")
     {
         Options.Add(_linkIdOption);

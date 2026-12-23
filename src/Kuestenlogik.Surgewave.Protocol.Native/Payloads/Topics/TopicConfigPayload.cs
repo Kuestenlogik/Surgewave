@@ -8,7 +8,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Topics;
 /// </summary>
 public readonly record struct TopicConfigPayload
 {
+    /// <summary>Name of the setting.</summary>
     public string Key { get; init; }
+
+    /// <summary>Value of the setting.</summary>
     public string Value { get; init; }
 
     /// <summary>

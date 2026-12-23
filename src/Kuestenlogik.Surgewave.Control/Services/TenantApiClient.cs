@@ -6,16 +6,22 @@ public interface ITenantApiClient
     /// <summary>The tenants with the number of their namespaces, or null where the broker has no tenants.</summary>
     Task<IReadOnlyList<TenantInfo>?> ListAsync(CancellationToken ct = default);
 
+    /// <summary>Creates a tenant.</summary>
     Task CreateAsync(NewTenant tenant, CancellationToken ct = default);
 
+    /// <summary>Deletes a tenant.</summary>
     Task DeleteAsync(string id, CancellationToken ct = default);
 
+    /// <summary>The namespaces of a tenant.</summary>
     Task<IReadOnlyList<NamespaceInfo>> ListNamespacesAsync(string tenantId, CancellationToken ct = default);
 
+    /// <summary>Creates a namespace in a tenant.</summary>
     Task CreateNamespaceAsync(string tenantId, string name, NewNamespacePolicy policy, CancellationToken ct = default);
 
+    /// <summary>Deletes a namespace of a tenant.</summary>
     Task DeleteNamespaceAsync(string tenantId, string name, CancellationToken ct = default);
 
+    /// <summary>What a tenant may use, and what it uses.</summary>
     Task<TenantQuotaInfo> GetQuotaAsync(string tenantId, CancellationToken ct = default);
 }
 

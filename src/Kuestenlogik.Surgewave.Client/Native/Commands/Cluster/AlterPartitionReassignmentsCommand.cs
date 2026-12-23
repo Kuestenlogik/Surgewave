@@ -11,6 +11,7 @@ public sealed class AlterPartitionReassignmentsCommand : ISurgewaveCommand<Reass
 {
     private readonly AlterReassignmentsRequestPayload _request;
 
+    /// <summary>Creates the command for the given reassignments.</summary>
     public AlterPartitionReassignmentsCommand(List<PartitionReassignmentRequest> reassignments)
     {
         var wireReassignments = reassignments.Select(r => new PartitionReassignmentRequestPayload
@@ -23,12 +24,16 @@ public sealed class AlterPartitionReassignmentsCommand : ISurgewaveCommand<Reass
         _request = new AlterReassignmentsRequestPayload { Reassignments = wireReassignments };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.AlterPartitionReassignments;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public ReassignmentResult ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var wireResponse = AlterReassignmentsResponsePayload.Read(ref reader);

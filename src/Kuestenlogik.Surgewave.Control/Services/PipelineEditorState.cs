@@ -12,13 +12,22 @@ public sealed class PipelineEditorState
     private readonly Stack<PipelineSnapshot> _redoStack = new();
     private readonly List<ClipboardNode> _clipboard = [];
 
+    /// <summary>How many steps can be undone.</summary>
     public const int MaxUndoSteps = 50;
 
+    /// <summary>Whether there is a step to undo.</summary>
     public bool CanUndo => _undoStack.Count > 0;
+
+    /// <summary>Whether there is a step to do again.</summary>
     public bool CanRedo => _redoStack.Count > 0;
+
+    /// <summary>Whether nodes were copied.</summary>
     public bool HasClipboard => _clipboard.Count > 0;
+
+    /// <summary>How many nodes were copied.</summary>
     public int ClipboardCount => _clipboard.Count;
 
+    /// <summary>Something can be undone, done again or pasted that could not before, or the other way round.</summary>
     public event Action? StateChanged;
 
     /// <summary>
@@ -189,9 +198,16 @@ public sealed class PipelineEditorState
 /// </summary>
 public sealed class PipelineSnapshot
 {
+    /// <summary>What was done, as shown for undo.</summary>
     public required string Description { get; init; }
+
+    /// <summary>When it was done.</summary>
     public DateTime Timestamp { get; init; }
+
+    /// <summary>The nodes at that time.</summary>
     public required List<SerializedNode> Nodes { get; init; }
+
+    /// <summary>The links at that time.</summary>
     public required List<SerializedLink> Links { get; init; }
 }
 
@@ -200,15 +216,34 @@ public sealed class PipelineSnapshot
 /// </summary>
 public sealed class SerializedNode
 {
+    /// <summary>Id of the node in the pipeline.</summary>
     public required string NodeId { get; init; }
+
+    /// <summary>Kind of connector, such as its class name.</summary>
     public required string ConnectorType { get; init; }
+
+    /// <summary>Name shown on the node.</summary>
     public string? Label { get; init; }
+
+    /// <summary>Distance from the left edge of the canvas.</summary>
     public double X { get; init; }
+
+    /// <summary>Distance from the top edge of the canvas.</summary>
     public double Y { get; init; }
+
+    /// <summary>Configuration of the connector.</summary>
     public required Dictionary<string, string> Config { get; init; }
+
+    /// <summary>Whether it brings records into the pipeline.</summary>
     public bool IsSource { get; init; }
+
+    /// <summary>Whether it takes records out of the pipeline.</summary>
     public bool IsSink { get; init; }
+
+    /// <summary>Pipeline the node stands for; null for a connector.</summary>
     public string? SubPipelineId { get; init; }
+
+    /// <summary>Name of the pipeline the node stands for; null for a connector.</summary>
     public string? SubPipelineName { get; init; }
 }
 
@@ -217,9 +252,16 @@ public sealed class SerializedNode
 /// </summary>
 public sealed class SerializedLink
 {
+    /// <summary>Id of the connection in the pipeline.</summary>
     public required string ConnectionId { get; init; }
+
+    /// <summary>Node the records come from.</summary>
     public required string SourceNodeId { get; init; }
+
+    /// <summary>Node the records go to.</summary>
     public required string TargetNodeId { get; init; }
+
+    /// <summary>Topic the records pass through; null until the pipeline has one.</summary>
     public string? InternalTopic { get; init; }
 }
 
@@ -228,11 +270,24 @@ public sealed class SerializedLink
 /// </summary>
 public sealed class ClipboardNode
 {
+    /// <summary>Kind of connector, such as its class name.</summary>
     public required string ConnectorType { get; init; }
+
+    /// <summary>Name shown on the node.</summary>
     public string? Label { get; init; }
+
+    /// <summary>Configuration of the connector.</summary>
     public required Dictionary<string, string> Config { get; init; }
+
+    /// <summary>Distance to the right of the leftmost copied node.</summary>
     public double RelativeX { get; set; }
+
+    /// <summary>Distance below the topmost copied node.</summary>
     public double RelativeY { get; set; }
+
+    /// <summary>Pipeline the node stands for; null for a connector.</summary>
     public string? SubPipelineId { get; init; }
+
+    /// <summary>Name of the pipeline the node stands for; null for a connector.</summary>
     public string? SubPipelineName { get; init; }
 }

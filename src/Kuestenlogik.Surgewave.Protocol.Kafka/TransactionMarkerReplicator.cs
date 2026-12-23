@@ -41,6 +41,10 @@ internal sealed partial class TransactionMarkerReplicator : ITransactionMarkerRe
     /// Replicates transaction markers to all follower brokers that host replicas
     /// for the partitions involved in the transaction.
     /// </summary>
+    /// <param name="transactionalId">The transactional id of the producer.</param>
+    /// <param name="producerId">The id of the producer.</param>
+    /// <param name="producerEpoch">The epoch of the producer.</param>
+    /// <param name="partitions">The partitions of the transaction.</param>
     /// <param name="commit">True for commit markers, false for abort markers.</param>
     /// <param name="coordinatorEpoch">The coordinator epoch for fencing.</param>
     /// <param name="cancellationToken">Cancellation token.</param>

@@ -172,6 +172,7 @@ public sealed class PipelinePublisher : IDisposable
         await EnsureSuccessAsync(response, $"stop pipeline '{pipelineId}'", cancellationToken);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_ownsClient)

@@ -54,6 +54,7 @@ public abstract class PluginPackageSignerContract
         }
     }
 
+    /// <summary>The signer and the verifier both report <see cref="ProviderName"/>.</summary>
     [Fact]
     public void ProviderNameIsStable()
     {
@@ -61,6 +62,7 @@ public abstract class PluginPackageSignerContract
         Assert.Equal(ProviderName, CreateVerifier().Name);
     }
 
+    /// <summary>A package that was never signed is reported as carrying no signature.</summary>
     [Fact]
     public void HasSignatureIsFalseForUnsignedPackage()
     {
@@ -72,6 +74,7 @@ public abstract class PluginPackageSignerContract
         finally { CleanupPackage(pkg); }
     }
 
+    /// <summary>Verifying an unsigned package gives <see cref="SignatureVerification.Unsigned"/>.</summary>
     [Fact]
     public async Task VerifyUnsignedReturnsUnsignedResult()
     {
@@ -84,6 +87,7 @@ public abstract class PluginPackageSignerContract
         finally { CleanupPackage(pkg); }
     }
 
+    /// <summary>A package that was signed verifies, with a signer identity and no failure reason.</summary>
     [Fact]
     public async Task SignThenVerifySucceeds()
     {
@@ -103,6 +107,7 @@ public abstract class PluginPackageSignerContract
         finally { CleanupPackage(pkg); }
     }
 
+    /// <summary>A package changed after it was signed does not verify, and the result says why.</summary>
     [Fact]
     public async Task TamperedPackageFailsVerification()
     {

@@ -15,6 +15,7 @@ public sealed class PipelineTopicManager : IAsyncDisposable
     private readonly ILogger<PipelineTopicManager> _logger;
     private SurgewaveNativeClient? _client;
 
+    /// <summary>Creates the manager of the topics between the nodes of pipelines.</summary>
     public PipelineTopicManager(ConnectWorkerConfig config, ILogger<PipelineTopicManager> logger)
     {
         _config = config;
@@ -115,6 +116,7 @@ public sealed class PipelineTopicManager : IAsyncDisposable
         _logger.LogInformation("Deleted {Count} internal topic(s) for pipeline {Id}", topicNames.Count, pipeline.Id);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_client != null)

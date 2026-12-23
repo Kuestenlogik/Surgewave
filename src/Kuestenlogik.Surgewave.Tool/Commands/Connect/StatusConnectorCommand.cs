@@ -13,6 +13,7 @@ public class StatusConnectorCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("name") { Description = "Connector name" };
 
+    /// <summary>Creates the <c>status</c> command.</summary>
     public StatusConnectorCommand() : base("status", "Get connector status")
     {
         Arguments.Add(_nameArg);

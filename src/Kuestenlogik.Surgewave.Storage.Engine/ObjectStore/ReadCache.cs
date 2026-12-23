@@ -22,6 +22,9 @@ public sealed class ReadCache : IDisposable
     /// </summary>
     public long CurrentSize => Volatile.Read(ref _currentSize);
 
+    /// <summary>
+    /// Creates a cache in the given directory that removes the oldest entries once it holds more than the given size.
+    /// </summary>
     public ReadCache(string cacheDirectory, long maxSizeBytes)
     {
         _cacheDirectory = cacheDirectory;
@@ -128,6 +131,7 @@ public sealed class ReadCache : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

@@ -90,6 +90,7 @@ public sealed class AmqpBrokerAdapter : BackgroundService
     private TcpListener? _listener;
     private int _activeConnections;
 
+    /// <summary>Creates the adapter over the broker's log and its produce path.</summary>
     public AmqpBrokerAdapter(
         IOptions<AmqpConfig> config,
         LogManager logManager,

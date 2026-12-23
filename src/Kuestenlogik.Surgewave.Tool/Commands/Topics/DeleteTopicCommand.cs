@@ -11,6 +11,7 @@ public class DeleteTopicCommand : CommandBase
 {
     private readonly Argument<string> _topicArg = new("topic") { Description = "Name of the topic to delete" };
 
+    /// <summary>Creates the <c>delete</c> command.</summary>
     public DeleteTopicCommand() : base("delete", "Delete a topic")
     {
         Arguments.Add(_topicArg);

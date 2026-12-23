@@ -6,7 +6,12 @@ namespace Kuestenlogik.Surgewave.Streams.InteractiveQueries;
 /// </summary>
 public interface IRawByteStore
 {
+    /// <summary>The serialized value of the given serialized key, or <c>null</c> if the store has none.</summary>
     byte[]? GetRaw(byte[] keyBytes);
+
+    /// <summary>The serialized entries from one key to the other, both included.</summary>
     List<(byte[] key, byte[] value)> RangeRaw(byte[] fromBytes, byte[] toBytes);
+
+    /// <summary>All entries, serialized.</summary>
     List<(byte[] key, byte[] value)> AllRaw();
 }

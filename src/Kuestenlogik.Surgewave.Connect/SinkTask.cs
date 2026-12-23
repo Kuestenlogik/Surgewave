@@ -52,6 +52,7 @@ public abstract class SinkTask : IConnectorTask
     {
     }
 
+    /// <summary>Releases what the task holds.</summary>
     protected virtual void Dispose(bool disposing)
     {
         if (!_disposed)
@@ -60,6 +61,7 @@ public abstract class SinkTask : IConnectorTask
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         Dispose(true);

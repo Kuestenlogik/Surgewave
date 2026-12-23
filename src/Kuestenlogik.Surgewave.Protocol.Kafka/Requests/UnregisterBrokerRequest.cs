@@ -9,6 +9,7 @@ public sealed class UnregisterBrokerRequest : KafkaRequest
     /// <summary>The broker ID to unregister.</summary>
     public required int BrokerId { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -19,6 +20,7 @@ public sealed class UnregisterBrokerRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static UnregisterBrokerRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var brokerId = reader.ReadInt32();
@@ -49,6 +51,7 @@ public sealed class UnregisterBrokerResponse : KafkaResponse
     /// <summary>The error message, or null if there was no error.</summary>
     public string? ErrorMessage { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -61,6 +64,7 @@ public sealed class UnregisterBrokerResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static UnregisterBrokerResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

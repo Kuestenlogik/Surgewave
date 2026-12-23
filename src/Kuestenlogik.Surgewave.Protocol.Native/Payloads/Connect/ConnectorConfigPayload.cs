@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Connect;
 /// </summary>
 public readonly record struct ConnectorConfigPayload
 {
+    /// <summary>The settings.</summary>
     public IReadOnlyDictionary<string, string> Config { get; init; }
 
     /// <summary>

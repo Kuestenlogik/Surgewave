@@ -10,6 +10,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Link;
 /// </summary>
 public class ListLinksCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListLinksCommand() : base("list", "List all cluster links")
     {
         Aliases.Add("ls");

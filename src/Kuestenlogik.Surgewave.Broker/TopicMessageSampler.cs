@@ -13,6 +13,7 @@ public sealed class TopicMessageSampler : ITopicMessageSampler
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the topic message sampler.</summary>
     public TopicMessageSampler(LogManager logManager)
     {
         _logManager = logManager;

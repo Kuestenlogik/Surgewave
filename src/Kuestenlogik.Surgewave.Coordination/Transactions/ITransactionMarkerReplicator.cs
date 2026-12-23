@@ -30,8 +30,13 @@ public interface ITransactionMarkerReplicator
 /// </summary>
 public sealed class MarkerReplicationResult
 {
+    /// <summary>Whether every broker has the markers.</summary>
     public bool IsSuccess { get; set; }
+
+    /// <summary>The brokers that have the markers.</summary>
     public HashSet<int> SuccessfulBrokers { get; } = [];
+
+    /// <summary>The brokers that do not have the markers, each with the reason.</summary>
     public Dictionary<int, string> FailedBrokers { get; } = [];
 
     /// <summary>
@@ -42,6 +47,7 @@ public sealed class MarkerReplicationResult
     /// </summary>
     public Dictionary<TopicPartition, MarkerPartitionOutcome> PartitionOutcomes { get; } = [];
 
+    /// <summary>A replication that reached every broker.</summary>
     public static MarkerReplicationResult Success() => new() { IsSuccess = true };
 }
 

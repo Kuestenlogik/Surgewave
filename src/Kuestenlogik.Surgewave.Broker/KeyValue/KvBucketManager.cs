@@ -16,6 +16,7 @@ public sealed class KvBucketManager : IDisposable
     private readonly ConcurrentDictionary<string, KvBucket> _buckets = new();
     private bool _disposed;
 
+    /// <summary>Creates the KV bucket manager.</summary>
     public KvBucketManager(LogManager logManager, ILogger<KvBucketManager>? logger = null)
     {
         _logManager = logManager;
@@ -124,6 +125,7 @@ public sealed class KvBucketManager : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

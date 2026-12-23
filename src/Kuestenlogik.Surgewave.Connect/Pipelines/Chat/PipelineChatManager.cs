@@ -24,9 +24,13 @@ public sealed class PipelineChatManager : IAsyncDisposable
     private readonly ILogger<PipelineChatManager> _logger;
     private SurgewaveNativeClient? _client;
 
+    /// <summary>How long to wait for an answer of the pipeline.</summary>
     public TimeSpan ResponseTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>After how long without a message a session is dropped.</summary>
     public TimeSpan SessionIdleTimeout { get; set; } = TimeSpan.FromMinutes(30);
 
+    /// <summary>Creates the manager that connects chats with pipelines through their topics.</summary>
     public PipelineChatManager(ConnectWorkerConfig config, ILogger<PipelineChatManager> logger)
     {
         _config = config;
@@ -342,6 +346,7 @@ public sealed class PipelineChatManager : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         foreach (var (_, cts) in _consumers)

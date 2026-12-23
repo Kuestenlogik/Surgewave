@@ -129,6 +129,7 @@ public sealed class DedicatedThread : IDisposable
     private readonly TaskCompletionSource _completed = new();
     private bool _disposed;
 
+    /// <summary>Cancelled when the thread is asked to stop.</summary>
     public CancellationToken CancellationToken => _cts.Token;
 
     /// <summary>
@@ -192,6 +193,7 @@ public sealed class DedicatedThread : IDisposable
     /// </summary>
     public void Stop() => _cts.Cancel();
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

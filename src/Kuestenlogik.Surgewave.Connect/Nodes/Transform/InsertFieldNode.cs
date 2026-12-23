@@ -14,8 +14,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,insert,field,metadata")]
 public sealed class InsertFieldNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(InsertFieldNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for enriched records")

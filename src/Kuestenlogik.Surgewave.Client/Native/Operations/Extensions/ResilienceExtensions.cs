@@ -8,9 +8,16 @@ namespace Kuestenlogik.Surgewave.Client.Native.Operations.Extensions;
 /// </summary>
 public sealed class ResilienceConfig
 {
+    /// <summary>How long one attempt may take, or <c>null</c> for no limit.</summary>
     public TimeSpan? Timeout { get; set; }
+
+    /// <summary>How often a failed attempt is repeated.</summary>
     public int RetryAttempts { get; set; }
+
+    /// <summary>How long to wait before the first repetition.</summary>
     public TimeSpan RetryBackoff { get; set; } = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Whether the wait doubles with every repetition.</summary>
     public bool UseExponentialBackoff { get; set; } = true;
 }
 

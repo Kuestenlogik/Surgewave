@@ -43,6 +43,7 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
     private readonly FetchOffsetsDelegate? _fetchOffsets;
     private readonly GroupCoordinatorDelegate? _groupCoordinator;
 
+    /// <summary>Creates the service over the broker's log and the functions that handle offsets and groups.</summary>
     public ConsumerServiceImpl(
         LogManager logManager,
         ParseRecordBatchDelegate parseRecordBatch,
@@ -57,6 +58,7 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
         _groupCoordinator = groupCoordinator;
     }
 
+    /// <inheritdoc/>
     public override async Task Consume(
         ConsumeRequest request,
         IServerStreamWriter<ConsumeResponse> responseStream,
@@ -143,6 +145,7 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<FetchResponse> Fetch(FetchRequest request, ServerCallContext context)
     {
         var response = new FetchResponse();
@@ -193,6 +196,7 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<CommitResponse> Commit(CommitRequest request, ServerCallContext context)
     {
         var response = new CommitResponse();
@@ -228,6 +232,7 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override Task<FetchOffsetsResponse> FetchOffsets(FetchOffsetsRequest request, ServerCallContext context)
     {
         var response = new FetchOffsetsResponse();
@@ -271,6 +276,7 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
         _ => ResponseStatusFactory.Error(error, $"The group's coordinator refused: {error}"),
     };
 
+    /// <inheritdoc/>
     public override Task<ListOffsetsResponse> ListOffsets(ListOffsetsRequest request, ServerCallContext context)
     {
         var response = new ListOffsetsResponse();
@@ -313,6 +319,7 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<SubscribeResponse> Subscribe(SubscribeRequest request, ServerCallContext context)
     {
         var response = new SubscribeResponse
@@ -339,6 +346,7 @@ public class ConsumerServiceImpl : ConsumerService.ConsumerServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<UnsubscribeResponse> Unsubscribe(UnsubscribeRequest request, ServerCallContext context)
     {
         return Task.FromResult(new UnsubscribeResponse

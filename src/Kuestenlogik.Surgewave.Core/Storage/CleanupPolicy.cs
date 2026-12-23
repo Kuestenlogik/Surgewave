@@ -57,5 +57,6 @@ public sealed record CompactionConfig
     /// </summary>
     public long MaxCompactionBytes { get; init; } = 0;
 
+    /// <summary>The settings that apply where none are configured.</summary>
     public static CompactionConfig Default => new();
 }

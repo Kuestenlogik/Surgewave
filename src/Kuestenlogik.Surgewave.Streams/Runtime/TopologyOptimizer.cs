@@ -143,7 +143,12 @@ public sealed record OptimizationResult(
 /// </summary>
 public enum OptimizationType
 {
+    /// <summary>Sources of the same topic were merged into one.</summary>
     SourceMerge,
+
+    /// <summary>Nodes that only pass records on were taken out.</summary>
     PassThroughElimination,
+
+    /// <summary>Repartitioning by the same key was merged into one.</summary>
     RepartitionMerge
 }

@@ -10,6 +10,7 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Handlers;
 /// </summary>
 public sealed class NativeConsumerGroupHandler : NativeHandlerBase
 {
+    /// <summary>Creates the native consumer group handler.</summary>
     public NativeConsumerGroupHandler(
         NativeGroupCoordinator groupCoordinator,
         Kuestenlogik.Surgewave.Core.Monitoring.ILagCalculator? lagCalculator = null,

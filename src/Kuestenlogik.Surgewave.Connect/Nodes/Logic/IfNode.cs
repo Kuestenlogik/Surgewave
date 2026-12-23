@@ -14,8 +14,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "logic,if,condition,branch")]
 public sealed class IfNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(IfNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("condition", ConfigType.String, "", Importance.High,
             "Condition expression (e.g., $.status == 'active')")

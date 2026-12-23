@@ -122,6 +122,7 @@ public sealed class PluginPackageSignerRegistry : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         foreach (var ctx in _loadContexts)

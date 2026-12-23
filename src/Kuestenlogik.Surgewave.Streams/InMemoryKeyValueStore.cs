@@ -15,22 +15,30 @@ public sealed class InMemoryKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, T
     private ProcessorContext? _context;
     private StateStoreMetrics? _storeMetrics;
 
+    /// <inheritdoc/>
     public string Name { get; }
+
+    /// <inheritdoc/>
     public bool Persistent => false;
+
+    /// <inheritdoc/>
     public long ApproximateNumEntries => _store.Count;
 
+    /// <summary>Creates the in-memory key value store.</summary>
     public InMemoryKeyValueStore(string name, IComparer<TKey>? comparer = null)
     {
         Name = name;
         _comparer = comparer;
     }
 
+    /// <inheritdoc/>
     public void Init(ProcessorContext context)
     {
         _context = context;
         _storeMetrics = context.Metrics.GetOrCreateStoreMetrics(Name, () => _store.Count);
     }
 
+    /// <inheritdoc/>
     public TValue? Get(TKey key)
     {
         _store.TryGetValue(key, out var value);
@@ -38,12 +46,14 @@ public sealed class InMemoryKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, T
         return value;
     }
 
+    /// <inheritdoc/>
     public void Put(TKey key, TValue value)
     {
         _store[key] = value;
         _storeMetrics?.RecordPut();
     }
 
+    /// <inheritdoc/>
     public TValue? PutIfAbsent(TKey key, TValue value)
     {
         var result = _store.GetOrAdd(key, value);
@@ -51,6 +61,7 @@ public sealed class InMemoryKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, T
         return result;
     }
 
+    /// <inheritdoc/>
     public void PutAll(IEnumerable<KeyValue<TKey, TValue>> entries)
     {
         foreach (var entry in entries)
@@ -60,6 +71,7 @@ public sealed class InMemoryKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, T
         }
     }
 
+    /// <inheritdoc/>
     public TValue? Delete(TKey key)
     {
         _store.TryRemove(key, out var value);
@@ -67,6 +79,7 @@ public sealed class InMemoryKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, T
         return value;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> Range(TKey from, TKey to)
     {
         if (_comparer == null)
@@ -78,6 +91,7 @@ public sealed class InMemoryKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, T
             .Select(kv => new KeyValue<TKey, TValue>(kv.Key, kv.Value));
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> All()
     {
         return _store.Select(kv => new KeyValue<TKey, TValue>(kv.Key, kv.Value));
@@ -114,7 +128,12 @@ public sealed class InMemoryKeyValueStore<TKey, TValue> : IKeyValueStore<TKey, T
         return ordered.Select(kv => new KeyValue<TKey, TValue>(kv.Key, kv.Value));
     }
 
+    /// <inheritdoc/>
     public void Flush() { }
+
+    /// <inheritdoc/>
     public void Close() => _store.Clear();
+
+    /// <inheritdoc/>
     public void Dispose() => Close();
 }

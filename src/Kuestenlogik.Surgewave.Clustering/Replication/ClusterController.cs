@@ -16,6 +16,9 @@ public interface IClusterTopicCreator
     /// <summary>
     /// Creates a topic with the specified configuration, distributing replicas across cluster nodes.
     /// </summary>
+    /// <param name="topic">The name of the topic.</param>
+    /// <param name="partitionCount">The number of partitions.</param>
+    /// <param name="replicationFactor">The number of replicas of each partition.</param>
     /// <param name="config">
     /// The topic's configuration as the client sent it (segment size, cleanup policy, retention, …),
     /// or <see langword="null"/> when the caller has none — an auto-created topic, for instance.
@@ -26,6 +29,7 @@ public interface IClusterTopicCreator
     /// The replicas of each partition as the client chose them, the preferred leader first (#202); null to have the
     /// controller place them.
     /// </param>
+    /// <param name="ct">Cancels the operation.</param>
     Task<bool> CreateTopicAsync(
         string topic,
         int partitionCount,
@@ -38,10 +42,13 @@ public interface IClusterTopicCreator
     /// Gives a topic more partitions (#321), up to <paramref name="totalPartitions"/>, with the replication factor
     /// of its partition 0. False when no controller did it now; asking again may.
     /// </summary>
+    /// <param name="topic">The name of the topic.</param>
+    /// <param name="totalPartitions">The number of partitions the topic has afterwards.</param>
     /// <param name="replicaAssignment">
     /// The replicas of each new partition as the client chose them, the preferred leader first; null to have the
     /// controller place them.
     /// </param>
+    /// <param name="ct">Cancels the operation.</param>
     Task<bool> AddPartitionsAsync(
         string topic, int totalPartitions, IReadOnlyList<IReadOnlyList<int>>? replicaAssignment, CancellationToken ct);
 
@@ -180,6 +187,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     private ClusterBalancer? _clusterBalancer;
     private PartitionReassignmentManager? _reassignmentManager;
 
+    /// <inheritdoc/>
     public bool IsController => _isController;
 
     /// <summary>
@@ -223,6 +231,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
     /// </summary>
     public HeartbeatManager? HeartbeatManager => _heartbeatManager;
 
+    /// <summary>Creates the controller that elects leaders and keeps the state of the partitions.</summary>
     public ClusterController(
         ILogger<ClusterController> logger,
         ClusterState clusterState,
@@ -928,6 +937,7 @@ public sealed partial class ClusterController : IAsyncDisposable, IClusterTopicC
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         // Whoever still waits for a broker that never caught up is told so; a controller that was never started has

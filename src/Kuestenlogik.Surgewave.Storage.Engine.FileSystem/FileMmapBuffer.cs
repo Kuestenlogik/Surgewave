@@ -18,8 +18,10 @@ public sealed unsafe class FileMmapBuffer : ISurgewaveBuffer
     private readonly bool _ownsAccessor;
     private bool _disposed;
 
+    /// <inheritdoc/>
     public int Length => _length;
 
+    /// <inheritdoc/>
     public ReadOnlySpan<byte> Span
     {
         get
@@ -33,6 +35,7 @@ public sealed unsafe class FileMmapBuffer : ISurgewaveBuffer
     // most reads only ever touch Span. See MmapMemoryManager for the lifetime rules.
     private MmapMemoryManager? _memoryManager;
 
+    /// <inheritdoc/>
     public ReadOnlyMemory<byte> Memory
     {
         get
@@ -113,6 +116,7 @@ public sealed unsafe class FileMmapBuffer : ISurgewaveBuffer
     // Marker struct to differentiate slice constructor
     private readonly struct SliceMarker { }
 
+    /// <inheritdoc/>
     public bool TryGetMemory(out ReadOnlyMemory<byte> memory)
     {
         // Reports true since the mapped region is projected without copying (see Memory). The
@@ -123,6 +127,7 @@ public sealed unsafe class FileMmapBuffer : ISurgewaveBuffer
         return true;
     }
 
+    /// <inheritdoc/>
     public MemoryHandle Pin()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -130,11 +135,13 @@ public sealed unsafe class FileMmapBuffer : ISurgewaveBuffer
         return new MemoryHandle(_pointer + _offset);
     }
 
+    /// <inheritdoc/>
     public void CopyTo(Span<byte> destination)
     {
         Span.CopyTo(destination);
     }
 
+    /// <inheritdoc/>
     public byte[] ToArray()
     {
         var result = new byte[_length];
@@ -142,6 +149,7 @@ public sealed unsafe class FileMmapBuffer : ISurgewaveBuffer
         return result;
     }
 
+    /// <inheritdoc/>
     public ISurgewaveBuffer Slice(int start, int length)
     {
         if (start < 0 || length < 0 || start + length > _length)
@@ -153,6 +161,7 @@ public sealed unsafe class FileMmapBuffer : ISurgewaveBuffer
         return new FileMmapBuffer(_accessor, _offset + start, length, default(SliceMarker));
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed)
@@ -181,6 +190,7 @@ public sealed class FileMmapManager : IDisposable
     private readonly object _lock = new();
     private bool _disposed;
 
+    /// <summary>Creates the manager for the mappings of the given file.</summary>
     public FileMmapManager(string filePath)
     {
         _filePath = filePath;
@@ -261,6 +271,7 @@ public sealed class FileMmapManager : IDisposable
             leaveOpen: false);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (_lock)

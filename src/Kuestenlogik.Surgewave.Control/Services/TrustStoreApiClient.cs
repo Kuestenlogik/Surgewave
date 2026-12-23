@@ -20,12 +20,14 @@ public sealed class TrustStoreApiClient : ITrustStoreApiClient
     private readonly HttpClient _http;
     private readonly ILogger<TrustStoreApiClient> _logger;
 
+    /// <summary>Creates the trust store API client.</summary>
     public TrustStoreApiClient(HttpClient http, ILogger<TrustStoreApiClient> logger)
     {
         _http = http;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<TrustStoreStatus> GetStatusAsync(CancellationToken ct = default)
     {
         using var resp = await _http.GetAsync($"{BasePath}/", ct).ConfigureAwait(false);
@@ -40,6 +42,7 @@ public sealed class TrustStoreApiClient : ITrustStoreApiClient
         return payload ?? new TrustStoreStatus(null, false, "builtin-ecdsa", []);
     }
 
+    /// <inheritdoc/>
     public async Task<TrustedKeyInfo> UploadAsync(string keyName, Stream pemContent, CancellationToken ct = default)
     {
         using var content = new MultipartFormDataContent();
@@ -60,6 +63,7 @@ public sealed class TrustStoreApiClient : ITrustStoreApiClient
         return info ?? throw new InvalidOperationException("Empty upload response");
     }
 
+    /// <inheritdoc/>
     public async Task DeleteAsync(string keyName, CancellationToken ct = default)
     {
         using var resp = await _http.DeleteAsync($"{BasePath}/{Uri.EscapeDataString(keyName)}", ct).ConfigureAwait(false);
@@ -70,6 +74,7 @@ public sealed class TrustStoreApiClient : ITrustStoreApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<GeneratedKeyPair> GenerateAsync(string keyName, CancellationToken ct = default)
     {
         using var resp = await _http.PostAsJsonAsync($"{BasePath}/generate", new { name = keyName }, ct).ConfigureAwait(false);

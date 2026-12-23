@@ -36,6 +36,10 @@ public sealed class LossyTcpProxy : IAsyncDisposable
     private long _bytesBrokerToClient;
     private int _activeConnections;
 
+    /// <summary>
+    /// Creates a proxy from <paramref name="listenPort"/> to <paramref name="upstreamPort"/> that delays every
+    /// transfer by <paramref name="latencyMs"/> milliseconds.
+    /// </summary>
     public LossyTcpProxy(int listenPort, int upstreamPort, int latencyMs)
     {
         _listenPort = listenPort;
@@ -44,10 +48,16 @@ public sealed class LossyTcpProxy : IAsyncDisposable
         _listener = new TcpListener(IPAddress.Loopback, listenPort);
     }
 
+    /// <summary>The local port that clients connect to.</summary>
     public int ListenPort => _listenPort;
+
+    /// <summary>The bytes passed on from the client to the broker so far.</summary>
     public long BytesClientToBroker => Volatile.Read(ref _bytesClientToBroker);
+
+    /// <summary>The bytes passed on from the broker to the client so far.</summary>
     public long BytesBrokerToClient => Volatile.Read(ref _bytesBrokerToClient);
 
+    /// <summary>Starts accepting connections.</summary>
     public Task Start()
     {
         _listener.Start();
@@ -139,6 +149,7 @@ public sealed class LossyTcpProxy : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

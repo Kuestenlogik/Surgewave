@@ -12,6 +12,7 @@ public sealed class S3LogSegmentFactory : ILogSegmentFactory
 {
     private readonly S3StorageEngineFactory _engineFactory;
 
+    /// <inheritdoc/>
     public bool IsPersistent => true;
 
     private S3LogSegmentFactory(S3StorageEngineFactory engineFactory)
@@ -90,6 +91,7 @@ public sealed class S3LogSegmentFactory : ILogSegmentFactory
         return new S3LogSegmentFactory(engineFactory);
     }
 
+    /// <inheritdoc/>
     public ILogSegment CreateSegment(string baseDirectory, long baseOffset, bool createNew, long maxSegmentSize = ILogSegment.DefaultMaxSegmentSize)
     {
 #pragma warning disable CA2000 // Engine ownership is transferred to the adapter

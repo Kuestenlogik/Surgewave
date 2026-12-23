@@ -6,17 +6,29 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class DescribeConfigsRequest : KafkaRequest
 {
+    /// <summary>The resources whose configurations we want to describe.</summary>
     public required List<ConfigResource> Resources { get; init; }
+
+    /// <summary><c>true</c> if we should include all synonyms.</summary>
     public bool IncludeSynonyms { get; init; } // v1+
+
+    /// <summary><c>true</c> if we should include configuration documentation.</summary>
     public bool IncludeDocumentation { get; init; } // v3+
 
+    /// <summary>A resource with a configuration, as the request carries it.</summary>
     public sealed class ConfigResource
     {
+        /// <summary>The resource type.</summary>
         public required ConfigResourceType ResourceType { get; init; }
+
+        /// <summary>The resource name.</summary>
         public required string ResourceName { get; init; }
+
+        /// <summary>The configuration keys to list, or null to list all configuration keys.</summary>
         public List<string>? ConfigurationKeys { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -43,6 +55,7 @@ public sealed class DescribeConfigsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeConfigsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 4;
@@ -145,12 +158,22 @@ public sealed class DescribeConfigsRequest : KafkaRequest
     }
 }
 
+/// <summary>The kind of resource a configuration belongs to.</summary>
 public enum ConfigResourceType : sbyte
 {
+    /// <summary>A value this version does not know.</summary>
     Unknown = 0,
+
+    /// <summary>A topic.</summary>
     Topic = 2,
+
+    /// <summary>A broker, or with an empty name all of them.</summary>
     Broker = 4,
+
+    /// <summary>The log levels of a broker.</summary>
     BrokerLogger = 8,
+
+    /// <summary>A subscription to client metrics.</summary>
     ClientMetrics = 16,
     /// <summary>
     /// Group-level config resource (KIP-848 / KIP-932 / KIP-1240).
@@ -165,38 +188,82 @@ public enum ConfigResourceType : sbyte
 /// </summary>
 public sealed class DescribeConfigsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The results for each resource.</summary>
     public required List<DescribeConfigsResult> Results { get; init; }
 
+    /// <summary>A resource with its configuration and its outcome, as the response carries it.</summary>
     public sealed class DescribeConfigsResult
     {
+        /// <summary>The error code, or 0 if we were able to successfully describe the configurations.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The error message, or null if we were able to successfully describe the configurations.</summary>
         public string? ErrorMessage { get; init; }
+
+        /// <summary>The resource type.</summary>
         public required ConfigResourceType ResourceType { get; init; }
+
+        /// <summary>The resource name.</summary>
         public required string ResourceName { get; init; }
+
+        /// <summary>Each listed configuration.</summary>
         public required List<ConfigEntry> Configs { get; init; }
     }
 
+    /// <summary>A configuration value, as the response carries it.</summary>
     public sealed class ConfigEntry
     {
+        /// <summary>The name.</summary>
         public required string Name { get; init; }
+
+        /// <summary>The value, or <c>null</c> if it is not set or secret.</summary>
         public string? Value { get; init; }
+
+        /// <summary><c>true</c> if the configuration is read-only.</summary>
         public bool ReadOnly { get; init; }
+
+        /// <summary>Whether the value is the default.</summary>
         public bool IsDefault { get; init; } // v0 only
+
+        /// <summary>The configuration source.</summary>
         public ConfigSource ConfigSource { get; init; } // v1+
+
+        /// <summary><c>true</c> if this configuration is sensitive.</summary>
         public bool IsSensitive { get; init; }
+
+        /// <summary>The synonyms for this configuration key.</summary>
         public List<ConfigSynonym>? Synonyms { get; init; } // v1+
+
+        /// <summary>
+        /// The configuration data type. Type can be one of the following values - BOOLEAN, STRING, INT, SHORT, LONG,
+        /// DOUBLE, LIST, CLASS, PASSWORD.
+        /// </summary>
         public ConfigType ConfigType { get; init; } // v3+
+
+        /// <summary>The configuration documentation.</summary>
         public string? Documentation { get; init; } // v3+
     }
 
+    /// <summary>A place the value is also set at, as the response carries it.</summary>
     public sealed class ConfigSynonym
     {
+        /// <summary>The name.</summary>
         public required string Name { get; init; }
+
+        /// <summary>The value, or <c>null</c> if it is not set or secret.</summary>
         public string? Value { get; init; }
+
+        /// <summary>The synonym source.</summary>
         public required ConfigSource Source { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 4;
@@ -335,29 +402,67 @@ public sealed class DescribeConfigsResponse : KafkaResponse
     }
 }
 
+/// <summary>Where the value of a configuration comes from.</summary>
 public enum ConfigSource : sbyte
 {
+    /// <summary>A value this version does not know.</summary>
     Unknown = 0,
+
+    /// <summary>Set for the topic.</summary>
     DynamicTopicConfig = 1,
+
+    /// <summary>Set at runtime for the one broker.</summary>
     DynamicBrokerConfig = 2,
+
+    /// <summary>Set at runtime for all brokers.</summary>
     DynamicDefaultBrokerConfig = 3,
+
+    /// <summary>Set in the configuration file of the broker.</summary>
     StaticBrokerConfig = 4,
+
+    /// <summary>Not set anywhere: the default.</summary>
     DefaultConfig = 5,
+
+    /// <summary>Set at runtime for a logger of the broker.</summary>
     DynamicBrokerLoggerConfig = 6,
+
+    /// <summary>Set for a subscription to client metrics.</summary>
     ClientMetricsConfig = 7,
+
+    /// <summary>Set for the group.</summary>
     GroupConfig = 8
 }
 
+/// <summary>The type of a configuration value.</summary>
 public enum ConfigType : sbyte
 {
+    /// <summary>A value this version does not know.</summary>
     Unknown = 0,
+
+    /// <summary><c>true</c> or <c>false</c>.</summary>
     Boolean = 1,
+
+    /// <summary>Text.</summary>
     String = 2,
+
+    /// <summary>A 32-bit integer.</summary>
     Int = 3,
+
+    /// <summary>A 16-bit integer.</summary>
     Short = 4,
+
+    /// <summary>A 64-bit integer.</summary>
     Long = 5,
+
+    /// <summary>A floating point number.</summary>
     Double = 6,
+
+    /// <summary>A list, separated by commas.</summary>
     List = 7,
+
+    /// <summary>The name of a class.</summary>
     Class = 8,
+
+    /// <summary>A secret, whose value is not given out.</summary>
     Password = 9
 }

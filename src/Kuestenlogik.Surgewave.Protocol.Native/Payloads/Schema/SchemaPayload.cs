@@ -8,11 +8,22 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Schema;
 /// </summary>
 public readonly record struct SchemaPayload
 {
+    /// <summary>Id of the schema.</summary>
     public int Id { get; init; }
+
+    /// <summary>Subject the schema is in.</summary>
     public string Subject { get; init; }
+
+    /// <summary>Version of the schema in its subject.</summary>
     public int Version { get; init; }
+
+    /// <summary>Kind of schema.</summary>
     public byte SchemaType { get; init; }
+
+    /// <summary>The schema itself.</summary>
     public string SchemaString { get; init; }
+
+    /// <summary>Other schemas it refers to; null for none.</summary>
     public IReadOnlyList<SchemaReferencePayload>? References { get; init; }
 
     /// <summary>
@@ -133,8 +144,13 @@ public readonly record struct SchemaPayload
 /// </summary>
 public readonly record struct SchemaReferencePayload
 {
+    /// <summary>Name the schema refers to it by.</summary>
     public string Name { get; init; }
+
+    /// <summary>Subject the other schema is in.</summary>
     public string Subject { get; init; }
+
+    /// <summary>Version of the other schema.</summary>
     public int Version { get; init; }
 
     /// <summary>

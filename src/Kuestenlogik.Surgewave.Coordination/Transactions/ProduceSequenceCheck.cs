@@ -16,10 +16,13 @@ public readonly record struct ProduceSequenceCheck(
     ProduceSequenceStatus Status,
     long DuplicateBaseOffset = -1)
 {
+    /// <summary>The batch follows on the one before.</summary>
     public static ProduceSequenceCheck Ok => new(ProduceSequenceStatus.Ok);
 
+    /// <summary>The batch was written before, at the given offset.</summary>
     public static ProduceSequenceCheck Duplicate(long baseOffset)
         => new(ProduceSequenceStatus.DuplicateSequence, baseOffset);
 
+    /// <summary>The batch may not be written, for the given reason.</summary>
     public static ProduceSequenceCheck Failed(ProduceSequenceStatus status) => new(status);
 }

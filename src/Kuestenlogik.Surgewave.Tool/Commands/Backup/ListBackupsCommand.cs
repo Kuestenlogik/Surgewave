@@ -18,6 +18,7 @@ public class ListBackupsCommand : CommandBase
         Description = "Directory containing backups (default: ./backups)"
     };
 
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListBackupsCommand() : base("list", "List available backups")
     {
         Aliases.Add("ls");

@@ -17,6 +17,7 @@ public sealed class GeoReplicationMetrics : IDisposable
     private readonly Counter<long> _fetchRate;
     private readonly Counter<long> _errorsTotal;
 
+    /// <summary>Creates the instruments.</summary>
     public GeoReplicationMetrics()
     {
         _meter = new Meter(MeterName, "1.0.0");
@@ -42,6 +43,7 @@ public sealed class GeoReplicationMetrics : IDisposable
             "Total replication errors per link");
     }
 
+    /// <summary>Records how many messages a mirrored partition lags behind.</summary>
     public void RecordLagMessages(string linkId, string topic, int partition, long lag)
     {
         _lagMessages.Record(lag,
@@ -50,6 +52,7 @@ public sealed class GeoReplicationMetrics : IDisposable
             new KeyValuePair<string, object?>("partition", partition));
     }
 
+    /// <summary>Adds to the bytes mirrored for a topic.</summary>
     public void RecordBytesReplicated(string linkId, string topic, long bytes)
     {
         _bytesTotal.Add(bytes,
@@ -57,17 +60,20 @@ public sealed class GeoReplicationMetrics : IDisposable
             new KeyValuePair<string, object?>("topic", topic));
     }
 
+    /// <summary>Counts a fetch from the other cluster.</summary>
     public void RecordFetch(string linkId)
     {
         _fetchRate.Add(1,
             new KeyValuePair<string, object?>("link", linkId));
     }
 
+    /// <summary>Counts an error of the link.</summary>
     public void RecordError(string linkId)
     {
         _errorsTotal.Add(1,
             new KeyValuePair<string, object?>("link", linkId));
     }
 
+    /// <inheritdoc/>
     public void Dispose() => _meter.Dispose();
 }

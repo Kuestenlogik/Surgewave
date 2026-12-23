@@ -18,6 +18,7 @@ public sealed class DeduplicationManager : IDisposable, IDeduplicationManager
     private readonly ILogger<DeduplicationManager> _logger;
     private readonly Timer _cleanupTimer;
 
+    /// <summary>Creates the deduplication manager.</summary>
     public DeduplicationManager(DeduplicationConfig config, BrokerMetrics? metrics, ILogger<DeduplicationManager> logger)
     {
         _config = config;
@@ -100,6 +101,7 @@ public sealed class DeduplicationManager : IDisposable, IDeduplicationManager
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _cleanupTimer.Dispose();
