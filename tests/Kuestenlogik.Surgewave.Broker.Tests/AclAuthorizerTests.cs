@@ -82,6 +82,50 @@ public class AclAuthorizerTests
 
     #endregion
 
+    #region Implied Operations
+
+    [Theory]
+    [InlineData(AclOperation.Read, AclOperation.Describe, true)]
+    [InlineData(AclOperation.Write, AclOperation.Describe, true)]
+    [InlineData(AclOperation.Delete, AclOperation.Describe, true)]
+    [InlineData(AclOperation.Alter, AclOperation.Describe, true)]
+    [InlineData(AclOperation.AlterConfigs, AclOperation.DescribeConfigs, true)]
+    [InlineData(AclOperation.Create, AclOperation.Describe, false)]
+    [InlineData(AclOperation.Alter, AclOperation.DescribeConfigs, false)]
+    [InlineData(AclOperation.Describe, AclOperation.Read, false)]
+    [InlineData(AclOperation.Write, AclOperation.Read, false)]
+    public void Authorize_AnOperation_TakesSeeingTheResourceAlong(AclOperation granted, AclOperation asked, bool allowed)
+    {
+        var authorizer = new AclAuthorizer(allowIfNoAclFound: false);
+        authorizer.AddAcl(Rule(granted, AclPermission.Allow));
+
+        Assert.Equal(allowed, May(authorizer, asked));
+        Assert.False(authorizer.Authorize("User:alice", "10.0.0.1", AclResourceType.Topic, "another-topic", asked).IsAllowed);
+    }
+
+    [Fact]
+    public void Authorize_ADenial_CoversNoOtherOperation()
+    {
+        var authorizer = new AclAuthorizer(allowIfNoAclFound: false);
+        authorizer.AddAcl(Rule(AclOperation.Write, AclPermission.Deny));
+        authorizer.AddAcl(Rule(AclOperation.Read, AclPermission.Allow));
+        Assert.True(May(authorizer, AclOperation.Describe));
+
+        // Seeing it can be denied by itself, whatever else is allowed.
+        authorizer.AddAcl(Rule(AclOperation.Describe, AclPermission.Deny));
+        Assert.False(May(authorizer, AclOperation.Describe));
+    }
+
+    private static AclEntry Rule(AclOperation operation, AclPermission permission) => new()
+    {
+        Principal = "User:alice", ResourceType = AclResourceType.Topic, ResourceName = "test-topic", Operation = operation, Permission = permission,
+    };
+
+    private static bool May(AclAuthorizer authorizer, AclOperation operation) =>
+        authorizer.Authorize("User:alice", "10.0.0.1", AclResourceType.Topic, "test-topic", operation).IsAllowed;
+
+    #endregion
+
     #region Basic Authorization Tests
 
     [Fact]
