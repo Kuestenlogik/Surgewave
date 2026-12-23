@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "surgewave-client"
+version = "0.1.0"
+description = "asyncio producer and consumer for Surgewave, on the Surgewave native protocol"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+authors = [{ name = "Kuestenlogik" }]
+keywords = ["surgewave", "streaming", "messaging", "kafka", "asyncio"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+# Decompresses the broker's answers in C; without it they are decompressed in Python.
+lz4 = ["lz4>=4.3"]
+
+[project.urls]
+Homepage = "https://github.com/Kuestenlogik/Surgewave"
+Documentation = "https://github.com/Kuestenlogik/Surgewave/blob/main/docs/clients/python.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/surgewave"]
+
+[dependency-groups]
+dev = ["pytest>=9", "pytest-asyncio>=1.3", "mypy>=1.19", "ruff>=0.14", "build>=1.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
+
+[tool.mypy]
+strict = true
+packages = ["surgewave"]
+mypy_path = "src"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PT"]
+# The timeouts of this package are its own: they bound work that goes over several requests.
+ignore = ["ASYNC109"]
+
+[[tool.mypy.overrides]]
+module = "lz4.*"
+ignore_missing_imports = true

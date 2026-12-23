@@ -7,6 +7,9 @@ Surgewave provides multiple client options for different use cases.
 | Client | Language | Protocol | Use Case |
 |--------|----------|----------|----------|
 | [Surgewave.Client](dotnet.md) | .NET | Native | Native protocol; direct API access |
+| [surgewave-client](python.md) | Python | Native | asyncio producer and consumer |
+| [clients/go](go.md) | Go | Native | Goroutines and contexts, standard library only |
+| [surgewave-client](rust.md) | Rust | Native | tokio, reads without copying |
 | [Surgewave.Confluent.Kafka](confluent-kafka-wrapper.md) | .NET | Auto | Drop-in for existing Confluent.Kafka code paths |
 | [Confluent.Kafka](kafka-compat.md) | .NET | Kafka | Kafka protocol only |
 | [gRPC Clients](../transport/grpc.md) | Any | gRPC | Cross-language |
@@ -94,6 +97,7 @@ See the [Migration Guide](../migration/index.md) for detailed migration paths:
 
 - [Migration Guide](../migration/index.md) - Migrate from Apache Kafka
 - [.NET Client](dotnet.md) - Native client details
+- [Clients for Other Languages](native-clients.md) - Python, Go and Rust
 - [Confluent.Kafka Wrapper](confluent-kafka-wrapper.md) - Drop-in wrapper for existing Confluent.Kafka call sites
 - [Producer API](producer.md) - Produce messages
 - [Consumer API](consumer.md) - Consume messages

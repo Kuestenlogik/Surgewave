@@ -459,3 +459,9 @@ lane-*.slnx
 lane-*.txt
 coverage.slnx
 coverage-*.txt
+
+# Python: what the tools and the build of clients/python leave behind
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+clients/python/dist/
