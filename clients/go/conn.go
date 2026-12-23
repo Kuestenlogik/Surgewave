@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+// How long a broker at least has to take a request before the connection is given up, however little time the request has.
+const stalledWrite = 5 * time.Second
+
 type answer struct {
 	payload []byte
 	err     error
@@ -133,7 +136,12 @@ func (c *connection) write(ctx context.Context, id uint32, operation opCode, buf
 	binary.BigEndian.PutUint32(buf[2:], id)
 	binary.BigEndian.PutUint16(buf[6:], uint16(operation))
 	binary.BigEndian.PutUint32(buf[8:], uint32(len(buf)-requestHeaderSize))
-	deadline, _ := ctx.Deadline()
+	// A write that is given up ends the connection for every request on it. So a request that runs out of time while it
+	// is sent does not end it: only a broker that takes nothing for a while does.
+	deadline := time.Now().Add(stalledWrite)
+	if callers, bounded := ctx.Deadline(); bounded && callers.After(deadline) {
+		deadline = callers
+	}
 	c.conn.SetWriteDeadline(deadline)
 	if _, err := c.conn.Write(buf); err != nil {
 		// Part of the frame may be out, so nothing else can follow it.

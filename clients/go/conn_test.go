@@ -195,3 +195,45 @@ func TestSomethingElseThatListensIsNoBroker(t *testing.T) {
 		t.Errorf("nobody listens: %v", err)
 	}
 }
+
+// outOfTime is a context whose deadline has just passed, and whose timer has not run yet.
+type outOfTime struct{ context.Context }
+
+func (outOfTime) Deadline() (time.Time, bool) { return time.Now().Add(-time.Millisecond), true }
+
+func TestARequestThatRunsOutOfTimeWhileItIsSentLeavesTheOthersAlone(t *testing.T) {
+	arrived := make(chan struct{})
+	broker := startFake(t, func(f *fake, id uint32, operation opCode) []byte {
+		switch operation {
+		case opJoinGroup:
+			close(arrived)
+			return []byte{} // it is held, as while the group waits for its other members
+		case opSyncGroup:
+			return append(frameOf(id-2, opJoinGroup, 0, []byte("joined")), frameOf(id, operation, 0, nil)...)
+		}
+		return frameOf(id, operation, 0, []byte("committed"))
+	})
+	connection, err := dial(t.Context(), broker.address, nil, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(connection.close)
+	bounded, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	held := make(chan answer, 1)
+	go func() {
+		payload, err := connection.request(bounded, opJoinGroup, newWriter())
+		held <- answer{payload, err}
+	}()
+	<-arrived
+	if payload, err := connection.request(outOfTime{bounded}, opCommitOffset, newWriter()); err != nil || string(payload) != "committed" {
+		t.Errorf("answered %q, %v", payload, err)
+	}
+	if _, err := connection.request(bounded, opSyncGroup, newWriter()); err != nil {
+		t.Errorf("the connection is lost: %v", err)
+	}
+	if got := <-held; got.err != nil || string(got.payload) != "joined" {
+		t.Errorf("the request that waited got %q, %v", got.payload, got.err)
+	}
+}

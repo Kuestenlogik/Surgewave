@@ -92,6 +92,10 @@ A refusal of the broker is a `*BrokerError` with its `Code`:
 `ErrTimeout`, `ErrClosed` and `ErrProtocol`, and the context's own error where the context has ended. What they mean for
 a record that was being sent is said in [Clients for other languages](native-clients.md#failures).
 
+The requests of a client to one broker share a connection. A context that ends takes back its own request and leaves the
+others alone. A broker that does not take a request within its time, and at least five seconds, loses the connection, and
+with it every request on it.
+
 ## Next steps
 
 - [Clients for other languages](native-clients.md): what the Python, Go and Rust clients have in common
