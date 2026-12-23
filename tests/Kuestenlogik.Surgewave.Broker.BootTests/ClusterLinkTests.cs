@@ -118,7 +118,8 @@ public sealed class ClusterLinkTests : IDisposable
             "--Surgewave:ClusterLinks:0:LinkId=west", "--Surgewave:ClusterLinks:0:TopicFilter=^events$",
             "--Surgewave:ClusterLinks:0:SecurityProtocol=SASL_PLAINTEXT", "--Surgewave:ClusterLinks:0:SaslMechanism=PLAIN",
             "--Surgewave:ClusterLinks:0:SaslUsername=link", "--Surgewave:ClusterLinks:0:SaslPassword=secret",
-            "--Surgewave:ClusterLinks:0:TopicPrefix=west.", "--Surgewave:ClusterLinks:0:FetchIntervalMs=100",
+            // Long enough that a fetch still stands at the remote cluster when the link is paused and something is written.
+            "--Surgewave:ClusterLinks:0:TopicPrefix=west.", "--Surgewave:ClusterLinks:0:FetchIntervalMs=2000",
             "--Surgewave:ClusterLinks:0:MetadataSyncIntervalMs=500", "--Surgewave:ClusterLinks:0:ConsumerOffsetSyncIntervalMs=500",
         ];
         var (sourcePorts, targetPorts) = (BrokerPorts.Reserve(), BrokerPorts.Reserve());
