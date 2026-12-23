@@ -131,6 +131,9 @@ public interface IBrokerConfigView
     /// <summary>Whether clients have to authenticate over SASL.</summary>
     bool SaslEnabled { get; }
 
+    /// <summary>Whether a client may also stay unauthenticated where SASL is on.</summary>
+    bool AllowAnonymous { get; }
+
     /// <summary>The SASL mechanisms that are offered.</summary>
     IReadOnlyList<string> SaslMechanisms { get; }
 

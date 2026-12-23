@@ -86,7 +86,12 @@ internal sealed class ErrorResponse : KafkaResponse
         if (MessageLayouts.Of(request.ApiKey) is not var (asked, answer) || !asked.Versions.Contains(version) || !answer.Versions.Contains(version))
             return null;
 
-        var (code, message) = exception is TimeoutException ? (ErrorCode.RequestTimedOut, TimeoutMessage) : (ErrorCode.Unknown, UnknownMessage);
+        var (code, message) = exception switch
+        {
+            TimeoutException => (ErrorCode.RequestTimedOut, TimeoutMessage),
+            RequestRefusedException refused => (refused.Code, refused.Message),
+            _ => (ErrorCode.Unknown, UnknownMessage),
+        };
         var reader = new LayoutReader(new KafkaProtocolReader(frame, size), version, asked.Flexible.Contains(version));
         reader.SkipHeader();
         var values = reader.ReadStruct(asked.Fields);

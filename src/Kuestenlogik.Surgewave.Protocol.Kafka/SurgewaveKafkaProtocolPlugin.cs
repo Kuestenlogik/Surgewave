@@ -319,12 +319,18 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
         // ── The connection handler that owns the Kafka wire loop ─────────────────
         services.AddSingleton<IConnectionHandler>(sp =>
         {
+            var view = sp.GetRequiredService<IBrokerConfigView>();
             var handler = new KafkaConnectionHandler(
                 sp.GetServices<IKafkaRequestHandler>(),
                 pipelineDepth,
                 sp.GetService<IBrokerMetrics>(),
                 sp.GetRequiredService<ILogger<KafkaConnectionHandler>>(),
-                sp.GetService<ILogger<RequestDispatcher>>());
+                sp.GetService<ILogger<RequestDispatcher>>(),
+                new KafkaAuthorization(
+                    sp.GetService<IAuthorizer>(),
+                    signInRequired: view.SaslEnabled && !view.AllowAnonymous,
+                    view.AutoCreateTopics,
+                    sp.GetRequiredService<LogManager>()));
             if (clustered)
                 handler.WarnAboutUnservedApis();
             return handler;
@@ -361,6 +367,12 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 sha512 = new ScramCredentialStore(hashAlgorithm: HashAlgorithmName.SHA512);
                 logger.LogInformation("SCRAM-SHA-512 store initialised (in-memory)");
             }
+            // Who is allowed to add users has to sign in first, so with SCRAM alone the first ones come from here.
+            foreach (var (user, password) in InlineUsers(configuration, logger))
+            {
+                sha256?.AddUser(user, password);
+                sha512?.AddUser(user, password);
+            }
             return new ScramStores(sha256, sha512);
         });
 
@@ -372,6 +384,20 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
         }
     }
 
+    /// <summary>The users of the configuration, <c>name:password</c> each. The first colon divides them: a password may have more.</summary>
+    private static IEnumerable<(string User, string Password)> InlineUsers(IConfiguration configuration, ILogger logger)
+    {
+        var entries = configuration.GetSection("Surgewave:Security:Users").Get<string[]>() ?? [];
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var colon = entries[i].IndexOf(':', StringComparison.Ordinal);
+            if (colon > 0)
+                yield return (entries[i][..colon], entries[i][(colon + 1)..]);
+            else
+                logger.LogWarning("Surgewave:Security:Users:{Index} is not of the form name:password and is ignored", i);
+        }
+    }
+
     private static SaslAuthenticator BuildSaslAuthenticator(IServiceProvider sp, IConfiguration configuration)
     {
         var view = sp.GetRequiredService<IBrokerConfigView>();
@@ -379,15 +405,10 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
 
         var mechanisms = view.SaslMechanisms;
         var credentialsFile = configuration.GetValue<string?>("Surgewave:Security:CredentialsFile");
-        var users = configuration.GetSection("Surgewave:Security:Users").Get<string[]>() ?? [];
 
         var credentialStore = new CredentialStore(credentialsFile);
-        foreach (var userEntry in users)
-        {
-            var parts = userEntry.Split(':');
-            if (parts.Length == 2)
-                credentialStore.AddUser(parts[0], parts[1]);
-        }
+        foreach (var (user, password) in InlineUsers(configuration, logger))
+            credentialStore.AddUser(user, password);
 
         // OAUTHBEARER (KIP-936): stand up a JWT validator + frame parser only when the mechanism is
         // in the allow-list and the OIDC/JWKS config is present; otherwise the mechanism is rejected.

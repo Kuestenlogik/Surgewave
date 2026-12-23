@@ -168,9 +168,9 @@ Section: `Surgewave`
 | `WebSocketOrigins` | string[] | `[]` | Web origins, beside the broker's own, whose pages may open a [stream of the gRPC API over a WebSocket](../transport/websocket.md) |
 | `SaslEnabled` | bool | `false` | Enable SASL authentication |
 | `SaslMechanisms` | string[] | `["PLAIN"]` | Enabled mechanisms: `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` |
-| `CredentialsFile` | string | `null` | Path to credentials file |
-| `Users` | string[] | `[]` | Inline users: `"username:password"` |
-| `AllowAnonymous` | bool | `false` | Allow unauthenticated connections |
+| `CredentialsFile` | string | `null` | File with users for PLAIN: `username:passwordHash:salt` per line |
+| `Users` | string[] | `[]` | Users for PLAIN and SCRAM: `"username:password"` |
+| `AllowAnonymous` | bool | `false` | With SASL, also serve Kafka clients that do not [sign in](../security/sasl.md#anonymous-access) |
 | `TlsEnabled` | bool | `false` | Enable TLS |
 | `CertificatePath` | string | `null` | Path to PFX/PKCS12 certificate |
 | `CertificatePassword` | string | `null` | Certificate password |
@@ -178,7 +178,7 @@ Section: `Surgewave`
 | `TrustedCaCertificatePath` | string | `null` | CA certificate for client validation |
 | `MinTlsVersion` | string | `TLS12` | Minimum TLS version: `TLS12`, `TLS13` |
 | `AclEnabled` | bool | `false` | Enable ACL-based authorization |
-| `AclFile` | string | `null` | Path to ACL file |
+| `AclFile` | string | `null` | File the ACLs are kept in; without it they last until the restart |
 | `SuperUsers` | string[] | `[]` | Users that bypass ACL checks (format: `User:admin`) |
 | `AllowIfNoAclFound` | bool | `false` | Default when no ACL matches (false = deny) |
 

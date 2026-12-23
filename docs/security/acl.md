@@ -17,11 +17,62 @@ ACLs control:
     "Security": {
       "AclEnabled": true,
       "SuperUsers": ["User:admin"],
-      "DefaultAclAction": "Deny"
+      "AclFile": "/data/surgewave/acls.txt",
+      "AllowIfNoAclFound": false
     }
   }
 }
 ```
+
+`AclFile` is where the ACLs are kept; without it they are gone after a restart. The broker reads it at its start and writes
+it whenever an ACL is added or removed, one ACL per line, so the first rights can be put there before the broker runs:
+
+```
+# principal|host|resource type|pattern type|resource name|operation|permission
+User:shop|*|Topic|Prefixed|orders.|Write|Allow
+User:billing|*|Group|Literal|billing|Read|Allow
+```
+
+A client that did not sign in is `User:anonymous`. Without SASL that is every client. With SASL, the broker answers it
+only where [`AllowAnonymous`](sasl.md#anonymous-access) says so.
+
+## What is checked
+
+Every request of the Kafka protocol is held against the ACLs before it is carried out. What a client lacks the right to is
+answered with the error code of the resource (`TOPIC_AUTHORIZATION_FAILED`, `GROUP_AUTHORIZATION_FAILED`,
+`TRANSACTIONAL_ID_AUTHORIZATION_FAILED`, `CLUSTER_AUTHORIZATION_FAILED`), and the broker logs the refusal. A request that
+names several topics is carried out for those the client has the right to. Lists of topics, groups and transactions
+leave out what the client may not describe.
+
+| To | Right |
+|----|-------|
+| Produce | `write` on the topic |
+| Produce in a transaction | also `write` on the transactional id |
+| Consume in a group | `read` on the topic, `read` on the group |
+| Commit offsets in a transaction | `write` on the transactional id, `read` on the group and the topic |
+| See a topic, ask for its offsets | `describe` on the topic |
+| See a group and its offsets | `describe` on the group |
+| Create a topic, also by writing to a missing one | `create` on the cluster or on the topic |
+| Add partitions to a topic | `alter` on the topic |
+| Delete a topic or its records | `delete` on the topic |
+| Delete a group | `delete` on the group |
+| Delete the offsets of a group | `delete` on the group, `read` on the topic |
+| See the configuration of a topic or a group | `describe-configs` on it |
+| Change the configuration of a topic or a group | `alter-configs` on it |
+| See or change the configuration of a broker, or client quotas | `describe-configs`, `alter-configs` on the cluster |
+| List ACLs, SCRAM users, log directories, reassignments | `describe` on the cluster |
+| Change ACLs, SCRAM users, leaders, reassignments, features | `alter` on the cluster |
+| Make a delegation token for another principal | `alter` on the cluster |
+| What brokers ask of one another | `cluster-action` on the cluster |
+
+- `read`, `write`, `delete` and `alter` on a resource include `describe` on it, and `alter-configs` includes
+  `describe-configs`, when an ACL allows them. An ACL that denies covers the operation it names and no other.
+- An idempotent producer without a transactional id takes no right beyond `write` on its topics.
+
+> [!WARNING]
+> The native protocol, which the Surgewave client and the `surgewave` tool speak, does not check ACLs yet, and it has no
+> sign-in. Where ACLs have to hold, let untrusted clients reach the broker through a proxy or a network that passes the
+> Kafka protocol only. The replication port is for brokers: it checks no client, so no client may reach it.
 
 ## CLI Usage
 
@@ -85,10 +136,13 @@ surgewave acls remove \
 |-----------|-----------|-------------|
 | `read` | topic, group | Consume/fetch |
 | `write` | topic | Produce |
-| `create` | topic, group | Create new |
+| `create` | topic, cluster | Create topics |
 | `delete` | topic, group | Delete |
-| `alter` | topic, group, cluster | Modify config |
+| `alter` | topic, cluster | Add partitions, change ACLs and the cluster |
 | `describe` | all | View metadata |
+| `describe-configs` | topic, group, cluster | View configuration |
+| `alter-configs` | topic, group, cluster | Change configuration |
+| `cluster-action` | cluster | What brokers ask of one another |
 | `all` | all | All operations |
 
 ## Pattern Types
@@ -150,11 +204,6 @@ surgewave acls add \
 surgewave acls add --principal User:producer \
     --resource-type topic --resource orders \
     --operation write
-
-# Idempotent producer
-surgewave acls add --principal User:producer \
-    --resource-type cluster --resource kafka-cluster \
-    --operation idempotent-write
 ```
 
 ### Consumer
@@ -179,10 +228,10 @@ surgewave acls add --principal User:admin \
     --resource-type cluster --resource kafka-cluster \
     --operation create
 
-# Alter configs
+# Change the configuration of every topic
 surgewave acls add --principal User:admin \
-    --resource-type cluster --resource kafka-cluster \
-    --operation alter
+    --resource-type topic --resource "*" \
+    --operation alter-configs
 ```
 
 ### Transactional Producer
@@ -250,15 +299,8 @@ Any DENY ACL matches? → Yes → Deny
     ↓ No
 Any ALLOW ACL matches? → Yes → Allow
     ↓ No
-Default action (Deny)
+AllowIfNoAclFound (false: Deny)
 ```
-
-## Monitoring
-
-| Metric | Description |
-|--------|-------------|
-| `surgewave_acl_denials_total` | Denied requests |
-| `surgewave_acl_checks_total` | ACL checks performed |
 
 ## Best Practices
 
