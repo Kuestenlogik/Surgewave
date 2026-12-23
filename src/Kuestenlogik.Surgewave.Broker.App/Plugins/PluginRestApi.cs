@@ -13,6 +13,11 @@ public static class PluginRestApi
     /// <summary>
     /// Maps Surgewave plugin management endpoints under /api/plugins.
     /// </summary>
+    /// <param name="app">The application the endpoints are added to.</param>
+    /// <param name="packageManager">Installs and removes the plugins.</param>
+    /// <param name="pluginsDir">The directory plugins are installed in.</param>
+    /// <param name="packageCacheDir">The directory downloaded packages are kept in.</param>
+    /// <param name="pluginDiscovery">Finds the connectors in installed plugins.</param>
     /// <param name="verifier">Optional signature verifier. When non-null, uploads are verified
     /// against this signer's trust store before the package is installed.</param>
     /// <param name="requireSigned">When <c>true</c>, unsigned uploads are rejected at install time.</param>

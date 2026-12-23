@@ -26,6 +26,7 @@ namespace Kuestenlogik.Surgewave.Plugins.Packaging;
 /// </remarks>
 public static class SbomGenerator
 {
+    /// <summary>The file name of the bill of materials inside a package.</summary>
     public const string SbomFileName = "sbom.json";
     private const string SpecVersion = "1.5";
     private const string ToolVendor = "Kuestenlogik.Surgewave";

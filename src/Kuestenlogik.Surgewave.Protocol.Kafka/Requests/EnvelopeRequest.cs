@@ -15,6 +15,7 @@ public sealed class EnvelopeRequest : KafkaRequest
     /// <summary>The original client's address in bytes.</summary>
     public required byte[] ClientHostAddress { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -27,6 +28,7 @@ public sealed class EnvelopeRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static EnvelopeRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var requestData = reader.ReadCompactBytes() ?? [];
@@ -59,6 +61,7 @@ public sealed class EnvelopeResponse : KafkaResponse
     /// <summary>The error code, or 0 if there was no error.</summary>
     public ErrorCode ErrorCode { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -70,6 +73,7 @@ public sealed class EnvelopeResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static EnvelopeResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

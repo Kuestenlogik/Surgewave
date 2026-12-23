@@ -17,6 +17,7 @@ public sealed class ClusterStatePartitionLeadership : IPartitionLeadership
     private readonly ClusterState _clusterState;
     private readonly int _localBrokerId;
 
+    /// <summary>Creates the view for the given broker over the state of the cluster.</summary>
     public ClusterStatePartitionLeadership(ClusterState clusterState, int localBrokerId)
     {
         _clusterState = clusterState;

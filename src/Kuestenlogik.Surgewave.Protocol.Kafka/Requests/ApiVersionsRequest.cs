@@ -15,7 +15,10 @@ public sealed class ApiVersionsRequest : KafkaRequest
     /// </summary>
     public const short MaxSupportedVersion = 5;
 
+    /// <summary>The name of the client.</summary>
     public string? ClientSoftwareName { get; init; }
+
+    /// <summary>The version of the client.</summary>
     public string? ClientSoftwareVersion { get; init; }
 
     /// <summary>
@@ -34,6 +37,7 @@ public sealed class ApiVersionsRequest : KafkaRequest
     /// </summary>
     public int NodeId { get; init; } = -1;
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
@@ -55,6 +59,7 @@ public sealed class ApiVersionsRequest : KafkaRequest
         // Versions 0-2 have no body
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ApiVersionsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string? clientId)
     {
         string? clientSoftwareName = null;
@@ -104,8 +109,16 @@ public sealed class ApiVersionsRequest : KafkaRequest
 /// </summary>
 public sealed class ApiVersionsResponse : KafkaResponse
 {
+    /// <summary>The top-level error code.</summary>
     public required ErrorCode ErrorCode { get; init; }
+
+    /// <summary>The supported requests, each with its versions.</summary>
     public required SupportedApiVersion[] ApiVersions { get; init; }
+
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
 
     /// <summary>
@@ -131,10 +144,16 @@ public sealed class ApiVersionsResponse : KafkaResponse
     /// </summary>
     public bool ZkMigrationReady { get; init; }
 
+    /// <summary>A kind of request with its supported versions, as the response carries it.</summary>
     public sealed class SupportedApiVersion
     {
+        /// <summary>The API index.</summary>
         public required short ApiKey { get; init; }
+
+        /// <summary>The oldest supported version.</summary>
         public required short MinVersion { get; init; }
+
+        /// <summary>The newest supported version.</summary>
         public required short MaxVersion { get; init; }
     }
 
@@ -164,6 +183,7 @@ public sealed class ApiVersionsResponse : KafkaResponse
         public required short MaxVersionLevel { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Response Header v0 (ApiVersionsResponse uses non-flexible header for ALL versions!)

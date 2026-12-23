@@ -33,6 +33,7 @@ public class VerifyCommand : CommandBase
         DefaultValueFactory = _ => true
     };
 
+    /// <summary>Creates the <c>verify</c> command.</summary>
     public VerifyCommand() : base("verify", "Verify log integrity by checking CRC checksums")
     {
         Options.Add(_topicOpt);

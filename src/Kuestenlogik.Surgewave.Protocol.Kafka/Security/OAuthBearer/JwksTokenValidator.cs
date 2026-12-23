@@ -29,6 +29,7 @@ public sealed class JwksTokenValidator : IOAuthBearerTokenValidator
     private DateTime _jwksCacheExpiry = DateTime.MinValue;
     private readonly JsonWebTokenHandler _handler = new();
 
+    /// <summary>Creates the validator that checks tokens against the configured key set.</summary>
     public JwksTokenValidator(OAuthBearerConfig config, ILogger<JwksTokenValidator> logger, HttpClient httpClient)
     {
         _config = config;
@@ -65,6 +66,7 @@ public sealed class JwksTokenValidator : IOAuthBearerTokenValidator
         }
     }
 
+    /// <inheritdoc/>
     public async Task<OAuthBearerValidationResult> ValidateAsync(string token, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(token))

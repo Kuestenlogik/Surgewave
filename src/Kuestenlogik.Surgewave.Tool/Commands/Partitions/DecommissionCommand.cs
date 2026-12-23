@@ -16,6 +16,7 @@ public class DecommissionCommand : CommandBase
         Required = true
     };
 
+    /// <summary>Creates the <c>decommission</c> command.</summary>
     public DecommissionCommand() : base("decommission", "Move all partitions off a broker for decommission")
     {
         Options.Add(_brokerOpt);

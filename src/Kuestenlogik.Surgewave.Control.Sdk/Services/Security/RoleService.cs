@@ -16,6 +16,7 @@ public sealed class RoleService : IRoleService
     private readonly StateHolder<RoleManagementState> _state;
     private readonly ILogger<RoleService>? _logger;
 
+    /// <summary>Creates the service over a store.</summary>
     public RoleService(IStateStore<RoleManagementState> store, ILogger<RoleService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -24,16 +25,20 @@ public sealed class RoleService : IRoleService
         _state.Changed += () => Changed?.Invoke();
     }
 
+    /// <inheritdoc/>
     public event Action? Changed;
 
+    /// <inheritdoc/>
     public IReadOnlyList<RoleDefinition> GetRoles() => Clone(_state.Current).Roles;
 
+    /// <inheritdoc/>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> GetUserRoles() =>
         _state.Current.UserRoles.ToDictionary(
             kvp => kvp.Key,
             kvp => (IReadOnlyList<string>)[.. kvp.Value],
             StringComparer.OrdinalIgnoreCase);
 
+    /// <inheritdoc/>
     public IReadOnlyList<string> GetRolesForUser(string user)
     {
         if (string.IsNullOrWhiteSpace(user))
@@ -42,6 +47,7 @@ public sealed class RoleService : IRoleService
         return _state.Current.UserRoles.TryGetValue(user, out var roles) ? [.. roles] : [];
     }
 
+    /// <inheritdoc/>
     public IReadOnlyCollection<string> GetPermissionsForUser(string user)
     {
         if (string.IsNullOrWhiteSpace(user))
@@ -57,6 +63,7 @@ public sealed class RoleService : IRoleService
         return permissions;
     }
 
+    /// <inheritdoc/>
     public bool SaveRole(RoleDefinition role)
     {
         ArgumentNullException.ThrowIfNull(role);
@@ -87,6 +94,7 @@ public sealed class RoleService : IRoleService
         }));
     }
 
+    /// <inheritdoc/>
     public bool DeleteRole(string roleName)
     {
         if (string.IsNullOrWhiteSpace(roleName) || RolePermissions.IsBuiltInName(roleName))
@@ -104,6 +112,7 @@ public sealed class RoleService : IRoleService
         return update.Changed && Stored(update);
     }
 
+    /// <inheritdoc/>
     public bool AssignRole(string user, string roleName)
     {
         if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(roleName))
@@ -128,6 +137,7 @@ public sealed class RoleService : IRoleService
         return exists && Stored(update);
     }
 
+    /// <inheritdoc/>
     public bool RemoveRole(string user, string roleName)
     {
         if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(roleName))
@@ -143,6 +153,7 @@ public sealed class RoleService : IRoleService
         return update.Changed && Stored(update);
     }
 
+    /// <inheritdoc/>
     public bool ReplaceAll(RoleManagementState state)
     {
         ArgumentNullException.ThrowIfNull(state);

@@ -19,6 +19,7 @@ public sealed class SdkInstaller
     private readonly HttpClient _http;
     private readonly Action<string>? _progress;
 
+    /// <summary>Creates an installer that downloads over the given HTTP client.</summary>
     public SdkInstaller(HttpClient http, Action<string>? progress = null)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));

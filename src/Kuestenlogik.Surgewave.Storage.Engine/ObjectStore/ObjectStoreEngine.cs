@@ -30,14 +30,28 @@ public sealed class ObjectStoreEngine : ISurgewaveStorageEngine
 
     private readonly object _stateLock = new();
 
+    /// <inheritdoc/>
     public long BaseOffset => _baseOffset;
+
+    /// <inheritdoc/>
     public long CurrentOffset => Volatile.Read(ref _currentOffset);
+
+    /// <inheritdoc/>
     public long Size => Volatile.Read(ref _totalSize);
+
+    /// <inheritdoc/>
     public bool IsFull => Size >= _maxSize;
+
+    /// <inheritdoc/>
     public DateTime CreatedAt { get; }
+
+    /// <inheritdoc/>
     public long MaxTimestamp => Volatile.Read(ref _maxTimestamp);
+
+    /// <inheritdoc/>
     public long? FirstOffset => _firstOffset;
 
+    /// <summary>Creates the segment of the partition that begins at the given offset.</summary>
     public ObjectStoreEngine(
         IObjectStoreProvider storeProvider,
         ObjectStoreConfig config,
@@ -69,6 +83,7 @@ public sealed class ObjectStoreEngine : ISurgewaveStorageEngine
             config.ReadCacheSizeBytes);
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ReadOnlySpan<byte> recordBatch,
         CancellationToken cancellationToken = default)
@@ -96,6 +111,7 @@ public sealed class ObjectStoreEngine : ISurgewaveStorageEngine
         return ValueTask.FromResult((batchBaseOffset, recordCount));
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ISurgewaveBuffer recordBatch,
         CancellationToken cancellationToken = default)
@@ -103,6 +119,7 @@ public sealed class ObjectStoreEngine : ISurgewaveStorageEngine
         return AppendAsync(recordBatch.Span, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<IStorageReadLease> ReadAsync(
         long startOffset,
         int maxBytes,
@@ -139,6 +156,7 @@ public sealed class ObjectStoreEngine : ISurgewaveStorageEngine
         return CreateLease(remoteData.AsMemory(0, length));
     }
 
+    /// <inheritdoc/>
     public async ValueTask FlushAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -146,12 +164,14 @@ public sealed class ObjectStoreEngine : ISurgewaveStorageEngine
         await _writeBuffer.FlushAsync(cancellationToken);
     }
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
         // Check write buffer first
         return _writeBuffer.FindOffsetByTimestamp(targetTimestamp);
     }
 
+    /// <inheritdoc/>
     public void DeleteStorage()
     {
         // Delete remote storage data
@@ -159,6 +179,7 @@ public sealed class ObjectStoreEngine : ISurgewaveStorageEngine
             .GetAwaiter().GetResult();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -178,6 +199,7 @@ public sealed class ObjectStoreEngine : ISurgewaveStorageEngine
         _readCache.Dispose();
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

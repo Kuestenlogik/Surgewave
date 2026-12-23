@@ -66,9 +66,11 @@ public sealed record PlacementResult
     /// <summary>Whether a plugin was auto-installed on the target worker.</summary>
     public bool PluginAutoInstalled { get; init; }
 
+    /// <summary>A connector that was placed on the given worker.</summary>
     public static PlacementResult Succeeded(string workerId, bool pluginAutoInstalled = false) =>
         new() { Success = true, WorkerId = workerId, PluginAutoInstalled = pluginAutoInstalled };
 
+    /// <summary>A connector that could not be placed, with the reason.</summary>
     public static PlacementResult Failed(string error) =>
         new() { Success = false, Error = error };
 }

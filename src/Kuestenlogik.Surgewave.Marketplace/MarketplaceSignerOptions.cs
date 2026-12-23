@@ -9,6 +9,7 @@ namespace Kuestenlogik.Surgewave.Marketplace;
 /// </summary>
 public sealed class MarketplaceSignerOptions
 {
+    /// <summary>The configuration section the options are read from.</summary>
     public const string ConfigSection = "Surgewave:Marketplace:Signing";
 
     /// <summary>

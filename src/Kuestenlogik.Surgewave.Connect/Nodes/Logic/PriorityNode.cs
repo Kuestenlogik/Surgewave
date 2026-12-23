@@ -17,8 +17,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "logic,priority,queue,reorder,sort")]
 public sealed class PriorityNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(PriorityNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for priority-ordered records")

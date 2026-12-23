@@ -14,8 +14,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,cast,type,convert")]
 public sealed class CastNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(CastNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for cast records")

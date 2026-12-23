@@ -44,6 +44,7 @@ public sealed record ShareStateSnapshot(int StateEpoch, int LeaderEpoch, long St
 /// <summary>How a share-state operation went.</summary>
 public enum ShareStateStatus
 {
+    /// <summary>The operation has succeeded.</summary>
     Ok,
 
     /// <summary>No state for the key: the share partition was never initialized.</summary>

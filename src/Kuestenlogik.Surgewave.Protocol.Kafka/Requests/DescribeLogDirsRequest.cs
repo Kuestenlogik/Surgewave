@@ -12,6 +12,7 @@ public sealed class DescribeLogDirsRequest : KafkaRequest
     /// </summary>
     public List<TopicRequest>? Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicRequest
     {
         /// <summary>The topic name.</summary>
@@ -21,6 +22,7 @@ public sealed class DescribeLogDirsRequest : KafkaRequest
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var isFlexible = ApiVersion >= 2;
@@ -81,6 +83,7 @@ public sealed class DescribeLogDirsRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeLogDirsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var isFlexible = apiVersion >= 2;
@@ -145,6 +148,7 @@ public sealed class DescribeLogDirsResponse : KafkaResponse
     /// <summary>The log directories.</summary>
     public required List<LogDirResult> Results { get; init; }
 
+    /// <summary>A log directory and its outcome, as the response carries it.</summary>
     public sealed class LogDirResult
     {
         /// <summary>The error code, or 0 if there was no error.</summary>
@@ -166,6 +170,7 @@ public sealed class DescribeLogDirsResponse : KafkaResponse
         public bool IsCordoned { get; init; }
     }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicResult
     {
         /// <summary>The topic name.</summary>
@@ -175,6 +180,7 @@ public sealed class DescribeLogDirsResponse : KafkaResponse
         public required List<PartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -193,6 +199,7 @@ public sealed class DescribeLogDirsResponse : KafkaResponse
         public bool IsFutureKey { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var isFlexible = ApiVersion >= 2;
@@ -299,6 +306,7 @@ public sealed class DescribeLogDirsResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DescribeLogDirsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         var isFlexible = apiVersion >= 2;

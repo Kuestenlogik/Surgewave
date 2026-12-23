@@ -12,6 +12,7 @@ public sealed class LatencyHistogram
     private int _index;
     private readonly object _lock = new();
 
+    /// <summary>Adds a measurement.</summary>
     public void Record(double latencyMs)
     {
         lock (_lock)
@@ -23,6 +24,7 @@ public sealed class LatencyHistogram
         }
     }
 
+    /// <summary>The latency that the given share of the measurements stays below.</summary>
     public double GetPercentile(double p)
     {
         lock (_lock)
@@ -46,6 +48,7 @@ public sealed class LatencyHistogram
         }
     }
 
+    /// <summary>The average latency, in milliseconds.</summary>
     public double Average
     {
         get
@@ -63,6 +66,7 @@ public sealed class LatencyHistogram
         }
     }
 
+    /// <summary>The number of measurements that are kept.</summary>
     public int Count
     {
         get
@@ -74,6 +78,7 @@ public sealed class LatencyHistogram
         }
     }
 
+    /// <summary>Forgets all measurements.</summary>
     public void Reset()
     {
         lock (_lock)

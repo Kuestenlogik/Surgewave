@@ -13,6 +13,7 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Operations.Cluster;
 /// </summary>
 public readonly record struct ClusterInfoResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required ClusterInfoPayload Payload { get; init; }
 }
 
@@ -25,6 +26,7 @@ public sealed class GetClusterInfoOperation : INoRequestOperationHandler<Cluster
     private readonly NativeRequestContext _context;
     private readonly ClusterView? _cluster;
 
+    /// <summary>Creates the operation.</summary>
     public GetClusterInfoOperation(LogManager logManager, NativeRequestContext context, ClusterView? cluster = null)
     {
         _logManager = logManager;
@@ -32,8 +34,10 @@ public sealed class GetClusterInfoOperation : INoRequestOperationHandler<Cluster
         _cluster = cluster;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetClusterInfo;
 
+    /// <inheritdoc/>
     public Task<ClusterInfoResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         // In a cluster, what the cluster knows (#272): its controller and its topics. The broker asked named itself
@@ -61,6 +65,7 @@ public sealed class GetClusterInfoOperation : INoRequestOperationHandler<Cluster
         return Task.FromResult(new ClusterInfoResult { Payload = payload });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ClusterInfoResult response)
         => response.Payload.WriteTo(writer);
 }
@@ -70,6 +75,7 @@ public sealed class GetClusterInfoOperation : INoRequestOperationHandler<Cluster
 /// </summary>
 public readonly record struct ListBrokersResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required ListBrokersPayload Payload { get; init; }
 }
 
@@ -81,14 +87,17 @@ public sealed class ListBrokersOperation : INoRequestOperationHandler<ListBroker
     private readonly NativeRequestContext _context;
     private readonly ClusterView? _cluster;
 
+    /// <summary>Creates the operation.</summary>
     public ListBrokersOperation(NativeRequestContext context, ClusterView? cluster = null)
     {
         _context = context;
         _cluster = cluster;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListBrokers;
 
+    /// <inheritdoc/>
     public Task<ListBrokersResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         // In a cluster, its brokers (#272), with the controller and the health this broker's failure detector holds
@@ -129,6 +138,7 @@ public sealed class ListBrokersOperation : INoRequestOperationHandler<ListBroker
         return Task.FromResult(new ListBrokersResult { Payload = payload });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ListBrokersResult response)
         => response.Payload.WriteTo(writer);
 }
@@ -138,6 +148,7 @@ public sealed class ListBrokersOperation : INoRequestOperationHandler<ListBroker
 /// </summary>
 public readonly record struct AlterPartitionReassignmentsRequest
 {
+    /// <summary>Which partitions go to which brokers.</summary>
     public required ReassignmentPlan Plan { get; init; }
 }
 
@@ -146,7 +157,10 @@ public readonly record struct AlterPartitionReassignmentsRequest
 /// </summary>
 public readonly record struct AlterPartitionReassignmentsResult
 {
+    /// <summary>Whether the move was begun.</summary>
     public required bool Success { get; init; }
+
+    /// <summary>How many partitions move.</summary>
     public required int PartitionCount { get; init; }
 }
 
@@ -158,11 +172,14 @@ public sealed class AlterPartitionReassignmentsOperation
 {
     private readonly PartitionReassignmentManager? _reassignmentManager;
 
+    /// <summary>Creates the operation.</summary>
     public AlterPartitionReassignmentsOperation(PartitionReassignmentManager? reassignmentManager)
         => _reassignmentManager = reassignmentManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.AlterPartitionReassignments;
 
+    /// <inheritdoc/>
     public AlterPartitionReassignmentsRequest ParseRequest(ref SurgewavePayloadReader reader)
     {
         var partitionCount = reader.ReadInt32();
@@ -189,8 +206,10 @@ public sealed class AlterPartitionReassignmentsOperation
         return new AlterPartitionReassignmentsRequest { Plan = plan };
     }
 
+    /// <inheritdoc/>
     public void ValidateRequest(in AlterPartitionReassignmentsRequest request) { }
 
+    /// <inheritdoc/>
     public async Task<AlterPartitionReassignmentsResult> ExecuteAsync(
         AlterPartitionReassignmentsRequest request,
         CancellationToken cancellationToken)
@@ -207,6 +226,7 @@ public sealed class AlterPartitionReassignmentsOperation
         };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in AlterPartitionReassignmentsResult response)
     {
         writer.WriteUInt8(response.Success ? (byte)1 : (byte)0);
@@ -219,6 +239,7 @@ public sealed class AlterPartitionReassignmentsOperation
 /// </summary>
 public readonly record struct ListPartitionReassignmentsResult
 {
+    /// <summary>The partitions that are being moved.</summary>
     public required IReadOnlyList<PartitionReassignmentState> Reassignments { get; init; }
 }
 
@@ -229,17 +250,21 @@ public sealed class ListPartitionReassignmentsOperation : INoRequestOperationHan
 {
     private readonly PartitionReassignmentManager? _reassignmentManager;
 
+    /// <summary>Creates the operation.</summary>
     public ListPartitionReassignmentsOperation(PartitionReassignmentManager? reassignmentManager)
         => _reassignmentManager = reassignmentManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListPartitionReassignments;
 
+    /// <inheritdoc/>
     public Task<ListPartitionReassignmentsResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var reassignments = _reassignmentManager?.GetActiveReassignments() ?? [];
         return Task.FromResult(new ListPartitionReassignmentsResult { Reassignments = reassignments });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ListPartitionReassignmentsResult response)
     {
         writer.WriteInt32(response.Reassignments.Count);
@@ -267,6 +292,7 @@ public sealed class ListPartitionReassignmentsOperation : INoRequestOperationHan
 /// </summary>
 public readonly record struct TriggerLogCompactionRequest
 {
+    /// <summary>How many topics the client named; every log is compacted all the same for now.</summary>
     public required int TopicCount { get; init; }
 }
 
@@ -275,9 +301,16 @@ public readonly record struct TriggerLogCompactionRequest
 /// </summary>
 public readonly record struct TriggerLogCompactionResult
 {
+    /// <summary>Whether it worked.</summary>
     public required bool Success { get; init; }
+
+    /// <summary>Records that were removed.</summary>
     public required int RecordsRemoved { get; init; }
+
+    /// <summary>Bytes that were removed.</summary>
     public required long BytesRemoved { get; init; }
+
+    /// <summary>Segments that were compacted.</summary>
     public required int SegmentsCompacted { get; init; }
 }
 
@@ -289,15 +322,20 @@ public sealed class TriggerLogCompactionOperation
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the operation.</summary>
     public TriggerLogCompactionOperation(LogManager logManager) => _logManager = logManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.TriggerLogCompaction;
 
+    /// <inheritdoc/>
     public TriggerLogCompactionRequest ParseRequest(ref SurgewavePayloadReader reader)
         => new TriggerLogCompactionRequest { TopicCount = reader.ReadInt32() };
 
+    /// <inheritdoc/>
     public void ValidateRequest(in TriggerLogCompactionRequest request) { }
 
+    /// <inheritdoc/>
     public async Task<TriggerLogCompactionResult> ExecuteAsync(
         TriggerLogCompactionRequest request,
         CancellationToken cancellationToken)
@@ -312,6 +350,7 @@ public sealed class TriggerLogCompactionOperation
         };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in TriggerLogCompactionResult response)
     {
         writer.WriteUInt8(response.Success ? (byte)1 : (byte)0);
@@ -326,10 +365,19 @@ public sealed class TriggerLogCompactionOperation
 /// </summary>
 public readonly record struct TopicCompactionStatus
 {
+    /// <summary>Name of the topic.</summary>
     public required string Name { get; init; }
+
+    /// <summary>How many partitions there are.</summary>
     public required int PartitionCount { get; init; }
+
+    /// <summary>How old records are removed: <c>delete</c>, <c>compact</c> or both.</summary>
     public required string CleanupPolicy { get; init; }
+
+    /// <summary>How many segments the log has.</summary>
     public required int SegmentCount { get; init; }
+
+    /// <summary>Size of the log in bytes.</summary>
     public required long TotalBytes { get; init; }
 }
 
@@ -338,6 +386,7 @@ public readonly record struct TopicCompactionStatus
 /// </summary>
 public readonly record struct GetCompactionStatusResult
 {
+    /// <summary>The topics.</summary>
     public required IReadOnlyList<TopicCompactionStatus> Topics { get; init; }
 }
 
@@ -348,10 +397,13 @@ public sealed class GetCompactionStatusOperation : INoRequestOperationHandler<Ge
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the operation.</summary>
     public GetCompactionStatusOperation(LogManager logManager) => _logManager = logManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetCompactionStatus;
 
+    /// <inheritdoc/>
     public Task<GetCompactionStatusResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var topics = _logManager.ListTopics().ToList();
@@ -393,6 +445,7 @@ public sealed class GetCompactionStatusOperation : INoRequestOperationHandler<Ge
         return Task.FromResult(new GetCompactionStatusResult { Topics = result });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetCompactionStatusResult response)
     {
         writer.WriteInt32(response.Topics.Count);

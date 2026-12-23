@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Transport;
 /// </summary>
 public class TransportCommand : CommandBase
 {
+    /// <summary>Creates the <c>transport</c> command.</summary>
     public TransportCommand() : base("transport", "Transport layer diagnostics and configuration")
     {
         Subcommands.Add(new TransportStatusCommand());

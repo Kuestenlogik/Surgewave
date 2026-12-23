@@ -18,14 +18,17 @@ public sealed partial class QuotaApiHandler : IKafkaRequestHandler
     private const string ConsumerByteRateKey = "consumer_byte_rate";
     private const string RequestPercentageKey = "request_percentage";
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys => [ApiKey.DescribeClientQuotas, ApiKey.AlterClientQuotas];
 
+    /// <summary>Creates the handler of the quota requests.</summary>
     public QuotaApiHandler(IQuotaManager quotaManager, ILogger<QuotaApiHandler> logger)
     {
         _quotaManager = quotaManager;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return Task.FromResult<KafkaResponse>(request switch

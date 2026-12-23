@@ -54,6 +54,7 @@ public sealed class Subscription : IAsyncDisposable
     /// </summary>
     public bool IsActive => _streamingTask != null && !_streamingTask.IsCompleted && _disposed == 0;
 
+    /// <summary>Creates the subscription.</summary>
     public Subscription(
         string sessionId,
         string clusterId,
@@ -105,6 +106,7 @@ public sealed class Subscription : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await CancelAsync();

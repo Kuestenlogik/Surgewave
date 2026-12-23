@@ -10,13 +10,20 @@ namespace Kuestenlogik.Surgewave.Protocol.Mqtt;
 /// </summary>
 public sealed class SurgewaveMqttProtocolPlugin : IProtocolPlugin
 {
+    /// <inheritdoc/>
     public string FeatureId => "Surgewave.Protocol.Mqtt";
+
+    /// <inheritdoc/>
     public string DisplayName => "MQTT Protocol";
+
+    /// <inheritdoc/>
     public int DefaultPort => 1883;
 
+    /// <inheritdoc/>
     public bool IsConfigEnabled(IConfiguration configuration)
         => configuration.GetValue<bool>("Surgewave:Mqtt:Enabled", false);
 
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
         => services.AddSurgewaveMqtt(configuration);
 }

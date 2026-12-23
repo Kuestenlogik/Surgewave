@@ -14,6 +14,7 @@ public sealed class MaterializedView
     private volatile MaterializedViewSnapshot _snapshot;
     private readonly ConcurrentDictionary<int, long> _partitionOffsets = new();
 
+    /// <summary>Creates the materialized view.</summary>
     public MaterializedView(ViewDefinition definition)
     {
         Definition = definition;

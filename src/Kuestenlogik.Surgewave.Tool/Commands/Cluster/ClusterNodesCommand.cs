@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Cluster;
 /// </summary>
 public class ClusterNodesCommand : CommandBase
 {
+    /// <summary>Creates the <c>nodes</c> command.</summary>
     public ClusterNodesCommand() : base("nodes", "List all nodes/brokers in the cluster")
     {
         this.SetAction(ExecuteAsync);

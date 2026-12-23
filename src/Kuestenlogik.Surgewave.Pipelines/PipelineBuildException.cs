@@ -7,11 +7,15 @@ namespace Kuestenlogik.Surgewave.Pipelines;
 /// </summary>
 public sealed class PipelineBuildException : Exception
 {
+    /// <summary>Creates a new <see cref="PipelineBuildException"/> with the given message.</summary>
     public PipelineBuildException(string message)
         : base(message)
     {
     }
 
+    /// <summary>
+    /// Creates a new <see cref="PipelineBuildException"/> with the given message and its cause.
+    /// </summary>
     public PipelineBuildException(string message, Exception innerException)
         : base(message, innerException)
     {

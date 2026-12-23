@@ -11,13 +11,16 @@ namespace Kuestenlogik.Surgewave.Clustering;
 public sealed class ClusteringConfig : IValidatableConfig
 {
     // Identity
+    /// <summary>The id of this broker, unique in the cluster.</summary>
     [Range(0, int.MaxValue)]
     public int BrokerId { get; set; } = 0;
 
+    /// <summary>The host other brokers reach this one at.</summary>
     [Required]
     [MinLength(1)]
     public string Host { get; set; } = "localhost";
 
+    /// <summary>The port clients connect to.</summary>
     [Range(1, 65535)]
     public int Port { get; set; } = 9092;
 
@@ -27,16 +30,22 @@ public sealed class ClusteringConfig : IValidatableConfig
     /// </summary>
     public IReadOnlyList<ListenerSpec> ClientListeners { get; set; } = [];
 
+    /// <summary>The rack the broker stands in, or <c>null</c>.</summary>
     public string? Rack { get; set; }
+
+    /// <summary>The id of the cluster, or <c>null</c> to have one made.</summary>
     public string? ClusterId { get; set; }
 
+    /// <summary>The directory for the logs and the metadata of the cluster.</summary>
     [Required]
     [MinLength(1)]
     public string DataDirectory { get; set; } = "./data";
 
     // Cluster settings
+    /// <summary>The nodes of the cluster, separated by commas. Empty for a lone broker.</summary>
     public string ClusterNodes { get; set; } = "";
 
+    /// <summary>The port other brokers replicate from.</summary>
     [Range(1, 65535)]
     public int ReplicationPort { get; set; } = 9093;
 
@@ -87,25 +96,32 @@ public sealed class ClusteringConfig : IValidatableConfig
     /// </summary>
     public string InterBrokerCaCertificatePath { get; set; } = "";
 
+    /// <summary>How many replicas have to be in sync for a write with <c>acks=all</c>.</summary>
     [Range(1, int.MaxValue)]
     public int MinInSyncReplicas { get; set; } = 1;
 
     // Controller settings
+    /// <summary>Whether leadership is moved back to the preferred replicas on its own.</summary>
     public bool AllowAutoLeaderRebalance { get; set; } = true;
 
+    /// <summary>How often the leader imbalance is checked, in seconds.</summary>
     [Range(1, int.MaxValue)]
     public int LeaderImbalanceCheckIntervalSeconds { get; set; } = 300;
 
+    /// <summary>How often a controlled shutdown is tried again.</summary>
     [Range(0, int.MaxValue)]
     public int ControlledShutdownMaxRetries { get; set; } = 3;
 
     // Heartbeat settings
+    /// <summary>How often a heartbeat is sent, in milliseconds.</summary>
     [Range(1, int.MaxValue)]
     public int HeartbeatIntervalMs { get; set; } = 3000;
 
+    /// <summary>How long a heartbeat may stay away, in milliseconds.</summary>
     [Range(1, int.MaxValue)]
     public int HeartbeatTimeoutMs { get; set; } = 10000;
 
+    /// <summary>How many heartbeats may fail before a broker counts as gone.</summary>
     [Range(1, int.MaxValue)]
     public int MaxHeartbeatFailures { get; set; } = 3;
 
@@ -193,15 +209,23 @@ public sealed class ClusteringConfig : IValidatableConfig
     public string ResolvedRaftDataDirectory =>
         string.IsNullOrEmpty(RaftDataDirectory) ? Path.Combine(DataDirectory, "raft") : RaftDataDirectory;
 
+    /// <summary>
+    /// The shortest time a follower waits for its leader before it stands for election, in milliseconds.
+    /// </summary>
     [Range(1, int.MaxValue)]
     public int RaftElectionTimeoutMinMs { get; set; } = 150;
 
+    /// <summary>
+    /// The longest time a follower waits for its leader before it stands for election, in milliseconds.
+    /// </summary>
     [Range(1, int.MaxValue)]
     public int RaftElectionTimeoutMaxMs { get; set; } = 300;
 
+    /// <summary>How often the leader sends a heartbeat, in milliseconds.</summary>
     [Range(1, int.MaxValue)]
     public int RaftHeartbeatIntervalMs { get; set; } = 50;
 
+    /// <summary>After how long without a majority the leader steps down, in milliseconds.</summary>
     [Range(1, int.MaxValue)]
     public int RaftIsolationTimeoutMs { get; set; } = 10000; // 10 seconds - step down if isolated
 
@@ -293,18 +317,23 @@ public sealed class ClusteringConfig : IValidatableConfig
     public short ShareStateTopicReplicationFactor { get; set; } = 3;
 
     // Auto-rebalancing settings
+    /// <summary>Whether partitions are moved on their own to balance the brokers.</summary>
     public bool AutoRebalanceEnabled { get; set; } = true;
 
+    /// <summary>How often the balance is checked, in seconds.</summary>
     [Range(1, int.MaxValue)]
     public int RebalanceCheckIntervalSeconds { get; set; } = 300;
 
+    /// <summary>How uneven the brokers may be before partitions are moved, from 0 to 1.</summary>
     [Range(0.0, 1.0)]
     public double RebalanceImbalanceThreshold { get; set; } = 0.1;
 
     // Partition reassignment settings
+    /// <summary>The most bytes per second a reassignment may copy.</summary>
     [Range(1, long.MaxValue)]
     public long ReassignmentThrottleBytesPerSec { get; set; } = 50_000_000;
 
+    /// <summary>The most partitions that are moved at the same time.</summary>
     [Range(1, int.MaxValue)]
     public int ReassignmentMaxConcurrent { get; set; } = 5;
 

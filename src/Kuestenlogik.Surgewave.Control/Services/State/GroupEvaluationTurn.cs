@@ -15,8 +15,10 @@ public sealed partial class GroupEvaluationTurn(SharedStateOptions options, ILog
 
     private volatile bool _mine;
 
+    /// <inheritdoc/>
     public bool IsMine => _mine;
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)

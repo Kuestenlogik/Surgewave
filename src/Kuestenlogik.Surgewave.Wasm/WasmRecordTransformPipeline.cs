@@ -38,6 +38,7 @@ public sealed class WasmRecordTransformPipeline : IRecordTransformPipeline, ITop
     // transform binding" — distinct from "topic was never looked up".
     private readonly ConcurrentDictionary<string, string?> _bindingCache = new(StringComparer.Ordinal);
 
+    /// <summary>Creates the pipeline that runs records through the plugins bound to their topic.</summary>
     public WasmRecordTransformPipeline(
         WasmPluginManager manager,
         LogManager logManager,
@@ -49,12 +50,14 @@ public sealed class WasmRecordTransformPipeline : IRecordTransformPipeline, ITop
         _logManager.RegisterTopicHook(this);
     }
 
+    /// <inheritdoc/>
     public bool HasBinding(string topic)
     {
         if (string.IsNullOrEmpty(topic)) return false;
         return ResolvePluginId(topic) is not null;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ReadOnlyMemory<byte>?> TransformAsync(
         string topic,
         ReadOnlyMemory<byte> recordBatch,
@@ -106,18 +109,21 @@ public sealed class WasmRecordTransformPipeline : IRecordTransformPipeline, ITop
     // populate the cache lazily.
     // ─────────────────────────────────────────────────────────────────────
 
+    /// <inheritdoc/>
     public Task OnTopicCreatedAsync(TopicLifecycleContext context, CancellationToken cancellationToken)
     {
         _bindingCache.TryRemove(context.TopicName, out _);
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public Task OnTopicConfigChangedAsync(TopicLifecycleContext context, CancellationToken cancellationToken)
     {
         _bindingCache.TryRemove(context.TopicName, out _);
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public Task OnTopicDeletedAsync(TopicLifecycleContext context, CancellationToken cancellationToken)
     {
         _bindingCache.TryRemove(context.TopicName, out _);

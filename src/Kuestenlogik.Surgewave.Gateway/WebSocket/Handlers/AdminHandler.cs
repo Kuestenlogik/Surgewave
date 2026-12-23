@@ -10,6 +10,7 @@ public sealed class AdminHandler
     private readonly ClusterRegistry _clusterRegistry;
     private readonly ILogger<AdminHandler> _logger;
 
+    /// <summary>Creates the admin handler.</summary>
     public AdminHandler(
         ClusterRegistry clusterRegistry,
         ILogger<AdminHandler> logger)

@@ -23,6 +23,7 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
     private readonly IShareGroupCoordinator _coordinator;
     private readonly ILogger<ShareGroupApiHandler> _logger;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.ShareGroupHeartbeat,
@@ -34,6 +35,7 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
         ApiKey.DeleteShareGroupOffsets
     ];
 
+    /// <summary>Creates the handler of the share group requests.</summary>
     public ShareGroupApiHandler(
         IShareGroupCoordinator coordinator,
         ILogger<ShareGroupApiHandler> logger)
@@ -50,6 +52,7 @@ public sealed class ShareGroupApiHandler : IKafkaRequestHandler
     /// </summary>
     public void SetPartitionLeadership(IPartitionLeadership? leadership) => _leadership = leadership;
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

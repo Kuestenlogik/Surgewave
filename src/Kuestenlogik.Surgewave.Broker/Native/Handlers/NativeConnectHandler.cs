@@ -12,6 +12,7 @@ public sealed class NativeConnectHandler : NativeHandlerBase
 {
     private readonly bool _connectEnabled;
 
+    /// <summary>Creates the native connect handler.</summary>
     public NativeConnectHandler(ConnectWorker? connectWorker = null, PluginDiscovery? pluginDiscovery = null, bool connectEnabled = false)
     {
         _connectEnabled = connectEnabled && connectWorker != null;
@@ -47,6 +48,7 @@ public sealed class NativeConnectHandler : NativeHandlerBase
         }
     }
 
+    /// <inheritdoc/>
     protected override Task? PreExecuteCheck(NativeRequestContext context, CancellationToken cancellationToken)
     {
         if (!_connectEnabled)

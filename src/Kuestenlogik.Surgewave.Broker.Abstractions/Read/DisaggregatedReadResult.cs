@@ -29,6 +29,7 @@ public readonly record struct DisaggregatedReadResult(
     bool HitManifest,
     long? NextOffset)
 {
+    /// <summary>A read for a partition or an offset the manifest does not cover.</summary>
     public static DisaggregatedReadResult MissedManifest() =>
         new(ReadOnlyMemory<byte>.Empty, HitManifest: false, NextOffset: null);
 }

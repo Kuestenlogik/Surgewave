@@ -6,6 +6,7 @@ namespace Kuestenlogik.Surgewave.Connect.Pipelines;
 /// </summary>
 public static class HotDeployAnalyzer
 {
+    /// <summary>Works out which changes can be applied while the pipeline runs, and which need a restart.</summary>
     public static HotDeployAnalysis Analyze(PipelineDefinition current, PipelineDefinition proposed)
     {
         var restartReasons = new List<string>();
@@ -89,8 +90,12 @@ public sealed record HotDeployAnalysis(
     List<string> RestartReasons,
     List<NodeHotDeployConfigChange> HotDeployConfigChangedNodes)
 {
+    /// <summary>Whether the changes can be applied while the pipeline runs.</summary>
     public bool IsHotDeployable => !RequiresRestart && HotDeployConfigChangedNodes.Count > 0;
 }
 
+/// <summary>The changed configuration keys of one node.</summary>
 public sealed record NodeHotDeployConfigChange(string NodeId, Dictionary<string, HotDeployConfigChange> ChangedKeys);
+
+/// <summary>The value of a key before and after the change.</summary>
 public sealed record HotDeployConfigChange(string? OldValue, string? NewValue);

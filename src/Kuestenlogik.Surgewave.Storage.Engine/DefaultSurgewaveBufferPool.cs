@@ -5,15 +5,19 @@ namespace Kuestenlogik.Surgewave.Storage.Engine;
 /// </summary>
 public sealed class DefaultSurgewaveBufferPool : ISurgewaveBufferPool
 {
+    /// <summary>The pool to use where none is given.</summary>
     public static readonly DefaultSurgewaveBufferPool Shared = new();
 
+    /// <inheritdoc/>
     public ISurgewaveBuffer Empty => EmptySurgewaveBuffer.Instance;
 
+    /// <inheritdoc/>
     public ISurgewaveWritableBuffer Rent(int minimumLength)
     {
         return new PooledSurgewaveBuffer(minimumLength);
     }
 
+    /// <inheritdoc/>
     public ISurgewaveBuffer RentAndCopy(ReadOnlySpan<byte> source)
     {
         if (source.IsEmpty)
@@ -24,6 +28,7 @@ public sealed class DefaultSurgewaveBufferPool : ISurgewaveBufferPool
         return buffer;
     }
 
+    /// <inheritdoc/>
     public ISurgewaveBuffer Wrap(ReadOnlyMemory<byte> memory)
     {
         if (memory.IsEmpty)

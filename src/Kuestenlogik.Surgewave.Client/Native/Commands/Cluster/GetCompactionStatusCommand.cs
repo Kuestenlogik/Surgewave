@@ -9,8 +9,10 @@ namespace Kuestenlogik.Surgewave.Client.Native.Commands.Cluster;
 /// </summary>
 public sealed class GetCompactionStatusCommand : NoRequestCommand<List<TopicCompactionStatus>>
 {
+    /// <inheritdoc/>
     public override SurgewaveOpCode OpCode => SurgewaveOpCode.GetCompactionStatus;
 
+    /// <inheritdoc/>
     public override List<TopicCompactionStatus> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var wirePayload = CompactionStatusPayload.Read(ref reader);

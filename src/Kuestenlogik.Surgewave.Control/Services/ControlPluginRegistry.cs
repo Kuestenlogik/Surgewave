@@ -15,8 +15,13 @@ public sealed class ControlPluginRegistry
     private readonly List<Assembly> _pageAssemblies = [];
     private readonly List<ControlNavItem> _navItems = [];
 
+    /// <summary>Assemblies the plugins' pages are in.</summary>
     public IReadOnlyList<Assembly> PageAssemblies => _pageAssemblies;
+
+    /// <summary>Entries the plugins add to the navigation.</summary>
     public IReadOnlyList<ControlNavItem> NavItems => _navItems;
+
+    /// <summary>Plugins that were found.</summary>
     public IReadOnlyList<IControlPlugin> Plugins => _plugins;
 
     /// <summary>
@@ -33,6 +38,7 @@ public sealed class ControlPluginRegistry
             DiscoverPlugins(directory, logger);
     }
 
+    /// <summary>Loads the plugins in a directory.</summary>
     public void DiscoverPlugins(string pluginsDirectory, ILogger<ControlPluginRegistry> logger)
     {
         var pluginsDir = Path.GetFullPath(pluginsDirectory);

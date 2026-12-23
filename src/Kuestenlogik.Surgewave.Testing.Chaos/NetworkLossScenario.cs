@@ -97,6 +97,7 @@ public sealed class NetworkLossScenario : IAsyncDisposable
         int latencyMs)
         => new(listenPort, upstreamPort, latencyMs);
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

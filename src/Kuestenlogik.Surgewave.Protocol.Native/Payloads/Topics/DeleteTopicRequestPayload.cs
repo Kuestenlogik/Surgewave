@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Topics;
 /// </summary>
 public readonly record struct DeleteTopicRequestPayload
 {
+    /// <summary>Name of the topic.</summary>
     public string Name { get; init; }
 
     /// <summary>

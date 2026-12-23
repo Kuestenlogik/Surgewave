@@ -20,6 +20,7 @@ public sealed class BuiltinEcdsaSigner : ISppSigner
     private readonly string? _privateKeyPath;
     private readonly string? _trustedKeysDir;
 
+    /// <inheritdoc/>
     public string Name => "builtin-ecdsa";
 
     /// <summary>
@@ -52,9 +53,11 @@ public sealed class BuiltinEcdsaSigner : ISppSigner
         return (privateKeyPath, publicKeyPath);
     }
 
+    /// <inheritdoc/>
     public bool HasSignature(string packagePath)
         => File.Exists(packagePath + SignatureExtension);
 
+    /// <inheritdoc/>
     public async Task<string> SignAsync(string packagePath, CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(_privateKeyPath))
@@ -74,6 +77,7 @@ public sealed class BuiltinEcdsaSigner : ISppSigner
         return sigPath;
     }
 
+    /// <inheritdoc/>
     public async Task<SignatureVerification> VerifyAsync(string packagePath, CancellationToken ct = default)
     {
         if (!HasSignature(packagePath))

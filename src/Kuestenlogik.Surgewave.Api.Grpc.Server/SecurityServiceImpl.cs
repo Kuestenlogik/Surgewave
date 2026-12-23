@@ -40,6 +40,7 @@ public class SecurityServiceImpl : SecurityService.SecurityServiceBase
     private readonly CreateAclsDelegate _createAcls;
     private readonly DeleteAclsDelegate _deleteAcls;
 
+    /// <summary>Creates the service over the functions of the authorizer it exposes.</summary>
     public SecurityServiceImpl(
         DescribeAclsDelegate describeAcls,
         CreateAclsDelegate createAcls,
@@ -50,6 +51,7 @@ public class SecurityServiceImpl : SecurityService.SecurityServiceBase
         _deleteAcls = deleteAcls;
     }
 
+    /// <inheritdoc/>
     public override Task<DescribeAclsResponse> DescribeAcls(DescribeAclsRequest request, ServerCallContext context)
     {
         AclBindingDto? filter = null;
@@ -80,6 +82,7 @@ public class SecurityServiceImpl : SecurityService.SecurityServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<CreateAclsResponse> CreateAcls(CreateAclsRequest request, ServerCallContext context)
     {
         var acls = request.Acls
@@ -107,6 +110,7 @@ public class SecurityServiceImpl : SecurityService.SecurityServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<DeleteAclsResponse> DeleteAcls(DeleteAclsRequest request, ServerCallContext context)
     {
         var filters = request.Filters

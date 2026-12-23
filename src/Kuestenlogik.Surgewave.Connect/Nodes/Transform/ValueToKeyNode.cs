@@ -14,8 +14,10 @@ using Kuestenlogik.Surgewave.Connect.Nodes.Logic;
     Tags = "transform,key,extract,value")]
 public sealed class ValueToKeyNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(ValueToKeyNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for rekeyed records")

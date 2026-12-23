@@ -125,6 +125,7 @@ public class TransactionServiceImpl : TransactionService.TransactionServiceBase
     private readonly ListTransactionsDelegate _listTransactions;
     private readonly DescribeTransactionsDelegate _describeTransactions;
 
+    /// <summary>Creates the service over the functions of the transaction coordinator it exposes.</summary>
     public TransactionServiceImpl(
         InitProducerIdDelegate initProducerId,
         AddPartitionsToTxnDelegate addPartitionsToTxn,
@@ -143,6 +144,7 @@ public class TransactionServiceImpl : TransactionService.TransactionServiceBase
         _describeTransactions = describeTransactions;
     }
 
+    /// <inheritdoc/>
     public override async Task<InitProducerIdResponse> InitProducerId(InitProducerIdRequest request, ServerCallContext context)
     {
         var result = await _initProducerId(
@@ -160,6 +162,7 @@ public class TransactionServiceImpl : TransactionService.TransactionServiceBase
         };
     }
 
+    /// <inheritdoc/>
     public override async Task<AddPartitionsToTxnResponse> AddPartitionsToTxn(AddPartitionsToTxnRequest request, ServerCallContext context)
     {
         var partitions = request.Partitions
@@ -187,6 +190,7 @@ public class TransactionServiceImpl : TransactionService.TransactionServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<AddOffsetsToTxnResponse> AddOffsetsToTxn(AddOffsetsToTxnRequest request, ServerCallContext context)
     {
         var result = await _addOffsetsToTxn(
@@ -202,6 +206,7 @@ public class TransactionServiceImpl : TransactionService.TransactionServiceBase
         };
     }
 
+    /// <inheritdoc/>
     public override async Task<TxnOffsetCommitResponse> TxnOffsetCommit(TxnOffsetCommitRequest request, ServerCallContext context)
     {
         var offsets = request.Offsets
@@ -232,6 +237,7 @@ public class TransactionServiceImpl : TransactionService.TransactionServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<EndTxnResponse> EndTxn(EndTxnRequest request, ServerCallContext context)
     {
         var result = await _endTxn(
@@ -247,6 +253,7 @@ public class TransactionServiceImpl : TransactionService.TransactionServiceBase
         };
     }
 
+    /// <inheritdoc/>
     public override Task<ListTransactionsResponse> ListTransactions(ListTransactionsRequest request, ServerCallContext context)
     {
         var statesFilter = request.StatesFilter.Count > 0 ? request.StatesFilter.ToList() : null;
@@ -272,6 +279,7 @@ public class TransactionServiceImpl : TransactionService.TransactionServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<DescribeTransactionsResponse> DescribeTransactions(DescribeTransactionsRequest request, ServerCallContext context)
     {
         var descriptions = _describeTransactions(request.TransactionalIds.ToList());

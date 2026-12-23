@@ -19,6 +19,7 @@ public sealed class StreamSubscriptionManager : IAsyncDisposable
     /// <summary>Gets the number of active subscriptions for this connection.</summary>
     public int ActiveCount => _subscriptions.Count;
 
+    /// <summary>Creates the stream subscription manager.</summary>
     public StreamSubscriptionManager(
         LogManager logManager,
         RecordBatchSerializer recordBatchSerializer,
@@ -144,6 +145,7 @@ public sealed class StreamSubscriptionManager : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await UnsubscribeAllAsync();

@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Mirror;
 /// </summary>
 public class ListMirrorCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListMirrorCommand() : base("list", "List all replication flows")
     {
         Aliases.Add("ls");

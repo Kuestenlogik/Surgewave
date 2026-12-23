@@ -16,6 +16,7 @@ internal static class JsonOptions
 /// </summary>
 public class BrokerCommand : CommandBase
 {
+    /// <summary>Creates the <c>broker</c> command.</summary>
     public BrokerCommand() : base("broker", "Broker information and health")
     {
         Subcommands.Add(new BrokerInfoCommand());
@@ -29,6 +30,7 @@ public class BrokerCommand : CommandBase
 /// </summary>
 public class BrokerInfoCommand : CommandBase
 {
+    /// <summary>Creates the <c>info</c> command.</summary>
     public BrokerInfoCommand() : base("info", "Display broker information")
     {
         Aliases.Add("describe");
@@ -99,6 +101,7 @@ public class BrokerInfoCommand : CommandBase
 /// </summary>
 public class BrokerHealthCommand : CommandBase
 {
+    /// <summary>Creates the <c>health</c> command.</summary>
     public BrokerHealthCommand() : base("health", "Check broker health")
     {
         this.SetAction(ExecuteAsync);

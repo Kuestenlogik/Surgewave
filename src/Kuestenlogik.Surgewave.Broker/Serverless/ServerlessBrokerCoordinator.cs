@@ -26,6 +26,7 @@ public sealed class ServerlessBrokerCoordinator : IDisposable
     public ServerlessLifecycleState State =>
         (ServerlessLifecycleState)Volatile.Read(ref _state);
 
+    /// <summary>Creates the serverless broker coordinator.</summary>
     public ServerlessBrokerCoordinator(
         ILogger<ServerlessBrokerCoordinator> logger,
         ServerlessConfig config,
@@ -154,6 +155,7 @@ public sealed class ServerlessBrokerCoordinator : IDisposable
             stopwatch.ElapsedMilliseconds);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

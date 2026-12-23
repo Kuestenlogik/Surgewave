@@ -19,6 +19,7 @@ public class ListPluginsCommand : CommandBase
     };
 
 
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListPluginsCommand() : base("list", "List installed plugins")
     {
         Aliases.Add("ls");

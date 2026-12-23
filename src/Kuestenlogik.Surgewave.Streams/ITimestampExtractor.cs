@@ -19,8 +19,10 @@ public interface ITimestampExtractor
 /// </summary>
 public sealed class RecordTimestampExtractor : ITimestampExtractor
 {
+    /// <summary>The only instance there has to be.</summary>
     public static readonly RecordTimestampExtractor Instance = new();
 
+    /// <inheritdoc/>
     public long Extract<TKey, TValue>(StreamRecord<TKey, TValue> record, long previousTimestamp)
         => record.Timestamp;
 }
@@ -30,8 +32,10 @@ public sealed class RecordTimestampExtractor : ITimestampExtractor
 /// </summary>
 public sealed class WallClockTimestampExtractor : ITimestampExtractor
 {
+    /// <summary>The only instance there has to be.</summary>
     public static readonly WallClockTimestampExtractor Instance = new();
 
+    /// <inheritdoc/>
     public long Extract<TKey, TValue>(StreamRecord<TKey, TValue> record, long previousTimestamp)
         => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 }

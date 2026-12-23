@@ -61,5 +61,6 @@ public readonly record struct BrokerAddress(string Host, int Port)
         return addresses;
     }
 
+    /// <inheritdoc/>
     public override string ToString() => $"{Host}:{Port}";
 }

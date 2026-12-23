@@ -19,6 +19,7 @@ public sealed class PluginSyncService : BackgroundService
     private readonly bool _autoInstallOnDemand;
     private readonly ILogger<PluginSyncService> _logger;
 
+    /// <summary>Creates the service that installs the plugins of the broker on this worker.</summary>
     public PluginSyncService(
         PluginPackageManager packageManager,
         string pluginsDir,
@@ -137,6 +138,7 @@ public sealed class PluginSyncService : BackgroundService
         }
     }
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("Plugin sync service started (on-demand auto-install: {AutoInstall})", _autoInstallOnDemand);
@@ -151,7 +153,12 @@ public sealed class PluginSyncService : BackgroundService
 /// </summary>
 public sealed class PluginSyncConfig
 {
+    /// <summary>Whether plugins are synchronized.</summary>
     public bool Enabled { get; set; }
+
+    /// <summary>How often the broker is asked for its plugins.</summary>
     public TimeSpan SyncInterval { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>Whether a plugin is installed when a connector needs it.</summary>
     public bool AutoInstallOnDemand { get; set; }
 }

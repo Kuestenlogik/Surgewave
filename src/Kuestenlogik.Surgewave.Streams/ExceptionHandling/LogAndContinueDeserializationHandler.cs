@@ -11,17 +11,20 @@ public sealed class LogAndContinueDeserializationHandler : IDeserializationExcep
     private readonly ILogger _logger;
     private readonly StreamsMetrics? _metrics;
 
+    /// <summary>Creates a handler that logs nothing.</summary>
     public LogAndContinueDeserializationHandler()
         : this(NullLogger.Instance, null)
     {
     }
 
+    /// <summary>Creates a handler that logs and counts.</summary>
     public LogAndContinueDeserializationHandler(ILogger logger, StreamsMetrics? metrics)
     {
         _logger = logger;
         _metrics = metrics;
     }
 
+    /// <inheritdoc/>
     public DeserializationHandlerResponse Handle(
         string topic,
         int partition,

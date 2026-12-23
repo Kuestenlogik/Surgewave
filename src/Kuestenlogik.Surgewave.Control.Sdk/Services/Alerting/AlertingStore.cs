@@ -26,6 +26,7 @@ public sealed class AlertingStore : IStateStore<AlertingStateDocument>
     private readonly string _path;
     private readonly ILogger<AlertingStore>? _logger;
 
+    /// <summary>Creates a store in a file.</summary>
     public AlertingStore(string path, ILogger<AlertingStore>? logger = null)
     {
         _path = path;

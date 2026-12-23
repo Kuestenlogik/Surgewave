@@ -9,15 +9,23 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public readonly record struct TtlRecord(long ExpiryMs, long Offset) : IComparable<TtlRecord>
 {
+    /// <inheritdoc/>
     public int CompareTo(TtlRecord other)
     {
         var cmp = ExpiryMs.CompareTo(other.ExpiryMs);
         return cmp != 0 ? cmp : Offset.CompareTo(other.Offset);
     }
 
+    /// <summary>Whether the left one expires earlier.</summary>
     public static bool operator <(TtlRecord left, TtlRecord right) => left.CompareTo(right) < 0;
+
+    /// <summary>Whether the left one expires later.</summary>
     public static bool operator >(TtlRecord left, TtlRecord right) => left.CompareTo(right) > 0;
+
+    /// <summary>Whether the left one expires earlier or is the same.</summary>
     public static bool operator <=(TtlRecord left, TtlRecord right) => left.CompareTo(right) <= 0;
+
+    /// <summary>Whether the left one expires later or is the same.</summary>
     public static bool operator >=(TtlRecord left, TtlRecord right) => left.CompareTo(right) >= 0;
 }
 
@@ -33,6 +41,7 @@ public sealed class TtlIndex : IDisposable, ITtlIndex
     private readonly ILogger<TtlIndex> _logger;
     private readonly Timer _sweepTimer;
 
+    /// <summary>Creates the TTL index.</summary>
     public TtlIndex(TtlConfig config, BrokerMetrics? metrics, ILogger<TtlIndex> logger)
     {
         _config = config;
@@ -156,6 +165,7 @@ public sealed class TtlIndex : IDisposable, ITtlIndex
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _sweepTimer.Dispose();

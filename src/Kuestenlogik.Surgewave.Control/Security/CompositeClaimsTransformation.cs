@@ -17,6 +17,7 @@ public sealed class CompositeClaimsTransformation(
     GoogleClaimsTransformation google,
     LdapClaimsTransformation ldap) : IClaimsTransformation
 {
+    /// <inheritdoc/>
     public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
     {
         if (principal.Identity is not ClaimsIdentity identity)

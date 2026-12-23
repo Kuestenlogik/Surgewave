@@ -8,7 +8,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Schema;
 /// </summary>
 public readonly record struct CompatibilityResultPayload
 {
+    /// <summary>Whether the schema can be registered.</summary>
     public bool IsCompatible { get; init; }
+
+    /// <summary>Why it cannot.</summary>
     public IReadOnlyList<string>? Messages { get; init; }
 
     /// <summary>

@@ -9,6 +9,7 @@ public sealed class DescribeQuorumRequest : KafkaRequest
     /// <summary>The topics to describe.</summary>
     public required List<TopicData> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicData
     {
         /// <summary>The topic name.</summary>
@@ -18,12 +19,14 @@ public sealed class DescribeQuorumRequest : KafkaRequest
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
         public required int PartitionIndex { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -47,6 +50,7 @@ public sealed class DescribeQuorumRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeQuorumRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var topicCount = reader.ReadVarInt() - 1;
@@ -107,6 +111,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
     /// <summary>The voters of the quorum with the endpoints they are reached at (v2+).</summary>
     public List<Node> Nodes { get; init; } = [];
 
+    /// <summary>A node, as the response carries it.</summary>
     public sealed class Node
     {
         /// <summary>The node.</summary>
@@ -116,6 +121,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
         public required List<Listener> Listeners { get; init; }
     }
 
+    /// <summary>A listener, as the response carries it.</summary>
     public sealed class Listener
     {
         /// <summary>The name of the endpoint.</summary>
@@ -128,6 +134,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
         public ushort Port { get; init; }
     }
 
+    /// <summary>A topic, as the response carries it.</summary>
     public sealed class TopicData
     {
         /// <summary>The topic name.</summary>
@@ -137,6 +144,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the response carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -164,6 +172,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
         public required List<ReplicaState> Observers { get; init; }
     }
 
+    /// <summary>A replica state, as the response carries it.</summary>
     public sealed class ReplicaState
     {
         /// <summary>The replica ID.</summary>
@@ -191,6 +200,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
         public long LastCaughtUpTimestamp { get; init; } = -1;
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -274,6 +284,7 @@ public sealed class DescribeQuorumResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DescribeQuorumResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Schema.Registry.Handlers;
 /// </summary>
 public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
 {
+    /// <inheritdoc/>
     public string TypeName => "PROTOBUF";
 
     // Protobuf scalar types
@@ -22,6 +23,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
         "bool", "string", "bytes"
     ];
 
+    /// <inheritdoc/>
     public (bool IsValid, string? Error) Validate(string schemaString)
     {
         try
@@ -324,6 +326,7 @@ public sealed partial class ProtobufSchemaHandler : ISchemaTypeHandler
         return input;
     }
 
+    /// <inheritdoc/>
     public CompatibilityResult CheckCompatibility(
         string newSchemaString,
         IReadOnlyList<Schema> existingSchemas,

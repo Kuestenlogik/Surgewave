@@ -20,6 +20,7 @@ public readonly record struct WriteTxnMarkersRequestPayload(
     int CoordinatorEpoch)
     : ISerializablePayload<WriteTxnMarkersRequestPayload>
 {
+    /// <inheritdoc/>
     public static WriteTxnMarkersRequestPayload Read(ref SurgewavePayloadReader reader)
     {
         var transactionalId = reader.ReadString() ?? string.Empty;
@@ -34,6 +35,7 @@ public readonly record struct WriteTxnMarkersRequestPayload(
         return new(transactionalId, producerId, producerEpoch, partitions, commit, coordinatorEpoch);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(TransactionalId);
@@ -46,6 +48,7 @@ public readonly record struct WriteTxnMarkersRequestPayload(
         writer.WriteInt32(CoordinatorEpoch);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(TransactionalId);
@@ -58,6 +61,7 @@ public readonly record struct WriteTxnMarkersRequestPayload(
         writer.WriteInt32(CoordinatorEpoch);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize()
     {
         var size = 2 + TransactionalId.Length * 3 + 8 + 2 + 4 + 1 + 4;
@@ -75,12 +79,16 @@ public readonly record struct WriteTxnMarkersRequestPayload(
 public readonly record struct WriteTxnMarkersResponsePayload(ClusterRpcStatus Status)
     : ISerializablePayload<WriteTxnMarkersResponsePayload>
 {
+    /// <inheritdoc/>
     public static WriteTxnMarkersResponsePayload Read(ref SurgewavePayloadReader reader)
         => new((ClusterRpcStatus)reader.ReadInt16());
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer) => writer.WriteInt16((short)Status);
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer) => writer.WriteInt16((short)Status);
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2;
 }

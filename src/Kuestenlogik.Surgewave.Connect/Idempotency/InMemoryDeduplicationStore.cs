@@ -22,11 +22,13 @@ public sealed class InMemoryDeduplicationStore : IDeduplicationStore
         _maxSize = maxSize;
     }
 
+    /// <inheritdoc/>
     public Task<bool> IsProcessedAsync(string messageId, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(_processedMessages.ContainsKey(messageId));
     }
 
+    /// <inheritdoc/>
     public Task MarkProcessedAsync(string messageId, ProcessedMetadata? metadata = null, CancellationToken cancellationToken = default)
     {
         var entry = new ProcessedEntry(metadata?.ProcessedAt ?? DateTimeOffset.UtcNow);
@@ -41,6 +43,7 @@ public sealed class InMemoryDeduplicationStore : IDeduplicationStore
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public Task MarkProcessedBatchAsync(IEnumerable<string> messageIds, CancellationToken cancellationToken = default)
     {
         var now = DateTimeOffset.UtcNow;
@@ -60,6 +63,7 @@ public sealed class InMemoryDeduplicationStore : IDeduplicationStore
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public Task<int> CleanupAsync(TimeSpan maxAge, CancellationToken cancellationToken = default)
     {
         var cutoff = DateTimeOffset.UtcNow - maxAge;
@@ -101,6 +105,7 @@ public sealed class InMemoryDeduplicationStore : IDeduplicationStore
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
         _processedMessages.Clear();

@@ -11,7 +11,10 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Operations.ConsumerGroups;
 /// </summary>
 public readonly record struct JoinGroupResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required JoinGroupResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -22,15 +25,20 @@ public sealed class JoinGroupOperation : IOperationHandler<JoinGroupRequestPaylo
 {
     private readonly NativeGroupCoordinator _groupCoordinator;
 
+    /// <summary>Creates the operation.</summary>
     public JoinGroupOperation(NativeGroupCoordinator groupCoordinator) => _groupCoordinator = groupCoordinator;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.JoinGroup;
 
+    /// <inheritdoc/>
     public JoinGroupRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => JoinGroupRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in JoinGroupRequestPayload request) { }
 
+    /// <inheritdoc/>
     public async Task<JoinGroupResult> ExecuteAsync(JoinGroupRequestPayload request, CancellationToken cancellationToken)
     {
         var protocols = new List<Coordination.GroupProtocol>(request.Protocols.Length);
@@ -69,6 +77,7 @@ public sealed class JoinGroupOperation : IOperationHandler<JoinGroupRequestPaylo
         };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in JoinGroupResult response)
         => response.Response.WriteTo(writer);
 }
@@ -78,7 +87,10 @@ public sealed class JoinGroupOperation : IOperationHandler<JoinGroupRequestPaylo
 /// </summary>
 public readonly record struct SyncGroupResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required SyncGroupResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -89,15 +101,20 @@ public sealed class SyncGroupOperation : IOperationHandler<SyncGroupRequestPaylo
 {
     private readonly NativeGroupCoordinator _groupCoordinator;
 
+    /// <summary>Creates the operation.</summary>
     public SyncGroupOperation(NativeGroupCoordinator groupCoordinator) => _groupCoordinator = groupCoordinator;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.SyncGroup;
 
+    /// <inheritdoc/>
     public SyncGroupRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => SyncGroupRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in SyncGroupRequestPayload request) { }
 
+    /// <inheritdoc/>
     public async Task<SyncGroupResult> ExecuteAsync(SyncGroupRequestPayload request, CancellationToken cancellationToken)
     {
         var assignments = new List<MemberAssignment>(request.Assignments.Length);
@@ -120,6 +137,7 @@ public sealed class SyncGroupOperation : IOperationHandler<SyncGroupRequestPaylo
         };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in SyncGroupResult response)
         => response.Response.WriteTo(writer);
 }
@@ -129,7 +147,10 @@ public sealed class SyncGroupOperation : IOperationHandler<SyncGroupRequestPaylo
 /// </summary>
 public readonly record struct HeartbeatResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required HeartbeatResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -140,15 +161,20 @@ public sealed class HeartbeatOperation : IOperationHandler<HeartbeatRequestPaylo
 {
     private readonly NativeGroupCoordinator _groupCoordinator;
 
+    /// <summary>Creates the operation.</summary>
     public HeartbeatOperation(NativeGroupCoordinator groupCoordinator) => _groupCoordinator = groupCoordinator;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.Heartbeat;
 
+    /// <inheritdoc/>
     public HeartbeatRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => HeartbeatRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in HeartbeatRequestPayload request) { }
 
+    /// <inheritdoc/>
     public Task<HeartbeatResult> ExecuteAsync(HeartbeatRequestPayload request, CancellationToken cancellationToken)
     {
         var result = _groupCoordinator.Heartbeat(request.GroupId, request.MemberId, request.GenerationId);
@@ -162,6 +188,7 @@ public sealed class HeartbeatOperation : IOperationHandler<HeartbeatRequestPaylo
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in HeartbeatResult response)
         => response.Response.WriteTo(writer);
 }
@@ -171,7 +198,10 @@ public sealed class HeartbeatOperation : IOperationHandler<HeartbeatRequestPaylo
 /// </summary>
 public readonly record struct LeaveGroupResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required LeaveGroupResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -182,15 +212,20 @@ public sealed class LeaveGroupOperation : IOperationHandler<LeaveGroupRequestPay
 {
     private readonly NativeGroupCoordinator _groupCoordinator;
 
+    /// <summary>Creates the operation.</summary>
     public LeaveGroupOperation(NativeGroupCoordinator groupCoordinator) => _groupCoordinator = groupCoordinator;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.LeaveGroup;
 
+    /// <inheritdoc/>
     public LeaveGroupRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => LeaveGroupRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in LeaveGroupRequestPayload request) { }
 
+    /// <inheritdoc/>
     public Task<LeaveGroupResult> ExecuteAsync(LeaveGroupRequestPayload request, CancellationToken cancellationToken)
     {
         var result = _groupCoordinator.LeaveGroup(request.GroupId, request.MemberId);
@@ -204,6 +239,7 @@ public sealed class LeaveGroupOperation : IOperationHandler<LeaveGroupRequestPay
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in LeaveGroupResult response)
         => response.Response.WriteTo(writer);
 }
@@ -213,6 +249,7 @@ public sealed class LeaveGroupOperation : IOperationHandler<LeaveGroupRequestPay
 /// </summary>
 public readonly record struct ListGroupsResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required ListGroupsResponsePayload Response { get; init; }
 }
 
@@ -223,10 +260,13 @@ public sealed class ListGroupsOperation : INoRequestOperationHandler<ListGroupsR
 {
     private readonly NativeGroupCoordinator _groupCoordinator;
 
+    /// <summary>Creates the operation.</summary>
     public ListGroupsOperation(NativeGroupCoordinator groupCoordinator) => _groupCoordinator = groupCoordinator;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListGroups;
 
+    /// <inheritdoc/>
     public Task<ListGroupsResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var groups = _groupCoordinator.ListGroups();
@@ -251,6 +291,7 @@ public sealed class ListGroupsOperation : INoRequestOperationHandler<ListGroupsR
         return Task.FromResult(new ListGroupsResult { Response = response });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ListGroupsResult response)
         => response.Response.WriteTo(writer);
 }
@@ -260,7 +301,10 @@ public sealed class ListGroupsOperation : INoRequestOperationHandler<ListGroupsR
 /// </summary>
 public readonly record struct DescribeGroupResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required DescribeGroupResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -271,15 +315,20 @@ public sealed class DescribeGroupOperation : IOperationHandler<DescribeGroupRequ
 {
     private readonly NativeGroupCoordinator _groupCoordinator;
 
+    /// <summary>Creates the operation.</summary>
     public DescribeGroupOperation(NativeGroupCoordinator groupCoordinator) => _groupCoordinator = groupCoordinator;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DescribeGroup;
 
+    /// <inheritdoc/>
     public DescribeGroupRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => DescribeGroupRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in DescribeGroupRequestPayload request) { }
 
+    /// <inheritdoc/>
     public Task<DescribeGroupResult> ExecuteAsync(DescribeGroupRequestPayload request, CancellationToken cancellationToken)
     {
         var result = _groupCoordinator.DescribeGroup(request.GroupId);
@@ -315,6 +364,7 @@ public sealed class DescribeGroupOperation : IOperationHandler<DescribeGroupRequ
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in DescribeGroupResult response)
         => response.Response.WriteTo(writer);
 }
@@ -324,7 +374,10 @@ public sealed class DescribeGroupOperation : IOperationHandler<DescribeGroupRequ
 /// </summary>
 public readonly record struct DeleteGroupResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required DeleteGroupResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -335,15 +388,20 @@ public sealed class DeleteGroupOperation : IOperationHandler<DeleteGroupRequestP
 {
     private readonly NativeGroupCoordinator _groupCoordinator;
 
+    /// <summary>Creates the operation.</summary>
     public DeleteGroupOperation(NativeGroupCoordinator groupCoordinator) => _groupCoordinator = groupCoordinator;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DeleteGroup;
 
+    /// <inheritdoc/>
     public DeleteGroupRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => DeleteGroupRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in DeleteGroupRequestPayload request) { }
 
+    /// <inheritdoc/>
     public Task<DeleteGroupResult> ExecuteAsync(DeleteGroupRequestPayload request, CancellationToken cancellationToken)
     {
         var result = _groupCoordinator.DeleteGroup(request.GroupId);
@@ -357,6 +415,7 @@ public sealed class DeleteGroupOperation : IOperationHandler<DeleteGroupRequestP
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in DeleteGroupResult response)
         => response.Response.WriteTo(writer);
 }
@@ -366,7 +425,10 @@ public sealed class DeleteGroupOperation : IOperationHandler<DeleteGroupRequestP
 /// </summary>
 public readonly record struct FindCoordinatorResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required FindCoordinatorResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -380,6 +442,7 @@ public sealed class FindCoordinatorOperation : IOperationHandler<FindCoordinator
 
     private readonly Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView? _cluster;
 
+    /// <summary>Creates the operation.</summary>
     public FindCoordinatorOperation(
         NativeGroupCoordinator groupCoordinator,
         NativeRequestContext context,
@@ -390,13 +453,17 @@ public sealed class FindCoordinatorOperation : IOperationHandler<FindCoordinator
         _context = context;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.FindCoordinator;
 
+    /// <inheritdoc/>
     public FindCoordinatorRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => FindCoordinatorRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in FindCoordinatorRequestPayload request) { }
 
+    /// <inheritdoc/>
     public Task<FindCoordinatorResult> ExecuteAsync(FindCoordinatorRequestPayload request, CancellationToken cancellationToken)
     {
         var result = _groupCoordinator.FindCoordinator(request.Key, request.KeyType);
@@ -422,6 +489,7 @@ public sealed class FindCoordinatorOperation : IOperationHandler<FindCoordinator
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in FindCoordinatorResult response)
         => response.Response.WriteTo(writer);
 }
@@ -431,7 +499,10 @@ public sealed class FindCoordinatorOperation : IOperationHandler<FindCoordinator
 /// </summary>
 public readonly record struct GetGroupLagResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required GetGroupLagResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -442,15 +513,20 @@ public sealed class GetGroupLagOperation : IOperationHandler<GetGroupLagRequestP
 {
     private readonly Core.Monitoring.ILagCalculator _lagCalculator;
 
+    /// <summary>Creates the operation.</summary>
     public GetGroupLagOperation(Core.Monitoring.ILagCalculator lagCalculator) => _lagCalculator = lagCalculator;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetGroupLag;
 
+    /// <inheritdoc/>
     public GetGroupLagRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => GetGroupLagRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in GetGroupLagRequestPayload request) { }
 
+    /// <inheritdoc/>
     public Task<GetGroupLagResult> ExecuteAsync(GetGroupLagRequestPayload request, CancellationToken cancellationToken)
     {
         var info = _lagCalculator.GetGroupLag(request.GroupId);
@@ -513,6 +589,7 @@ public sealed class GetGroupLagOperation : IOperationHandler<GetGroupLagRequestP
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetGroupLagResult response)
         => response.Response.WriteTo(writer);
 }
@@ -522,6 +599,7 @@ public sealed class GetGroupLagOperation : IOperationHandler<GetGroupLagRequestP
 /// </summary>
 public readonly record struct GetLagSummaryResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required GetLagSummaryResponsePayload Response { get; init; }
 }
 
@@ -532,10 +610,13 @@ public sealed class GetLagSummaryOperation : INoRequestOperationHandler<GetLagSu
 {
     private readonly Core.Monitoring.ILagCalculator _lagCalculator;
 
+    /// <summary>Creates the operation.</summary>
     public GetLagSummaryOperation(Core.Monitoring.ILagCalculator lagCalculator) => _lagCalculator = lagCalculator;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetLagSummary;
 
+    /// <inheritdoc/>
     public Task<GetLagSummaryResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var summary = _lagCalculator.GetLagSummary();
@@ -568,6 +649,7 @@ public sealed class GetLagSummaryOperation : INoRequestOperationHandler<GetLagSu
         return Task.FromResult(new GetLagSummaryResult { Response = response });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetLagSummaryResult response)
         => response.Response.WriteTo(writer);
 }

@@ -15,6 +15,7 @@ public sealed partial class TransformPluginLoader : IDisposable
     private readonly List<LoadedTransformAssembly> _loaded = [];
     private readonly Lock _lock = new();
 
+    /// <summary>Creates the transform plugin loader.</summary>
     public TransformPluginLoader(ILogger<TransformPluginLoader> logger)
     {
         _logger = logger;
@@ -92,6 +93,7 @@ public sealed partial class TransformPluginLoader : IDisposable
         return transforms;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (_lock)

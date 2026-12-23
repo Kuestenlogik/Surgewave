@@ -12,6 +12,7 @@ public class DescribeLinkCommand : CommandBase
 {
     private readonly Option<string> _linkIdOption = new("--link-id", "-l") { Description = "Link ID to describe", Required = true };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeLinkCommand() : base("describe", "Show details of a cluster link")
     {
         Aliases.Add("show");

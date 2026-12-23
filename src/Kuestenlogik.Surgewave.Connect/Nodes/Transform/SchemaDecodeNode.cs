@@ -17,8 +17,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,schema,decode,registry")]
 public sealed class SchemaDecodeNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(SchemaDecodeNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for decoded records")

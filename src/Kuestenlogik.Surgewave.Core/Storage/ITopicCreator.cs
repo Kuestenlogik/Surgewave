@@ -12,11 +12,16 @@ public interface ITopicCreator
     /// <summary>
     /// Creates the topic and completes once this broker knows it, with the topic as this broker knows it.
     /// </summary>
+    /// <param name="topicName">The name of the topic.</param>
+    /// <param name="partitionCount">The number of partitions.</param>
+    /// <param name="replicationFactor">The number of replicas of each partition.</param>
+    /// <param name="config">The configuration of the topic, by key.</param>
     /// <param name="replicaAssignment">
     /// The replicas of each partition, by partition index, the preferred leader first, as a client chose them (#202);
     /// <see langword="null"/> to have the controller place them. When given, it has
     /// <paramref name="partitionCount"/> entries of <paramref name="replicationFactor"/> distinct broker ids each.
     /// </param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     /// <exception cref="TopicExistsException">The topic exists already.</exception>
     /// <exception cref="TopicNotCreatedException">No controller took the topic now; asking again may.</exception>
     /// <exception cref="InvalidReplicaAssignmentException">The assignment names a broker the cluster does not have.</exception>
@@ -52,10 +57,13 @@ public interface ITopicCreator
     /// Gives the topic more partitions, up to <paramref name="totalPartitions"/>, and completes once this broker
     /// knows them (#321). The new partitions have the replication factor of the topic's partition 0.
     /// </summary>
+    /// <param name="topicName">The name of the topic.</param>
+    /// <param name="totalPartitions">The number of partitions the topic has afterwards.</param>
     /// <param name="replicaAssignment">
     /// The replicas of each new partition, the preferred leader first, as a client chose them;
     /// <see langword="null"/> to have the controller place them.
     /// </param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     /// <exception cref="InvalidPartitionsException">The topic is unknown, or has that many partitions already.</exception>
     /// <exception cref="InvalidReplicationFactorException">The cluster has fewer brokers than the topic's replication factor.</exception>
     /// <exception cref="InvalidReplicaAssignmentException">The assignment does not fit the new partitions, or names a broker the cluster does not have.</exception>
@@ -127,6 +135,7 @@ public sealed class TopicConfigNotChangedException(string topicName)
 /// </remarks>
 public sealed class InvalidReplicationFactorException : Exception
 {
+    /// <summary>Creates the exception for a replication factor that the given number of brokers cannot meet.</summary>
     public InvalidReplicationFactorException(short replicationFactor, int brokers)
         : this(replicationFactor, brokers, $"{replicationFactor} cannot be reached because only {brokers} broker(s) are in the cluster.")
     {

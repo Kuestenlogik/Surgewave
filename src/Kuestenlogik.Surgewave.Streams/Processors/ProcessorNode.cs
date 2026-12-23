@@ -8,21 +8,33 @@ namespace Kuestenlogik.Surgewave.Streams.Processors;
 /// </summary>
 public abstract class ProcessorNode
 {
+    /// <summary>Name of the node.</summary>
     public string Name { get; }
+
+    /// <summary>Nodes the records are passed on to.</summary>
     public List<ProcessorNode> Children { get; } = new();
+
+    /// <summary>Names of the stores the node uses.</summary>
     public List<string> StateStoreNames { get; } = new();
 
+    /// <summary>Context the node runs in; null before it begins.</summary>
     protected ProcessorContext? Context;
     private ProcessorNodeMetrics? _nodeMetrics;
     private bool _lifecycleInitCalled;
 
+    /// <summary>Creates a node.</summary>
     protected ProcessorNode(string name)
     {
         Name = name;
     }
 
+    /// <summary>Called once before the first record.</summary>
     public abstract void Init(ProcessorContext context);
+
+    /// <summary>Called for every record.</summary>
     public abstract void Process(byte[] key, byte[] value, long timestamp);
+
+    /// <summary>Called once after the last record.</summary>
     public abstract void Close();
 
     /// <summary>
@@ -74,7 +86,10 @@ public abstract class ProcessorNode
         }
     }
 
+    /// <summary>Passes records on to another node as well.</summary>
     public void AddChild(ProcessorNode child) => Children.Add(child);
+
+    /// <summary>Gives the node access to a store.</summary>
     public void AddStateStore(string storeName) => StateStoreNames.Add(storeName);
 
     /// <summary>
@@ -103,6 +118,7 @@ public abstract class ProcessorNode
         }
     }
 
+    /// <summary>Passes a record on to the next nodes.</summary>
     protected void ForwardToChildren(byte[] key, byte[] value, long timestamp)
     {
         var children = Children;

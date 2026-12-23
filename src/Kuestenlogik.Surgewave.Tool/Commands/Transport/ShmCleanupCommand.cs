@@ -12,6 +12,7 @@ public class ShmCleanupCommand : CommandBase
     private readonly Option<bool> _yesOption = new("--yes", "-y") { Description = "Skip confirmation prompt" };
     private readonly Option<bool> _dryRunOption = new("--dry-run", "-n") { Description = "Show what would be cleaned without actually deleting" };
 
+    /// <summary>Creates the <c>shm-cleanup</c> command.</summary>
     public ShmCleanupCommand() : base("shm-cleanup", "Clean up orphaned shared memory files")
     {
         Options.Add(_yesOption);

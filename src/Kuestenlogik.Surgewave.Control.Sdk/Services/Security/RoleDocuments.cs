@@ -13,8 +13,10 @@ public sealed class RoleDocuments : IStateDocuments<RoleManagementState>
     private const string Role = "roles/";
     private const string Assignment = "assignments/";
 
+    /// <inheritdoc/>
     public IReadOnlyList<string> Prefixes { get; } = [Role, Assignment];
 
+    /// <inheritdoc/>
     public IReadOnlyDictionary<string, string> Divide(RoleManagementState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -41,6 +43,7 @@ public sealed class RoleDocuments : IStateDocuments<RoleManagementState>
         return documents;
     }
 
+    /// <inheritdoc/>
     public RoleManagementState Assemble(IReadOnlyDictionary<string, string> documents)
     {
         ArgumentNullException.ThrowIfNull(documents);

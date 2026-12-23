@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Cluster;
 /// </summary>
 public class ClusterCommand : CommandBase
 {
+    /// <summary>Creates the <c>cluster</c> command.</summary>
     public ClusterCommand() : base("cluster", "Cluster operations and balancing")
     {
         Subcommands.Add(new ClusterStatusCommand());

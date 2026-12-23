@@ -13,6 +13,7 @@ public sealed class IncrementalAlterConfigsRequest : KafkaRequest
     /// <summary>True if we should validate the request, but not change the configurations.</summary>
     public bool ValidateOnly { get; init; }
 
+    /// <summary>A resource, as the request carries it.</summary>
     public sealed class AlterConfigsResource
     {
         /// <summary>
@@ -27,6 +28,7 @@ public sealed class IncrementalAlterConfigsRequest : KafkaRequest
         public required List<AlterableConfig> Configs { get; init; }
     }
 
+    /// <summary>A configuration value, as the request carries it.</summary>
     public sealed class AlterableConfig
     {
         /// <summary>The configuration key name.</summary>
@@ -41,6 +43,7 @@ public sealed class IncrementalAlterConfigsRequest : KafkaRequest
         public string? Value { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 1;
@@ -89,6 +92,7 @@ public sealed class IncrementalAlterConfigsRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static IncrementalAlterConfigsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 1;
@@ -183,6 +187,7 @@ public sealed class IncrementalAlterConfigsResponse : KafkaResponse
     /// <summary>The responses for each resource.</summary>
     public required List<AlterConfigsResourceResponse> Responses { get; init; }
 
+    /// <summary>A resource and its outcome, as the response carries it.</summary>
     public sealed class AlterConfigsResourceResponse
     {
         /// <summary>The resource error code.</summary>
@@ -198,6 +203,7 @@ public sealed class IncrementalAlterConfigsResponse : KafkaResponse
         public required string ResourceName { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 1;
@@ -237,6 +243,7 @@ public sealed class IncrementalAlterConfigsResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static IncrementalAlterConfigsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 1;

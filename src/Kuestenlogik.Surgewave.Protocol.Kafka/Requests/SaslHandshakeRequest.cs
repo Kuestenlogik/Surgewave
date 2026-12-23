@@ -11,12 +11,14 @@ public sealed class SaslHandshakeRequest : KafkaRequest
     /// </summary>
     public required string Mechanism { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
         writer.WriteString(Mechanism);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static SaslHandshakeRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         string mechanism;
@@ -48,9 +50,13 @@ public sealed class SaslHandshakeRequest : KafkaRequest
 /// </summary>
 public sealed class SaslHandshakeResponse : KafkaResponse
 {
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
+
+    /// <summary>The mechanisms the broker offers.</summary>
     public required string[] EnabledMechanisms { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -65,6 +71,7 @@ public sealed class SaslHandshakeResponse : KafkaResponse
         }
     }
 
+    /// <summary>The response to a mechanism the broker offers.</summary>
     public static SaslHandshakeResponse CreateSuccess(int correlationId, short apiVersion, string[] enabledMechanisms)
     {
         return new SaslHandshakeResponse
@@ -76,6 +83,7 @@ public sealed class SaslHandshakeResponse : KafkaResponse
         };
     }
 
+    /// <summary>The response to a mechanism the broker does not offer.</summary>
     public static SaslHandshakeResponse CreateError(int correlationId, short apiVersion, ErrorCode errorCode, string[] enabledMechanisms)
     {
         return new SaslHandshakeResponse

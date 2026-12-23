@@ -19,14 +19,31 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Telemetry;
 /// </summary>
 public readonly record struct GetTelemetrySubscriptionsResponsePayload
 {
+    /// <summary>How long the client should wait because of a quota, in milliseconds.</summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public short ErrorCode { get; init; }
+
+    /// <summary>Id of the client.</summary>
     public Guid ClientInstanceId { get; init; }
+
+    /// <summary>Id of the set of metrics that is asked for.</summary>
     public int SubscriptionId { get; init; }
+
+    /// <summary>Ways of compressing the broker takes, the preferred one first.</summary>
     public byte[] AcceptedCompressionTypes { get; init; }
+
+    /// <summary>How often the client should send its metrics, in milliseconds.</summary>
     public int PushIntervalMs { get; init; }
+
+    /// <summary>How many bytes of metrics the broker takes at once.</summary>
     public int TelemetryMaxBytes { get; init; }
+
+    /// <summary>Whether counters say how much was added since the last time, not the total.</summary>
     public bool DeltaTemporality { get; init; }
+
+    /// <summary>Beginnings of the names of the metrics that are asked for.</summary>
     public string[] RequestedMetrics { get; init; }
 
     /// <summary>

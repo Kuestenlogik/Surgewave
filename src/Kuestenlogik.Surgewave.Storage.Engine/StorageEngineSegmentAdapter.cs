@@ -15,17 +15,32 @@ public sealed class StorageEngineSegmentAdapter : IFileLogSegment, IMemoryLogSeg
     private readonly bool _isFileBased;
     private bool _disposed;
 
+    /// <inheritdoc/>
     public long BaseOffset => _engine.BaseOffset;
+
+    /// <inheritdoc/>
     public long CurrentOffset => _engine.CurrentOffset;
+
+    /// <inheritdoc/>
     public long Size => _engine.Size;
+
+    /// <inheritdoc/>
     public bool IsFull => _engine.IsFull;
+
+    /// <inheritdoc/>
     public DateTime CreatedAt => _engine.CreatedAt;
+
+    /// <inheritdoc/>
     public long MaxTimestamp => _engine.MaxTimestamp;
 
     // IFileLogSegment
+    /// <inheritdoc/>
     public string LogFilePath => _logFilePath;
+
+    /// <inheritdoc/>
     public SafeFileHandle SafeFileHandle => _safeFileHandle ?? throw new NotSupportedException("Not a file-based segment");
 
+    /// <summary>Presents the engine as a log segment. The file is passed for engines that keep one.</summary>
     public StorageEngineSegmentAdapter(
         ISurgewaveStorageEngine engine,
         string? logFilePath = null,
@@ -37,11 +52,13 @@ public sealed class StorageEngineSegmentAdapter : IFileLogSegment, IMemoryLogSeg
         _isFileBased = safeFileHandle != null;
     }
 
+    /// <inheritdoc/>
     public long? GetFirstMessageOffset()
     {
         return _engine.FirstOffset;
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendBatchAsync(
         byte[] recordBatch,
         CancellationToken cancellationToken = default)
@@ -79,12 +96,14 @@ public sealed class StorageEngineSegmentAdapter : IFileLogSegment, IMemoryLogSeg
         return _engine.AppendAsync(recordBatch.Span, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async ValueTask FlushAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         await _engine.FlushAsync(cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<List<byte[]>> ReadBatchesAsync(
         long startOffset,
         int maxBytes,
@@ -107,6 +126,7 @@ public sealed class StorageEngineSegmentAdapter : IFileLogSegment, IMemoryLogSeg
         return batches;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<(ReadOnlyMemory<byte> Data, List<int> BatchOffsets)> ReadBatchesContiguousAsync(
         long startOffset,
         int maxBytes,
@@ -168,6 +188,7 @@ public sealed class StorageEngineSegmentAdapter : IFileLogSegment, IMemoryLogSeg
         }
     }
 
+    /// <inheritdoc/>
     public long? GetFilePositionForOffset(long startOffset)
     {
         // For storage engines, we don't expose file positions directly
@@ -176,17 +197,20 @@ public sealed class StorageEngineSegmentAdapter : IFileLogSegment, IMemoryLogSeg
         return null;
     }
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
         return _engine.FindOffsetByTimestamp(targetTimestamp);
     }
 
+    /// <inheritdoc/>
     public void DeleteFiles()
     {
         _engine.DeleteStorage();
     }
 
     // IMemoryLogSegment implementation
+    /// <inheritdoc/>
     public ReadOnlyMemory<byte> GetMemorySlice(long position, int length)
     {
         // For memory-based engines, we could potentially expose direct access
@@ -194,6 +218,7 @@ public sealed class StorageEngineSegmentAdapter : IFileLogSegment, IMemoryLogSeg
         return ReadOnlyMemory<byte>.Empty;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

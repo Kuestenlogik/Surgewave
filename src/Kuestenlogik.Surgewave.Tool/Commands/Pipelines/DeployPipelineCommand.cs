@@ -40,6 +40,7 @@ public class DeployPipelineCommand : CommandBase
         Description = "Watch the source for changes and redeploy on save (implies --replace)"
     };
 
+    /// <summary>Creates the <c>deploy</c> command.</summary>
     public DeployPipelineCommand() : base("deploy", "Deploy pipelines from a JSON export, a compiled library, or a project")
     {
         Arguments.Add(_targetArg);

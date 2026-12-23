@@ -8,9 +8,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Topics;
 /// </summary>
 public readonly record struct CreateTopicRequestPayload
 {
+    /// <summary>Name of the topic.</summary>
     public string Name { get; init; }
+
+    /// <summary>How many partitions the topic should have.</summary>
     public int Partitions { get; init; }
+
+    /// <summary>How many copies each partition has.</summary>
     public short ReplicationFactor { get; init; }
+
+    /// <summary>Settings of the topic; null for the defaults.</summary>
     public TopicConfigPayload[]? Configs { get; init; }
 
     /// <summary>

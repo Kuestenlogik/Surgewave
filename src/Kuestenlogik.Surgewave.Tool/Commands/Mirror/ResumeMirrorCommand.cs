@@ -12,6 +12,7 @@ public class ResumeMirrorCommand : CommandBase
 {
     private readonly Argument<string> _nameArgument = new("name") { Description = "Name of the replication flow to resume" };
 
+    /// <summary>Creates the <c>resume</c> command.</summary>
     public ResumeMirrorCommand() : base("resume", "Resume a paused replication flow")
     {
         Arguments.Add(_nameArgument);

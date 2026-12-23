@@ -110,6 +110,7 @@ public sealed class RemoteSchemaRegistryClient : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_ownsHttpClient)

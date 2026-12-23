@@ -16,6 +16,7 @@ public sealed class SinkOffsetCommitter
     private readonly string _consumerGroupId;
     private readonly ILogger _logger;
 
+    /// <summary>Creates the committer for the consumer group of a sink.</summary>
     public SinkOffsetCommitter(
         SurgewaveNativeClient nativeClient,
         string consumerGroupId,

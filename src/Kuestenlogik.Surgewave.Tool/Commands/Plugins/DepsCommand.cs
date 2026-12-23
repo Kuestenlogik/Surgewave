@@ -26,6 +26,7 @@ public class DepsCommand : CommandBase
         Description = "Show flat list instead of tree"
     };
 
+    /// <summary>Creates the <c>deps</c> command.</summary>
     public DepsCommand() : base("deps", "Show dependency tree for a plugin")
     {
         Arguments.Add(_packageIdArg);

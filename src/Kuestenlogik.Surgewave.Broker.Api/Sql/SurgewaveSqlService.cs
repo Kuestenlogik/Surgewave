@@ -22,6 +22,7 @@ public sealed class SurgewaveSqlService : IHostedService, IDisposable
     private readonly ConcurrentDictionary<string, ContinuousQuery> _continuousQueries = new(StringComparer.OrdinalIgnoreCase);
     private int _queryCounter;
 
+    /// <summary>Creates the service that runs SQL over the broker's log.</summary>
     public SurgewaveSqlService(
         LogManager logManager,
         IOptions<SqlServiceConfig> config,
@@ -32,12 +33,14 @@ public sealed class SurgewaveSqlService : IHostedService, IDisposable
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _logger.LogInformation("Surgewave SQL Service started (MaxConcurrentQueries={Max})", _config.MaxConcurrentQueries);
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public Task StopAsync(CancellationToken cancellationToken)
     {
         // Cancel all running continuous queries
@@ -281,6 +284,7 @@ public sealed class SurgewaveSqlService : IHostedService, IDisposable
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         foreach (var (_, query) in _continuousQueries)
@@ -330,9 +334,16 @@ internal sealed class ContinuousQuery
 /// </summary>
 public enum QueryStatus
 {
+    /// <summary>The query exists but has not run yet.</summary>
     Created,
+
+    /// <summary>The query is running.</summary>
     Running,
+
+    /// <summary>The query is paused and can go on.</summary>
     Paused,
+
+    /// <summary>The query has ended for good.</summary>
     Terminated
 }
 
@@ -341,9 +352,16 @@ public enum QueryStatus
 /// </summary>
 public sealed class SqlExecuteResponse
 {
+    /// <summary>The names of the columns, or <c>null</c> if the statement gives no rows.</summary>
     public List<string>? Columns { get; init; }
+
+    /// <summary>The rows, each with its values in the order of the columns.</summary>
     public List<List<object?>>? Rows { get; init; }
+
+    /// <summary>The number of rows.</summary>
     public int RowCount { get; init; }
+
+    /// <summary>Why the statement failed, or <c>null</c> if it did not.</summary>
     public string? Error { get; init; }
 }
 
@@ -352,11 +370,22 @@ public sealed class SqlExecuteResponse
 /// </summary>
 public sealed class ContinuousQueryInfo
 {
+    /// <summary>The id of the query.</summary>
     public string QueryId { get; init; } = "";
+
+    /// <summary>The name of the query.</summary>
     public string Name { get; init; } = "";
+
+    /// <summary>The SQL of the query.</summary>
     public string Sql { get; init; } = "";
+
+    /// <summary>The state of the query, one of <see cref="QueryStatus"/>.</summary>
     public string Status { get; init; } = "";
+
+    /// <summary>The rows the query has processed so far.</summary>
     public long RowsProcessed { get; init; }
+
+    /// <summary>When the query was created.</summary>
     public DateTimeOffset CreatedAt { get; init; }
 }
 
@@ -365,7 +394,10 @@ public sealed class ContinuousQueryInfo
 /// </summary>
 public sealed class CreateQueryRequest
 {
+    /// <summary>The SQL of the query.</summary>
     public string Sql { get; init; } = "";
+
+    /// <summary>The name of the query.</summary>
     public string Name { get; init; } = "";
 }
 
@@ -374,5 +406,6 @@ public sealed class CreateQueryRequest
 /// </summary>
 public sealed class ExecuteSqlRequest
 {
+    /// <summary>The statement to run.</summary>
     public string Sql { get; init; } = "";
 }

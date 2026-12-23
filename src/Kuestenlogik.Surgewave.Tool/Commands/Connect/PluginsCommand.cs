@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Connect;
 /// </summary>
 public class PluginsCommand : CommandBase
 {
+    /// <summary>Creates the <c>plugins</c> command.</summary>
     public PluginsCommand() : base("plugins", "List available connector plugins")
     {
         this.SetAction(ExecuteAsync);

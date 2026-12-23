@@ -5,8 +5,10 @@ namespace Kuestenlogik.Surgewave.Streams.Runtime;
 /// </summary>
 public sealed class RoundRobinAssignor : IPartitionAssignor
 {
+    /// <summary>The only instance there has to be.</summary>
     public static readonly RoundRobinAssignor Instance = new();
 
+    /// <inheritdoc/>
     public Dictionary<int, List<TopicPartition>> Assign(
         IReadOnlyList<TopicPartition> partitions,
         int numThreads,

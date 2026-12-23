@@ -5,11 +5,22 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Cluster;
 /// </summary>
 public readonly record struct BrokerInfoPayload
 {
+    /// <summary>Id of the broker.</summary>
     public int BrokerId { get; init; }
+
+    /// <summary>Host clients reach the broker at.</summary>
     public string Host { get; init; }
+
+    /// <summary>Port clients reach the broker at.</summary>
     public int Port { get; init; }
+
+    /// <summary>Port other brokers reach the broker at.</summary>
     public int ReplicationPort { get; init; }
+
+    /// <summary>Whether the broker is the controller.</summary>
     public bool IsController { get; init; }
+
+    /// <summary>Whether the broker can be reached.</summary>
     public bool IsAlive { get; init; }
 
     /// <summary>
@@ -17,6 +28,8 @@ public readonly record struct BrokerInfoPayload
     /// an earlier release does not look.
     /// </summary>
     public bool IsFenced { get; init; }
+
+    /// <summary>Rack the broker is in; null when it did not say.</summary>
     public string? Rack { get; init; }
 
     /// <summary>
@@ -83,6 +96,7 @@ public readonly record struct BrokerInfoPayload
 /// </summary>
 public readonly record struct ListBrokersPayload
 {
+    /// <summary>The brokers of the cluster.</summary>
     public IReadOnlyList<BrokerInfoPayload> Brokers { get; init; }
 
     /// <summary>

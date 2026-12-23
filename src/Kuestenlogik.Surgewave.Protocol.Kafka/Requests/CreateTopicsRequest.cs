@@ -6,25 +6,51 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class CreateTopicsRequest : KafkaRequest
 {
+    /// <summary>The topics to create.</summary>
     public required List<TopicToCreate> Topics { get; init; }
+
+    /// <summary>How long to wait in milliseconds before timing out the request.</summary>
     public required int TimeoutMs { get; init; }
+
+    /// <summary>If true, check that the topics can be created as specified, but don't create anything.</summary>
     public bool ValidateOnly { get; init; } // v1+
 
+    /// <summary>A topic to create, as the request carries it.</summary>
     public sealed class TopicToCreate
     {
+        /// <summary>The name.</summary>
         public required string Name { get; init; }
+
+        /// <summary>
+        /// The number of partitions to create in the topic, or -1 if we are either specifying a manual partition
+        /// assignment or using the default partitions.
+        /// </summary>
         public required int NumPartitions { get; init; }
+
+        /// <summary>
+        /// The number of replicas to create for each partition in the topic, or -1 if we are either specifying a
+        /// manual partition assignment or using the default replication factor.
+        /// </summary>
         public required short ReplicationFactor { get; init; }
+
+        /// <summary>The manual partition assignment, or the empty array if we are using automatic assignment.</summary>
         public List<ReplicaAssignment>? Assignments { get; init; }
+
+        /// <summary>The custom topic configurations to set.</summary>
         public Dictionary<string, string>? Configs { get; init; }
     }
 
+    /// <summary>A replica assignment, as the request carries it.</summary>
     public sealed class ReplicaAssignment
     {
+        /// <summary>The number of the partition.</summary>
         public required int Partition { get; init; }
+
+        /// <summary>The brokers to place the partition on.</summary>
         public required List<int> BrokerIds { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -60,6 +86,7 @@ public sealed class CreateTopicsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static CreateTopicsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 5;
@@ -217,23 +244,41 @@ public sealed class CreateTopicsRequest : KafkaRequest
 /// </summary>
 public sealed class CreateTopicsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; } // v2+
+
+    /// <summary>Results for each topic we tried to create.</summary>
     public required List<TopicResult> Topics { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicResult
     {
+        /// <summary>The name.</summary>
         public required string Name { get; init; }
+
+        /// <summary>The error code, or 0 if there was no error.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The error message, or null if there was no error.</summary>
         public string? ErrorMessage { get; init; } // v1+
 
         /// <summary>v7+: the id of the created topic.</summary>
         public Guid TopicId { get; init; }
 
+        /// <summary>Number of partitions of the topic.</summary>
         public int? NumPartitions { get; init; } // v5+
+
+        /// <summary>Replication factor of the topic.</summary>
         public short? ReplicationFactor { get; init; } // v5+
+
+        /// <summary>Configuration of the topic.</summary>
         public Dictionary<string, string>? Configs { get; init; } // v5+
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 5;

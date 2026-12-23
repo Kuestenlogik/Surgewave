@@ -21,11 +21,13 @@ public sealed class LambdaTimestampAssigner<T> : ITimestampAssigner<T>
 {
     private readonly Func<T, long, long> _extractor;
 
+    /// <summary>Creates an assigner from a function that gets the record and its own timestamp.</summary>
     public LambdaTimestampAssigner(Func<T, long, long> extractor)
     {
         _extractor = extractor;
     }
 
+    /// <inheritdoc/>
     public long ExtractTimestamp(T element, long recordTimestamp)
     {
         return _extractor(element, recordTimestamp);

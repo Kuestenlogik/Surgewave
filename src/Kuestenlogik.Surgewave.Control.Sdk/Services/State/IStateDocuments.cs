@@ -7,7 +7,9 @@ public interface IStateDocuments<T>
     /// <summary>What the keys begin with.</summary>
     IReadOnlyList<string> Prefixes { get; }
 
+    /// <summary>Divides the state into documents by their key.</summary>
     IReadOnlyDictionary<string, string> Divide(T state);
 
+    /// <summary>Puts the state together from its documents.</summary>
     T Assemble(IReadOnlyDictionary<string, string> documents);
 }

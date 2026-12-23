@@ -11,6 +11,7 @@ public sealed class NativeTransactionHandler : NativeHandlerBase
 {
     private readonly TransactionCoordinator? _transactionCoordinator;
 
+    /// <summary>Creates the native transaction handler.</summary>
     public NativeTransactionHandler(TransactionCoordinator? transactionCoordinator, NativeGroupCoordinator groupCoordinator)
     {
         _transactionCoordinator = transactionCoordinator;
@@ -31,6 +32,7 @@ public sealed class NativeTransactionHandler : NativeHandlerBase
             SurgewaveOpCode.DescribeTransactions, _ => new DescribeTransactionsOperation());
     }
 
+    /// <inheritdoc/>
     protected override Task? PreExecuteCheck(NativeRequestContext context, CancellationToken cancellationToken)
     {
         if (_transactionCoordinator == null)

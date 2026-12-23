@@ -13,6 +13,7 @@ public sealed class PluginLoader : IDisposable
     private readonly Dictionary<string, LoadedPlugin> _loadedPlugins = new();
     private readonly object _lock = new();
 
+    /// <summary>Creates a loader without any plugin loaded.</summary>
     public PluginLoader(ILogger<PluginLoader> logger)
     {
         _logger = logger;
@@ -123,6 +124,7 @@ public sealed class PluginLoader : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (_lock)

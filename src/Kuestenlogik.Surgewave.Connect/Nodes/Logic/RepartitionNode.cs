@@ -16,8 +16,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "logic,repartition,route,partition,republish")]
 public sealed class RepartitionNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(RepartitionNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Target topic for repartitioned records")

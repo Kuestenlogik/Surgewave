@@ -9,25 +9,61 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Plugins;
     Justification = "Wire protocol uses strings for URLs to avoid Uri serialization overhead")]
 public readonly record struct PluginInfoPayload
 {
+    /// <summary>Id of the package.</summary>
     public string PackageId { get; init; }
+
+    /// <summary>Name of it.</summary>
     public string Name { get; init; }
+
+    /// <summary>Version of it.</summary>
     public string Version { get; init; }
+
+    /// <summary>What it does.</summary>
     public string? Description { get; init; }
+
+    /// <summary>Who made it.</summary>
     public string? Author { get; init; }
+
+    /// <summary>License it is under.</summary>
     public string? License { get; init; }
+
+    /// <summary>Page of the project.</summary>
     public string? ProjectUrl { get; init; }
+
+    /// <summary>Address of its icon.</summary>
     public string? IconUrl { get; init; }
+
+    /// <summary>Whether it is installed.</summary>
     public bool IsInstalled { get; init; }
+
+    /// <summary>Version that is installed; null for none.</summary>
     public string? InstalledVersion { get; init; }
+
+    /// <summary>How often it was downloaded.</summary>
     public long DownloadCount { get; init; }
+
+    /// <summary>Class names of the connectors in it.</summary>
     public IReadOnlyList<string> ConnectorTypes { get; init; }
+
+    /// <summary>Words to find it by.</summary>
     public IReadOnlyList<string> Tags { get; init; }
+
+    /// <summary>Versions that can be installed.</summary>
     public IReadOnlyList<string> AvailableVersions { get; init; }
+
+    /// <summary>Packages it needs.</summary>
     public IReadOnlyList<PluginDependencyPayload> Dependencies { get; init; }
+
+    /// <summary>Whether it is signed.</summary>
     public bool IsSigned { get; init; }
+
+    /// <summary>Who signed it; null when nobody did.</summary>
     public string? SignerIdentity { get; init; }
+
+    /// <summary>How it was signed; null when it is not.</summary>
     public string? SignerProvider { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static PluginInfoPayload Read(ref SurgewavePayloadReader reader)
     {
         var packageId = reader.ReadString() ?? string.Empty;
@@ -102,6 +138,7 @@ public readonly record struct PluginInfoPayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(PackageId);
@@ -162,6 +199,7 @@ public readonly record struct PluginInfoPayload
         writer.WriteNullableString(SignerProvider);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(PackageId);
@@ -222,6 +260,7 @@ public readonly record struct PluginInfoPayload
         writer.WriteNullableString(SignerProvider);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         int size = 0;

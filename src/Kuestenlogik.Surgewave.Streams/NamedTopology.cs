@@ -23,6 +23,7 @@ public sealed class NamedTopology
     /// </summary>
     public IReadOnlyList<string> SourceTopics { get; }
 
+    /// <summary>Creates a named topology.</summary>
     public NamedTopology(string name, Topology topology)
     {
         Name = name;
@@ -50,6 +51,7 @@ public sealed class NamedTopologyBuilder
     private readonly string _name;
     private readonly StreamsBuilder _innerBuilder;
 
+    /// <summary>Creates a builder for a topology with a name.</summary>
     public NamedTopologyBuilder(string name)
     {
         _name = name;

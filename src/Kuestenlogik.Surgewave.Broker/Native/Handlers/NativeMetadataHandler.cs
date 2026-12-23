@@ -13,18 +13,21 @@ public sealed class NativeMetadataHandler : INativeRequestHandler
     private readonly LogManager _logManager;
     private readonly Func<Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView?>? _cluster;
 
+    /// <inheritdoc/>
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
         SurgewaveOpCode.Ping,
         SurgewaveOpCode.GetMetadata
     ];
 
+    /// <summary>Creates the native metadata handler.</summary>
     public NativeMetadataHandler(LogManager logManager, Func<Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView?>? cluster = null)
     {
         _cluster = cluster;
         _logManager = logManager;
     }
 
+    /// <inheritdoc/>
     public Task HandleAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         return context.Header.OpCode switch

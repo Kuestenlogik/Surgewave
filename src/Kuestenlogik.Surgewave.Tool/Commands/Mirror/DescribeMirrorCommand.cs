@@ -13,6 +13,7 @@ public class DescribeMirrorCommand : CommandBase
 {
     private readonly Argument<string> _nameArgument = new("name") { Description = "Name of the replication flow" };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeMirrorCommand() : base("describe", "Show details of a replication flow")
     {
         Aliases.Add("show");

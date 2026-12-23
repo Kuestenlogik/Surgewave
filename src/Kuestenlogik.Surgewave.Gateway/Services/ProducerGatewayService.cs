@@ -16,6 +16,7 @@ public sealed class ProducerGatewayService : ProducerService.ProducerServiceBase
     private readonly ClusterRegistry _registry;
     private readonly ILogger<ProducerGatewayService> _logger;
 
+    /// <summary>Creates the producer gateway service.</summary>
     public ProducerGatewayService(
         ClusterRegistry registry,
         ILogger<ProducerGatewayService> logger)
@@ -24,6 +25,7 @@ public sealed class ProducerGatewayService : ProducerService.ProducerServiceBase
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public override async Task<ProduceResponse> Produce(ProduceRequest request, ServerCallContext context)
     {
         try
@@ -71,6 +73,7 @@ public sealed class ProducerGatewayService : ProducerService.ProducerServiceBase
         return KeyPartition.Of(key, description.PartitionCount);
     }
 
+    /// <inheritdoc/>
     public override async Task<ProduceBatchResponse> ProduceBatch(
         IAsyncStreamReader<ProduceRequest> requestStream,
         ServerCallContext context)
@@ -99,6 +102,7 @@ public sealed class ProducerGatewayService : ProducerService.ProducerServiceBase
         };
     }
 
+    /// <inheritdoc/>
     public override async Task ProduceStream(
         IAsyncStreamReader<ProduceRequest> requestStream,
         IServerStreamWriter<ProduceResponse> responseStream,

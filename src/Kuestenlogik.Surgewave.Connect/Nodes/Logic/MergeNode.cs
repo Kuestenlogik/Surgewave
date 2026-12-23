@@ -11,8 +11,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "logic,merge,combine,union")]
 public sealed class MergeNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(MergeNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for merged records")

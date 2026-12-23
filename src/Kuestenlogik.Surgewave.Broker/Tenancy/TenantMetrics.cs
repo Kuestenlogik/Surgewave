@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Broker.Tenancy;
 /// </summary>
 public sealed class TenantMetrics : IDisposable
 {
+    /// <summary>Name of the meter the numbers are recorded under.</summary>
     public const string MeterName = "Kuestenlogik.Surgewave.Tenancy";
 
     private readonly Meter _meter;
@@ -34,6 +35,7 @@ public sealed class TenantMetrics : IDisposable
     private Func<IEnumerable<Measurement<int>>>? _getConnectionsPerTenant;
     private Func<IEnumerable<Measurement<long>>>? _getStorageBytes;
 
+    /// <summary>Creates the tenant metrics.</summary>
     public TenantMetrics()
     {
         _meter = new Meter(MeterName, "1.0.0");
@@ -101,36 +103,43 @@ public sealed class TenantMetrics : IDisposable
         _getStorageBytes = getStorageBytes;
     }
 
+    /// <summary>Counts a topic a tenant created.</summary>
     public void RecordTopicCreated(string tenant)
     {
         _topicsCreatedTotal.Add(1, new TagList { { "tenant", tenant } });
     }
 
+    /// <summary>Counts a topic a tenant deleted.</summary>
     public void RecordTopicDeleted(string tenant)
     {
         _topicsDeletedTotal.Add(1, new TagList { { "tenant", tenant } });
     }
 
+    /// <summary>Counts a request that was slowed down by a tenant's quota.</summary>
     public void RecordQuotaThrottled(string tenant)
     {
         _quotaThrottledTotal.Add(1, new TagList { { "tenant", tenant } });
     }
 
+    /// <summary>Counts a request that was refused by a tenant's quota.</summary>
     public void RecordQuotaRejected(string tenant)
     {
         _quotaRejectedTotal.Add(1, new TagList { { "tenant", tenant } });
     }
 
+    /// <summary>Counts bytes a tenant wrote.</summary>
     public void RecordProduceBytes(string tenant, long bytes)
     {
         _produceBytes.Record(bytes, new TagList { { "tenant", tenant } });
     }
 
+    /// <summary>Counts bytes a tenant read.</summary>
     public void RecordFetchBytes(string tenant, long bytes)
     {
         _fetchBytes.Record(bytes, new TagList { { "tenant", tenant } });
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _meter.Dispose();

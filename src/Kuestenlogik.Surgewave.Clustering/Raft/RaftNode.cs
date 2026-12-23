@@ -179,11 +179,22 @@ public sealed partial class RaftNode : IAsyncDisposable
     private Task? _electionTask;
     private Task? _heartbeatTask;
 
+    /// <summary>The id of this node.</summary>
     public int NodeId => _config.BrokerId;
+
+    /// <summary>The current term.</summary>
     public int CurrentTerm => _currentTerm;
+
+    /// <summary>The role of this node.</summary>
     public RaftState State => _state;
+
+    /// <summary>The node that leads the term, or <c>null</c> if it is not known.</summary>
     public int? LeaderId => _leaderId;
+
+    /// <summary>Whether this node is the leader.</summary>
     public bool IsLeader => _state == RaftState.Leader;
+
+    /// <summary>The index of the last entry a majority holds.</summary>
     public long CommitIndex => _commitIndex;
 
     /// <summary>The last entry whose effect the metadata has, at or shortly behind <see cref="CommitIndex"/>.</summary>
@@ -217,7 +228,10 @@ public sealed partial class RaftNode : IAsyncDisposable
     /// </summary>
     public bool CatchesUpAlone => IsVoter && PeerIds.Count == 0 && !ExpectsClusterPeers();
 
+    /// <summary>The index of the last entry this node holds.</summary>
     public long LastLogIndex => _logBase + _log.Count;
+
+    /// <summary>The term of the last entry this node holds.</summary>
     public int LastLogTerm => _log.Count > 0 ? _log[^1].Term : _logBaseTerm;
 
     /// <summary>
@@ -285,6 +299,7 @@ public sealed partial class RaftNode : IAsyncDisposable
         }
     }
 
+    /// <summary>Creates the node. It takes part in the quorum once it is started.</summary>
     public RaftNode(
         ILogger<RaftNode> logger,
         ClusteringConfig config,
@@ -437,6 +452,7 @@ public sealed partial class RaftNode : IAsyncDisposable
         await ElectionTimeoutLoopAsync(ct).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         // Whoever still waits for a node that never caught up is told so.

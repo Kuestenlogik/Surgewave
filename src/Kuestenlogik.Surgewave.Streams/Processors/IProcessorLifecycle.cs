@@ -6,6 +6,9 @@ namespace Kuestenlogik.Surgewave.Streams.Processors;
 /// </summary>
 public interface IProcessorLifecycle
 {
+    /// <summary>Called when the node begins.</summary>
     void OnInit(ProcessorLifecycleContext context);
+
+    /// <summary>Called when the node ends.</summary>
     void OnClose(ProcessorLifecycleContext context);
 }

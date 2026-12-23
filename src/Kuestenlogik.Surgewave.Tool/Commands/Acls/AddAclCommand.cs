@@ -19,6 +19,7 @@ public class AddAclCommand : CommandBase
     private readonly Option<string> _hostOpt = new("--host", "-h") { Description = "Host: an IP address, a network such as 10.0.0.0/8, or * for all", DefaultValueFactory = _ => "*" };
     private readonly Option<string> _patternTypeOpt = new("--pattern-type") { Description = "Pattern type (literal, prefixed)", DefaultValueFactory = _ => "literal" };
 
+    /// <summary>Creates the <c>add</c> command.</summary>
     public AddAclCommand() : base("add", "Add a new ACL")
     {
         Options.Add(_principalOpt);

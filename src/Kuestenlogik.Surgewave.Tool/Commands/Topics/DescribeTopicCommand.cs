@@ -13,6 +13,7 @@ public class DescribeTopicCommand : CommandBase
 {
     private readonly Argument<string> _topicArg = new("topic") { Description = "Name of the topic to describe" };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeTopicCommand() : base("describe", "Describe a topic")
     {
         Aliases.Add("show");

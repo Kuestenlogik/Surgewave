@@ -7,12 +7,25 @@ namespace Kuestenlogik.Surgewave.Connect.Dlq;
 /// </summary>
 public static class ConnectDlqConfigKeys
 {
+    /// <summary>Whether failed records go to a dead letter topic.</summary>
     public const string Enabled = "errors.deadletterqueue.topic.enable";
+
+    /// <summary>What is added to the name of a topic for its dead letter topic.</summary>
     public const string TopicSuffix = "errors.deadletterqueue.topic.suffix";
+
+    /// <summary>How often a failed record is tried again.</summary>
     public const string MaxRetries = "errors.retry.max";
+
+    /// <summary>How long to wait before a record is tried again, in milliseconds.</summary>
     public const string RetryBackoff = "errors.retry.backoff.ms";
+
+    /// <summary>Whether the stack trace of the error is added to the record.</summary>
     public const string IncludeStackTrace = "errors.deadletterqueue.context.headers.enable";
+
+    /// <summary>The partition count of the dead letter topic.</summary>
     public const string PartitionCount = "errors.deadletterqueue.topic.partitions";
+
+    /// <summary>How long the dead letter topic keeps its records, in milliseconds.</summary>
     public const string RetentionMs = "errors.deadletterqueue.topic.retention.ms";
 }
 

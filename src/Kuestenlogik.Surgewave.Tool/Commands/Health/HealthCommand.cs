@@ -18,6 +18,7 @@ public class HealthCommand : CommandBase
     private readonly Option<bool> _quietOpt = new("--quiet", "-q") { Description = "Only output status code (0=healthy, 1=unhealthy)", DefaultValueFactory = _ => false };
     private readonly Option<int> _timeoutOpt = new("--timeout", "-t") { Description = "Connection timeout in milliseconds", DefaultValueFactory = _ => 5000 };
 
+    /// <summary>Creates the <c>health</c> command.</summary>
     public HealthCommand() : base("health", "Check broker health (quick health check)")
     {
         Options.Add(_quietOpt);

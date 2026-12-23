@@ -10,6 +10,7 @@ public sealed class NativeRequestDispatcher
 {
     private readonly FrozenDictionary<SurgewaveOpCode, INativeRequestHandler> _handlers;
 
+    /// <summary>Creates the native request dispatcher.</summary>
     public NativeRequestDispatcher(IEnumerable<INativeRequestHandler> handlers)
     {
         var dict = new Dictionary<SurgewaveOpCode, INativeRequestHandler>();

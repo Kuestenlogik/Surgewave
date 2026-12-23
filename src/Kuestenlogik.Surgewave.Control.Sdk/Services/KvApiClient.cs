@@ -12,12 +12,14 @@ public sealed class KvApiClient : IKvApiClient
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
+    /// <summary>Creates the KV API client.</summary>
     public KvApiClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
         _jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<KvBucketModel>> ListBucketsAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -32,6 +34,7 @@ public sealed class KvApiClient : IKvApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<KvBucketModel?> CreateBucketAsync(CreateKvBucketRequest request, CancellationToken cancellationToken = default)
     {
         try
@@ -48,6 +51,7 @@ public sealed class KvApiClient : IKvApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> DeleteBucketAsync(string bucket, CancellationToken cancellationToken = default)
     {
         try
@@ -62,6 +66,7 @@ public sealed class KvApiClient : IKvApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<string>> ListKeysAsync(string bucket, CancellationToken cancellationToken = default)
     {
         try
@@ -76,6 +81,7 @@ public sealed class KvApiClient : IKvApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<KvEntryModel?> GetEntryAsync(string bucket, string key, CancellationToken cancellationToken = default)
     {
         try
@@ -90,6 +96,7 @@ public sealed class KvApiClient : IKvApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<KvEntryModel?> PutEntryAsync(string bucket, string key, byte[] value, CancellationToken cancellationToken = default)
     {
         try
@@ -109,6 +116,7 @@ public sealed class KvApiClient : IKvApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<KvEntryModel?> DeleteEntryAsync(string bucket, string key, CancellationToken cancellationToken = default)
     {
         try
@@ -127,6 +135,7 @@ public sealed class KvApiClient : IKvApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<KvEntryModel>> GetHistoryAsync(string bucket, string key, CancellationToken cancellationToken = default)
     {
         try

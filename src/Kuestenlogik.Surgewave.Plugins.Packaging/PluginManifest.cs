@@ -14,27 +14,35 @@ namespace Kuestenlogik.Surgewave.Plugins.Packaging;
 // behave identically.
 public sealed record PluginManifest
 {
+    /// <summary>The id of the plugin, unique across all plugins.</summary>
     [JsonPropertyName("id")]
     public required string Id { get; init; }
 
+    /// <summary>The display name of the plugin.</summary>
     [JsonPropertyName("name")]
     public required string Name { get; init; }
 
+    /// <summary>The version of the plugin.</summary>
     [JsonPropertyName("version")]
     public required string Version { get; init; }
 
+    /// <summary>What the plugin is for.</summary>
     [JsonPropertyName("description")]
     public string? Description { get; init; }
 
+    /// <summary>Who wrote the plugin.</summary>
     [JsonPropertyName("authors")]
     public string[]? Authors { get; init; }
 
+    /// <summary>The license of the plugin, as an SPDX expression.</summary>
     [JsonPropertyName("license")]
     public string? License { get; init; }
 
+    /// <summary>The website of the plugin.</summary>
     [JsonPropertyName("projectUrl")]
     public string? ProjectUrl { get; init; }
 
+    /// <summary>Words the plugin is found by.</summary>
     [JsonPropertyName("tags")]
     public string[]? Tags { get; init; }
 
@@ -46,15 +54,19 @@ public sealed record PluginManifest
     [JsonPropertyName("icon")]
     public string? Icon { get; init; }
 
+    /// <summary>The oldest version of Surgewave the plugin runs on.</summary>
     [JsonPropertyName("minRuntimeVersion")]
     public string? MinRuntimeVersion { get; init; }
 
+    /// <summary>The NuGet packages the plugin needs, by id, with their versions.</summary>
     [JsonPropertyName("dependencies")]
     public Dictionary<string, string>? Dependencies { get; init; }
 
+    /// <summary>The other plugins this one needs.</summary>
     [JsonPropertyName("surgewaveDependencies")]
     public PluginDependency[]? SurgewaveDependencies { get; init; }
 
+    /// <summary>The SHA-256 hash of the package content.</summary>
     [JsonPropertyName("sha256")]
     public string? Sha256 { get; init; }
 
@@ -84,6 +96,7 @@ public sealed record PluginManifest
     [JsonPropertyName("pluginSettings")]
     public string? PluginSettings { get; init; }
 
+    /// <summary>The JSON schema the manifest follows, for editors.</summary>
     [JsonPropertyName("$schema")]
     public string? Schema { get; init; }
 }

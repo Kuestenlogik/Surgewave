@@ -22,15 +22,19 @@ public sealed record DownstreamTopic(
 /// </summary>
 public sealed record SchemaChangeImpact
 {
+    /// <summary>The subject the schema is meant for.</summary>
     [JsonPropertyName("subject")]
     public required string Subject { get; init; }
 
+    /// <summary>The topic that belongs to the subject.</summary>
     [JsonPropertyName("topic")]
     public required string Topic { get; init; }
 
+    /// <summary>Whether the schema is compatible with the versions before it.</summary>
     [JsonPropertyName("compatible")]
     public required bool IsCompatible { get; init; }
 
+    /// <summary>What makes the schema incompatible.</summary>
     [JsonPropertyName("compatibilityErrors")]
     public required IReadOnlyList<string> CompatibilityErrors { get; init; }
 

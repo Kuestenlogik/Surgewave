@@ -15,6 +15,7 @@ public class SetCompatibilityCommand : CommandBase
     private readonly Argument<string> _compatibilityArg = new("compatibility") { Description = "Compatibility mode (NONE, BACKWARD, BACKWARD_TRANSITIVE, FORWARD, FORWARD_TRANSITIVE, FULL, FULL_TRANSITIVE)" };
     private readonly Option<string?> _subjectOpt = new("--subject", "-s") { Description = "Subject name (omit for global)" };
 
+    /// <summary>Creates the <c>set</c> command.</summary>
     public SetCompatibilityCommand() : base("set", "Set compatibility configuration")
     {
         Arguments.Add(_compatibilityArg);

@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Setup;
 /// </summary>
 public static class AppSettingsGenerator
 {
+    /// <summary>Writes the answers as the text of an <c>appsettings.json</c>.</summary>
     public static string Render(SetupAnswers answers)
     {
         var surgewave = new JsonObject();

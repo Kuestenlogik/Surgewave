@@ -3,6 +3,7 @@ using Kuestenlogik.Surgewave.Plugins.Repository;
 
 namespace Kuestenlogik.Surgewave.Control.Services;
 
+/// <summary>Asks the broker for its package repositories.</summary>
 public sealed class RepositoryApiClient : IRepositoryApiClient
 {
     private const string BasePath = "api/plugins/repositories";
@@ -10,12 +11,14 @@ public sealed class RepositoryApiClient : IRepositoryApiClient
     private readonly HttpClient _http;
     private readonly ILogger<RepositoryApiClient> _logger;
 
+    /// <summary>Creates the repository API client.</summary>
     public RepositoryApiClient(HttpClient http, ILogger<RepositoryApiClient> logger)
     {
         _http = http;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<RepositoryEntry>> ListAsync(CancellationToken ct = default)
     {
         using var resp = await _http.GetAsync($"{BasePath}/", ct).ConfigureAwait(false);
@@ -24,6 +27,7 @@ public sealed class RepositoryApiClient : IRepositoryApiClient
         return payload?.Repositories ?? [];
     }
 
+    /// <inheritdoc/>
     public async Task<RepositoryEntry> AddAsync(RepositoryEntry entry, CancellationToken ct = default)
     {
         using var resp = await _http.PostAsJsonAsync($"{BasePath}/", entry, ct).ConfigureAwait(false);
@@ -37,6 +41,7 @@ public sealed class RepositoryApiClient : IRepositoryApiClient
         return saved ?? throw new InvalidOperationException("Empty add response");
     }
 
+    /// <inheritdoc/>
     public async Task<RepositoryEntry> UpdateAsync(string name, RepositoryEntry entry, CancellationToken ct = default)
     {
         using var resp = await _http.PutAsJsonAsync($"{BasePath}/{Uri.EscapeDataString(name)}", entry, ct).ConfigureAwait(false);
@@ -49,6 +54,7 @@ public sealed class RepositoryApiClient : IRepositoryApiClient
         return saved ?? throw new InvalidOperationException("Empty update response");
     }
 
+    /// <inheritdoc/>
     public async Task DeleteAsync(string name, CancellationToken ct = default)
     {
         using var resp = await _http.DeleteAsync($"{BasePath}/{Uri.EscapeDataString(name)}", ct).ConfigureAwait(false);

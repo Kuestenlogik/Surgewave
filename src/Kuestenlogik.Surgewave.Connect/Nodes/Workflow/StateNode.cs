@@ -18,8 +18,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Icon = "Storage")]
 public sealed class StateNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(StateNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("state.topic", ConfigType.String, "", Importance.High,
             "Compacted topic for state storage")

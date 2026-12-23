@@ -13,6 +13,7 @@ public sealed class ConsumerRackTracker
     private readonly ConcurrentDictionary<string, string> _consumerRacks = new();
     private readonly TimeSpan _consumerTimeout;
 
+    /// <summary>Creates the tracker. A consumer that was not seen for the given time is forgotten.</summary>
     public ConsumerRackTracker(TimeSpan? consumerTimeout = null)
     {
         _consumerTimeout = consumerTimeout ?? TimeSpan.FromMinutes(5);

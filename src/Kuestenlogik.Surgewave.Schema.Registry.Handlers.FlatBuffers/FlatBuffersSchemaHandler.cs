@@ -9,6 +9,7 @@ namespace Kuestenlogik.Surgewave.Schema.Registry.Handlers;
 /// </summary>
 public sealed partial class FlatBuffersSchemaHandler : ISchemaTypeHandler
 {
+    /// <inheritdoc/>
     public string TypeName => "FLATBUFFERS";
 
     // FlatBuffers scalar types
@@ -20,6 +21,7 @@ public sealed partial class FlatBuffersSchemaHandler : ISchemaTypeHandler
         "string"
     ];
 
+    /// <inheritdoc/>
     public (bool IsValid, string? Error) Validate(string schemaString)
     {
         try
@@ -98,6 +100,7 @@ public sealed partial class FlatBuffersSchemaHandler : ISchemaTypeHandler
         return false;
     }
 
+    /// <inheritdoc/>
     public CompatibilityResult CheckCompatibility(
         string newSchemaString,
         IReadOnlyList<Schema> existingSchemas,

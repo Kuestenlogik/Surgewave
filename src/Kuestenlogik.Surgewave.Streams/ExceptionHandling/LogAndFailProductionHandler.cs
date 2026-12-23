@@ -10,16 +10,19 @@ public sealed class LogAndFailProductionHandler : IProductionExceptionHandler
 {
     private readonly ILogger _logger;
 
+    /// <summary>Creates a handler that logs nothing.</summary>
     public LogAndFailProductionHandler()
         : this(NullLogger.Instance)
     {
     }
 
+    /// <summary>Creates a handler that logs.</summary>
     public LogAndFailProductionHandler(ILogger logger)
     {
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public ProductionHandlerResponse Handle(
         string topic,
         byte[]? key,

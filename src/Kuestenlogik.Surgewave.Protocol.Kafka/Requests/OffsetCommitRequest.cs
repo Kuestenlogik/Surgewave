@@ -8,14 +8,24 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class OffsetCommitRequest : KafkaRequest
 {
+    /// <summary>The unique group identifier.</summary>
     public required string GroupId { get; init; }
     /// <summary>GenerationId (classic protocol) or MemberEpoch (KIP-848 consumer protocol)</summary>
     public int GenerationIdOrMemberEpoch { get; init; } = -1;
+
+    /// <summary>The member ID assigned by the group coordinator.</summary>
     public string? MemberId { get; init; }
+
+    /// <summary>The unique identifier of the consumer instance provided by end user.</summary>
     public string? GroupInstanceId { get; init; }
+
+    /// <summary>The time period in ms to retain the offset.</summary>
     public long RetentionTimeMs { get; init; } = -1; // v2-v4
+
+    /// <summary>The topics to commit offsets for.</summary>
     public required List<TopicPartitionCommit> Topics { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
@@ -124,6 +134,7 @@ public sealed class OffsetCommitRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static OffsetCommitRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = ProtocolVersions.IsFlexible(ApiKey.OffsetCommit, apiVersion);
@@ -309,21 +320,34 @@ public sealed class OffsetCommitRequest : KafkaRequest
 
 }
 
+/// <summary>The offsets to commit for one topic.</summary>
 public sealed class TopicPartitionCommit
 {
     /// <summary>Topic name (v0-9)</summary>
     public required string Topic { get; init; }
     /// <summary>Topic ID (v10+)</summary>
     public Guid TopicId { get; init; }
+
+    /// <summary>The partitions of the topic.</summary>
     public required List<PartitionCommit> Partitions { get; init; }
 }
 
+/// <summary>The offset to commit for one partition.</summary>
 public sealed class PartitionCommit
 {
+    /// <summary>The number of the partition.</summary>
     public required int PartitionIndex { get; init; }
+
+    /// <summary>The committed offset.</summary>
     public required long CommittedOffset { get; init; }
+
+    /// <summary>The leader epoch of the committed offset, or -1.</summary>
     public int CommittedLeaderEpoch { get; init; } = -1;
+
+    /// <summary>When the offset was committed, in milliseconds since the epoch.</summary>
     public long CommitTimestamp { get; init; } = -1; // v1 only
+
+    /// <summary>The text the consumer has stored with the offset, or <c>null</c>.</summary>
     public string? Metadata { get; init; }
 }
 
@@ -335,7 +359,13 @@ public sealed class PartitionCommit
 /// </summary>
 public sealed class OffsetCommitResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The responses for each topic.</summary>
     public required List<TopicPartitionCommitResult> Topics { get; init; }
 
     /// <summary>
@@ -379,6 +409,7 @@ public sealed class OffsetCommitResponse : KafkaResponse
         };
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Response header
@@ -433,17 +464,24 @@ public sealed class OffsetCommitResponse : KafkaResponse
     }
 }
 
+/// <summary>The outcome of the commit for one topic.</summary>
 public sealed class TopicPartitionCommitResult
 {
     /// <summary>Topic name (v0-9)</summary>
     public required string Topic { get; init; }
     /// <summary>Topic ID (v10+)</summary>
     public Guid TopicId { get; init; }
+
+    /// <summary>The partitions of the topic.</summary>
     public required List<PartitionCommitResult> Partitions { get; init; }
 }
 
+/// <summary>The outcome of the commit for one partition.</summary>
 public sealed class PartitionCommitResult
 {
+    /// <summary>The number of the partition.</summary>
     public required int PartitionIndex { get; init; }
+
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
 }

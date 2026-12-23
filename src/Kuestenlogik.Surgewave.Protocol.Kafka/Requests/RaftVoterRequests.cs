@@ -28,6 +28,7 @@ public sealed class AddRaftVoterRequest : KafkaRequest
     /// <summary>When true, return a response after the new voter set is committed (v1+).</summary>
     public bool AckWhenCommitted { get; init; } = true;
 
+    /// <summary>A listener, as the request carries it.</summary>
     public sealed class ListenerInfo
     {
         /// <summary>The name of the endpoint.</summary>
@@ -40,6 +41,7 @@ public sealed class AddRaftVoterRequest : KafkaRequest
         public ushort Port { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -67,6 +69,7 @@ public sealed class AddRaftVoterRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AddRaftVoterRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var clusterId = reader.ReadCompactString();
@@ -129,6 +132,7 @@ public sealed class AddRaftVoterResponse : KafkaResponse
     /// <summary>The error message, or null if there was no error.</summary>
     public string? ErrorMessage { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -141,6 +145,7 @@ public sealed class AddRaftVoterResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static AddRaftVoterResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -181,6 +186,7 @@ public sealed class RemoveRaftVoterRequest : KafkaRequest
     /// <summary>The directory ID of the voter getting removed from the topic partition.</summary>
     public Guid VoterDirectoryId { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -193,6 +199,7 @@ public sealed class RemoveRaftVoterRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static RemoveRaftVoterRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var clusterId = reader.ReadCompactString();
@@ -228,6 +235,7 @@ public sealed class RemoveRaftVoterResponse : KafkaResponse
     /// <summary>The error message, or null if there was no error.</summary>
     public string? ErrorMessage { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -240,6 +248,7 @@ public sealed class RemoveRaftVoterResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static RemoveRaftVoterResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -289,6 +298,7 @@ public sealed class UpdateRaftVoterRequest : KafkaRequest
     /// <summary>The range of versions of the KRaft protocol that the replica supports.</summary>
     public required KRaftVersionFeatureInfo KRaftVersionFeature { get; init; }
 
+    /// <summary>A listener, as the request carries it.</summary>
     public sealed class ListenerInfo
     {
         /// <summary>The name of the endpoint.</summary>
@@ -301,6 +311,7 @@ public sealed class UpdateRaftVoterRequest : KafkaRequest
         public ushort Port { get; init; }
     }
 
+    /// <summary>The KRaft version the node supports, as the request carries it.</summary>
     public sealed class KRaftVersionFeatureInfo
     {
         /// <summary>The minimum supported KRaft protocol version.</summary>
@@ -310,6 +321,7 @@ public sealed class UpdateRaftVoterRequest : KafkaRequest
         public short MaxSupportedVersion { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -336,6 +348,7 @@ public sealed class UpdateRaftVoterRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static UpdateRaftVoterRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var clusterId = reader.ReadCompactString();
@@ -401,6 +414,7 @@ public sealed class UpdateRaftVoterResponse : KafkaResponse
     /// <summary>Details of the current Raft cluster leader (tagged field, tag 0).</summary>
     public CurrentLeaderInfo? CurrentLeader { get; init; }
 
+    /// <summary>A current leader of the metadata quorum, as the response carries it.</summary>
     public sealed class CurrentLeaderInfo
     {
         /// <summary>The replica ID of the current leader or -1 if the leader is unknown.</summary>
@@ -416,6 +430,7 @@ public sealed class UpdateRaftVoterResponse : KafkaResponse
         public int Port { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -447,6 +462,7 @@ public sealed class UpdateRaftVoterResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static UpdateRaftVoterResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

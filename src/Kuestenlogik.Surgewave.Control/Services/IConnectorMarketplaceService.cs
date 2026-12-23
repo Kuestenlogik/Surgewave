@@ -66,15 +66,26 @@ public interface IConnectorMarketplaceService
 /// </summary>
 public sealed class PluginUploadResult
 {
+    /// <summary>Whether the plugin was installed.</summary>
     public bool IsSuccess { get; init; }
+
+    /// <summary>Id of the plugin; null when the upload failed.</summary>
     public string? PluginId { get; init; }
+
+    /// <summary>Version of the plugin; null when the upload failed.</summary>
     public string? Version { get; init; }
+
+    /// <summary>Why the upload failed; null when it did not.</summary>
     public string? Error { get; init; }
+
+    /// <summary>Whether it replaced another version.</summary>
     public bool WasUpgrade { get; init; }
 
+    /// <summary>The plugin was installed.</summary>
     public static PluginUploadResult Success(string pluginId, string version, bool wasUpgrade = false) =>
         new() { IsSuccess = true, PluginId = pluginId, Version = version, WasUpgrade = wasUpgrade };
 
+    /// <summary>The upload failed.</summary>
     public static PluginUploadResult Failed(string error) =>
         new() { IsSuccess = false, Error = error };
 }

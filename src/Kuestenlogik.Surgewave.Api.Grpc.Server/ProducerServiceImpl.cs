@@ -11,11 +11,13 @@ public class ProducerServiceImpl : ProducerService.ProducerServiceBase
 {
     private readonly IPayloadProducer _producer;
 
+    /// <summary>Creates the service over the broker's produce path.</summary>
     public ProducerServiceImpl(IPayloadProducer producer)
     {
         _producer = producer;
     }
 
+    /// <inheritdoc/>
     public override async Task<ProduceResponse> Produce(ProduceRequest request, ServerCallContext context)
     {
         try
@@ -67,6 +69,7 @@ public class ProducerServiceImpl : ProducerService.ProducerServiceBase
         _ => ErrorCode.Unknown,
     };
 
+    /// <inheritdoc/>
     public override async Task<ProduceBatchResponse> ProduceBatch(
         IAsyncStreamReader<ProduceRequest> requestStream,
         ServerCallContext context)
@@ -97,6 +100,7 @@ public class ProducerServiceImpl : ProducerService.ProducerServiceBase
         };
     }
 
+    /// <inheritdoc/>
     public override async Task ProduceStream(
         IAsyncStreamReader<ProduceRequest> requestStream,
         IServerStreamWriter<ProduceResponse> responseStream,

@@ -3,21 +3,25 @@ using Kuestenlogik.Surgewave.Control.Models.Pipeline;
 
 namespace Kuestenlogik.Surgewave.Control.Services;
 
+/// <summary>Works with the broker's pipelines through its REST API.</summary>
 public sealed class PipelineApiClient : IPipelineApiClient
 {
     private readonly HttpClient _httpClient;
 
+    /// <summary>Creates the pipeline API client.</summary>
     public PipelineApiClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<PipelineDefinition>> ListPipelinesAsync(CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.GetFromJsonAsync<List<PipelineDefinition>>("/api/pipelines", cancellationToken);
         return response ?? [];
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineDefinition?> GetPipelineAsync(string id, CancellationToken cancellationToken = default)
     {
         try
@@ -30,6 +34,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineDefinition> CreatePipelineAsync(
         string name,
         string? description,
@@ -52,6 +57,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
             ?? throw new InvalidOperationException("Failed to deserialize pipeline response");
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineDefinition> UpdatePipelineAsync(
         string id,
         string name,
@@ -75,24 +81,28 @@ public sealed class PipelineApiClient : IPipelineApiClient
             ?? throw new InvalidOperationException("Failed to deserialize pipeline response");
     }
 
+    /// <inheritdoc/>
     public async Task DeletePipelineAsync(string id, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.DeleteAsync($"/api/pipelines/{id}", cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task StartPipelineAsync(string id, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsync($"/api/pipelines/{id}/start", null, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task StopPipelineAsync(string id, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsync($"/api/pipelines/{id}/stop", null, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineRuntimeStatus?> GetPipelineStatusAsync(string id, CancellationToken cancellationToken = default)
     {
         try
@@ -105,12 +115,14 @@ public sealed class PipelineApiClient : IPipelineApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineExportFormat> ExportPipelineAsync(string id, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.GetFromJsonAsync<PipelineExportFormat>($"/api/pipelines/{id}/export", cancellationToken);
         return response ?? throw new InvalidOperationException("Failed to export pipeline");
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineDefinition> ImportPipelineAsync(PipelineExportFormat export, string? nameOverride = null, CancellationToken cancellationToken = default)
     {
         var request = new ImportPipelineRequest
@@ -126,12 +138,14 @@ public sealed class PipelineApiClient : IPipelineApiClient
             ?? throw new InvalidOperationException("Failed to deserialize pipeline response");
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<PipelineTemplateSummary>> ListTemplatesAsync(CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.GetFromJsonAsync<List<PipelineTemplateSummary>>("/api/pipelines/templates", cancellationToken);
         return response ?? [];
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineTemplate?> GetTemplateAsync(string templateId, CancellationToken cancellationToken = default)
     {
         try
@@ -144,6 +158,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineDefinition> CreateFromTemplateAsync(string templateId, string? name = null, CancellationToken cancellationToken = default)
     {
         var request = name != null ? new { Name = name } : null;
@@ -154,6 +169,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
             ?? throw new InvalidOperationException("Failed to deserialize pipeline response");
     }
 
+    /// <inheritdoc/>
     public async Task<ExecutionListResponse> ListExecutionsAsync(string pipelineId, int limit = 50, int offset = 0, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.GetFromJsonAsync<ExecutionListResponse>(
@@ -161,6 +177,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         return response ?? new ExecutionListResponse();
     }
 
+    /// <inheritdoc/>
     public async Task<ExecutionRecord?> GetExecutionAsync(string pipelineId, string executionId, CancellationToken cancellationToken = default)
     {
         try
@@ -174,6 +191,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineMetricsResponse?> GetPipelineMetricsAsync(string pipelineId, CancellationToken cancellationToken = default)
     {
         try
@@ -186,6 +204,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task StartPipelineWithParametersAsync(string id, Dictionary<string, string>? parameters = null, CancellationToken cancellationToken = default)
     {
         var response = parameters != null && parameters.Count > 0
@@ -194,18 +213,21 @@ public sealed class PipelineApiClient : IPipelineApiClient
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task SetBreakpointsAsync(string pipelineId, string[] nodeIds, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsJsonAsync($"/api/pipelines/{pipelineId}/debug/breakpoints", new { NodeIds = nodeIds }, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task RemoveBreakpointAsync(string pipelineId, string nodeId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.DeleteAsync($"/api/pipelines/{pipelineId}/debug/breakpoints/{nodeId}", cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task<DebugState?> GetDebugStateAsync(string pipelineId, CancellationToken cancellationToken = default)
     {
         try
@@ -218,24 +240,28 @@ public sealed class PipelineApiClient : IPipelineApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task StepNodeAsync(string pipelineId, string nodeId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsync($"/api/pipelines/{pipelineId}/debug/step/{nodeId}", null, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task ResumeNodeAsync(string pipelineId, string nodeId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsync($"/api/pipelines/{pipelineId}/debug/resume/{nodeId}", null, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task ResumeAllAsync(string pipelineId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsync($"/api/pipelines/{pipelineId}/debug/resume", null, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task<ScheduleConfig?> GetScheduleAsync(string pipelineId, CancellationToken cancellationToken = default)
     {
         try
@@ -248,6 +274,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<ScheduleConfig> UpdateScheduleAsync(string pipelineId, ScheduleConfig schedule, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PutAsJsonAsync($"/api/pipelines/{pipelineId}/schedule", schedule, cancellationToken);
@@ -256,6 +283,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
             ?? throw new InvalidOperationException("Failed to update schedule");
     }
 
+    /// <inheritdoc/>
     public async Task<HotDeployAnalysis?> AnalyzeChangesAsync(string pipelineId, UpdatePipelineRequest proposed, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsJsonAsync($"/api/pipelines/{pipelineId}/analyze-changes", proposed, cancellationToken);
@@ -263,24 +291,28 @@ public sealed class PipelineApiClient : IPipelineApiClient
         return await response.Content.ReadFromJsonAsync<HotDeployAnalysis>(cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async Task<bool> HotDeployAsync(string pipelineId, UpdatePipelineRequest proposed, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsJsonAsync($"/api/pipelines/{pipelineId}/hot-deploy", proposed, cancellationToken);
         return response.IsSuccessStatusCode;
     }
 
+    /// <inheritdoc/>
     public async Task EnableProvenanceAsync(string pipelineId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsync($"/api/pipelines/{pipelineId}/provenance/enable", null, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task DisableProvenanceAsync(string pipelineId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsync($"/api/pipelines/{pipelineId}/provenance/disable", null, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
+    /// <inheritdoc/>
     public async Task<SubPipelinePortInfo?> GetPipelinePortsAsync(string pipelineId, CancellationToken cancellationToken = default)
     {
         try
@@ -293,6 +325,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineVersionListResponse> ListVersionsAsync(string pipelineId, int limit = 50, int offset = 0, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.GetFromJsonAsync<PipelineVersionListResponse>(
@@ -300,6 +333,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         return response ?? new PipelineVersionListResponse();
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineVersion?> GetVersionAsync(string pipelineId, string versionId, CancellationToken cancellationToken = default)
     {
         try
@@ -313,6 +347,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineVersionDiff> CompareVersionsAsync(string pipelineId, string fromVersionId, string toVersionId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.GetFromJsonAsync<PipelineVersionDiff>(
@@ -320,6 +355,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
         return response ?? throw new InvalidOperationException("Failed to compare versions");
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineDefinition> RestoreVersionAsync(string pipelineId, string versionId, CancellationToken cancellationToken = default)
     {
         var response = await _httpClient.PostAsync($"/api/pipelines/{pipelineId}/versions/{versionId}/restore", null, cancellationToken);
@@ -329,6 +365,7 @@ public sealed class PipelineApiClient : IPipelineApiClient
             ?? throw new InvalidOperationException("Failed to restore version");
     }
 
+    /// <inheritdoc/>
     public async Task<PipelineValidationResultDto?> ValidatePipelineAsync(string id, CancellationToken ct = default)
     {
         try

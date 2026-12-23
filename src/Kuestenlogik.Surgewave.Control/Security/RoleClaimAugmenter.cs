@@ -27,12 +27,14 @@ public sealed class RoleClaimAugmenter
     private readonly IRoleService _roleService;
     private readonly IReadOnlyDictionary<string, string> _permissionToRole;
 
+    /// <summary>Creates an augmenter that gives administrators every role.</summary>
     public RoleClaimAugmenter(IRoleService roleService, string adminRole)
     {
         _roleService = roleService;
         _permissionToRole = RolePermissionMapping.Build(adminRole);
     }
 
+    /// <summary>Adds the roles that come with the user's permissions to an authenticated user.</summary>
     public void Augment(ClaimsPrincipal principal)
     {
         if (principal.Identity is not ClaimsIdentity { IsAuthenticated: true } identity)

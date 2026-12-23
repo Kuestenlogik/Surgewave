@@ -14,6 +14,7 @@ public sealed class WasmPluginHostedService : IHostedService
     private readonly WasmPluginManager _manager;
     private readonly ILogger<WasmPluginHostedService> _logger;
 
+    /// <summary>Creates the service that loads the configured plugins when the broker starts.</summary>
     public WasmPluginHostedService(
         WasmPluginConfig config,
         WasmPluginManager manager,
@@ -24,6 +25,7 @@ public sealed class WasmPluginHostedService : IHostedService
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Startup errors must not crash the host")]
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -58,6 +60,7 @@ public sealed class WasmPluginHostedService : IHostedService
         }
     }
 
+    /// <inheritdoc/>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         _logger.LogInformation("[WASM] Stopping WASM plugin subsystem");

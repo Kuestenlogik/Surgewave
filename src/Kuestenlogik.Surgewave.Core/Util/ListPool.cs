@@ -50,16 +50,19 @@ public static class ListPool<T>
 /// </summary>
 public readonly struct PooledList<T> : IDisposable
 {
+    /// <summary>The rented list.</summary>
     public List<T> List { get; }
 
     private PooledList(List<T> list) => List = list;
 
+    /// <summary>Rents an empty list with room for at least the given number of items.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static PooledList<T> Rent(int capacity = 16)
     {
         return new PooledList<T>(ListPool<T>.Rent(capacity));
     }
 
+    /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Dispose()
     {
@@ -67,5 +70,6 @@ public readonly struct PooledList<T> : IDisposable
     }
 
     // Allow using the list directly
+    /// <summary>The rented list.</summary>
     public static implicit operator List<T>(PooledList<T> pooled) => pooled.List;
 }

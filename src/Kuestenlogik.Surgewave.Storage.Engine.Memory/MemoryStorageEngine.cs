@@ -30,14 +30,28 @@ public sealed class MemoryStorageEngine : ISurgewaveStorageEngine
     // SpinLock for low-contention, short critical sections
     private SpinLock _spinLock = new(enableThreadOwnerTracking: false);
 
+    /// <inheritdoc/>
     public long BaseOffset => _baseOffset;
+
+    /// <inheritdoc/>
     public long CurrentOffset => _currentOffset;
+
+    /// <inheritdoc/>
     public long Size => _writePosition;
+
+    /// <inheritdoc/>
     public bool IsFull => Size >= _maxSize;
+
+    /// <inheritdoc/>
     public DateTime CreatedAt { get; }
+
+    /// <inheritdoc/>
     public long MaxTimestamp { get; private set; }
+
+    /// <inheritdoc/>
     public long? FirstOffset => _offsetsInOrder.Count > 0 ? _offsetsInOrder[0] : null;
 
+    /// <summary>Creates an empty segment that begins at the given offset.</summary>
     public MemoryStorageEngine(
         long baseOffset,
         long maxSize = 1024L * 1024 * 1024,
@@ -51,6 +65,7 @@ public sealed class MemoryStorageEngine : ISurgewaveStorageEngine
         CreatedAt = DateTime.UtcNow;
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ReadOnlySpan<byte> recordBatch,
         CancellationToken cancellationToken = default)
@@ -80,6 +95,7 @@ public sealed class MemoryStorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ISurgewaveBuffer recordBatch,
         CancellationToken cancellationToken = default)
@@ -88,6 +104,7 @@ public sealed class MemoryStorageEngine : ISurgewaveStorageEngine
         return AppendAsync(recordBatch.Span, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public ValueTask<IStorageReadLease> ReadAsync(
         long startOffset,
         int maxBytes,
@@ -155,12 +172,14 @@ public sealed class MemoryStorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask FlushAsync(CancellationToken cancellationToken = default)
     {
         // No-op for memory storage
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
         var lockTaken = false;
@@ -199,11 +218,13 @@ public sealed class MemoryStorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public void DeleteStorage()
     {
         // No-op for memory storage
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -215,6 +236,7 @@ public sealed class MemoryStorageEngine : ISurgewaveStorageEngine
         _timestampsInOrder.Clear();
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
         Dispose();
@@ -293,6 +315,7 @@ public sealed class MemoryStorageEngineFactory : ISurgewaveStorageEngineFactory
     private readonly ISurgewaveBufferPool _bufferPool;
     private readonly long _defaultMaxSize;
 
+    /// <summary>Creates a factory for segments that are kept in memory.</summary>
     public MemoryStorageEngineFactory(
         ISurgewaveBufferPool? bufferPool = null,
         long defaultMaxSize = 1024L * 1024 * 1024)
@@ -301,11 +324,13 @@ public sealed class MemoryStorageEngineFactory : ISurgewaveStorageEngineFactory
         _defaultMaxSize = defaultMaxSize;
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Create(string directory, long baseOffset, long maxSize)
     {
         return new MemoryStorageEngine(baseOffset, maxSize, _bufferPool);
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Open(string directory, long baseOffset)
     {
         // Memory storage doesn't persist, so "open" creates a new empty segment

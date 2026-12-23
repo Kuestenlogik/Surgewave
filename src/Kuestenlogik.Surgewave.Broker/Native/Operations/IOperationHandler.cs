@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Operations;
 /// </summary>
 public interface IOperationResult
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     SurgewaveErrorCode ErrorCode { get; }
 }
 

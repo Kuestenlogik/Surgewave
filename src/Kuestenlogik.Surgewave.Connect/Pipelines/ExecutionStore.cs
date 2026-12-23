@@ -28,6 +28,7 @@ public sealed class ExecutionStore : IAsyncDisposable
         WriteIndented = false
     };
 
+    /// <summary>Creates the store of pipeline executions.</summary>
     public ExecutionStore(ConnectWorkerConfig config, ILogger<ExecutionStore> logger)
     {
         _config = config;
@@ -324,6 +325,7 @@ public sealed class ExecutionStore : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_client != null)

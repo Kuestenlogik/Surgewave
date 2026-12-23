@@ -24,6 +24,7 @@ public sealed partial class BandwidthQuotaManager : IDisposable, IBandwidthQuota
     private long _totalBytesThrottled;
     private long _totalThrottleEvents;
 
+    /// <summary>Creates the bandwidth quota manager.</summary>
     public BandwidthQuotaManager(BandwidthQuotaConfig config, ILogger<BandwidthQuotaManager> logger)
     {
         _config = config;
@@ -253,6 +254,7 @@ public sealed partial class BandwidthQuotaManager : IDisposable, IBandwidthQuota
             LogClientsCleanedUp(removed);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

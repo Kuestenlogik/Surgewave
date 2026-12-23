@@ -22,6 +22,9 @@ public sealed class DisaggregatedSegmentReader : IDisaggregatedSegmentReader
     private readonly IPartitionManifestStore _manifests;
     private readonly IRemoteStorageProvider _remote;
 
+    /// <summary>
+    /// Creates a reader that finds the objects through the manifests and reads them from the remote storage.
+    /// </summary>
     public DisaggregatedSegmentReader(
         IPartitionManifestStore manifests,
         IRemoteStorageProvider remote)

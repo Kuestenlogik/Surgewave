@@ -87,5 +87,6 @@ public readonly record struct VectorType(int Dim, VectorDtype Dtype)
         return null;
     }
 
+    /// <inheritdoc/>
     public override string ToString() => $"vector(dim={Dim}, dtype={DtypeName(Dtype)})";
 }

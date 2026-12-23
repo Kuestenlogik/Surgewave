@@ -1,5 +1,6 @@
 namespace Kuestenlogik.Surgewave.Broker.Tenancy;
 
+/// <summary>What a tenant may do and use.</summary>
 public sealed class TenantPolicy
 {
     /// <summary>Maximum number of topics this tenant can create. -1 = unlimited.</summary>

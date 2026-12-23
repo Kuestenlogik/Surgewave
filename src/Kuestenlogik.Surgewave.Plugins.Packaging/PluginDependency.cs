@@ -7,12 +7,15 @@ namespace Kuestenlogik.Surgewave.Plugins.Packaging;
 /// </summary>
 public sealed record PluginDependency
 {
+    /// <summary>The id of the package that is needed.</summary>
     [JsonPropertyName("id")]
     public required string Id { get; init; }
 
+    /// <summary>The version that is needed, exact or as a range.</summary>
     [JsonPropertyName("version")]
     public required string Version { get; init; }
 
+    /// <summary>Whether the plugin also works without the package.</summary>
     [JsonPropertyName("optional")]
     public bool Optional { get; init; }
 

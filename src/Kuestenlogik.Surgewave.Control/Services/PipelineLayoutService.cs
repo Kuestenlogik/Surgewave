@@ -11,7 +11,10 @@ namespace Kuestenlogik.Surgewave.Control.Services;
 /// </summary>
 public enum LayoutDirection
 {
+    /// <summary>From top to bottom.</summary>
     TopToBottom,
+
+    /// <summary>From left to right.</summary>
     LeftToRight
 }
 

@@ -19,6 +19,7 @@ public sealed class SourceOffsetStore : IOffsetStorageReader, IAsyncDisposable
     private bool _loaded;
     private IProducer<string, string>? _producer;
 
+    /// <summary>Creates the store that keeps source offsets in the given topic.</summary>
     public SourceOffsetStore(
         ISurgewaveClient client,
         string offsetsTopic,
@@ -199,6 +200,7 @@ public sealed class SourceOffsetStore : IOffsetStorageReader, IAsyncDisposable
         return string.Join(",", sortedPairs);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_producer != null)

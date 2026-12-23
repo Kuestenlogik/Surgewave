@@ -40,6 +40,7 @@ public sealed class CdcTopicSink : ICdcSink
     private readonly SemaphoreSlim _topicCreationGuard = new(1, 1);
     private readonly HashSet<string> _readyTopics = new(StringComparer.Ordinal);
 
+    /// <summary>Creates the sink that appends change events to the topics of the given log manager.</summary>
     public CdcTopicSink(
         LogManager logManager,
         RecordBatchSerializer serializer,

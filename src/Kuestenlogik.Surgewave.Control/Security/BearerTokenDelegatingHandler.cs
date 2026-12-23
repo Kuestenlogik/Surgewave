@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Control.Security;
 /// </summary>
 public sealed class BearerTokenDelegatingHandler(IHttpContextAccessor httpContextAccessor) : DelegatingHandler
 {
+    /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var httpContext = httpContextAccessor.HttpContext;

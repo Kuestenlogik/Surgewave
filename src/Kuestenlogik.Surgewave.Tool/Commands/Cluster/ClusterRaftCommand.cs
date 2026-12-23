@@ -13,6 +13,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Cluster;
 /// </summary>
 public sealed class ClusterRaftCommand : CommandBase
 {
+    /// <summary>Creates the <c>raft</c> command.</summary>
     public ClusterRaftCommand() : base("raft", "Show Raft consensus state and change the voters of the metadata log")
     {
         Subcommands.Add(new ClusterRaftAddVoterCommand());
@@ -113,6 +114,7 @@ public sealed class ClusterRaftAddVoterCommand : CommandBase
         Description = "Return once the leader has written the new voter set, without waiting for its commit",
     };
 
+    /// <summary>Creates the <c>add-voter</c> command.</summary>
     public ClusterRaftAddVoterCommand() : base("add-voter", "Add a broker to the voters of the metadata log")
     {
         Arguments.Add(_nodeArg);
@@ -168,6 +170,7 @@ public sealed class ClusterRaftRemoveVoterCommand : CommandBase
         Description = "The voter's directory id, as a UUID: a voter with another one is not removed",
     };
 
+    /// <summary>Creates the <c>remove-voter</c> command.</summary>
     public ClusterRaftRemoveVoterCommand() : base("remove-voter", "Remove a broker from the voters of the metadata log")
     {
         Arguments.Add(_nodeArg);

@@ -38,6 +38,7 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
     // transaction writes to (#197). Null on a broker on its own, which coordinates every id.
     private ITransactionPartitionVerifier? _remoteVerifier;
 
+    /// <summary>Creates the transaction coordinator.</summary>
     public TransactionCoordinator(
         ProducerStateManager producerStateManager,
         LogManager logManager,
@@ -63,6 +64,7 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
         _timeoutManager = new TransactionTimeoutManager(ExpireTransactionsAsync, logger);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await _timeoutManager.DisposeAsync();
@@ -219,6 +221,7 @@ public sealed class TransactionCoordinator : IAsyncDisposable, ITransactionCoord
         return _producerStateManager.ValidateSequence(producerId, epoch, baseSequence, lastOffsetDelta, topicPartition, partitionNeverWritten);
     }
 
+    /// <inheritdoc/>
     public void CommitProduceBatch(
         long producerId, short epoch, int baseSequence, int lastOffsetDelta,
         TopicPartition topicPartition, long baseOffset)

@@ -25,6 +25,7 @@ public readonly record struct VerifyLogIntegrityRequestPayload
     /// </summary>
     public bool IncludeDetails { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static VerifyLogIntegrityRequestPayload Read(ref SurgewavePayloadReader reader)
     {
         return new VerifyLogIntegrityRequestPayload
@@ -36,6 +37,7 @@ public readonly record struct VerifyLogIntegrityRequestPayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -44,6 +46,7 @@ public readonly record struct VerifyLogIntegrityRequestPayload
         writer.WriteUInt8(IncludeDetails ? (byte)1 : (byte)0);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -52,6 +55,7 @@ public readonly record struct VerifyLogIntegrityRequestPayload
         writer.WriteUInt8(IncludeDetails ? (byte)1 : (byte)0);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize() =>
         2 + System.Text.Encoding.UTF8.GetByteCount(Topic ?? "") + // Topic
         4 + // Partition
@@ -64,13 +68,25 @@ public readonly record struct VerifyLogIntegrityRequestPayload
 /// </summary>
 public readonly record struct CorruptedBatchDetailPayload
 {
+    /// <summary>Name of the topic.</summary>
     public string Topic { get; init; }
+
+    /// <summary>Partition of the topic.</summary>
     public int Partition { get; init; }
+
+    /// <summary>Offset of the batch's first record.</summary>
     public long BaseOffset { get; init; }
+
+    /// <summary>Checksum the batch says it has.</summary>
     public uint ExpectedCrc { get; init; }
+
+    /// <summary>Checksum that was worked out from its bytes.</summary>
     public uint ActualCrc { get; init; }
+
+    /// <summary>Length of the batch in bytes.</summary>
     public int BatchLength { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static CorruptedBatchDetailPayload Read(ref SurgewavePayloadReader reader)
     {
         return new CorruptedBatchDetailPayload
@@ -84,6 +100,7 @@ public readonly record struct CorruptedBatchDetailPayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -94,6 +111,7 @@ public readonly record struct CorruptedBatchDetailPayload
         writer.WriteInt32(BatchLength);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -104,6 +122,7 @@ public readonly record struct CorruptedBatchDetailPayload
         writer.WriteInt32(BatchLength);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize() =>
         2 + System.Text.Encoding.UTF8.GetByteCount(Topic ?? "") + // Topic
         4 +  // Partition
@@ -118,15 +137,31 @@ public readonly record struct CorruptedBatchDetailPayload
 /// </summary>
 public readonly record struct VerifyLogIntegrityResponsePayload
 {
+    /// <summary>Batches that were checked.</summary>
     public int BatchesChecked { get; init; }
+
+    /// <summary>Batches whose checksum is wrong.</summary>
     public int CorruptedBatches { get; init; }
+
+    /// <summary>Bytes that were checked.</summary>
     public long BytesChecked { get; init; }
+
+    /// <summary>Bytes in batches whose checksum is wrong.</summary>
     public long CorruptedBytes { get; init; }
+
+    /// <summary>Partitions that were checked.</summary>
     public int PartitionsChecked { get; init; }
+
+    /// <summary>How long it took, in milliseconds.</summary>
     public long DurationMs { get; init; }
+
+    /// <summary>Topics that were checked.</summary>
     public IReadOnlyList<string> TopicsVerified { get; init; }
+
+    /// <summary>The batches whose checksum is wrong; empty unless details were asked for.</summary>
     public IReadOnlyList<CorruptedBatchDetailPayload> CorruptedBatchDetails { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static VerifyLogIntegrityResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var batchesChecked = reader.ReadInt32();
@@ -163,6 +198,7 @@ public readonly record struct VerifyLogIntegrityResponsePayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(BatchesChecked);
@@ -185,6 +221,7 @@ public readonly record struct VerifyLogIntegrityResponsePayload
         }
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(BatchesChecked);
@@ -207,6 +244,7 @@ public readonly record struct VerifyLogIntegrityResponsePayload
         }
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize() =>
         4 + // BatchesChecked
         4 + // CorruptedBatches

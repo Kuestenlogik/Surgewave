@@ -41,10 +41,13 @@ public sealed class LogSegmentData
 /// </summary>
 public sealed class CustomMetadata
 {
+    /// <summary>The most bytes the metadata of one segment may take.</summary>
     public const int MaxSize = 128;
 
+    /// <summary>The bytes, as the provider returned them.</summary>
     public byte[] Data { get; }
 
+    /// <summary>Wraps the given bytes. More than <see cref="MaxSize"/> of them are refused.</summary>
     public CustomMetadata(byte[] data)
     {
         if (data.Length > MaxSize)

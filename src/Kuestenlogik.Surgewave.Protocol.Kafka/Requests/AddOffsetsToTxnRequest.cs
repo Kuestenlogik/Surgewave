@@ -6,11 +6,19 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class AddOffsetsToTxnRequest : KafkaRequest
 {
+    /// <summary>The transactional id corresponding to the transaction.</summary>
     public required string TransactionalId { get; init; }
+
+    /// <summary>Current producer id in use by the transactional id.</summary>
     public required long ProducerId { get; init; }
+
+    /// <summary>Current epoch associated with the producer id.</summary>
     public required short ProducerEpoch { get; init; }
+
+    /// <summary>The unique group identifier.</summary>
     public required string GroupId { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
@@ -40,6 +48,7 @@ public sealed class AddOffsetsToTxnRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AddOffsetsToTxnRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = ProtocolVersions.IsFlexible(ApiKey.AddOffsetsToTxn, apiVersion);
@@ -98,9 +107,16 @@ public sealed class AddOffsetsToTxnRequest : KafkaRequest
 /// </summary>
 public sealed class AddOffsetsToTxnResponse : KafkaResponse
 {
+    /// <summary>
+    /// Duration in milliseconds for which the request was throttled due to a quota violation, or zero if the request
+    /// did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The response error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 3;

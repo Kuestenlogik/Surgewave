@@ -15,11 +15,22 @@ public sealed class WriteRequest
     private static int s_poolSize;
     private const int MaxPoolSize = 1024;
 
+    /// <summary>The partition to write to.</summary>
     public TopicPartition TopicPartition { get; private set; }
+
+    /// <summary>The buffer that holds the record batch.</summary>
     public byte[] RecordBatch { get; private set; } = null!;
+
+    /// <summary>Where the record batch begins in the buffer.</summary>
     public int RecordBatchOffset { get; private set; }
+
+    /// <summary>The length of the record batch, in bytes.</summary>
     public int RecordBatchLength { get; private set; }
+
+    /// <summary>Completed with the offset of the first record once the batch is written.</summary>
     public PooledCompletionSource<long> CompletionSource { get; private set; } = null!;
+
+    /// <summary>Cancels the write as long as it has not begun.</summary>
     public CancellationToken CancellationToken { get; private set; }
 
     /// <summary>How the append should treat the batch's CRC field (#85).</summary>

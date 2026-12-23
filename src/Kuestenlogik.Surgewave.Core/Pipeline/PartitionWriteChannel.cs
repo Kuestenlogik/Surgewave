@@ -23,6 +23,7 @@ public sealed class PartitionWriteChannel : IAsyncDisposable
     // Pre-allocated batch list for reuse
     private readonly List<PartitionWriteRequest> _batchBuffer;
 
+    /// <summary>The partition the channel writes to.</summary>
     public TopicPartition TopicPartition => _topicPartition;
 
     /// <summary>
@@ -181,6 +182,7 @@ public sealed class PartitionWriteChannel : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
@@ -216,11 +218,15 @@ public sealed class PartitionWriteRequest
 
     private TaskCompletionSource<long>? _tcs;
 
+    /// <summary>The record batch to write.</summary>
     public ReadOnlyMemory<byte> RecordBatch { get; private set; }
+
+    /// <summary>Cancels the write as long as it has not begun.</summary>
     public CancellationToken CancellationToken { get; private set; }
 
     private PartitionWriteRequest() { }
 
+    /// <summary>Takes a request from the pool and fills it.</summary>
     public static PartitionWriteRequest Create(ReadOnlyMemory<byte> recordBatch, CancellationToken cancellationToken)
     {
         var request = s_pool.Rent();
@@ -234,14 +240,17 @@ public sealed class PartitionWriteRequest
         return request;
     }
 
+    /// <summary>Waits for the write and gives back the offset of the first record.</summary>
     public Task<long> GetResultAsync() => _tcs!.Task;
 
+    /// <summary>Completes the request with the offset of the first record.</summary>
     public void SetResult(long offset)
     {
         _tcs!.TrySetResult(offset);
         ReturnToPool();
     }
 
+    /// <summary>Fails the request.</summary>
     public void SetException(Exception ex)
     {
         _tcs!.TrySetException(ex);

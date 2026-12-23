@@ -12,6 +12,7 @@ public sealed class ObjectStoreEngineFactory : ISurgewaveStorageEngineFactory
     private readonly ObjectStoreConfig _config;
     private readonly ISurgewaveBufferPool? _bufferPool;
 
+    /// <summary>Creates a factory for segments that are kept in the given object store.</summary>
     public ObjectStoreEngineFactory(
         IObjectStoreProvider storeProvider,
         ObjectStoreConfig config,
@@ -22,6 +23,7 @@ public sealed class ObjectStoreEngineFactory : ISurgewaveStorageEngineFactory
         _bufferPool = bufferPool;
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Create(string directory, long baseOffset, long maxSize)
     {
         // For object store, the directory is used to derive topic/partition path
@@ -37,6 +39,7 @@ public sealed class ObjectStoreEngineFactory : ISurgewaveStorageEngineFactory
             _bufferPool);
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Open(string directory, long baseOffset)
     {
         var (topic, partition) = ParseDirectoryPath(directory);

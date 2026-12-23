@@ -16,6 +16,7 @@ public class StatusMirrorCommand : CommandBase
 
     private readonly Option<bool> _watchOption = new("--watch", "-w") { Description = "Continuously watch status updates" };
 
+    /// <summary>Creates the <c>status</c> command.</summary>
     public StatusMirrorCommand() : base("status", "Show status for a replication flow")
     {
         Arguments.Add(_nameArgument);

@@ -46,6 +46,7 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _worker;
 
+    /// <summary>Creates the queue that carries out leader and follower changes one after the other.</summary>
     public ReplicationTransitionQueue(
         ReplicaManager replicaManager,
         int localBrokerId,
@@ -65,6 +66,10 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
     /// the partition is simply none of its business, which is the common case in a cluster
     /// of any size and must not cost a queue entry per broker per change.
     /// </remarks>
+    /// <param name="partition">The partition.</param>
+    /// <param name="leaderBrokerId">The broker that leads the partition.</param>
+    /// <param name="leaderEpoch">The epoch of the leader.</param>
+    /// <param name="replicas">The brokers that hold a replica, the preferred leader first.</param>
     /// <param name="topicId">
     /// The topic's id: a transition of a topic that is deleted by the time its turn comes is not carried out.
     /// </param>
@@ -261,7 +266,10 @@ public sealed class ReplicationTransitionQueue : IAsyncDisposable
         _cts.Dispose();
     }
 
+    /// <param name="Partition">The partition.</param>
     /// <param name="LeaderBrokerId">-1 means "we are the leader"; otherwise the leader to follow.</param>
+    /// <param name="LeaderEpoch">The epoch of the leader.</param>
+    /// <param name="ConfigOnly">Whether only the configuration of the topic has changed.</param>
     /// <param name="Reached">Set on a marker, which is no transition: completed when the worker gets to it.</param>
     /// <param name="NoLeader">The partition has no leader: this broker, a replica, follows nobody.</param>
     /// <param name="TakenOut">This broker is no replica of the partition any more.</param>

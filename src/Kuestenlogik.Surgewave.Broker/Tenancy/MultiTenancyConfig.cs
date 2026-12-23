@@ -1,5 +1,6 @@
 namespace Kuestenlogik.Surgewave.Broker.Tenancy;
 
+/// <summary>Settings for keeping several tenants apart.</summary>
 public sealed class MultiTenancyConfig
 {
     /// <summary>Enable multi-tenancy. When disabled, all operations use default tenant.</summary>
@@ -21,6 +22,7 @@ public sealed class MultiTenancyConfig
     public List<TenantDefinition> Tenants { get; init; } = [];
 }
 
+/// <summary>How the topics of a tenant are named.</summary>
 public enum TenantTopicNaming
 {
     /// <summary>Topics prefixed with tenant: "tenantId/topicName"</summary>
@@ -29,6 +31,7 @@ public enum TenantTopicNaming
     Flat
 }
 
+/// <summary>How the broker knows whose request it is.</summary>
 public enum TenantIdentificationMode
 {
     /// <summary>Derive tenant from SASL principal (e.g., "User:tenant1_alice" -> tenant1)</summary>

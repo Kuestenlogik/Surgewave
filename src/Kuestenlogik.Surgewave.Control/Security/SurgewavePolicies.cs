@@ -9,12 +9,25 @@ namespace Kuestenlogik.Surgewave.Control.Security;
 /// </summary>
 public static class SurgewavePolicies
 {
+    /// <summary>May create, change and delete topics.</summary>
     public const string TopicsManage = nameof(TopicsManage);
+
+    /// <summary>May create, change and delete connectors.</summary>
     public const string ConnectorsManage = nameof(ConnectorsManage);
+
+    /// <summary>May create, change and run pipelines.</summary>
     public const string PipelinesManage = nameof(PipelinesManage);
+
+    /// <summary>May change access control lists.</summary>
     public const string AclManage = nameof(AclManage);
+
+    /// <summary>May register and delete schemas.</summary>
     public const string SchemasManage = nameof(SchemasManage);
+
+    /// <summary>May change quotas.</summary>
     public const string QuotasManage = nameof(QuotasManage);
+
+    /// <summary>May install and remove plugins.</summary>
     public const string PluginsManage = nameof(PluginsManage);
 
     /// <summary>
@@ -37,11 +50,23 @@ public static class SurgewavePolicies
     /// maps its permissions onto — see RolePermissionMapping.
     /// </summary>
     public const string TopicsRole = SurgewaveRoles.Topics;
+
+    /// <summary>Role that comes with <see cref="ConnectorsManage"/>.</summary>
     public const string ConnectorsRole = SurgewaveRoles.Connectors;
+
+    /// <summary>Role that comes with <see cref="PipelinesManage"/>.</summary>
     public const string PipelinesRole = SurgewaveRoles.Pipelines;
+
+    /// <summary>Role that comes with <see cref="AclManage"/>.</summary>
     public const string AclRole = SurgewaveRoles.Acls;
+
+    /// <summary>Role that comes with <see cref="SchemasManage"/>.</summary>
     public const string SchemasRole = SurgewaveRoles.Schemas;
+
+    /// <summary>Role that comes with <see cref="QuotasManage"/>.</summary>
     public const string QuotasRole = SurgewaveRoles.Quotas;
+
+    /// <summary>Role that comes with <see cref="PluginsManage"/>.</summary>
     public const string PluginsRole = SurgewaveRoles.Plugins;
 
     /// <summary>

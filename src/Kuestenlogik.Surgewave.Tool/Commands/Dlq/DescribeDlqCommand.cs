@@ -42,6 +42,7 @@ public class DescribeDlqCommand : CommandBase
         DefaultValueFactory = _ => false
     };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeDlqCommand() : base("describe", "Show DLQ messages with error details")
     {
         Aliases.Add("show");

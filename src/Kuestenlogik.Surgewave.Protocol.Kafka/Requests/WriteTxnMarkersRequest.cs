@@ -16,6 +16,7 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
     /// <summary>The transaction markers to be written.</summary>
     public required List<MarkerEntry> Markers { get; init; }
 
+    /// <summary>A transaction marker, as the request carries it.</summary>
     public sealed class MarkerEntry
     {
         /// <summary>The producer ID.</summary>
@@ -43,6 +44,7 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
         public sbyte TransactionVersion { get; init; }
     }
 
+    /// <summary>A topic with its partitions, as the request carries it.</summary>
     public sealed class TopicPartition
     {
         /// <summary>The topic name.</summary>
@@ -52,6 +54,7 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
         public required List<int> PartitionIndexes { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var isFlexible = ApiVersion >= 1;
@@ -132,6 +135,7 @@ public sealed class WriteTxnMarkersRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static WriteTxnMarkersRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var isFlexible = apiVersion >= 1;
@@ -219,6 +223,7 @@ public sealed class WriteTxnMarkersResponse : KafkaResponse
     /// <summary>The results for writing transaction markers.</summary>
     public required List<MarkerResult> Markers { get; init; }
 
+    /// <summary>A transaction marker and its outcome, as the response carries it.</summary>
     public sealed class MarkerResult
     {
         /// <summary>The producer ID.</summary>
@@ -228,6 +233,7 @@ public sealed class WriteTxnMarkersResponse : KafkaResponse
         public required List<TopicResult> Topics { get; init; }
     }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicResult
     {
         /// <summary>The topic name.</summary>
@@ -237,6 +243,7 @@ public sealed class WriteTxnMarkersResponse : KafkaResponse
         public required List<PartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -246,6 +253,7 @@ public sealed class WriteTxnMarkersResponse : KafkaResponse
         public ErrorCode ErrorCode { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var isFlexible = ApiVersion >= 1;
@@ -323,6 +331,7 @@ public sealed class WriteTxnMarkersResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static WriteTxnMarkersResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         var isFlexible = apiVersion >= 1;

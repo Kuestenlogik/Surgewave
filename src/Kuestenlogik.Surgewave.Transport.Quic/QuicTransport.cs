@@ -70,6 +70,7 @@ public sealed class QuicTransport : ISurgewaveTransport
 
     private readonly ConcurrentDictionary<SurgewaveOpCode, Func<SurgewaveResponseHeader, ReadOnlyMemory<byte>, Task>> _pushHandlers = new();
 
+    /// <inheritdoc/>
     public SurgewaveTransportType TransportType => SurgewaveTransportType.Quic;
     /// <summary>
     /// Whether this transport can still be used. A connection torn down after a half-written frame
@@ -78,20 +79,25 @@ public sealed class QuicTransport : ISurgewaveTransport
     /// </summary>
     public bool IsConnected => Volatile.Read(ref _ended) is null && Volatile.Read(ref _connectionFaulted) == 0
         && _stream is not null && !_stream.ReadsClosed.IsCompleted;
+
+    /// <inheritdoc/>
     public bool ServerSupportsCompression { get; private set; }
 
+    /// <summary>Creates the transport with the given options. Nothing is connected yet.</summary>
     public QuicTransport(TransportOptions options)
     {
         _options = options;
         _watch = new ResponseWatch(options.ResponseTimeout);
     }
 
+    /// <inheritdoc/>
     public void RegisterPushHandler(SurgewaveOpCode opCode, Func<SurgewaveResponseHeader, ReadOnlyMemory<byte>, Task> handler)
     {
         ThrowIfNothingReadsPushes();
         _pushHandlers[opCode] = handler;
     }
 
+    /// <inheritdoc/>
     public void UnregisterPushHandler(SurgewaveOpCode opCode)
         => _pushHandlers.TryRemove(opCode, out _);
 
@@ -144,6 +150,7 @@ public sealed class QuicTransport : ISurgewaveTransport
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask ConnectAsync(CancellationToken cancellationToken = default)
     {
         if (!QuicConnection.IsSupported)
@@ -714,6 +721,7 @@ public sealed class QuicTransport : ISurgewaveTransport
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_readerCts != null)

@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Schema;
 /// </summary>
 public class CompatibilityCommand : CommandBase
 {
+    /// <summary>Creates the <c>compatibility</c> command.</summary>
     public CompatibilityCommand() : base("compatibility", "Manage compatibility settings")
     {
         Subcommands.Add(new GetCompatibilityCommand());

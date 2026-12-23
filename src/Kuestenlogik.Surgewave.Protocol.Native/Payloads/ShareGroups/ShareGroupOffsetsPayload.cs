@@ -20,7 +20,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ShareGroups;
 /// </summary>
 public readonly record struct DescribeShareGroupOffsetsRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>The topics.</summary>
     public ShareGroupOffsetsTopic[] Topics { get; init; }
 
     /// <summary>
@@ -119,6 +122,7 @@ public readonly record struct DescribeShareGroupOffsetsRequestPayload
 /// </summary>
 public readonly record struct DescribeShareGroupOffsetsResponsePayload
 {
+    /// <summary>The groups.</summary>
     public DescribeShareGroupOffsetsGroup[] Groups { get; init; }
 
     /// <summary>
@@ -262,7 +266,10 @@ public readonly record struct DescribeShareGroupOffsetsResponsePayload
 /// </summary>
 public readonly record struct AlterShareGroupOffsetsRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>The topics.</summary>
     public AlterShareGroupOffsetsTopic[] Topics { get; init; }
 
     /// <summary>
@@ -362,6 +369,7 @@ public readonly record struct AlterShareGroupOffsetsRequestPayload
 /// </summary>
 public readonly record struct AlterShareGroupOffsetsResponsePayload
 {
+    /// <summary>The groups.</summary>
     public DescribeShareGroupOffsetsGroup[] Groups { get; init; }
 
     /// <summary>
@@ -466,7 +474,10 @@ public readonly record struct AlterShareGroupOffsetsResponsePayload
 /// </summary>
 public readonly record struct DeleteShareGroupOffsetsRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>The topics.</summary>
     public string[] Topics { get; init; }
 
     /// <summary>
@@ -541,6 +552,7 @@ public readonly record struct DeleteShareGroupOffsetsRequestPayload
 /// </summary>
 public readonly record struct DeleteShareGroupOffsetsResponsePayload
 {
+    /// <summary>What became of each topic.</summary>
     public DeleteShareGroupOffsetsResult[] Results { get; init; }
 
     /// <summary>
@@ -655,9 +667,16 @@ public readonly record struct DescribeShareGroupOffsetsTopicResponse(string Topi
 /// </summary>
 public readonly record struct ShareGroupOffsetPartitionResponse
 {
+    /// <summary>Partition of the topic.</summary>
     public int PartitionIndex { get; init; }
+
+    /// <summary>Offset of the first record that is not settled.</summary>
     public long StartOffset { get; init; }
+
+    /// <summary>Epoch of the partition's leader.</summary>
     public int LeaderEpoch { get; init; }
+
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public short ErrorCode { get; init; }
 }
 

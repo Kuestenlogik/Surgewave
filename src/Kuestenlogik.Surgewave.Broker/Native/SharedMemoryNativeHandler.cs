@@ -9,8 +9,15 @@ namespace Kuestenlogik.Surgewave.Broker.Native;
 /// </summary>
 public sealed class SharedMemoryClientInfo
 {
+    /// <summary>Id of the client.</summary>
     public Guid ClientId { get; init; }
+
+    /// <summary>When it connected.</summary>
     public DateTime ConnectedAt { get; init; }
+
+    /// <summary>How many messages it has sent.</summary>
     public long MessagesProcessed { get; init; }
+
+    /// <summary>Whether it is still connected.</summary>
     public bool IsRunning { get; init; }
 }

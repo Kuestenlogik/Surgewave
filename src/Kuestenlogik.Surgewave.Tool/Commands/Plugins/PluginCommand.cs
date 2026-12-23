@@ -5,6 +5,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Plugins;
 /// </summary>
 public class PluginCommand : CommandBase
 {
+    /// <summary>Creates the <c>plugins</c> command.</summary>
     public PluginCommand() : base("plugins", "Manage local plugin packages")
     {
         Subcommands.Add(new ListPluginsCommand());

@@ -13,6 +13,7 @@ public class RestartTaskCommand : CommandBase
     private readonly Argument<string> _nameArg = new("connector") { Description = "Connector name" };
     private readonly Argument<int> _taskIdArg = new("task-id") { Description = "Task ID" };
 
+    /// <summary>Creates the <c>restart</c> command.</summary>
     public RestartTaskCommand() : base("restart", "Restart a specific task")
     {
         Arguments.Add(_nameArg);

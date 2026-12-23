@@ -21,6 +21,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Plugins;
 /// </summary>
 public class RepoCommand : CommandBase
 {
+    /// <summary>Creates the <c>repo</c> command.</summary>
     public RepoCommand() : base("repo", "Manage the broker's plugin repositories")
     {
         Subcommands.Add(new RepoListCommand());
@@ -38,8 +39,10 @@ internal static class RepoClientFactory
     }
 }
 
+/// <summary>Lists the repositories the broker is searching.</summary>
 public class RepoListCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public RepoListCommand() : base("list", "List repositories the broker is searching")
     {
         Aliases.Add("ls");
@@ -88,6 +91,7 @@ public class RepoListCommand : CommandBase
     }
 }
 
+/// <summary>Adds a repository to the broker.</summary>
 public class RepoAddCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("name")
@@ -111,6 +115,7 @@ public class RepoAddCommand : CommandBase
         Description = "Package ID prefix filter"
     };
 
+    /// <summary>Creates the <c>add</c> command.</summary>
     public RepoAddCommand() : base("add", "Add a repository to the broker")
     {
         Arguments.Add(_nameArg);
@@ -159,6 +164,7 @@ public class RepoAddCommand : CommandBase
     }
 }
 
+/// <summary>Removes a repository from the broker.</summary>
 public class RepoRemoveCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("name")
@@ -166,6 +172,7 @@ public class RepoRemoveCommand : CommandBase
         Description = "Repository name to remove"
     };
 
+    /// <summary>Creates the <c>remove</c> command.</summary>
     public RepoRemoveCommand() : base("remove", "Remove a repository from the broker")
     {
         Arguments.Add(_nameArg);

@@ -41,6 +41,7 @@ public sealed partial class ConsumerGroupCoordinator(
     // Every offset and the generation a group reached live in __consumer_offsets (#205); without a store, in memory.
     private readonly OffsetStore _offsets = offsetStore ?? OffsetStore.InMemory();
 
+    /// <inheritdoc/>
     public OffsetFetchResult FetchOffsets(OffsetFetchCommand request)
     {
         var groups = new List<OffsetFetchGroupResult>(request.Groups.Count);
@@ -117,6 +118,7 @@ public sealed partial class ConsumerGroupCoordinator(
         return topics;
     }
 
+    /// <inheritdoc/>
     public async Task<OffsetCommitResult> CommitOffsetsAsync(OffsetCommitCommand request, CancellationToken cancellationToken)
     {
         if (_offsets.OwnershipOf(request.GroupId) != CoordinatorOwnership.Owned)
@@ -255,6 +257,7 @@ public sealed partial class ConsumerGroupCoordinator(
     /// <inheritdoc />
     public bool HasCommittedOffsets(string groupId) => _offsets.HasCommittedOffsets(groupId);
 
+    /// <inheritdoc/>
     public IReadOnlyList<GroupDescription> DescribeGroups(IReadOnlyList<string> groupIds)
     {
         var known = KnownWithoutMembers();
@@ -348,6 +351,7 @@ public sealed partial class ConsumerGroupCoordinator(
         }
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<GroupListing> ListGroups(IReadOnlyList<string>? statesFilter)
     {
         var known = KnownWithoutMembers();
@@ -390,6 +394,7 @@ public sealed partial class ConsumerGroupCoordinator(
     private Dictionary<string, string> KnownWithoutMembers() =>
         _offsets.GetKnownGroups().ToDictionary(g => g.GroupId, g => g.ProtocolType ?? "consumer", StringComparer.Ordinal);
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<DeleteGroupResult>> DeleteGroupsAsync(IReadOnlyList<string> groupIds, CancellationToken cancellationToken)
     {
         Log.DeleteGroupsRequest(logger, groupIds.Count);

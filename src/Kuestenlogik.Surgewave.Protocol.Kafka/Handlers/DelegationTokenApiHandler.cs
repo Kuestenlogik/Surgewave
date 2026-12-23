@@ -13,6 +13,7 @@ public sealed partial class DelegationTokenApiHandler : IKafkaRequestHandler
     private readonly IDelegationTokenService _tokenManager;
     private readonly ILogger<DelegationTokenApiHandler> _logger;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.CreateDelegationToken,
@@ -21,12 +22,14 @@ public sealed partial class DelegationTokenApiHandler : IKafkaRequestHandler
         ApiKey.DescribeDelegationToken
     ];
 
+    /// <summary>Creates the handler of the delegation token requests.</summary>
     public DelegationTokenApiHandler(IDelegationTokenService tokenManager, ILogger<DelegationTokenApiHandler> logger)
     {
         _tokenManager = tokenManager;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return Task.FromResult<KafkaResponse>(request switch

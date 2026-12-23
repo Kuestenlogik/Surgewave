@@ -33,6 +33,7 @@ public sealed partial class ConsumerGroupCoordinator
     /// </summary>
     public TimeSpan InitialRebalanceDelay { get; init; }
 
+    /// <inheritdoc/>
     public async Task<JoinGroupResult> JoinGroupAsync(JoinGroupCommand request, CancellationToken cancellationToken)
     {
         // A coordinator still reading the group's partition has no group to join yet (#205).
@@ -168,6 +169,7 @@ public sealed partial class ConsumerGroupCoordinator
         _ => ConsumerGroupErrorStatus.NotCoordinator,
     };
 
+    /// <inheritdoc/>
     public async Task<SyncGroupResult> SyncGroupAsync(SyncGroupCommand request, CancellationToken cancellationToken)
     {
         if (SyncRefusalFor(_offsets.OwnershipOf(request.GroupId)) is { } refusal)
@@ -228,6 +230,7 @@ public sealed partial class ConsumerGroupCoordinator
         }
     }
 
+    /// <inheritdoc/>
     public GroupHeartbeatResult Heartbeat(GroupHeartbeatCommand request)
     {
         if (_offsets.OwnershipOf(request.GroupId) != CoordinatorOwnership.Owned)
@@ -249,6 +252,7 @@ public sealed partial class ConsumerGroupCoordinator
         }
     }
 
+    /// <inheritdoc/>
     public LeaveGroupResult LeaveGroup(LeaveGroupCommand request)
     {
         lock (_groupLock)

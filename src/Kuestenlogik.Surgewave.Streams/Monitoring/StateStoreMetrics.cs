@@ -23,13 +23,25 @@ public sealed class StateStoreMetrics
     private long _totalFlushes;
     private long _totalRestored;
 
+    /// <summary>Name of the store.</summary>
     public string StoreName { get; }
+
+    /// <summary>Writes to the store.</summary>
     public long TotalPuts => _totalPuts;
+
+    /// <summary>Reads from the store.</summary>
     public long TotalGets => _totalGets;
+
+    /// <summary>Deletions from the store.</summary>
     public long TotalDeletes => _totalDeletes;
+
+    /// <summary>How often the store was written out.</summary>
     public long TotalFlushes => _totalFlushes;
+
+    /// <summary>Records that were read to restore the store.</summary>
     public long TotalRestored => _totalRestored;
 
+    /// <summary>Creates the state store metrics.</summary>
     public StateStoreMetrics(Meter meter, string storeName, Func<long>? entryCountProvider = null)
     {
         StoreName = storeName;
@@ -85,6 +97,7 @@ public sealed class StateStoreMetrics
         }
     }
 
+    /// <summary>Counts a write and how long it took.</summary>
     public void RecordPut(double latencyMs = 0)
     {
         Interlocked.Increment(ref _totalPuts);
@@ -93,12 +106,14 @@ public sealed class StateStoreMetrics
             _putLatency.Record(latencyMs, _storeTag);
     }
 
+    /// <summary>Counts several writes.</summary>
     public void RecordPut(int count)
     {
         Interlocked.Add(ref _totalPuts, count);
         _puts.Add(count, _storeTag);
     }
 
+    /// <summary>Counts a read and how long it took.</summary>
     public void RecordGet(double latencyMs = 0)
     {
         Interlocked.Increment(ref _totalGets);
@@ -107,6 +122,7 @@ public sealed class StateStoreMetrics
             _getLatency.Record(latencyMs, _storeTag);
     }
 
+    /// <summary>Counts a deletion and how long it took.</summary>
     public void RecordDelete(double latencyMs = 0)
     {
         Interlocked.Increment(ref _totalDeletes);

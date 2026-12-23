@@ -43,6 +43,7 @@ public sealed class SurgewaveSchemaGenerator : IIncrementalGenerator
         }
         """;
 
+    /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         context.RegisterPostInitializationOutput(static ctx =>

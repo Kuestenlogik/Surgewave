@@ -40,9 +40,16 @@ public sealed partial class PartitionLog : IPartitionLog
     private CorruptionRecoveryMode _corruptionRecoveryMode = CorruptionRecoveryMode.SkipAndContinue;
     private ICorruptionHandler? _corruptionHandler;
 
+    /// <inheritdoc/>
     public TopicPartition TopicPartition => _topicPartition;
+
+    /// <inheritdoc/>
     public long NextOffset => Volatile.Read(ref _nextOffset);
+
+    /// <inheritdoc/>
     public long HighWatermark => Volatile.Read(ref _highWatermark);
+
+    /// <inheritdoc/>
     public long LogStartOffset { get; private set; }
 
     /// <summary>
@@ -81,6 +88,10 @@ public sealed partial class PartitionLog : IPartitionLog
         _corruptionHandler = handler;
     }
 
+    /// <param name="dataDirectory">The directory of the log.</param>
+    /// <param name="topicPartition">The partition.</param>
+    /// <param name="segmentFactory">Creates the segments of the log.</param>
+    /// <param name="maxSegmentBytes">The size at which a segment is closed and a new one begun.</param>
     /// <param name="logDirectory">
     /// The log directory this log lives in (#162). An I/O failure of this log takes it offline, and once it is offline
     /// every append and read answers <see cref="LogDirOfflineException"/>. Null for a log outside any broker's log
@@ -185,11 +196,15 @@ public sealed partial class PartitionLog : IPartitionLog
     /// <summary>
     /// Append a slice of a Kafka RecordBatch buffer to the log, with explicit CRC handling (#85).
     /// </summary>
+    /// <param name="buffer">The buffer that holds the record batch.</param>
+    /// <param name="offset">Where the record batch begins in the buffer.</param>
+    /// <param name="length">The length of the record batch, in bytes.</param>
     /// <param name="crcMode">
     /// <see cref="BatchCrcMode.Validate"/> checks the producer's CRC and rejects corrupt batches;
     /// <see cref="BatchCrcMode.Trusted"/> skips the pass for serializer-fresh bytes;
     /// <see cref="BatchCrcMode.Recompute"/> keeps the legacy overwrite.
     /// </param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     public ValueTask<long> AppendBatchAsync(byte[] buffer, int offset, int length, BatchCrcMode crcMode, CancellationToken cancellationToken = default)
     {
         _logDirectory?.ThrowIfOffline(_topicPartition);
@@ -498,6 +513,9 @@ public sealed partial class PartitionLog : IPartitionLog
     /// Write the baseOffset and pre-calculated CRC into the RecordBatch header.
     /// This is very fast (just writing 12 bytes) and done inside the lock.
     /// </summary>
+    /// <param name="recordBatch">The record batch.</param>
+    /// <param name="baseOffset">The offset of the first record.</param>
+    /// <param name="crc">The checksum of the batch.</param>
     /// <param name="writeCrc">
     /// False when the batch's own CRC must survive: it was either validated against these very
     /// bytes or written by the serializer moments ago. baseOffset lies outside the CRC-covered
@@ -1175,6 +1193,7 @@ public sealed partial class PartitionLog : IPartitionLog
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

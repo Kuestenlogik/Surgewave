@@ -10,16 +10,19 @@ public sealed class LogAndFailProcessingHandler : IProcessingExceptionHandler
 {
     private readonly ILogger _logger;
 
+    /// <summary>Creates a handler that logs nothing.</summary>
     public LogAndFailProcessingHandler()
         : this(NullLogger.Instance)
     {
     }
 
+    /// <summary>Creates a handler that logs.</summary>
     public LogAndFailProcessingHandler(ILogger logger)
     {
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public ProcessingHandlerResponse Handle(
         string topic,
         int partition,

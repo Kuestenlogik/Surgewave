@@ -22,6 +22,7 @@ public sealed class InstallPluginTask : MsBuildTask
     /// <summary>Overwrite an existing installation of the same plugin.</summary>
     public bool Force { get; set; }
 
+    /// <inheritdoc/>
     public override bool Execute()
     {
         var manager = new PluginPackageManager();

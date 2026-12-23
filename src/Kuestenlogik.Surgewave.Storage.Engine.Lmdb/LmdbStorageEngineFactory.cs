@@ -10,6 +10,7 @@ public sealed class LmdbStorageEngineFactory : ISurgewaveStorageEngineFactory
     private readonly ISurgewaveBufferPool? _bufferPool;
     private readonly long _defaultMaxSize;
 
+    /// <summary>Creates a factory for segments that are kept in LMDB.</summary>
     public LmdbStorageEngineFactory(
         ISurgewaveBufferPool? bufferPool = null,
         long defaultMaxSize = 1024L * 1024 * 1024)
@@ -18,12 +19,14 @@ public sealed class LmdbStorageEngineFactory : ISurgewaveStorageEngineFactory
         _defaultMaxSize = defaultMaxSize;
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Create(string directory, long baseOffset, long maxSize)
     {
         var dbPath = Path.Combine(directory, $"{baseOffset:D20}.lmdb");
         return new LmdbStorageEngine(dbPath, baseOffset, maxSize, createNew: true, _bufferPool);
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Open(string directory, long baseOffset)
     {
         var dbPath = Path.Combine(directory, $"{baseOffset:D20}.lmdb");

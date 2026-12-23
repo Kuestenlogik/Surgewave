@@ -25,6 +25,7 @@ public sealed class SqlEngine
         @"\bAS\b\s*",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>Creates the SQL engine.</summary>
     public SqlEngine() { }
 
     /// <summary>
@@ -700,7 +701,10 @@ public sealed record SqlResult(
     List<string> ColumnNames,
     bool EmitChanges)
 {
+    /// <summary>Name of what was created; null when nothing was.</summary>
     public string? CreatedName { get; init; }
+
+    /// <summary>Whether the statement created something.</summary>
     public bool IsCreateStatement { get; init; }
 
     /// <summary>

@@ -12,8 +12,10 @@ public sealed class PooledSurgewaveBuffer : ISurgewaveWritableBuffer
     private readonly int _offset;
     private readonly bool _ownsArray;
 
+    /// <inheritdoc/>
     public int Length => _length;
 
+    /// <inheritdoc/>
     public ReadOnlySpan<byte> Span
     {
         get
@@ -32,6 +34,7 @@ public sealed class PooledSurgewaveBuffer : ISurgewaveWritableBuffer
         }
     }
 
+    /// <inheritdoc/>
     public ReadOnlyMemory<byte> Memory
     {
         get
@@ -72,6 +75,7 @@ public sealed class PooledSurgewaveBuffer : ISurgewaveWritableBuffer
         _ownsArray = ownsArray;
     }
 
+    /// <inheritdoc/>
     public bool TryGetMemory(out ReadOnlyMemory<byte> memory)
     {
         if (_array == null)
@@ -83,22 +87,26 @@ public sealed class PooledSurgewaveBuffer : ISurgewaveWritableBuffer
         return true;
     }
 
+    /// <inheritdoc/>
     public MemoryHandle Pin()
     {
         ObjectDisposedException.ThrowIf(_array == null, this);
         return _array.AsMemory(_offset, _length).Pin();
     }
 
+    /// <inheritdoc/>
     public void CopyTo(Span<byte> destination)
     {
         Span.CopyTo(destination);
     }
 
+    /// <inheritdoc/>
     public byte[] ToArray()
     {
         return Span.ToArray();
     }
 
+    /// <inheritdoc/>
     public ISurgewaveBuffer Slice(int start, int length)
     {
         if (start < 0 || length < 0 || start + length > _length)
@@ -129,6 +137,7 @@ public sealed class PooledSurgewaveBuffer : ISurgewaveWritableBuffer
         return new PooledSurgewaveBuffer(array, _offset + start, length, _ownsArray);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         var array = _array;

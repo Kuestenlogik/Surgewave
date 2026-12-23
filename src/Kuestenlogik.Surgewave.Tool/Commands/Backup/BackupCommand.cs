@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Backup;
 /// </summary>
 public class BackupCommand : CommandBase
 {
+    /// <summary>Creates the <c>backup</c> command.</summary>
     public BackupCommand() : base("backup", "Backup and restore operations")
     {
         Subcommands.Add(new CreateBackupCommand());

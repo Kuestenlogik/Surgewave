@@ -19,6 +19,7 @@ public sealed class AssistantService : IAssistantService
 
     private readonly List<AssistantMessage> _history = [];
 
+    /// <summary>Creates the assistant service.</summary>
     public AssistantService(
         IMetricsAnalyzer metricsAnalyzer,
         ITuningAdvisor tuningAdvisor,

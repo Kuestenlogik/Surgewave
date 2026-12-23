@@ -15,6 +15,7 @@ public sealed class StoreRoleClaimsTransformation(
     CompositeClaimsTransformation inner,
     RoleClaimAugmenter augmenter) : IClaimsTransformation
 {
+    /// <inheritdoc/>
     public async Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
     {
         principal = await inner.TransformAsync(principal);

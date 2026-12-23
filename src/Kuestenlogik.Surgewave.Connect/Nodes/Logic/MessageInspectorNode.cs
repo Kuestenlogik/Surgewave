@@ -17,8 +17,10 @@ using Kuestenlogik.Surgewave.Connect.Nodes.Transform;
     Tags = "logic,inspect,debug,display,message")]
 public sealed class MessageInspectorNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(MessageInspectorNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for inspected records")

@@ -18,6 +18,7 @@ public sealed class CreateDelegationTokenRequest : KafkaRequest
     /// <summary>The principal name of the owner of the token (v3+).</summary>
     public string? OwnerPrincipalName { get; init; }
 
+    /// <summary>A principal that may renew the token, as the request carries it.</summary>
     public sealed class CreatableRenewers
     {
         /// <summary>The principal type of the renewer.</summary>
@@ -27,6 +28,7 @@ public sealed class CreateDelegationTokenRequest : KafkaRequest
         public required string PrincipalName { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -50,6 +52,7 @@ public sealed class CreateDelegationTokenRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static CreateDelegationTokenRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -151,6 +154,7 @@ public sealed class CreateDelegationTokenResponse : KafkaResponse
     /// <summary>Duration in milliseconds for which the request was throttled.</summary>
     public int ThrottleTimeMs { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -196,6 +200,7 @@ public sealed class CreateDelegationTokenResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static CreateDelegationTokenResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -283,6 +288,7 @@ public sealed class RenewDelegationTokenRequest : KafkaRequest
     /// <summary>The renewal time period in milliseconds.</summary>
     public long RenewPeriodMs { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -302,6 +308,7 @@ public sealed class RenewDelegationTokenRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static RenewDelegationTokenRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -349,6 +356,7 @@ public sealed class RenewDelegationTokenResponse : KafkaResponse
     /// <summary>Duration in milliseconds for which the request was throttled.</summary>
     public int ThrottleTimeMs { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -370,6 +378,7 @@ public sealed class RenewDelegationTokenResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static RenewDelegationTokenResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -414,6 +423,7 @@ public sealed class ExpireDelegationTokenRequest : KafkaRequest
     /// </summary>
     public long ExpiryTimePeriodMs { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -433,6 +443,7 @@ public sealed class ExpireDelegationTokenRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ExpireDelegationTokenRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -480,6 +491,7 @@ public sealed class ExpireDelegationTokenResponse : KafkaResponse
     /// <summary>Duration in milliseconds for which the request was throttled.</summary>
     public int ThrottleTimeMs { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -501,6 +513,7 @@ public sealed class ExpireDelegationTokenResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ExpireDelegationTokenResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -541,6 +554,7 @@ public sealed class DescribeDelegationTokenRequest : KafkaRequest
     /// </summary>
     public List<DescribeDelegationTokenOwner>? Owners { get; init; }
 
+    /// <summary>An owner whose tokens are asked for, as the request carries it.</summary>
     public sealed class DescribeDelegationTokenOwner
     {
         /// <summary>The principal type of the owner.</summary>
@@ -550,6 +564,7 @@ public sealed class DescribeDelegationTokenRequest : KafkaRequest
         public required string PrincipalName { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -593,6 +608,7 @@ public sealed class DescribeDelegationTokenRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeDelegationTokenRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -658,6 +674,7 @@ public sealed class DescribeDelegationTokenResponse : KafkaResponse
     /// <summary>Duration in milliseconds for which the request was throttled.</summary>
     public int ThrottleTimeMs { get; init; }
 
+    /// <summary>A delegation token, as the response carries it.</summary>
     public sealed class DescribedDelegationToken
     {
         /// <summary>The principal type of the token owner.</summary>
@@ -691,6 +708,7 @@ public sealed class DescribeDelegationTokenResponse : KafkaResponse
         public required List<DescribedDelegationTokenRenewer> Renewers { get; init; }
     }
 
+    /// <summary>A principal that may renew the token, as the response carries it.</summary>
     public sealed class DescribedDelegationTokenRenewer
     {
         /// <summary>The principal type of the renewer.</summary>
@@ -700,6 +718,7 @@ public sealed class DescribeDelegationTokenResponse : KafkaResponse
         public required string PrincipalName { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -772,6 +791,7 @@ public sealed class DescribeDelegationTokenResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DescribeDelegationTokenResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 2;

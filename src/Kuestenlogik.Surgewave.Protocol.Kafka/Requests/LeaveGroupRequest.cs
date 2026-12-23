@@ -5,19 +5,29 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class LeaveGroupRequest : KafkaRequest
 {
+    /// <summary>The ID of the group to leave.</summary>
     public required string GroupId { get; init; }
+
+    /// <summary>The member ID to remove from the group.</summary>
     public required string MemberId { get; init; }
+
+    /// <summary>List of leaving member identities.</summary>
     public MemberIdentity[] Members { get; init; } = [];
 
+    /// <summary>A member, as the request carries it.</summary>
     public sealed class MemberIdentity
     {
+        /// <summary>The member ID to remove from the group.</summary>
         public required string MemberId { get; init; }
+
+        /// <summary>The group instance ID to remove from the group.</summary>
         public string? GroupInstanceId { get; init; }
 
         /// <summary>v5+: why the member leaves, for the broker's log (KIP-800).</summary>
         public string? Reason { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -48,6 +58,7 @@ public sealed class LeaveGroupRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static LeaveGroupRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = ProtocolVersions.IsFlexible(ApiKey.LeaveGroup, apiVersion);
@@ -136,16 +147,26 @@ public sealed class LeaveGroupRequest : KafkaRequest
 /// </summary>
 public sealed class LeaveGroupResponse : KafkaResponse
 {
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
+
+    /// <summary>List of leaving member responses.</summary>
     public MemberResponse[] Members { get; init; } = [];
 
+    /// <summary>A member and its outcome, as the response carries it.</summary>
     public sealed class MemberResponse
     {
+        /// <summary>The member ID to remove from the group.</summary>
         public required string MemberId { get; init; }
+
+        /// <summary>The group instance ID to remove from the group.</summary>
         public string? GroupInstanceId { get; init; }
+
+        /// <summary>The error code, or 0 if there was no error.</summary>
         public required ErrorCode ErrorCode { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ProtocolVersions.IsFlexible(ApiKey.LeaveGroup, ApiVersion);

@@ -18,13 +18,20 @@ namespace Kuestenlogik.Surgewave.Protocol.PostgreSql;
 /// </summary>
 public sealed class SurgewavePostgreSqlProtocolPlugin : IProtocolPlugin
 {
+    /// <inheritdoc/>
     public string FeatureId => "Surgewave.Protocol.PostgreSQL";
+
+    /// <inheritdoc/>
     public string DisplayName => "PostgreSQL Wire Protocol";
+
+    /// <inheritdoc/>
     public int DefaultPort => 5432;
 
+    /// <inheritdoc/>
     public bool IsConfigEnabled(IConfiguration configuration)
         => configuration.GetValue<bool>("Surgewave:PostgreSql:Enabled", false);
 
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddSurgewavePostgreSql(configuration);

@@ -28,6 +28,7 @@ public sealed partial class TelemetryApiHandler : IKafkaRequestHandler
     /// <summary>Backoff used when telemetry is disabled — librdkafka stops polling.</summary>
     private const int DisabledPushIntervalMs = 300_000;
 
+    /// <summary>Creates the handler of the telemetry requests.</summary>
     public TelemetryApiHandler(
         ILogger<TelemetryApiHandler> logger,
         ClientTelemetryConfig config,
@@ -38,9 +39,11 @@ public sealed partial class TelemetryApiHandler : IKafkaRequestHandler
         _ingestor = ingestor;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
         [ApiKey.GetTelemetrySubscriptions, ApiKey.PushTelemetry, ApiKey.ListConfigResources];
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

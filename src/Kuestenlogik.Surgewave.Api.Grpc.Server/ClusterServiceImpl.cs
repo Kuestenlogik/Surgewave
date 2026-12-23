@@ -139,6 +139,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
     private readonly TriggerCompactionDelegate _triggerCompaction;
     private readonly GetCompactionStatusDelegate _getCompactionStatus;
 
+    /// <summary>Creates the service over the functions of the broker it exposes.</summary>
     public ClusterServiceImpl(
         GetClusterInfoDelegate getClusterInfo,
         ListBrokersDelegate listBrokers,
@@ -162,6 +163,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         _getCompactionStatus = getCompactionStatus;
     }
 
+    /// <inheritdoc/>
     public override Task<PingResponse> Ping(PingRequest request, ServerCallContext context)
     {
         return Task.FromResult(new PingResponse
@@ -170,6 +172,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         });
     }
 
+    /// <inheritdoc/>
     public override Task<GetMetadataResponse> GetMetadata(GetMetadataRequest request, ServerCallContext context)
     {
         var topics = request.Topics.Count > 0 ? request.Topics.ToList() : null;
@@ -215,6 +218,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<GetClusterInfoResponse> GetClusterInfo(GetClusterInfoRequest request, ServerCallContext context)
     {
         var info = _getClusterInfo();
@@ -234,6 +238,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<ListBrokersResponse> ListBrokers(ListBrokersRequest request, ServerCallContext context)
     {
         var brokers = _listBrokers();
@@ -248,6 +253,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<AlterReassignmentsResponse> AlterPartitionReassignments(
         AlterReassignmentsRequest request,
         ServerCallContext context)
@@ -274,6 +280,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<ListReassignmentsResponse> ListPartitionReassignments(
         ListReassignmentsRequest request,
         ServerCallContext context)
@@ -301,6 +308,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override async Task<TriggerCompactionResponse> TriggerLogCompaction(
         TriggerCompactionRequest request,
         ServerCallContext context)
@@ -317,6 +325,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         };
     }
 
+    /// <inheritdoc/>
     public override Task<GetCompactionStatusResponse> GetCompactionStatus(
         GetCompactionStatusRequest request,
         ServerCallContext context)
@@ -347,6 +356,7 @@ public partial class ClusterServiceImpl : ClusterService.ClusterServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override async Task WatchHealth(
         WatchHealthRequest request,
         IServerStreamWriter<HealthUpdate> responseStream,

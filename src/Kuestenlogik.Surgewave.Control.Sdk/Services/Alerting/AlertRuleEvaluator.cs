@@ -10,6 +10,7 @@ namespace Kuestenlogik.Surgewave.Control.Services.Alerting;
 /// </summary>
 public static class AlertRuleEvaluator
 {
+    /// <summary>Decides whether a rule fires for the given numbers.</summary>
     public static AlertEvaluationResult Evaluate(
         AlertRule rule,
         MetricsSnapshot metrics,

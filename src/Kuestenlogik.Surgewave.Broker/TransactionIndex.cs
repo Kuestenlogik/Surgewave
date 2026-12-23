@@ -225,7 +225,10 @@ public sealed class TransactionIndex : ITransactionOutcomes
 /// </summary>
 public record struct AbortedTransaction
 {
+    /// <summary>Id of the producer.</summary>
     public long ProducerId { get; init; }
+
+    /// <summary>Offset of the transaction's first record.</summary>
     public long FirstOffset { get; init; }
 
     /// <summary>The offset of the abort marker that ended the transaction.</summary>

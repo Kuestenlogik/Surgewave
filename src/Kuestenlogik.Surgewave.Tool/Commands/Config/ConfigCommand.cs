@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Config;
 /// </summary>
 public class ConfigCommand : Command
 {
+    /// <summary>Creates the <c>config</c> command.</summary>
     public ConfigCommand() : base("config", "Manage Surgewave CLI configuration")
     {
         Subcommands.Add(new ConfigShowCommand());

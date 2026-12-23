@@ -48,7 +48,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka;
 /// </summary>
 public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
 {
+    /// <inheritdoc/>
     public string FeatureId => "Surgewave.Protocol.Kafka";
+
+    /// <inheritdoc/>
     public string DisplayName => "Kafka Protocol";
 
     /// <summary>0 — Kafka shares the broker's main listener; there is no separate Kafka port.</summary>
@@ -61,6 +64,7 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
     public bool IsConfigEnabled(IConfiguration configuration)
         => configuration.GetValue<bool>("Surgewave:Kafka:Enabled", true);
 
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
         => AddKafkaProtocol(services, configuration, clustered: true);
 

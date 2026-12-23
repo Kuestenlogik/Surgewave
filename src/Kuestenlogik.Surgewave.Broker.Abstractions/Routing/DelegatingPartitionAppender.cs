@@ -13,12 +13,14 @@ public sealed class DelegatingPartitionAppender : IPartitionAppender
 {
     private readonly Func<TopicPartition, ReadOnlyMemory<byte>, int, CancellationToken, Task<long>> _append;
 
+    /// <summary>Creates an appender that passes every batch to the given function.</summary>
     public DelegatingPartitionAppender(
         Func<TopicPartition, ReadOnlyMemory<byte>, int, CancellationToken, Task<long>> append)
     {
         _append = append;
     }
 
+    /// <inheritdoc/>
     public Task<long> AppendBatchAsync(
         TopicPartition partition,
         ReadOnlyMemory<byte> recordBatch,

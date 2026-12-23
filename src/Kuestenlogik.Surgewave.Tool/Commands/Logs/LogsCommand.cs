@@ -16,6 +16,7 @@ internal static class LogsJsonOptions
 /// </summary>
 public class LogsCommand : CommandBase
 {
+    /// <summary>Creates the <c>logs</c> command.</summary>
     public LogsCommand() : base("logs", "Log segment and compaction operations")
     {
         Subcommands.Add(new CompactionStatusCommand());
@@ -30,6 +31,7 @@ public class LogsCommand : CommandBase
 /// </summary>
 public class CompactionStatusCommand : CommandBase
 {
+    /// <summary>Creates the <c>compaction-status</c> command.</summary>
     public CompactionStatusCommand() : base("compaction-status", "Show compaction status for compactable topics")
     {
         this.SetAction(ExecuteAsync);
@@ -122,6 +124,7 @@ public class CompactCommand : CommandBase
 {
     private readonly Option<bool> _forceOpt = new("--force", "-f") { Description = "Run compaction without confirmation", DefaultValueFactory = _ => false };
 
+    /// <summary>Creates the <c>compact</c> command.</summary>
     public CompactCommand() : base("compact", "Trigger log compaction on compactable topics")
     {
         Options.Add(_forceOpt);

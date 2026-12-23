@@ -113,6 +113,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
     // Enterprise plugin: Kuestenlogik.Surgewave.Transport.SharedMemory
     // private readonly SharedMemoryNativeHandler? _sharedMemoryHandler;
 
+    /// <summary>Creates the Surgewave broker.</summary>
     public SurgewaveBroker(
         BrokerConfig config,
         LogManager logManager,
@@ -481,6 +482,7 @@ public sealed class SurgewaveBroker : IAsyncDisposable, ISurgewaveStreamHandler
         Log.KafkaDisabled(_logger, endpoint);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

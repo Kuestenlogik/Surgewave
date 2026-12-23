@@ -16,6 +16,7 @@ public sealed class NativeAdminHandler : INativeRequestHandler
     private readonly Func<IClusterLeaderElector?> _elector;
     private readonly Func<IDynamicBrokerConfig?> _dynamicConfig;
 
+    /// <inheritdoc/>
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
         SurgewaveOpCode.ElectLeader,
@@ -23,6 +24,8 @@ public sealed class NativeAdminHandler : INativeRequestHandler
         SurgewaveOpCode.AlterBrokerConfig
     ];
 
+    /// <param name="logManager">The logs of the broker.</param>
+    /// <param name="config">The configuration of the topic, by key.</param>
     /// <param name="elector">The cluster's elector, null while the broker has no cluster.</param>
     /// <param name="dynamicConfig">The settings that change at runtime, null where the host has none.</param>
     public NativeAdminHandler(LogManager logManager, BrokerConfig config, Func<IClusterLeaderElector?>? elector = null, Func<IDynamicBrokerConfig?>? dynamicConfig = null)
@@ -33,6 +36,7 @@ public sealed class NativeAdminHandler : INativeRequestHandler
         _config = config;
     }
 
+    /// <inheritdoc/>
     public Task HandleAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         return context.Header.OpCode switch

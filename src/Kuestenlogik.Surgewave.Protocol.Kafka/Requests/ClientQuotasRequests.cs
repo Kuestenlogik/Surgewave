@@ -12,6 +12,7 @@ public sealed class DescribeClientQuotasRequest : KafkaRequest
     /// <summary>Whether the match is strict (exact) or not.</summary>
     public bool Strict { get; init; }
 
+    /// <summary>A part of a quota entity to match, as the request carries it.</summary>
     public sealed class ComponentData
     {
         /// <summary>The entity type that the filter component applies to.</summary>
@@ -27,6 +28,7 @@ public sealed class DescribeClientQuotasRequest : KafkaRequest
         public string? Match { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 1;
@@ -61,6 +63,7 @@ public sealed class DescribeClientQuotasRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeClientQuotasRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 1;
@@ -130,6 +133,7 @@ public sealed class DescribeClientQuotasResponse : KafkaResponse
     /// <summary>A result entry.</summary>
     public required List<EntryData> Entries { get; init; }
 
+    /// <summary>A quota entry, as the response carries it.</summary>
     public sealed class EntryData
     {
         /// <summary>The quota entity description.</summary>
@@ -139,6 +143,7 @@ public sealed class DescribeClientQuotasResponse : KafkaResponse
         public required List<ValueData> Values { get; init; }
     }
 
+    /// <summary>A part of a quota entity, as the response carries it.</summary>
     public sealed class EntityData
     {
         /// <summary>The entity type.</summary>
@@ -148,6 +153,7 @@ public sealed class DescribeClientQuotasResponse : KafkaResponse
         public string? EntityName { get; init; }
     }
 
+    /// <summary>A value of a quota, as the response carries it.</summary>
     public sealed class ValueData
     {
         /// <summary>The quota configuration key.</summary>
@@ -157,6 +163,7 @@ public sealed class DescribeClientQuotasResponse : KafkaResponse
         public double Value { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 1;
@@ -223,6 +230,7 @@ public sealed class DescribeClientQuotasResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DescribeClientQuotasResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 1;
@@ -341,6 +349,7 @@ public sealed class AlterClientQuotasRequest : KafkaRequest
     /// <summary>Whether the alteration should be validated, but not performed.</summary>
     public bool ValidateOnly { get; init; }
 
+    /// <summary>A quota entry, as the request carries it.</summary>
     public sealed class EntryData
     {
         /// <summary>The quota entity to alter.</summary>
@@ -350,6 +359,7 @@ public sealed class AlterClientQuotasRequest : KafkaRequest
         public required List<OpData> Ops { get; init; }
     }
 
+    /// <summary>A part of a quota entity, as the request carries it.</summary>
     public sealed class EntityData
     {
         /// <summary>The entity type.</summary>
@@ -359,6 +369,7 @@ public sealed class AlterClientQuotasRequest : KafkaRequest
         public string? EntityName { get; init; }
     }
 
+    /// <summary>A change of a quota, as the request carries it.</summary>
     public sealed class OpData
     {
         /// <summary>The quota configuration key.</summary>
@@ -371,6 +382,7 @@ public sealed class AlterClientQuotasRequest : KafkaRequest
         public bool Remove { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 1;
@@ -430,6 +442,7 @@ public sealed class AlterClientQuotasRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AlterClientQuotasRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 1;
@@ -540,6 +553,7 @@ public sealed class AlterClientQuotasResponse : KafkaResponse
     /// <summary>The results for each entry.</summary>
     public required List<EntryData> Entries { get; init; }
 
+    /// <summary>A quota entry, as the response carries it.</summary>
     public sealed class EntryData
     {
         /// <summary>The error code.</summary>
@@ -552,6 +566,7 @@ public sealed class AlterClientQuotasResponse : KafkaResponse
         public required List<EntityData> Entity { get; init; }
     }
 
+    /// <summary>A part of a quota entity, as the response carries it.</summary>
     public sealed class EntityData
     {
         /// <summary>The entity type.</summary>
@@ -561,6 +576,7 @@ public sealed class AlterClientQuotasResponse : KafkaResponse
         public string? EntityName { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 1;
@@ -613,6 +629,7 @@ public sealed class AlterClientQuotasResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static AlterClientQuotasResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 1;

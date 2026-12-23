@@ -49,6 +49,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
         _coordinators = coordinators;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.Metadata,
@@ -58,6 +59,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
         ApiKey.DescribeTopicPartitions,
     ];
 
+    /// <summary>Creates the handler of the metadata requests.</summary>
     public MetadataApiHandler(
         IBrokerConfigView config,
         LogManager logManager,
@@ -68,6 +70,7 @@ public sealed class MetadataApiHandler : IKafkaRequestHandler
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

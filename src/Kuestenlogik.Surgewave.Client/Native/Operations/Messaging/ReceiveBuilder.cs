@@ -5,9 +5,16 @@ namespace Kuestenlogik.Surgewave.Client.Native;
 /// </summary>
 public enum SeekMode
 {
+    /// <summary>At a given offset.</summary>
     Offset,
+
+    /// <summary>At the first record of the partition.</summary>
     Beginning,
+
+    /// <summary>After the last record of the partition.</summary>
     End,
+
+    /// <summary>At the first record that is not older than a given time.</summary>
     Timestamp
 }
 

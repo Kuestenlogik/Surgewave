@@ -39,14 +39,19 @@ public sealed class MaterializedViewRegistry
     public bool TryUnregister(string name, out MaterializedView removed)
         => _views.TryRemove(name, out removed!);
 
+    /// <summary>Finds a view by its name.</summary>
     public bool TryGet(string name, out MaterializedView view)
         => _views.TryGetValue(name, out view!);
 
+    /// <summary>Whether there is a view of this name.</summary>
     public bool Contains(string name) => _views.ContainsKey(name);
 
+    /// <summary>The views.</summary>
     public IReadOnlyCollection<MaterializedView> All => _views.Values.ToArray();
 
+    /// <summary>Names of the views.</summary>
     public IReadOnlyCollection<string> Names => _views.Keys.ToArray();
 
+    /// <summary>How many views there are.</summary>
     public int Count => _views.Count;
 }

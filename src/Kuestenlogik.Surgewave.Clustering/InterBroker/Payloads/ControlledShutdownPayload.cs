@@ -21,6 +21,7 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 public readonly record struct ControlledShutdownPayload(int BrokerId, long BrokerEpoch)
     : ISerializablePayload<ControlledShutdownPayload>
 {
+    /// <inheritdoc/>
     public static ControlledShutdownPayload Read(ref SurgewavePayloadReader reader)
     {
         var brokerId = reader.ReadInt32();
@@ -28,17 +29,20 @@ public readonly record struct ControlledShutdownPayload(int BrokerId, long Broke
         return new(brokerId, brokerEpoch);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(BrokerId);
         writer.WriteInt64(BrokerEpoch);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(BrokerId);
         writer.WriteInt64(BrokerEpoch);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 4 + 8;
 }

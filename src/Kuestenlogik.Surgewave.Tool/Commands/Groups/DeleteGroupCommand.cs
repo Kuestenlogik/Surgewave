@@ -14,6 +14,7 @@ public class DeleteGroupCommand : CommandBase
     private readonly Argument<string> _groupArg = new("group") { Description = "Consumer group ID to delete" };
     private readonly Option<bool> _yesOpt = new("--yes", "-y") { Description = "Skip confirmation prompt", DefaultValueFactory = _ => false };
 
+    /// <summary>Creates the <c>delete</c> command.</summary>
     public DeleteGroupCommand() : base("delete", "Delete a consumer group")
     {
         Arguments.Add(_groupArg);

@@ -8,11 +8,22 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Connect;
 /// </summary>
 public readonly record struct ConnectorInfoPayload
 {
+    /// <summary>Name of it.</summary>
     public string Name { get; init; }
+
+    /// <summary>Whether it is a source or a sink.</summary>
     public string Type { get; init; }
+
+    /// <summary>State it is in.</summary>
     public string State { get; init; }
+
+    /// <summary>Worker it runs on.</summary>
     public string WorkerId { get; init; }
+
+    /// <summary>The settings.</summary>
     public IReadOnlyDictionary<string, string> Config { get; init; }
+
+    /// <summary>Its tasks.</summary>
     public IReadOnlyList<ConnectorTaskStatusPayload> Tasks { get; init; }
 
     /// <summary>

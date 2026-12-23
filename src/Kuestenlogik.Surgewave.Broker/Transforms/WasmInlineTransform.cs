@@ -13,6 +13,7 @@ public sealed class WasmInlineTransform : IInlineTransform
     private IReadOnlyDictionary<string, string> _config = new Dictionary<string, string>();
     private bool _disposed;
 
+    /// <summary>Creates the WebAssembly inline transform.</summary>
     public WasmInlineTransform(string name, IWasmRuntime runtime, string wasmPath)
     {
         Name = name;
@@ -20,13 +21,16 @@ public sealed class WasmInlineTransform : IInlineTransform
         _runtime.LoadModule(wasmPath);
     }
 
+    /// <inheritdoc/>
     public string Name { get; }
 
+    /// <inheritdoc/>
     public void Initialize(IReadOnlyDictionary<string, string> config)
     {
         _config = config;
     }
 
+    /// <inheritdoc/>
     public TransformResult Transform(TransformContext context)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -65,6 +69,7 @@ public sealed class WasmInlineTransform : IInlineTransform
             : TransformResult.Pass(key, value, headers);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (!_disposed)

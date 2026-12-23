@@ -63,10 +63,16 @@ public sealed class StateRestoreContext
 /// </summary>
 public sealed class NoOpStateRestoreListener : IStateRestoreListener
 {
+    /// <summary>The only instance there has to be.</summary>
     public static readonly NoOpStateRestoreListener Instance = new();
 
+    /// <inheritdoc/>
     public void OnRestoreStart(StateRestoreContext context) { }
+
+    /// <inheritdoc/>
     public void OnBatchRestored(StateRestoreContext context, int numRestored) { }
+
+    /// <inheritdoc/>
     public void OnRestoreEnd(StateRestoreContext context, long totalRestored) { }
 }
 
@@ -79,6 +85,7 @@ public sealed class DelegateStateRestoreListener : IStateRestoreListener
     private readonly Action<StateRestoreContext, int>? _onBatch;
     private readonly Action<StateRestoreContext, long>? _onEnd;
 
+    /// <summary>Creates a listener from functions; those left out do nothing.</summary>
     public DelegateStateRestoreListener(
         Action<StateRestoreContext>? onStart = null,
         Action<StateRestoreContext, int>? onBatch = null,
@@ -89,7 +96,12 @@ public sealed class DelegateStateRestoreListener : IStateRestoreListener
         _onEnd = onEnd;
     }
 
+    /// <inheritdoc/>
     public void OnRestoreStart(StateRestoreContext context) => _onStart?.Invoke(context);
+
+    /// <inheritdoc/>
     public void OnBatchRestored(StateRestoreContext context, int numRestored) => _onBatch?.Invoke(context, numRestored);
+
+    /// <inheritdoc/>
     public void OnRestoreEnd(StateRestoreContext context, long totalRestored) => _onEnd?.Invoke(context, totalRestored);
 }

@@ -13,9 +13,16 @@ public static class DatabaseUpsertHelper
     /// </summary>
     public enum DatabaseType
     {
+        /// <summary>PostgreSQL.</summary>
         PostgreSQL,
+
+        /// <summary>MySQL and MariaDB.</summary>
         MySQL,
+
+        /// <summary>SQLite.</summary>
         SQLite,
+
+        /// <summary>Microsoft SQL Server.</summary>
         SqlServer
     }
 

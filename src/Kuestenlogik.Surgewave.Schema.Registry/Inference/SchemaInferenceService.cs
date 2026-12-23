@@ -20,6 +20,7 @@ public sealed class SchemaInferenceService : BackgroundService
 
     private readonly ConcurrentDictionary<string, InferredSchemaEntry> _inferredSchemas = new();
 
+    /// <summary>Creates the service that infers schemas from the messages of topics without one.</summary>
     public SchemaInferenceService(
         SchemaInferenceConfig config,
         SchemaInferenceEngine engine,
@@ -146,6 +147,7 @@ public sealed class SchemaInferenceService : BackgroundService
         return summaries;
     }
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!_config.Enabled)

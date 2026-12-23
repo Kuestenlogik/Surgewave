@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Schema;
 /// </summary>
 public class SchemaCommand : CommandBase
 {
+    /// <summary>Creates the <c>schema</c> command.</summary>
     public SchemaCommand() : base("schema", "Manage Schema Registry")
     {
         Subcommands.Add(new ListSubjectsCommand());

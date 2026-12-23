@@ -14,6 +14,7 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 public readonly record struct BrokerRegistrationRequestPayload(BrokerRegistrationInput Input)
     : ISerializablePayload<BrokerRegistrationRequestPayload>
 {
+    /// <inheritdoc/>
     public static BrokerRegistrationRequestPayload Read(ref SurgewavePayloadReader reader)
     {
         var brokerId = reader.ReadInt32();
@@ -51,6 +52,7 @@ public readonly record struct BrokerRegistrationRequestPayload(BrokerRegistratio
             brokerId, clusterId, incarnationId, listeners, features, rack, previousBrokerEpoch, directoryId));
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(Input.BrokerId);
@@ -79,6 +81,7 @@ public readonly record struct BrokerRegistrationRequestPayload(BrokerRegistratio
         writer.WriteBytes(Input.DirectoryId.ToByteArray());
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(Input.BrokerId);
@@ -107,6 +110,7 @@ public readonly record struct BrokerRegistrationRequestPayload(BrokerRegistratio
         writer.WriteBytes(Input.DirectoryId.ToByteArray());
     }
 
+    /// <inheritdoc/>
     public int EstimateSize()
     {
         var size = 4                          // BrokerId
@@ -132,22 +136,26 @@ public readonly record struct BrokerRegistrationRequestPayload(BrokerRegistratio
 public readonly record struct BrokerRegistrationResponsePayload(BrokerRegistrationOutcome Outcome)
     : ISerializablePayload<BrokerRegistrationResponsePayload>
 {
+    /// <inheritdoc/>
     public static BrokerRegistrationResponsePayload Read(ref SurgewavePayloadReader reader)
         => new(new BrokerRegistrationOutcome(
             Status: (ClusterRpcStatus)reader.ReadInt16(),
             BrokerEpoch: reader.ReadInt64()));
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt16((short)Outcome.Status);
         writer.WriteInt64(Outcome.BrokerEpoch);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt16((short)Outcome.Status);
         writer.WriteInt64(Outcome.BrokerEpoch);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2 + 8;
 }

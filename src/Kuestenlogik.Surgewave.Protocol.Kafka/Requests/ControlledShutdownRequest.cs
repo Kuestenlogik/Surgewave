@@ -12,6 +12,7 @@ public sealed class ControlledShutdownRequest : KafkaRequest
     /// <summary>The broker epoch (v2+).</summary>
     public long BrokerEpoch { get; init; } = -1;
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 3;
@@ -33,6 +34,7 @@ public sealed class ControlledShutdownRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ControlledShutdownRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var brokerId = reader.ReadInt32();
@@ -66,6 +68,7 @@ public sealed class ControlledShutdownResponse : KafkaResponse
     /// <summary>The partitions that the broker still leads.</summary>
     public required List<RemainingPartition> RemainingPartitions { get; init; }
 
+    /// <summary>A partition the broker still leads, as the response carries it.</summary>
     public sealed class RemainingPartition
     {
         /// <summary>The name of the topic.</summary>
@@ -74,6 +77,7 @@ public sealed class ControlledShutdownResponse : KafkaResponse
         public required int PartitionIndex { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 3;
@@ -116,6 +120,7 @@ public sealed class ControlledShutdownResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ControlledShutdownResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 3;

@@ -11,6 +11,7 @@ public static class AclEnumMapper
 {
     // Proto AclResourceType: RESOURCE_ANY=0, ACL_TOPIC=1, ACL_GROUP=2, ACL_CLUSTER=3, TRANSACTIONAL_ID=4, DELEGATION_TOKEN=5
     // Internal AclResourceType: Unknown=0, Any=1, Topic=2, Group=3, Cluster=4, TransactionalId=5, DelegationToken=6
+    /// <summary>The resource type of a value on the wire of the gRPC API.</summary>
     public static AclResourceType MapProtoToInternalResourceType(int protoValue) => protoValue switch
     {
         0 => AclResourceType.Any,
@@ -22,6 +23,7 @@ public static class AclEnumMapper
         _ => AclResourceType.Unknown
     };
 
+    /// <summary>The value on the wire of the gRPC API for a resource type.</summary>
     public static int MapInternalToProtoResourceType(AclResourceType internalValue) => internalValue switch
     {
         AclResourceType.Any => 0,
@@ -35,6 +37,7 @@ public static class AclEnumMapper
 
     // Proto AclPatternType: PATTERN_ANY=0, MATCH=1, LITERAL=2, PREFIXED=3
     // Internal AclPatternType: Unknown=0, Any=1, Match=2, Literal=3, Prefixed=4
+    /// <summary>The pattern type of a value on the wire of the gRPC API.</summary>
     public static AclPatternType MapProtoToInternalPatternType(int protoValue) => protoValue switch
     {
         0 => AclPatternType.Any,
@@ -44,6 +47,7 @@ public static class AclEnumMapper
         _ => AclPatternType.Unknown
     };
 
+    /// <summary>The value on the wire of the gRPC API for a pattern type.</summary>
     public static int MapInternalToProtoPatternType(AclPatternType internalValue) => internalValue switch
     {
         AclPatternType.Any => 0,
@@ -55,6 +59,7 @@ public static class AclEnumMapper
 
     // Proto AclOperation: OPERATION_ANY=0, ALL=1, READ=2, WRITE=3, CREATE=4, DELETE=5, ALTER=6, DESCRIBE=7, CLUSTER_ACTION=8, DESCRIBE_CONFIGS=9, ALTER_CONFIGS=10, IDEMPOTENT_WRITE=11
     // Internal AclOperation: Unknown=0, Any=1, All=2, Read=3, Write=4, Create=5, Delete=6, Alter=7, Describe=8, ClusterAction=9, DescribeConfigs=10, AlterConfigs=11, IdempotentWrite=12
+    /// <summary>The operation of a value on the wire of the gRPC API.</summary>
     public static AclOperation MapProtoToInternalOperation(int protoValue) => protoValue switch
     {
         0 => AclOperation.Any,
@@ -72,6 +77,7 @@ public static class AclEnumMapper
         _ => AclOperation.Unknown
     };
 
+    /// <summary>The value on the wire of the gRPC API for an operation.</summary>
     public static int MapInternalToProtoOperation(AclOperation internalValue) => internalValue switch
     {
         AclOperation.Any => 0,
@@ -91,6 +97,7 @@ public static class AclEnumMapper
 
     // Proto AclPermission: PERMISSION_ANY=0, ALLOW=1, DENY=2
     // Internal AclPermission: Unknown=0, Any=1, Deny=2, Allow=3
+    /// <summary>The permission of a value on the wire of the gRPC API.</summary>
     public static AclPermission MapProtoToInternalPermission(int protoValue) => protoValue switch
     {
         0 => AclPermission.Any,
@@ -99,6 +106,7 @@ public static class AclEnumMapper
         _ => AclPermission.Unknown
     };
 
+    /// <summary>The value on the wire of the gRPC API for a permission.</summary>
     public static int MapInternalToProtoPermission(AclPermission internalValue) => internalValue switch
     {
         AclPermission.Any => 0,

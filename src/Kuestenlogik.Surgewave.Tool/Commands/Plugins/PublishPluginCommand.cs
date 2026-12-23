@@ -31,6 +31,7 @@ public class PublishPluginCommand : CommandBase
         Description = "Overwrite existing package version"
     };
 
+    /// <summary>Creates the <c>publish</c> command.</summary>
     public PublishPluginCommand() : base("publish", "Publish a plugin package to a registry")
     {
         Arguments.Add(_packageArg);

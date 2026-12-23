@@ -45,6 +45,7 @@ public sealed class PendingResponse : IValueTaskSource<SurgewaveResponseLease>
     public ValueTask<SurgewaveResponseLease> ValueTask
         => new(this, _core.Version);
 
+    /// <summary>Completes the request with its response. Returns <c>false</c> if it was completed before.</summary>
     public bool TrySetResult(SurgewaveResponseLease result)
     {
         if (Interlocked.Exchange(ref _completed, 1) != 0) return false;
@@ -52,6 +53,7 @@ public sealed class PendingResponse : IValueTaskSource<SurgewaveResponseLease>
         return true;
     }
 
+    /// <summary>Fails the request with the given exception. Returns <c>false</c> if it was completed before.</summary>
     public bool TrySetException(Exception exception)
     {
         if (Interlocked.Exchange(ref _completed, 1) != 0) return false;
@@ -59,6 +61,7 @@ public sealed class PendingResponse : IValueTaskSource<SurgewaveResponseLease>
         return true;
     }
 
+    /// <summary>Cancels the request. Returns <c>false</c> if it was completed before.</summary>
     public bool TrySetCanceled(CancellationToken cancellationToken)
         => TrySetException(new OperationCanceledException(cancellationToken));
 
@@ -72,12 +75,15 @@ public sealed class PendingResponse : IValueTaskSource<SurgewaveResponseLease>
         Volatile.Write(ref _completed, 0);
     }
 
+    /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public SurgewaveResponseLease GetResult(short token)
         => _core.GetResult(token);
 
+    /// <inheritdoc/>
     public ValueTaskSourceStatus GetStatus(short token) => _core.GetStatus(token);
 
+    /// <inheritdoc/>
     public void OnCompleted(
         Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
         => _core.OnCompleted(continuation, state, token, flags);

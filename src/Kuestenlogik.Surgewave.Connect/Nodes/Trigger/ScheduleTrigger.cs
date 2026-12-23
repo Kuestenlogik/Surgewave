@@ -12,9 +12,13 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "trigger,schedule,cron,timer")]
 public sealed class ScheduleTrigger : SourceConnector
 {
+    /// <inheritdoc/>
     public override string Version => "1.0.0";
+
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(ScheduleTriggerTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("topic", ConfigType.String, "", Importance.High,
             "Output topic for schedule events")
@@ -27,15 +31,18 @@ public sealed class ScheduleTrigger : SourceConnector
 
     private IDictionary<string, string> _config = new Dictionary<string, string>();
 
+    /// <inheritdoc/>
     public override void Start(IDictionary<string, string> config)
     {
         _config = config;
     }
 
+    /// <inheritdoc/>
     public override void Stop()
     {
     }
 
+    /// <inheritdoc/>
     public override IReadOnlyList<IDictionary<string, string>> TaskConfigs(int maxTasks)
     {
         return [new Dictionary<string, string>(_config)];
@@ -141,6 +148,7 @@ public sealed class CronSchedule
         _daysOfWeek = daysOfWeek;
     }
 
+    /// <summary>Reads a cron expression, and fails if it is not valid.</summary>
     public static CronSchedule Parse(string expression)
     {
         var parts = expression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -155,6 +163,7 @@ public sealed class CronSchedule
             ParseField(parts[4], 0, 6));
     }
 
+    /// <summary>The first time after the given one that the schedule matches in the given time zone.</summary>
     public DateTimeOffset GetNextOccurrence(DateTimeOffset from, TimeZoneInfo timezone)
     {
         var local = TimeZoneInfo.ConvertTime(from, timezone);

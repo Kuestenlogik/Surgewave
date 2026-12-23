@@ -11,10 +11,16 @@ namespace Kuestenlogik.Surgewave.Client.Native.Commands.Connect;
 /// </summary>
 public sealed class ListConnectorsCommand : ISurgewaveCommand<IReadOnlyList<string>>
 {
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListConnectors;
+
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) { }
+
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 0;
 
+    /// <inheritdoc/>
     public IReadOnlyList<string> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -32,14 +38,19 @@ public sealed class GetConnectorCommand : ISurgewaveCommand<ConnectorInfo?>
 {
     private readonly string _name;
 
+    /// <summary>Creates the command for the connector of the given name.</summary>
     public GetConnectorCommand(string name) => _name = name;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetConnector;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => writer.WriteString(_name);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_name ?? "");
 
+    /// <inheritdoc/>
     public ConnectorInfo? ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode == SurgewaveErrorCode.ConnectorNotFound)
@@ -66,14 +77,17 @@ public sealed class CreateConnectorCommand : ISurgewaveCommand<ConnectorCreateRe
     private readonly string _name;
     private readonly Dictionary<string, string> _config;
 
+    /// <summary>Creates the command for a new connector with the given configuration.</summary>
     public CreateConnectorCommand(string name, Dictionary<string, string> config)
     {
         _name = name;
         _config = config;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CreateConnector;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(_name);
@@ -85,6 +99,7 @@ public sealed class CreateConnectorCommand : ISurgewaveCommand<ConnectorCreateRe
         }
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize()
     {
         var size = 2 + Encoding.UTF8.GetByteCount(_name ?? "") + 4;
@@ -93,6 +108,7 @@ public sealed class CreateConnectorCommand : ISurgewaveCommand<ConnectorCreateRe
         return size;
     }
 
+    /// <inheritdoc/>
     public ConnectorCreateResult ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -111,20 +127,26 @@ public sealed class DeleteConnectorCommand : ISurgewaveVoidCommand
 {
     private readonly string _name;
 
+    /// <summary>Creates the command for the connector of the given name.</summary>
     public DeleteConnectorCommand(string name) => _name = name;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DeleteConnector;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => writer.WriteString(_name);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_name ?? "");
 
+    /// <inheritdoc/>
     public Unit ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         ValidateResponse(ref reader, header);
         return Unit.Value;
     }
 
+    /// <inheritdoc/>
     public void ValidateResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -139,14 +161,19 @@ public sealed class GetConnectorConfigCommand : ISurgewaveCommand<Dictionary<str
 {
     private readonly string _name;
 
+    /// <summary>Creates the command for the connector of the given name.</summary>
     public GetConnectorConfigCommand(string name) => _name = name;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetConnectorConfig;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => writer.WriteString(_name);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_name ?? "");
 
+    /// <inheritdoc/>
     public Dictionary<string, string> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -165,14 +192,17 @@ public sealed class UpdateConnectorConfigCommand : ISurgewaveVoidCommand
     private readonly string _name;
     private readonly Dictionary<string, string> _config;
 
+    /// <summary>Creates the command that replaces the configuration of the given connector.</summary>
     public UpdateConnectorConfigCommand(string name, Dictionary<string, string> config)
     {
         _name = name;
         _config = config;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.UpdateConnectorConfig;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(_name);
@@ -184,6 +214,7 @@ public sealed class UpdateConnectorConfigCommand : ISurgewaveVoidCommand
         }
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize()
     {
         var size = 2 + Encoding.UTF8.GetByteCount(_name ?? "") + 4;
@@ -192,12 +223,14 @@ public sealed class UpdateConnectorConfigCommand : ISurgewaveVoidCommand
         return size;
     }
 
+    /// <inheritdoc/>
     public Unit ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         ValidateResponse(ref reader, header);
         return Unit.Value;
     }
 
+    /// <inheritdoc/>
     public void ValidateResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -212,14 +245,19 @@ public sealed class GetConnectorStatusCommand : ISurgewaveCommand<ConnectorStatu
 {
     private readonly string _name;
 
+    /// <summary>Creates the command for the connector of the given name.</summary>
     public GetConnectorStatusCommand(string name) => _name = name;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetConnectorStatus;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => writer.WriteString(_name);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_name ?? "");
 
+    /// <inheritdoc/>
     public ConnectorStatus? ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode == SurgewaveErrorCode.ConnectorNotFound)
@@ -243,20 +281,26 @@ public sealed class RestartConnectorCommand : ISurgewaveVoidCommand
 {
     private readonly string _name;
 
+    /// <summary>Creates the command for the connector of the given name.</summary>
     public RestartConnectorCommand(string name) => _name = name;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.RestartConnector;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => writer.WriteString(_name);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_name ?? "");
 
+    /// <inheritdoc/>
     public Unit ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         ValidateResponse(ref reader, header);
         return Unit.Value;
     }
 
+    /// <inheritdoc/>
     public void ValidateResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -271,20 +315,26 @@ public sealed class PauseConnectorCommand : ISurgewaveVoidCommand
 {
     private readonly string _name;
 
+    /// <summary>Creates the command for the connector of the given name.</summary>
     public PauseConnectorCommand(string name) => _name = name;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.PauseConnector;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => writer.WriteString(_name);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_name ?? "");
 
+    /// <inheritdoc/>
     public Unit ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         ValidateResponse(ref reader, header);
         return Unit.Value;
     }
 
+    /// <inheritdoc/>
     public void ValidateResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -299,20 +349,26 @@ public sealed class ResumeConnectorCommand : ISurgewaveVoidCommand
 {
     private readonly string _name;
 
+    /// <summary>Creates the command for the connector of the given name.</summary>
     public ResumeConnectorCommand(string name) => _name = name;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ResumeConnector;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => writer.WriteString(_name);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_name ?? "");
 
+    /// <inheritdoc/>
     public Unit ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         ValidateResponse(ref reader, header);
         return Unit.Value;
     }
 
+    /// <inheritdoc/>
     public void ValidateResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -327,14 +383,19 @@ public sealed class GetConnectorTasksCommand : ISurgewaveCommand<IReadOnlyList<C
 {
     private readonly string _name;
 
+    /// <summary>Creates the command for the connector of the given name.</summary>
     public GetConnectorTasksCommand(string name) => _name = name;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetConnectorTasks;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => writer.WriteString(_name);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_name ?? "");
 
+    /// <inheritdoc/>
     public IReadOnlyList<ConnectorTaskInfo> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -356,28 +417,34 @@ public sealed class RestartConnectorTaskCommand : ISurgewaveVoidCommand
     private readonly string _name;
     private readonly int _taskId;
 
+    /// <summary>Creates the command for one task of the given connector.</summary>
     public RestartConnectorTaskCommand(string name, int taskId)
     {
         _name = name;
         _taskId = taskId;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.RestartConnectorTask;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(_name);
         writer.WriteInt32(_taskId);
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_name ?? "") + 4;
 
+    /// <inheritdoc/>
     public Unit ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         ValidateResponse(ref reader, header);
         return Unit.Value;
     }
 
+    /// <inheritdoc/>
     public void ValidateResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -390,10 +457,16 @@ public sealed class RestartConnectorTaskCommand : ISurgewaveVoidCommand
 /// </summary>
 public sealed class ListConnectorPluginsCommand : ISurgewaveCommand<IReadOnlyList<PluginInfo>>
 {
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListConnectorPlugins;
+
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) { }
+
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 0;
 
+    /// <inheritdoc/>
     public IReadOnlyList<PluginInfo> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)

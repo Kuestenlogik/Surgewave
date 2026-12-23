@@ -5,9 +5,25 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class InitProducerIdRequest : KafkaRequest
 {
+    /// <summary>The transactional id, or null if the producer is not transactional.</summary>
     public string? TransactionalId { get; init; }
+
+    /// <summary>
+    /// The time in ms to wait before aborting idle transactions sent by this producer. This is only relevant if a
+    /// TransactionalId has been defined.
+    /// </summary>
     public int TransactionTimeoutMs { get; init; }
+
+    /// <summary>
+    /// The producer id. This is used to disambiguate requests if a transactional id is reused following its
+    /// expiration.
+    /// </summary>
     public long ProducerId { get; init; } = -1;
+
+    /// <summary>
+    /// The producer's current epoch. This will be checked against the producer epoch on the broker, and the request
+    /// will return an error if they do not match.
+    /// </summary>
     public short ProducerEpoch { get; init; } = -1;
 
     /// <summary>v6+ (KIP-939): the producer asks for two-phase commit.</summary>
@@ -16,6 +32,7 @@ public sealed class InitProducerIdRequest : KafkaRequest
     /// <summary>v6+ (KIP-939): keep a prepared transaction across the init instead of aborting it.</summary>
     public bool KeepPreparedTxn { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -40,6 +57,7 @@ public sealed class InitProducerIdRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static InitProducerIdRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool enable2Pc = false, keepPreparedTxn = false;
@@ -111,9 +129,19 @@ public sealed class InitProducerIdRequest : KafkaRequest
 /// </summary>
 public sealed class InitProducerIdResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
+
+    /// <summary>The current producer id.</summary>
     public required long ProducerId { get; init; }
+
+    /// <summary>The current epoch associated with the producer id.</summary>
     public required short ProducerEpoch { get; init; }
 
     /// <summary>v6+ (KIP-939): the producer id of an ongoing prepared transaction, -1 when there is none.</summary>
@@ -122,6 +150,7 @@ public sealed class InitProducerIdResponse : KafkaResponse
     /// <summary>v6+ (KIP-939): the epoch of that ongoing prepared transaction, -1 when there is none.</summary>
     public short OngoingTxnProducerEpoch { get; init; } = -1;
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;

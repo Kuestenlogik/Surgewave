@@ -102,6 +102,7 @@ public sealed class ReceiveObservable : IObservable<ReceivedMessage>, IDisposabl
         _builder = builder;
     }
 
+    /// <inheritdoc/>
     public IDisposable Subscribe(IObserver<ReceivedMessage> observer)
     {
         lock (_lock)
@@ -118,6 +119,7 @@ public sealed class ReceiveObservable : IObservable<ReceivedMessage>, IDisposabl
         return new Subscription(this, observer);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (_lock)
@@ -387,6 +389,7 @@ public sealed class SurgewaveSubject<T> : IObservable<T>, IObserver<T>, IDisposa
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -434,6 +437,7 @@ public sealed class ActionObserver<T> : IObserver<T>
     private readonly Action<Exception>? _onError;
     private readonly Action? _onCompleted;
 
+    /// <summary>Creates an observer from the given functions. One that is left out does nothing.</summary>
     public ActionObserver(
         Action<T>? onNext = null,
         Action<Exception>? onError = null,
@@ -444,8 +448,13 @@ public sealed class ActionObserver<T> : IObserver<T>
         _onCompleted = onCompleted;
     }
 
+    /// <inheritdoc/>
     public void OnNext(T value) => _onNext?.Invoke(value);
+
+    /// <inheritdoc/>
     public void OnError(Exception error) => _onError?.Invoke(error);
+
+    /// <inheritdoc/>
     public void OnCompleted() => _onCompleted?.Invoke();
 }
 

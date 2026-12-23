@@ -164,6 +164,7 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
     private readonly DeleteGroupDelegate _deleteGroup;
     private readonly FindCoordinatorDelegate _findCoordinator;
 
+    /// <summary>Creates the service over the functions of the group coordinator it exposes.</summary>
     public ConsumerGroupServiceImpl(
         JoinGroupDelegate joinGroup,
         SyncGroupDelegate syncGroup,
@@ -203,6 +204,7 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         _findCoordinator = findCoordinator;
     }
 
+    /// <inheritdoc/>
     public override async Task<JoinGroupResponse> JoinGroup(JoinGroupRequest request, ServerCallContext context)
     {
         var protocols = request.Protocols
@@ -242,6 +244,7 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<SyncGroupResponse> SyncGroup(SyncGroupRequest request, ServerCallContext context)
     {
         var assignments = request.Assignments
@@ -262,6 +265,7 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         };
     }
 
+    /// <inheritdoc/>
     public override Task<HeartbeatResponse> Heartbeat(HeartbeatRequest request, ServerCallContext context)
     {
         var result = _heartbeat(request.GroupId, request.MemberId, request.GenerationId);
@@ -272,6 +276,7 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         });
     }
 
+    /// <inheritdoc/>
     public override Task<LeaveGroupResponse> LeaveGroup(LeaveGroupRequest request, ServerCallContext context)
     {
         var result = _leaveGroup(request.GroupId, request.MemberId);
@@ -282,6 +287,7 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         });
     }
 
+    /// <inheritdoc/>
     public override Task<ListGroupsResponse> ListGroups(ListGroupsRequest request, ServerCallContext context)
     {
         var groups = _listGroups();
@@ -311,6 +317,7 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<DescribeGroupResponse> DescribeGroup(DescribeGroupRequest request, ServerCallContext context)
     {
         var response = new DescribeGroupResponse();
@@ -357,6 +364,7 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<DeleteGroupResponse> DeleteGroup(DeleteGroupRequest request, ServerCallContext context)
     {
         var response = new DeleteGroupResponse();
@@ -382,6 +390,7 @@ public class ConsumerGroupServiceImpl : ConsumerGroupService.ConsumerGroupServic
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<FindCoordinatorResponse> FindCoordinator(FindCoordinatorRequest request, ServerCallContext context)
     {
         var result = _findCoordinator(request.Key, (int)request.KeyType);

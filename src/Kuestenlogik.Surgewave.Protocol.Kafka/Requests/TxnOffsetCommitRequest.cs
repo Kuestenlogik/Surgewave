@@ -13,15 +13,31 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class TxnOffsetCommitRequest : KafkaRequest
 {
+    /// <summary>The ID of the transaction.</summary>
     public required string TransactionalId { get; init; }
+
+    /// <summary>The ID of the group.</summary>
     public required string GroupId { get; init; }
+
+    /// <summary>The current producer ID in use by the transactional ID.</summary>
     public required long ProducerId { get; init; }
+
+    /// <summary>The current epoch associated with the producer ID.</summary>
     public required short ProducerEpoch { get; init; }
+
+    /// <summary>The generation of the group the member belongs to.</summary>
     public int? GenerationId { get; init; }  // v3+
+
+    /// <summary>The member ID assigned by the group coordinator.</summary>
     public string? MemberId { get; init; }    // v3+
+
+    /// <summary>The unique identifier of the consumer instance provided by end user.</summary>
     public string? GroupInstanceId { get; init; }  // v3+
+
+    /// <summary>Each topic that we want to commit offsets for.</summary>
     public required List<TxnOffsetCommitTopic> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TxnOffsetCommitTopic
     {
         /// <summary>Topic name (v0-5). Null at v6+ on the wire; populated server-side after TopicId resolution.</summary>
@@ -30,17 +46,27 @@ public sealed class TxnOffsetCommitRequest : KafkaRequest
         /// <summary>Topic UUID (v6+). <see cref="Guid.Empty"/> at v0-5.</summary>
         public Guid TopicId { get; init; }
 
+        /// <summary>The partitions inside the topic that we want to commit offsets for.</summary>
         public required List<TxnOffsetCommitPartition> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class TxnOffsetCommitPartition
     {
+        /// <summary>The partitions inside the topic that we want to commit offsets for.</summary>
         public required int Partition { get; init; }
+
+        /// <summary>The message offset to be committed.</summary>
         public required long CommittedOffset { get; init; }
+
+        /// <summary>The leader epoch of the last consumed record.</summary>
         public int? CommittedLeaderEpoch { get; init; }  // v2+
+
+        /// <summary>The text the consumer has stored with the offset, or <c>null</c>.</summary>
         public string? Metadata { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
@@ -129,6 +155,7 @@ public sealed class TxnOffsetCommitRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static TxnOffsetCommitRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = ProtocolVersions.IsFlexible(ApiKey.TxnOffsetCommit, apiVersion);
@@ -292,9 +319,16 @@ public sealed class TxnOffsetCommitRequest : KafkaRequest
 /// </summary>
 public sealed class TxnOffsetCommitResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The responses for each topic.</summary>
     public required List<TxnOffsetCommitTopicResult> Topics { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TxnOffsetCommitTopicResult
     {
         /// <summary>Topic name (v0-5). Null at v6+ on the wire.</summary>
@@ -303,15 +337,21 @@ public sealed class TxnOffsetCommitResponse : KafkaResponse
         /// <summary>Topic UUID (v6+). <see cref="Guid.Empty"/> at v0-5.</summary>
         public Guid TopicId { get; init; }
 
+        /// <summary>The responses for each partition in the topic.</summary>
         public required List<TxnOffsetCommitPartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class TxnOffsetCommitPartitionResult
     {
+        /// <summary>The responses for each partition in the topic.</summary>
         public required int Partition { get; init; }
+
+        /// <summary>The error code, or 0 if there was no error.</summary>
         public required ErrorCode ErrorCode { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 3;

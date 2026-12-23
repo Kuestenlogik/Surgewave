@@ -193,6 +193,7 @@ public sealed class TopologyTestDriver : IDisposable
         _context.MaybeFireWallClockTimePunctuations();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed)

@@ -20,6 +20,7 @@ public sealed class SimdByteArrayComparer : IEqualityComparer<byte[]>
     private static readonly bool UseAvx2 = Avx2.IsSupported;
     private static readonly bool UseSse2 = Sse2.IsSupported;
 
+    /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Equals(byte[]? x, byte[]? y)
     {
@@ -192,6 +193,7 @@ public sealed class SimdByteArrayComparer : IEqualityComparer<byte[]>
         return true;
     }
 
+    /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetHashCode(byte[] obj)
     {

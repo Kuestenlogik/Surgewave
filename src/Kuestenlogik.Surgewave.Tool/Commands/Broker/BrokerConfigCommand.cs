@@ -17,6 +17,7 @@ internal static class BrokerConfigJsonOptions
 /// </summary>
 public class BrokerConfigCommand : CommandBase
 {
+    /// <summary>Creates the <c>config</c> command.</summary>
     public BrokerConfigCommand() : base("config", "Manage broker configuration")
     {
         Subcommands.Add(new DescribeBrokerConfigCommand());
@@ -32,6 +33,7 @@ public class DescribeBrokerConfigCommand : CommandBase
     private readonly Argument<int?> _brokerIdArg = new("broker-id") { Description = "Broker ID (omit for connected broker)", DefaultValueFactory = _ => null };
     private readonly Option<bool> _allOpt = new("--all", "-a") { Description = "Show all configs including defaults" };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeBrokerConfigCommand() : base("describe", "Describe broker configuration")
     {
         Aliases.Add("show");
@@ -135,6 +137,7 @@ public class AlterBrokerConfigCommand : CommandBase
     private readonly Option<string[]> _setOpt = new("--set", "-s") { Description = "Config to set (key=value)", AllowMultipleArgumentsPerToken = true };
     private readonly Option<string[]> _deleteOpt = new("--delete", "-d") { Description = "Config to delete (revert to default)", AllowMultipleArgumentsPerToken = true };
 
+    /// <summary>Creates the <c>alter</c> command.</summary>
     public AlterBrokerConfigCommand() : base("alter", "Alter broker configuration")
     {
         Options.Add(_brokerIdOpt);

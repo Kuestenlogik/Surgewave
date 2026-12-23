@@ -39,6 +39,7 @@ public sealed class DlqManager : IDisposable
     /// </summary>
     public const string RetryCountHeaderKey = "surgewave-retry-count";
 
+    /// <summary>Creates the DLQ manager.</summary>
     public DlqManager(
         DlqManagerConfig config,
         LogManager logManager,
@@ -274,6 +275,7 @@ public sealed class DlqManager : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _cleanupTimer.Dispose();

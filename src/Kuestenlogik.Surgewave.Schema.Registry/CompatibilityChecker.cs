@@ -12,6 +12,7 @@ public sealed class CompatibilityChecker
     private readonly ILogger<CompatibilityChecker> _logger;
     private readonly ISchemaTypeHandlerRegistry _handlerRegistry;
 
+    /// <summary>Creates the checker over the handlers of the schema formats.</summary>
     public CompatibilityChecker(
         ILogger<CompatibilityChecker> logger,
         ISchemaTypeHandlerRegistry handlerRegistry)

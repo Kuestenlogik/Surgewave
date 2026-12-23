@@ -135,7 +135,12 @@ public sealed record RaftVoter
 /// </summary>
 public sealed record RaftListener
 {
+    /// <summary>The name of the listener.</summary>
     public required string Name { get; init; }
+
+    /// <summary>The host of the listener.</summary>
     public required string Host { get; init; }
+
+    /// <summary>The port of the listener.</summary>
     public required ushort Port { get; init; }
 }

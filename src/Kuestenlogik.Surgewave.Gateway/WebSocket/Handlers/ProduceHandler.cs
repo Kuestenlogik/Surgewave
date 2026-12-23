@@ -12,6 +12,7 @@ public sealed class ProduceHandler
     private readonly ClusterRegistry _clusterRegistry;
     private readonly ILogger<ProduceHandler> _logger;
 
+    /// <summary>Creates the produce handler.</summary>
     public ProduceHandler(
         ClusterRegistry clusterRegistry,
         ILogger<ProduceHandler> logger)

@@ -19,6 +19,7 @@ public sealed class PluginSourceConfig
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
+    /// <summary>The sources, in the order they are asked.</summary>
     [JsonPropertyName("sources")]
     public List<SourceEntry> Sources { get; set; } = [];
 
@@ -64,17 +65,22 @@ public sealed class PluginSourceConfig
         ]
     };
 
+    /// <summary>One place packages can come from.</summary>
     public sealed class SourceEntry
     {
+        /// <summary>The name the source is addressed by.</summary>
         [JsonPropertyName("name")]
         public required string Name { get; set; }
 
+        /// <summary>The kind of source: <c>nuget</c>, <c>http</c> or <c>github</c>.</summary>
         [JsonPropertyName("type")]
         public required string Type { get; set; }
 
+        /// <summary>The address of the source, for <c>github</c> the owner and the repository.</summary>
         [JsonPropertyName("url")]
         public required string Url { get; set; }
 
+        /// <summary>The key sent to a source that asks for one.</summary>
         [JsonPropertyName("apiKey")]
         public string? ApiKey { get; set; }
     }

@@ -6,9 +6,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Connect;
 /// </summary>
 public readonly record struct ConnectorTaskStatusPayload
 {
+    /// <summary>Id of it.</summary>
     public int Id { get; init; }
+
+    /// <summary>State it is in.</summary>
     public string State { get; init; }
+
+    /// <summary>Worker it runs on.</summary>
     public string WorkerId { get; init; }
+
+    /// <summary>Why the task failed; null when it did not.</summary>
     public string? Trace { get; init; }
 
     /// <summary>

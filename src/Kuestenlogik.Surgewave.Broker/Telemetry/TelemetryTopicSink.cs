@@ -40,6 +40,7 @@ public sealed class TelemetryTopicSink
     private readonly SemaphoreSlim _topicCreationGuard = new(1, 1);
     private bool _topicReady;
 
+    /// <summary>Creates the telemetry topic sink.</summary>
     public TelemetryTopicSink(
         LogManager logManager,
         RecordBatchSerializer serializer,
@@ -52,8 +53,10 @@ public sealed class TelemetryTopicSink
         _logger = logger;
     }
 
+    /// <summary>Topic the metrics are written to.</summary>
     public string TopicName => _config.TopicName;
 
+    /// <summary>Writes the metrics a client sent, and returns their offset.</summary>
     public async ValueTask<long> WriteAsync(TelemetryPushEvent push, CancellationToken cancellationToken = default)
     {
         try

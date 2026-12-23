@@ -18,9 +18,13 @@ public sealed class MemoryMappedLogReader : IDisposable
     private long _fileSize;
     private bool _disposed;
 
+    /// <summary>The file that is mapped.</summary>
     public string LogFilePath => _logFilePath;
+
+    /// <summary>The size of the file when it was mapped, in bytes.</summary>
     public long FileSize => _fileSize;
 
+    /// <summary>Maps the given log file for reading.</summary>
     public MemoryMappedLogReader(string logFilePath)
     {
         _logFilePath = logFilePath;
@@ -211,6 +215,7 @@ public sealed class MemoryMappedLogReader : IDisposable
         return (buffer, batchOffsets);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

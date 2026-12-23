@@ -583,6 +583,7 @@ public sealed class SchemaStore : ISchemaStore, IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _lock.Dispose();

@@ -23,6 +23,7 @@ public sealed class MaterializedViewRefreshService : BackgroundService
     private readonly ILogger<MaterializedViewRefreshService> _logger;
     private readonly MaterializedViewOptions _options;
 
+    /// <summary>Creates the materialized view refresh service.</summary>
     public MaterializedViewRefreshService(
         MaterializedViewRegistry registry,
         IRawTopicReader topicReader,
@@ -35,6 +36,7 @@ public sealed class MaterializedViewRefreshService : BackgroundService
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!_options.Enabled)

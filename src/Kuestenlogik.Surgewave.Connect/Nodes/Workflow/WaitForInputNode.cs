@@ -18,8 +18,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Icon = "PauseCircle")]
 public sealed class WaitForInputNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(WaitForInputNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("signal.topic", ConfigType.String, "", Importance.High,
             "Topic to listen for input/signals")

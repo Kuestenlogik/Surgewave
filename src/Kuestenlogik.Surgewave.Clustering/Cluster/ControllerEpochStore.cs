@@ -27,6 +27,7 @@ public sealed partial class ControllerEpochStore
     private readonly Lock _writeLock = new();
     private int _highWater;
 
+    /// <summary>Opens the store that keeps the highest controller epoch seen in the given directory.</summary>
     public ControllerEpochStore(string dataDirectory, ILogger logger)
     {
         _path = Path.Combine(dataDirectory, FileName);

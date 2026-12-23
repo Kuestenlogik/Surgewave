@@ -25,7 +25,9 @@ internal sealed class TransactionMarkerChannel
     private readonly ITransactionMarkerSink _markerSink;
     private readonly ILogger _logger;
 
+    /// <param name="logManager">The logs of the broker.</param>
     /// <param name="markerSink">Told of every marker this broker writes, as a leader is told of one sent to it.</param>
+    /// <param name="logger">Receives what is worth logging.</param>
     public TransactionMarkerChannel(LogManager logManager, ITransactionMarkerSink markerSink, ILogger logger)
     {
         _logManager = logManager;

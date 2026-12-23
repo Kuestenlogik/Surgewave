@@ -79,10 +79,13 @@ public sealed class FailureDomain
         return Children.Any(c => c.ContainsBroker(brokerId));
     }
 
+    /// <inheritdoc/>
     public override string ToString() => $"{Level}:{Path}";
 
+    /// <inheritdoc/>
     public override int GetHashCode() => Path.GetHashCode();
 
+    /// <inheritdoc/>
     public override bool Equals(object? obj) =>
         obj is FailureDomain other && Path == other.Path;
 }

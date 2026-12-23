@@ -16,6 +16,7 @@ public sealed class InitializeShareGroupStateRequest : KafkaRequest
     /// <summary>The data for the topics.</summary>
     public required List<InitializeStateData> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class InitializeStateData
     {
         /// <summary>The topic identifier.</summary>
@@ -25,6 +26,7 @@ public sealed class InitializeShareGroupStateRequest : KafkaRequest
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -37,6 +39,7 @@ public sealed class InitializeShareGroupStateRequest : KafkaRequest
         public long StartOffset { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -62,6 +65,7 @@ public sealed class InitializeShareGroupStateRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static InitializeShareGroupStateRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -118,6 +122,7 @@ public sealed class InitializeShareGroupStateResponse : KafkaResponse
     /// <summary>The initialization results.</summary>
     public required List<InitializeStateResult> Results { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class InitializeStateResult
     {
         /// <summary>The topic identifier.</summary>
@@ -127,6 +132,7 @@ public sealed class InitializeShareGroupStateResponse : KafkaResponse
         public required List<PartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -139,6 +145,7 @@ public sealed class InitializeShareGroupStateResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -162,6 +169,7 @@ public sealed class InitializeShareGroupStateResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static InitializeShareGroupStateResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -223,6 +231,7 @@ public sealed class ReadShareGroupStateRequest : KafkaRequest
     /// <summary>The data for the topics.</summary>
     public required List<ReadStateData> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class ReadStateData
     {
         /// <summary>The topic identifier.</summary>
@@ -232,6 +241,7 @@ public sealed class ReadShareGroupStateRequest : KafkaRequest
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -241,6 +251,7 @@ public sealed class ReadShareGroupStateRequest : KafkaRequest
         public int LeaderEpoch { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -265,6 +276,7 @@ public sealed class ReadShareGroupStateRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ReadShareGroupStateRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -319,6 +331,7 @@ public sealed class ReadShareGroupStateResponse : KafkaResponse
     /// <summary>The read results.</summary>
     public required List<ReadStateResult> Results { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class ReadStateResult
     {
         /// <summary>The topic identifier.</summary>
@@ -328,6 +341,7 @@ public sealed class ReadShareGroupStateResponse : KafkaResponse
         public required List<PartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -349,6 +363,7 @@ public sealed class ReadShareGroupStateResponse : KafkaResponse
         public required List<StateBatch> StateBatches { get; init; }
     }
 
+    /// <summary>A range of records in the same state, as the response carries it.</summary>
     public sealed class StateBatch
     {
         /// <summary>The first offset of this state batch.</summary>
@@ -364,6 +379,7 @@ public sealed class ReadShareGroupStateResponse : KafkaResponse
         public short DeliveryCount { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -400,6 +416,7 @@ public sealed class ReadShareGroupStateResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ReadShareGroupStateResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -486,6 +503,7 @@ public sealed class WriteShareGroupStateRequest : KafkaRequest
     /// <summary>The data for the topics.</summary>
     public required List<WriteStateData> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class WriteStateData
     {
         /// <summary>The topic identifier.</summary>
@@ -495,6 +513,7 @@ public sealed class WriteShareGroupStateRequest : KafkaRequest
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -516,6 +535,7 @@ public sealed class WriteShareGroupStateRequest : KafkaRequest
         public required List<StateBatch> StateBatches { get; init; }
     }
 
+    /// <summary>A range of records in the same state, as the request carries it.</summary>
     public sealed class StateBatch
     {
         /// <summary>The first offset of this state batch.</summary>
@@ -531,6 +551,7 @@ public sealed class WriteShareGroupStateRequest : KafkaRequest
         public short DeliveryCount { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -573,6 +594,7 @@ public sealed class WriteShareGroupStateRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static WriteShareGroupStateRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -659,6 +681,7 @@ public sealed class WriteShareGroupStateResponse : KafkaResponse
     /// <summary>The write results.</summary>
     public required List<WriteStateResult> Results { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class WriteStateResult
     {
         /// <summary>The topic identifier.</summary>
@@ -668,6 +691,7 @@ public sealed class WriteShareGroupStateResponse : KafkaResponse
         public required List<PartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -680,6 +704,7 @@ public sealed class WriteShareGroupStateResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -703,6 +728,7 @@ public sealed class WriteShareGroupStateResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static WriteShareGroupStateResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -764,6 +790,7 @@ public sealed class DeleteShareGroupStateRequest : KafkaRequest
     /// <summary>The data for the topics.</summary>
     public required List<DeleteStateData> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class DeleteStateData
     {
         /// <summary>The topic identifier.</summary>
@@ -773,12 +800,14 @@ public sealed class DeleteShareGroupStateRequest : KafkaRequest
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
         public int Partition { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -802,6 +831,7 @@ public sealed class DeleteShareGroupStateRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DeleteShareGroupStateRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -854,6 +884,7 @@ public sealed class DeleteShareGroupStateResponse : KafkaResponse
     /// <summary>The delete results.</summary>
     public required List<DeleteStateResult> Results { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class DeleteStateResult
     {
         /// <summary>The topic identifier.</summary>
@@ -863,6 +894,7 @@ public sealed class DeleteShareGroupStateResponse : KafkaResponse
         public required List<PartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -875,6 +907,7 @@ public sealed class DeleteShareGroupStateResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -898,6 +931,7 @@ public sealed class DeleteShareGroupStateResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DeleteShareGroupStateResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -959,6 +993,7 @@ public sealed class ReadShareGroupStateSummaryRequest : KafkaRequest
     /// <summary>The data for the topics.</summary>
     public required List<ReadStateSummaryData> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class ReadStateSummaryData
     {
         /// <summary>The topic identifier.</summary>
@@ -968,6 +1003,7 @@ public sealed class ReadShareGroupStateSummaryRequest : KafkaRequest
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -977,6 +1013,7 @@ public sealed class ReadShareGroupStateSummaryRequest : KafkaRequest
         public int LeaderEpoch { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -1001,6 +1038,7 @@ public sealed class ReadShareGroupStateSummaryRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ReadShareGroupStateSummaryRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -1055,6 +1093,7 @@ public sealed class ReadShareGroupStateSummaryResponse : KafkaResponse
     /// <summary>The read results.</summary>
     public required List<ReadStateSummaryResult> Results { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class ReadStateSummaryResult
     {
         /// <summary>The topic identifier.</summary>
@@ -1064,6 +1103,7 @@ public sealed class ReadShareGroupStateSummaryResponse : KafkaResponse
         public required List<PartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -1088,6 +1128,7 @@ public sealed class ReadShareGroupStateSummaryResponse : KafkaResponse
         public int DeliveryCompleteCount { get; init; } = -1;
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -1120,6 +1161,7 @@ public sealed class ReadShareGroupStateSummaryResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ReadShareGroupStateSummaryResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

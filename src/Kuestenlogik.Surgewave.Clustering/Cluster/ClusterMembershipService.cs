@@ -56,6 +56,10 @@ public sealed partial class ClusterMembershipService
     /// Takes over the cluster's id from the metadata log; null where no broker stands behind this, as where a snapshot of
     /// the log is made.
     /// </param>
+    /// <param name="clusterState">The state of the cluster.</param>
+    /// <param name="logger">Receives what is worth logging.</param>
+    /// <param name="minFencedDwell">How long a broker stays fenced at least.</param>
+    /// <param name="timeProvider">The clock, the one of the system by default.</param>
     public ClusterMembershipService(
         ClusterIdManager? clusterIdManager,
         ClusterState clusterState,

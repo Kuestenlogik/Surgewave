@@ -20,6 +20,7 @@ namespace Kuestenlogik.Surgewave.Clustering.Raft;
 /// </remarks>
 public sealed class ConfiguredVoterSet : IRaftVoterSet
 {
+    /// <summary>Creates a voter set that never changes.</summary>
     public ConfiguredVoterSet(IEnumerable<int> voterIds)
     {
         VoterIds = voterIds.Distinct().ToArray();

@@ -28,6 +28,7 @@ public class InMemoryIdempotentWriter<TKey, TValue> : IIdempotentWriter<TKey, TV
     /// </summary>
     public IReadOnlyDictionary<TKey, TValue> Store => _store;
 
+    /// <inheritdoc/>
     public Task<WriteResult> WriteAsync(TKey key, TValue value, WriteMetadata metadata, CancellationToken cancellationToken = default)
     {
         if (_store.TryGetValue(key, out var existing))
@@ -49,6 +50,7 @@ public class InMemoryIdempotentWriter<TKey, TValue> : IIdempotentWriter<TKey, TV
         return Task.FromResult(WriteResult.Inserted());
     }
 
+    /// <inheritdoc/>
     public Task<IReadOnlyList<WriteResult>> WriteBatchAsync(IReadOnlyList<WriteRecord<TKey, TValue>> records, CancellationToken cancellationToken = default)
     {
         var results = new List<WriteResult>(records.Count);
@@ -62,16 +64,19 @@ public class InMemoryIdempotentWriter<TKey, TValue> : IIdempotentWriter<TKey, TV
         return Task.FromResult<IReadOnlyList<WriteResult>>(results);
     }
 
+    /// <inheritdoc/>
     public Task<bool> ExistsAsync(TKey key, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(_store.ContainsKey(key));
     }
 
+    /// <inheritdoc/>
     public Task<bool> DeleteAsync(TKey key, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(_store.TryRemove(key, out _));
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
         _store.Clear();

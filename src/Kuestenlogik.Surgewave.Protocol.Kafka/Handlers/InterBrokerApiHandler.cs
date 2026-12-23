@@ -30,6 +30,7 @@ public sealed partial class InterBrokerApiHandler : IKafkaRequestHandler
     private readonly IIsrUpdateApplier? _isrUpdateApplier;
     private readonly ILogger<InterBrokerApiHandler> _logger;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.ControlledShutdown,
@@ -37,6 +38,7 @@ public sealed partial class InterBrokerApiHandler : IKafkaRequestHandler
         ApiKey.AlterPartition
     ];
 
+    /// <summary>Creates the handler of the inter-broker requests.</summary>
     public InterBrokerApiHandler(
         IBrokerConfigView config,
         ClusterState clusterState,
@@ -55,6 +57,7 @@ public sealed partial class InterBrokerApiHandler : IKafkaRequestHandler
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

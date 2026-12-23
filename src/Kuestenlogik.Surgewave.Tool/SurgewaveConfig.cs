@@ -212,15 +212,19 @@ public sealed class SurgewaveConfig
 /// </summary>
 public sealed class SurgewaveProfile
 {
+    /// <summary>Address of the broker, as <c>host:port</c>.</summary>
     [JsonPropertyName("broker")]
     public string? BootstrapServer { get; set; }
 
+    /// <summary>How commands print their result: <c>table</c>, <c>json</c> or <c>plain</c>.</summary>
     [JsonPropertyName("format")]
     public string? Format { get; set; }
 
+    /// <summary>Whether commands print details of what they do.</summary>
     [JsonPropertyName("verbose")]
     public bool? Verbose { get; set; }
 
+    /// <summary>Milliseconds to wait for the broker to answer.</summary>
     [JsonPropertyName("timeout")]
     public int? Timeout { get; set; }
 }

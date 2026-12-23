@@ -15,12 +15,14 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
     private readonly ClusterRegistry _registry;
     private readonly ILogger<TransactionGatewayService> _logger;
 
+    /// <summary>Creates the transaction gateway service.</summary>
     public TransactionGatewayService(ClusterRegistry registry, ILogger<TransactionGatewayService> logger)
     {
         _registry = registry;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public override async Task<InitProducerIdResponse> InitProducerId(InitProducerIdRequest request, ServerCallContext context)
     {
         try
@@ -48,6 +50,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<AddPartitionsToTxnResponse> AddPartitionsToTxn(AddPartitionsToTxnRequest request, ServerCallContext context)
     {
         try
@@ -109,6 +112,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
         }
     }
 
+    /// <inheritdoc/>
     public override Task<AddOffsetsToTxnResponse> AddOffsetsToTxn(AddOffsetsToTxnRequest request, ServerCallContext context)
     {
         // AddOffsetsToTxn is not yet implemented in native client
@@ -124,6 +128,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
         });
     }
 
+    /// <inheritdoc/>
     public override Task<TxnOffsetCommitResponse> TxnOffsetCommit(TxnOffsetCommitRequest request, ServerCallContext context)
     {
         // TxnOffsetCommit is not yet implemented in native client
@@ -146,6 +151,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override async Task<EndTxnResponse> EndTxn(EndTxnRequest request, ServerCallContext context)
     {
         try
@@ -173,6 +179,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<ListTransactionsResponse> ListTransactions(ListTransactionsRequest request, ServerCallContext context)
     {
         try
@@ -216,6 +223,7 @@ public sealed class TransactionGatewayService : TransactionService.TransactionSe
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<DescribeTransactionsResponse> DescribeTransactions(DescribeTransactionsRequest request, ServerCallContext context)
     {
         try

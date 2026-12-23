@@ -36,6 +36,7 @@ public sealed class SchemaMigrationCache
     /// </summary>
     public long Evictions => Interlocked.Read(ref _evictions);
 
+    /// <summary>Creates a cache for the given number of migrations.</summary>
     public SchemaMigrationCache(int maxEntries = 100)
     {
         _maxEntries = maxEntries;

@@ -30,6 +30,7 @@ public sealed class CheckpointManager : IDisposable
     /// </summary>
     public IReadOnlyDictionary<string, StoreCheckpoint> Checkpoints => _checkpoints;
 
+    /// <summary>Creates a manager that makes a checkpoint at an interval.</summary>
     public CheckpointManager(TimeSpan checkpointInterval, ILogger logger)
     {
         _checkpointInterval = checkpointInterval;
@@ -95,6 +96,7 @@ public sealed class CheckpointManager : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

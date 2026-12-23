@@ -12,6 +12,7 @@ public sealed class StreamsMetadataState
     private readonly ConcurrentDictionary<HostInfo, StreamsMetadata> _instances = new();
     private readonly HostInfo _localHost;
 
+    /// <summary>Creates the state for the instance that is reached at the given host and port.</summary>
     public StreamsMetadataState(HostInfo localHost)
     {
         _localHost = localHost;

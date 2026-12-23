@@ -20,14 +20,22 @@ public sealed class ProcessorNodeMetrics
     private long _totalErrors;
     private long _totalSkipped;
 
+    /// <summary>Name of the node.</summary>
     public string NodeName { get; }
+
+    /// <summary>Records that came in.</summary>
     public long TotalIn => _totalIn;
+
+    /// <summary>Records that went out.</summary>
     public long TotalOut => _totalOut;
+
+    /// <summary>Records it failed on.</summary>
     public long TotalErrors => _totalErrors;
 
     /// <summary>Gets the total number of records skipped (filtered/dropped) by this node.</summary>
     public long TotalSkipped => _totalSkipped;
 
+    /// <summary>Creates the processor node metrics.</summary>
     public ProcessorNodeMetrics(Meter meter, string nodeName)
     {
         NodeName = nodeName;
@@ -55,23 +63,27 @@ public sealed class ProcessorNodeMetrics
             description: "Records filtered or dropped by processor node");
     }
 
+    /// <summary>Counts records that came in.</summary>
     public void RecordIn(int count = 1)
     {
         Interlocked.Add(ref _totalIn, count);
         _recordsIn.Add(count, _nodeTag);
     }
 
+    /// <summary>Counts records that went out.</summary>
     public void RecordOut(int count = 1)
     {
         Interlocked.Add(ref _totalOut, count);
         _recordsOut.Add(count, _nodeTag);
     }
 
+    /// <summary>Records how long a record took.</summary>
     public void RecordLatency(double ms)
     {
         _processLatency.Record(ms, _nodeTag);
     }
 
+    /// <summary>Counts a record it failed on.</summary>
     public void RecordError()
     {
         Interlocked.Increment(ref _totalErrors);

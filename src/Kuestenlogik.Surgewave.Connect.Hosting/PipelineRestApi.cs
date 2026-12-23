@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Connect.Pipelines;
 /// </summary>
 public static class PipelineOrchestratorHolder
 {
+    /// <summary>The orchestrator of the running host, or <c>null</c> if there is none.</summary>
     public static PipelineOrchestrator? Instance { get; set; }
 }
 
@@ -20,6 +21,7 @@ public static class PipelineOrchestratorHolder
 /// </summary>
 public static class ExecutionStoreHolder
 {
+    /// <summary>The store of the running host, or <c>null</c> if there is none.</summary>
     public static ExecutionStore? Instance { get; set; }
 }
 
@@ -28,6 +30,7 @@ public static class ExecutionStoreHolder
 /// </summary>
 public static class ExecutionLoggerHolder
 {
+    /// <summary>The logger of the running host, or <c>null</c> if there is none.</summary>
     public static ExecutionLogger? Instance { get; set; }
 }
 
@@ -36,6 +39,7 @@ public static class ExecutionLoggerHolder
 /// </summary>
 public static class PipelineDebuggerHolder
 {
+    /// <summary>The debugger of the running host, or <c>null</c> if there is none.</summary>
     public static PipelineDebugger? Instance { get; set; }
 }
 
@@ -1255,10 +1259,19 @@ public static class PipelineRestApi
 /// </summary>
 public record CreatePipelineRequest
 {
+    /// <summary>The name of the pipeline.</summary>
     public string? Name { get; init; }
+
+    /// <summary>What the pipeline is for.</summary>
     public string? Description { get; init; }
+
+    /// <summary>The nodes of the pipeline.</summary>
     public List<PipelineNode>? Nodes { get; init; }
+
+    /// <summary>The connections between the nodes.</summary>
     public List<PipelineConnection>? Connections { get; init; }
+
+    /// <summary>The parameters of the pipeline, by name.</summary>
     public Dictionary<string, string>? Parameters { get; init; }
 }
 
@@ -1267,10 +1280,19 @@ public record CreatePipelineRequest
 /// </summary>
 public record UpdatePipelineRequest
 {
+    /// <summary>The new name, or <c>null</c> to keep the current one.</summary>
     public string? Name { get; init; }
+
+    /// <summary>The new description, or <c>null</c> to keep the current one.</summary>
     public string? Description { get; init; }
+
+    /// <summary>The new nodes, or <c>null</c> to keep the current ones.</summary>
     public List<PipelineNode>? Nodes { get; init; }
+
+    /// <summary>The new connections, or <c>null</c> to keep the current ones.</summary>
     public List<PipelineConnection>? Connections { get; init; }
+
+    /// <summary>The new parameters, or <c>null</c> to keep the current ones.</summary>
     public Dictionary<string, string>? Parameters { get; init; }
 }
 
@@ -1279,19 +1301,42 @@ public record UpdatePipelineRequest
 /// </summary>
 public record ConnectorTypeInfo
 {
+    /// <summary>The type name the connector is configured with.</summary>
     public required string Type { get; init; }
+
+    /// <summary>The display name of the connector.</summary>
     public required string Name { get; init; }
+
+    /// <summary>The category the connector is listed under.</summary>
     public required string Category { get; init; }
+
+    /// <summary>Whether the connector reads from another system.</summary>
     public bool IsSource { get; init; }
+
+    /// <summary>Whether the connector writes to another system.</summary>
     public bool IsSink { get; init; }
+
+    /// <summary>What the connector does.</summary>
     public string? Description { get; init; }
+
+    /// <summary>The version of the connector.</summary>
     public string? Version { get; init; }
+
+    /// <summary>Who wrote the connector.</summary>
     public string? Author { get; init; }
+
+    /// <summary>Where the connector is documented.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1056:URI-like properties should not be strings")]
     public string? DocumentationUrl { get; init; }
+
+    /// <summary>Where the license of the connector can be read.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1056:URI-like properties should not be strings")]
     public string? LicenseUrl { get; init; }
+
+    /// <summary>Words the connector is found by.</summary>
     public string[]? Tags { get; init; }
+
+    /// <summary>The icon of the connector in the editor.</summary>
     public string? Icon { get; init; }
 }
 
@@ -1300,7 +1345,10 @@ public record ConnectorTypeInfo
 /// </summary>
 public record ConnectorConfigSchema
 {
+    /// <summary>The type name of the connector.</summary>
     public required string Type { get; init; }
+
+    /// <summary>The keys the connector can be configured with.</summary>
     public required List<ConfigKeyInfo> Keys { get; init; }
 }
 
@@ -1309,14 +1357,31 @@ public record ConnectorConfigSchema
 /// </summary>
 public record ConfigKeyInfo
 {
+    /// <summary>The name of the key.</summary>
     public required string Name { get; init; }
+
+    /// <summary>The type of the value.</summary>
     public required string Type { get; init; }
+
+    /// <summary>The value that applies when none is set.</summary>
     public string? DefaultValue { get; init; }
+
+    /// <summary>What the key is for.</summary>
     public string? Documentation { get; init; }
+
+    /// <summary>How much attention the key deserves: high, medium or low.</summary>
     public required string Importance { get; init; }
+
+    /// <summary>Whether the key has to be set.</summary>
     public bool IsRequired { get; init; }
+
+    /// <summary>The editor the UI shows for the value.</summary>
     public string? Editor { get; init; }
+
+    /// <summary>The language the editor highlights.</summary>
     public string? EditorLanguage { get; init; }
+
+    /// <summary>The values to choose from.</summary>
     public string[]? Options { get; init; }
 }
 
@@ -1325,10 +1390,19 @@ public record ConfigKeyInfo
 /// </summary>
 public record PipelineTemplateSummary
 {
+    /// <summary>The id of the template.</summary>
     public required string Id { get; init; }
+
+    /// <summary>The name of the template.</summary>
     public required string Name { get; init; }
+
+    /// <summary>What a pipeline made from the template does.</summary>
     public required string Description { get; init; }
+
+    /// <summary>The category the template is listed under.</summary>
     public required string Category { get; init; }
+
+    /// <summary>The icon of the template in the editor.</summary>
     public string? Icon { get; init; }
 }
 
@@ -1337,6 +1411,7 @@ public record PipelineTemplateSummary
 /// </summary>
 public record StartPipelineRequest
 {
+    /// <summary>The values of the parameters for this run, by name.</summary>
     public Dictionary<string, string>? Parameters { get; init; }
 }
 
@@ -1345,6 +1420,7 @@ public record StartPipelineRequest
 /// </summary>
 public record CreateFromTemplateRequest
 {
+    /// <summary>The name of the new pipeline, or <c>null</c> to take that of the template.</summary>
     public string? Name { get; init; }
 }
 
@@ -1353,7 +1429,12 @@ public record CreateFromTemplateRequest
 /// </summary>
 public record ExecutionListResponse
 {
+    /// <summary>The executions on this page.</summary>
     public required List<ExecutionRecord> Executions { get; init; }
+
+    /// <summary>The number of executions on all pages.</summary>
     public int TotalCount { get; init; }
+
+    /// <summary>Whether there are further pages.</summary>
     public bool HasMore { get; init; }
 }

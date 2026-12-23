@@ -3,6 +3,7 @@ using System.CommandLine.Parsing;
 
 namespace Kuestenlogik.Surgewave.Cli.Commands.Plugins;
 
+/// <summary>Adds a publisher's key to the trust store.</summary>
 public class TrustCommand : CommandBase
 {
     private readonly Argument<string> _keyArg = new("keyfile") { Description = "Path to public key file (.pub)" };
@@ -12,6 +13,7 @@ public class TrustCommand : CommandBase
         DefaultValueFactory = _ => "plugins"
     };
 
+    /// <summary>Creates the <c>trust</c> command.</summary>
     public TrustCommand() : base("trust", "Add a publisher's public key to the trust store")
     {
         Arguments.Add(_keyArg);

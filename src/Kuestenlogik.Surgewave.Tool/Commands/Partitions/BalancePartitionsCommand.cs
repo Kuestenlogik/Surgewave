@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Partitions;
 /// </summary>
 public class BalancePartitionsCommand : CommandBase
 {
+    /// <summary>Creates the <c>balance</c> command.</summary>
     public BalancePartitionsCommand() : base("balance", "Auto-balance partitions across all brokers")
     {
         this.SetAction(ExecuteAsync);

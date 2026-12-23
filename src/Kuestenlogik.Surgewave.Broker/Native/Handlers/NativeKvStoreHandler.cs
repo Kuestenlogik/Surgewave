@@ -14,6 +14,7 @@ public sealed class NativeKvStoreHandler : INativeRequestHandler
     private readonly KvBucketManager _bucketManager;
     private readonly ILogger<NativeKvStoreHandler> _logger;
 
+    /// <inheritdoc/>
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
         // KV Store
@@ -37,12 +38,14 @@ public sealed class NativeKvStoreHandler : INativeRequestHandler
         SurgewaveOpCode.ObjGetObjectInfo,
     ];
 
+    /// <summary>Creates the native KV store handler.</summary>
     public NativeKvStoreHandler(KvBucketManager bucketManager, ILogger<NativeKvStoreHandler> logger)
     {
         _bucketManager = bucketManager;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public Task HandleAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         return context.Header.OpCode switch

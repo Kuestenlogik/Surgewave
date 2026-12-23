@@ -28,6 +28,7 @@ public class PurgeDlqCommand : CommandBase
         DefaultValueFactory = _ => false
     };
 
+    /// <summary>Creates the <c>purge</c> command.</summary>
     public PurgeDlqCommand() : base("purge", "Purge messages from a DLQ topic")
     {
         Arguments.Add(_topicArg);

@@ -40,6 +40,7 @@ public sealed class AdaptiveCompressionSampler
     private long _observed;
     private long _sampled;
 
+    /// <summary>Creates the sampler with the given options.</summary>
     public AdaptiveCompressionSampler(CompressionSamplerOptions? options = null)
     {
         _options = options ?? CompressionSamplerOptions.Default;
@@ -245,6 +246,7 @@ public sealed record CompressionSamplerOptions
         KafkaConstants.Compression.None,
     ];
 
+    /// <summary>The options that apply where none are given.</summary>
     public static CompressionSamplerOptions Default { get; } = new();
 }
 

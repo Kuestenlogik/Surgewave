@@ -25,6 +25,7 @@ public sealed partial class NativeTransactionVerifier : ITransactionPartitionVer
     private readonly int _localBrokerId;
     private readonly ILogger<NativeTransactionVerifier> _logger;
 
+    /// <summary>Creates the verifier that asks the transaction's coordinator over the native protocol.</summary>
     public NativeTransactionVerifier(
         ConnectionPool connectionPool, ClusterState clusterState, int localBrokerId, ILogger<NativeTransactionVerifier> logger)
     {

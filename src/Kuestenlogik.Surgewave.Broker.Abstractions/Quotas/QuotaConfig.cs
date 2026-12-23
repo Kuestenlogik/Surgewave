@@ -42,7 +42,9 @@ public sealed class QuotaConfig
     /// </summary>
     public int ClientInactivityTimeoutMinutes { get; set; } = 10;
 
+    /// <summary>The quotas that apply where none are configured.</summary>
     public static QuotaConfig Default => new();
 
+    /// <summary>No quotas.</summary>
     public static QuotaConfig Disabled => new() { Enabled = false };
 }

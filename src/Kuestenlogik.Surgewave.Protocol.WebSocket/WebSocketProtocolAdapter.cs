@@ -29,6 +29,7 @@ public sealed class WebSocketProtocolAdapter
     /// </summary>
     public int ActiveConnections => _activeConnections;
 
+    /// <summary>Creates the adapter over the broker's log and its produce path.</summary>
     public WebSocketProtocolAdapter(
         IOptions<WebSocketConfig> config,
         LogManager logManager,

@@ -14,6 +14,7 @@ public sealed class PipelineScheduler : BackgroundService
     private readonly ILogger<PipelineScheduler> _logger;
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(15);
 
+    /// <summary>Creates the scheduler that starts pipelines at the times of their cron expressions.</summary>
     public PipelineScheduler(
         PipelineOrchestrator orchestrator,
         PipelineStore store,
@@ -24,6 +25,7 @@ public sealed class PipelineScheduler : BackgroundService
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("Pipeline scheduler started");

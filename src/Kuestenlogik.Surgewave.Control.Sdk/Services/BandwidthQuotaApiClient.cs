@@ -13,6 +13,7 @@ public sealed class BandwidthQuotaApiClient : IBandwidthQuotaApiClient
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
+    /// <summary>Creates the bandwidth quota API client.</summary>
     public BandwidthQuotaApiClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
@@ -23,6 +24,7 @@ public sealed class BandwidthQuotaApiClient : IBandwidthQuotaApiClient
         };
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<BandwidthUsageModel>> ListAllUsageAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -36,6 +38,7 @@ public sealed class BandwidthQuotaApiClient : IBandwidthQuotaApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<BandwidthUsageModel?> GetClientUsageAsync(string clientId, CancellationToken cancellationToken = default)
     {
         try
@@ -49,6 +52,7 @@ public sealed class BandwidthQuotaApiClient : IBandwidthQuotaApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> SetClientQuotaAsync(string clientId, long produceBytesPerSec, long consumeBytesPerSec, CancellationToken cancellationToken = default)
     {
         try
@@ -64,6 +68,7 @@ public sealed class BandwidthQuotaApiClient : IBandwidthQuotaApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> SetUserQuotaAsync(string user, long produceBytesPerSec, long consumeBytesPerSec, CancellationToken cancellationToken = default)
     {
         try
@@ -79,6 +84,7 @@ public sealed class BandwidthQuotaApiClient : IBandwidthQuotaApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> RemoveClientQuotaAsync(string clientId, CancellationToken cancellationToken = default)
     {
         try
@@ -93,6 +99,7 @@ public sealed class BandwidthQuotaApiClient : IBandwidthQuotaApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<BandwidthQuotaMetricsModel?> GetMetricsAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -106,6 +113,7 @@ public sealed class BandwidthQuotaApiClient : IBandwidthQuotaApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<BandwidthQuotaConfigModel?> GetConfigAsync(CancellationToken cancellationToken = default)
     {
         try

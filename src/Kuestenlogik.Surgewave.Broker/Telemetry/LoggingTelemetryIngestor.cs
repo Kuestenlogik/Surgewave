@@ -16,6 +16,7 @@ namespace Kuestenlogik.Surgewave.Broker.Telemetry;
 /// </summary>
 public sealed partial class LoggingTelemetryIngestor : ITelemetryIngestor, IDisposable
 {
+    /// <summary>Name of the meter the clients' metrics are recorded under.</summary>
     public const string MeterName = "Kuestenlogik.Surgewave.Broker.ClientTelemetry";
 
     private readonly ILogger<LoggingTelemetryIngestor> _logger;
@@ -25,6 +26,7 @@ public sealed partial class LoggingTelemetryIngestor : ITelemetryIngestor, IDisp
     private readonly Counter<long> _terminatingPushes;
     private bool _disposed;
 
+    /// <summary>Creates the logging telemetry ingestor.</summary>
     public LoggingTelemetryIngestor(ILogger<LoggingTelemetryIngestor> logger)
     {
         _logger = logger;
@@ -45,6 +47,7 @@ public sealed partial class LoggingTelemetryIngestor : ITelemetryIngestor, IDisp
             description: "Final pushes received before client shutdown — useful to confirm clean disconnects.");
     }
 
+    /// <inheritdoc/>
     public ValueTask IngestAsync(TelemetryPushEvent push, CancellationToken cancellationToken)
     {
         _pushesReceived.Add(1);
@@ -61,6 +64,7 @@ public sealed partial class LoggingTelemetryIngestor : ITelemetryIngestor, IDisp
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

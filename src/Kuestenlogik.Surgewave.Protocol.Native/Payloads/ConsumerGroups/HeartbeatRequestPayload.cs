@@ -8,8 +8,13 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct HeartbeatRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Generation of the group, which rises with every rebalance.</summary>
     public int GenerationId { get; init; }
 
     /// <summary>

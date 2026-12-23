@@ -46,6 +46,7 @@ public class ReplayDlqCommand : CommandBase
         DefaultValueFactory = _ => false
     };
 
+    /// <summary>Creates the <c>replay</c> command.</summary>
     public ReplayDlqCommand() : base("replay", "Replay messages from DLQ back to original topic")
     {
         Arguments.Add(_topicArg);

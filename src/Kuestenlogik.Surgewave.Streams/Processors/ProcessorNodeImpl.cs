@@ -11,6 +11,7 @@ public sealed class ProcessorNodeImpl<TKeyIn, TValueIn, TKeyOut, TValueOut> : Pr
     private readonly ISerde<TValueOut> _valueOutSerde;
     private readonly Func<TKeyIn, TValueIn, IEnumerable<KeyValue<TKeyOut, TValueOut>>> _processor;
 
+    /// <summary>Creates a processor node over a function.</summary>
     public ProcessorNodeImpl(
         string name,
         ISerde<TKeyIn> keyInSerde,
@@ -27,8 +28,10 @@ public sealed class ProcessorNodeImpl<TKeyIn, TValueIn, TKeyOut, TValueOut> : Pr
         _processor = processor;
     }
 
+    /// <inheritdoc/>
     public override void Init(ProcessorContext context) => Context = context;
 
+    /// <inheritdoc/>
     public override void Process(byte[] key, byte[] value, long timestamp)
     {
         var keyIn = _keyInSerde.Deserialize(key);
@@ -43,5 +46,6 @@ public sealed class ProcessorNodeImpl<TKeyIn, TValueIn, TKeyOut, TValueOut> : Pr
         }
     }
 
+    /// <inheritdoc/>
     public override void Close() { }
 }

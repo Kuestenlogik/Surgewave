@@ -25,7 +25,10 @@ public sealed class ChangelogConfig
     /// </summary>
     public CleanupPolicy CleanupPolicy { get; init; } = CleanupPolicy.Compact;
 
+    /// <summary>A changelog with the usual settings.</summary>
     public static ChangelogConfig Default => new();
+
+    /// <summary>No changelog.</summary>
     public static ChangelogConfig Disabled => new() { Enabled = false };
 }
 
@@ -34,7 +37,12 @@ public sealed class ChangelogConfig
 /// </summary>
 public enum CleanupPolicy
 {
+    /// <summary>The newest record of each key is kept.</summary>
     Compact,
+
+    /// <summary>Old records are deleted.</summary>
     Delete,
+
+    /// <summary>The newest record of each key is kept until it is old.</summary>
     CompactAndDelete
 }

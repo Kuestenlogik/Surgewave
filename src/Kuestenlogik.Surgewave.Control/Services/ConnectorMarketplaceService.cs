@@ -15,6 +15,7 @@ public sealed class ConnectorMarketplaceService : IConnectorMarketplaceService, 
     private readonly IHttpClientFactory _httpClients;
     private bool _connected;
 
+    /// <summary>Creates the connector marketplace service.</summary>
     public ConnectorMarketplaceService(
         IConfiguration configuration,
         IHttpClientFactory httpClients,

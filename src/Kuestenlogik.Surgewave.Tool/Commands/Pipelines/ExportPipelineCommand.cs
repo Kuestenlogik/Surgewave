@@ -20,6 +20,7 @@ public class ExportPipelineCommand : CommandBase
         Description = "File to write the export to (stdout when omitted)"
     };
 
+    /// <summary>Creates the <c>export</c> command.</summary>
     public ExportPipelineCommand() : base("export", "Export a pipeline as portable JSON")
     {
         Arguments.Add(_pipelineArg);

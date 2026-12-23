@@ -13,8 +13,10 @@ public sealed class AlertingDocuments : IStateDocuments<AlertingStateDocument>
     // Hundreds that come and go, and nothing is won by whoever makes one disappear.
     private const string Event = ISharedDocuments.Forgettable + "alerts/";
 
+    /// <inheritdoc/>
     public IReadOnlyList<string> Prefixes { get; } = [Rule, Channel, Event];
 
+    /// <inheritdoc/>
     public IReadOnlyDictionary<string, string> Divide(AlertingStateDocument state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -28,6 +30,7 @@ public sealed class AlertingDocuments : IStateDocuments<AlertingStateDocument>
         return documents;
     }
 
+    /// <inheritdoc/>
     public AlertingStateDocument Assemble(IReadOnlyDictionary<string, string> documents)
     {
         ArgumentNullException.ThrowIfNull(documents);

@@ -50,6 +50,7 @@ public sealed class ColdStartWorkloadProfiler : IColdStartProfiler
     private long _replicationLagSumMs;
     private long _maxReplicationLagMs;
 
+    /// <summary>Creates a profiler that watches for the given window.</summary>
     public ColdStartWorkloadProfiler(TimeSpan? observationWindow = null, TimeProvider? timeProvider = null)
     {
         _time = timeProvider ?? TimeProvider.System;

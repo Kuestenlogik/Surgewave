@@ -17,12 +17,20 @@ public class ProtocolException : SurgewaveClientException
     /// </summary>
     public SurgewaveErrorCode ErrorCode { get; }
 
+    /// <summary>Creates a new <see cref="ProtocolException"/> with its default message.</summary>
     public ProtocolException() { }
 
+    /// <summary>Creates a new <see cref="ProtocolException"/> with the given message.</summary>
     public ProtocolException(string message) : base(message) { }
 
+    /// <summary>
+    /// Creates a new <see cref="ProtocolException"/> with the given message and its cause.
+    /// </summary>
     public ProtocolException(string message, Exception innerException) : base(message, innerException) { }
 
+    /// <summary>
+    /// Creates the exception for an operation the broker answered with an error, with a message made from both.
+    /// </summary>
     public ProtocolException(SurgewaveOpCode operation, SurgewaveErrorCode errorCode)
         : base($"{GetOperationName(operation)} failed: {errorCode}")
     {
@@ -30,6 +38,9 @@ public class ProtocolException : SurgewaveClientException
         ErrorCode = errorCode;
     }
 
+    /// <summary>
+    /// Creates the exception for an operation the broker answered with an error, with the given message.
+    /// </summary>
     public ProtocolException(string message, SurgewaveOpCode operation, SurgewaveErrorCode errorCode)
         : base(message)
     {

@@ -33,6 +33,7 @@ public sealed class WalFlusher
     private readonly WalFlusherOptions _options;
     private readonly ILogger<WalFlusher> _logger;
 
+    /// <summary>Creates the flusher that uploads sealed segments and records them in the manifests.</summary>
     public WalFlusher(
         IWalSegmentSource segments,
         IPartitionManifestStore manifests,

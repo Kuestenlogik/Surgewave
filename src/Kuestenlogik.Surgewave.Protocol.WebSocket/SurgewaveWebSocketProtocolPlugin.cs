@@ -10,16 +10,24 @@ namespace Kuestenlogik.Surgewave.Protocol.WebSocket;
 /// </summary>
 public sealed class SurgewaveWebSocketProtocolPlugin : IProtocolPlugin
 {
+    /// <inheritdoc/>
     public string FeatureId => "Surgewave.Protocol.WebSocket";
+
+    /// <inheritdoc/>
     public string DisplayName => "WebSocket Protocol";
+
+    /// <inheritdoc/>
     public int DefaultPort => 0;
 
+    /// <inheritdoc/>
     public bool IsConfigEnabled(IConfiguration configuration)
         => configuration.GetValue<bool>("Surgewave:WebSocket:Enabled", false);
 
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
         => services.AddSurgewaveWebSocket(configuration);
 
+    /// <inheritdoc/>
     public void Configure(object host, IServiceProvider services)
     {
         if (host is not WebApplication app) return;

@@ -11,6 +11,7 @@ public sealed class JoinGroupCommand : ISurgewaveCommand<JoinGroupResponse>
 {
     private readonly JoinGroupRequestPayload _request;
 
+    /// <summary>Creates the command that lets a member join the group with the protocols it supports.</summary>
     public JoinGroupCommand(
         string groupId,
         string? memberId,
@@ -39,12 +40,16 @@ public sealed class JoinGroupCommand : ISurgewaveCommand<JoinGroupResponse>
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.JoinGroup;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public JoinGroupResponse ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = JoinGroupResponsePayload.Read(ref reader);

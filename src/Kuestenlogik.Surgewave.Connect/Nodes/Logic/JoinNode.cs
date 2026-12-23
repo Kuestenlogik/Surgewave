@@ -16,8 +16,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "logic,join,lookup,enrich")]
 public sealed class JoinNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(JoinNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for joined records")

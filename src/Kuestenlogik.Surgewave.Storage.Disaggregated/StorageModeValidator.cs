@@ -63,6 +63,12 @@ public static class StorageModeValidator
 /// <summary>Raised when a topic-create / alter-config request violates ADR-014 invariants.</summary>
 public sealed class StorageModeValidationException : Exception
 {
+    /// <summary>Creates a new <see cref="StorageModeValidationException"/> with the given message.</summary>
     public StorageModeValidationException(string message) : base(message) { }
+
+    /// <summary>
+    /// Creates a new <see cref="StorageModeValidationException"/> with the given message and the exception that
+    /// caused it.
+    /// </summary>
     public StorageModeValidationException(string message, Exception innerException) : base(message, innerException) { }
 }

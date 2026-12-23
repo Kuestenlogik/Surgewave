@@ -17,6 +17,7 @@ public class GetSchemaCommand : CommandBase
     private readonly Option<string?> _subjectOpt = new("--subject", "-s") { Description = "Subject name (for version lookup)" };
     private readonly Option<int?> _versionOpt = new("--version", "-v") { Description = "Version number (use with --subject, 'latest' = -1)" };
 
+    /// <summary>Creates the <c>get</c> command.</summary>
     public GetSchemaCommand() : base("get", "Get a schema by ID or subject/version")
     {
         Options.Add(_idOpt);

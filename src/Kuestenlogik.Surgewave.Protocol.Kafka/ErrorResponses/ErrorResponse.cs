@@ -66,7 +66,10 @@ internal sealed class ErrorResponse : KafkaResponse
     /// be about, it expects no answer (a produce with acks=0), or <paramref name="exception"/> says that the broker
     /// is going away.
     /// </summary>
+    /// <param name="request">The request that failed.</param>
     /// <param name="frame">The request with its header, without its size.</param>
+    /// <param name="size">The size of the request, in bytes.</param>
+    /// <param name="exception">What went wrong.</param>
     public static ErrorResponse? For(KafkaRequest request, byte[] frame, int size, Exception exception)
     {
         // A login that failed for a fault of the broker's is not to be read as an answer to the credentials, and what

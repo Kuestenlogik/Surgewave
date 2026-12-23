@@ -14,9 +14,13 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "trigger,webhook,http,api")]
 public sealed class WebhookTrigger : SourceConnector
 {
+    /// <inheritdoc/>
     public override string Version => "1.0.0";
+
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(WebhookTriggerTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("topic", ConfigType.String, "", Importance.High,
             "Output topic for webhook events")
@@ -31,15 +35,18 @@ public sealed class WebhookTrigger : SourceConnector
 
     private IDictionary<string, string> _config = new Dictionary<string, string>();
 
+    /// <inheritdoc/>
     public override void Start(IDictionary<string, string> config)
     {
         _config = config;
     }
 
+    /// <inheritdoc/>
     public override void Stop()
     {
     }
 
+    /// <inheritdoc/>
     public override IReadOnlyList<IDictionary<string, string>> TaskConfigs(int maxTasks)
     {
         return [new Dictionary<string, string>(_config)];

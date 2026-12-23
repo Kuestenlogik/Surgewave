@@ -14,6 +14,7 @@ public sealed class SearchPluginsCommand : ISurgewaveCommand<PluginSearchResult>
     private readonly int _skip;
     private readonly int _take;
 
+    /// <summary>Creates the command that looks for plugins, page by page. Without a query all plugins match.</summary>
     public SearchPluginsCommand(string? query = null, int skip = 0, int take = 20)
     {
         _query = query ?? string.Empty;
@@ -21,8 +22,10 @@ public sealed class SearchPluginsCommand : ISurgewaveCommand<PluginSearchResult>
         _take = take;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.SearchPlugins;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(_query);
@@ -30,8 +33,10 @@ public sealed class SearchPluginsCommand : ISurgewaveCommand<PluginSearchResult>
         writer.WriteInt32(_take);
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_query) + 4 + 4;
 
+    /// <inheritdoc/>
     public PluginSearchResult ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -72,23 +77,28 @@ public sealed class GetPluginCommand : ISurgewaveCommand<PluginInfo?>
     private readonly string _packageId;
     private readonly string? _version;
 
+    /// <summary>Creates the command for the given version of the package, or for the latest one.</summary>
     public GetPluginCommand(string packageId, string? version = null)
     {
         _packageId = packageId;
         _version = version;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetPlugin;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(_packageId);
         writer.WriteNullableString(_version);
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() =>
         2 + Encoding.UTF8.GetByteCount(_packageId) + 1 + (_version != null ? 2 + Encoding.UTF8.GetByteCount(_version) : 0);
 
+    /// <inheritdoc/>
     public PluginInfo? ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode == SurgewaveErrorCode.PluginNotFound)
@@ -134,6 +144,7 @@ public sealed class InstallPluginCommand : ISurgewaveCommand<PluginInstallResult
     private readonly string? _version;
     private readonly bool _includeDependencies;
 
+    /// <summary>Creates the command for the given version of the package, or for the latest one.</summary>
     public InstallPluginCommand(string packageId, string? version = null, bool includeDependencies = true)
     {
         _packageId = packageId;
@@ -141,8 +152,10 @@ public sealed class InstallPluginCommand : ISurgewaveCommand<PluginInstallResult
         _includeDependencies = includeDependencies;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.InstallPlugin;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(_packageId);
@@ -150,9 +163,11 @@ public sealed class InstallPluginCommand : ISurgewaveCommand<PluginInstallResult
         writer.WriteBoolean(_includeDependencies);
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() =>
         2 + Encoding.UTF8.GetByteCount(_packageId) + 1 + (_version != null ? 2 + Encoding.UTF8.GetByteCount(_version) : 0) + 1;
 
+    /// <inheritdoc/>
     public PluginInstallResult ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None && header.ErrorCode != SurgewaveErrorCode.PluginInstallFailed)
@@ -175,22 +190,27 @@ public sealed class UninstallPluginCommand : ISurgewaveCommand<PluginUninstallRe
     private readonly string _packageId;
     private readonly bool _removeDependencies;
 
+    /// <summary>Creates the command that removes the package, on request with what only it has needed.</summary>
     public UninstallPluginCommand(string packageId, bool removeDependencies = false)
     {
         _packageId = packageId;
         _removeDependencies = removeDependencies;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.UninstallPlugin;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(_packageId);
         writer.WriteBoolean(_removeDependencies);
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 2 + Encoding.UTF8.GetByteCount(_packageId) + 1;
 
+    /// <inheritdoc/>
     public PluginUninstallResult ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None && header.ErrorCode != SurgewaveErrorCode.PluginUninstallFailed)
@@ -209,12 +229,16 @@ public sealed class UninstallPluginCommand : ISurgewaveCommand<PluginUninstallRe
 /// </summary>
 public sealed class ListInstalledPluginsCommand : ISurgewaveCommand<IReadOnlyList<PluginInfo>>
 {
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListInstalledPlugins;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) { }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 0;
 
+    /// <inheritdoc/>
     public IReadOnlyList<PluginInfo> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode != SurgewaveErrorCode.None)
@@ -253,23 +277,28 @@ public sealed class GetPluginDependenciesCommand : ISurgewaveCommand<DependencyT
     private readonly string _packageId;
     private readonly string? _version;
 
+    /// <summary>Creates the command for the given version of the package, or for the latest one.</summary>
     public GetPluginDependenciesCommand(string packageId, string? version = null)
     {
         _packageId = packageId;
         _version = version;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetPluginDependencies;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(_packageId);
         writer.WriteNullableString(_version);
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() =>
         2 + Encoding.UTF8.GetByteCount(_packageId) + 1 + (_version != null ? 2 + Encoding.UTF8.GetByteCount(_version) : 0);
 
+    /// <inheritdoc/>
     public DependencyTreeNode? ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         if (header.ErrorCode == SurgewaveErrorCode.PluginNotFound)

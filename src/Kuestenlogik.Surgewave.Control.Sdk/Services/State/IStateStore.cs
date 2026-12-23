@@ -15,6 +15,7 @@ public interface IStateStore<T>
     /// <summary>Raised when what is stored has changed, also through another instance.</summary>
     event Action? Changed;
 
+    /// <summary>The state as it is now.</summary>
     T Load();
 
     /// <summary>Stores what <paramref name="after"/> has changed about <paramref name="before"/>; whether that worked.</summary>

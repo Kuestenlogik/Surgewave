@@ -5,6 +5,9 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public sealed class TokenRenewer
 {
+    /// <summary>The type of the principal, usually <c>User</c>.</summary>
     public required string PrincipalType { get; init; }
+
+    /// <summary>The name of the principal.</summary>
     public required string PrincipalName { get; init; }
 }

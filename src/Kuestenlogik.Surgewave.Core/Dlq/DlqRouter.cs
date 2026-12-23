@@ -13,6 +13,9 @@ public sealed class DlqRouter : IDlqRouter
     private readonly ILogger<DlqRouter>? _logger;
     private readonly ConcurrentDictionary<string, bool> _ensuredTopics = new();
 
+    /// <summary>
+    /// Creates the router that sends failed records to their dead letter topic through the given producer.
+    /// </summary>
     public DlqRouter(
         DlqConfig config,
         IDlqProducer producer,

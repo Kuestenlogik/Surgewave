@@ -26,11 +26,15 @@ public interface IProduceTransactionCoordinator
     /// a batch that is never written strands the producer: its retry carries the same sequence, is
     /// then a duplicate of something that does not exist, and the error is fatal.
     /// </remarks>
+    /// <param name="producerId">The id of the producer.</param>
+    /// <param name="epoch">The epoch of the producer.</param>
+    /// <param name="baseSequence">The sequence number of the first record.</param>
     /// <param name="lastOffsetDelta">
     /// The batch's last-offset delta, i.e. record count minus one. The producer's next batch starts
     /// at <c>baseSequence + lastOffsetDelta + 1</c>, so a broker that assumes one record per batch
     /// rejects every multi-record producer's second batch as out of order.
     /// </param>
+    /// <param name="topicPartition">The partition.</param>
     /// <param name="partitionNeverWritten">
     /// No record was ever appended to the partition (log end offset 0). A producer without state must
     /// then start at sequence 0; any other first sequence is refused as out of order (KAFKA-15591).

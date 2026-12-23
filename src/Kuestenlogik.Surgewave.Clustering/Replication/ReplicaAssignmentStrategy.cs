@@ -10,6 +10,7 @@ public sealed class ReplicaAssignmentStrategy
 {
     private readonly ClusterState _clusterState;
 
+    /// <summary>Creates the strategy over the brokers of the cluster.</summary>
     public ReplicaAssignmentStrategy(ClusterState clusterState)
     {
         _clusterState = clusterState;

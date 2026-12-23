@@ -106,6 +106,9 @@ public sealed class LagMonitor : IDisposable
     /// </summary>
     public event EventHandler<LagAlertEventArgs>? LagNormalized;
 
+    /// <summary>
+    /// Creates the monitor that watches the lag of groups and raises an alert at the configured thresholds.
+    /// </summary>
     public LagMonitor(
         ILagCalculator lagCalculator,
         LagAlertConfig? alertConfig = null,
@@ -208,6 +211,7 @@ public sealed class LagMonitor : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _checkTimer?.Dispose();
@@ -222,6 +226,7 @@ public sealed class DefaultLagCalculator : ILagCalculator
     private readonly IOffsetProvider _offsetProvider;
     private readonly IHighWatermarkProvider _watermarkProvider;
 
+    /// <summary>Creates the calculator over the committed offsets and the high watermarks.</summary>
     public DefaultLagCalculator(
         IOffsetProvider offsetProvider,
         IHighWatermarkProvider watermarkProvider)
@@ -230,6 +235,7 @@ public sealed class DefaultLagCalculator : ILagCalculator
         _watermarkProvider = watermarkProvider;
     }
 
+    /// <inheritdoc/>
     public ConsumerGroupLagInfo? GetGroupLag(string groupId)
     {
         var offsets = _offsetProvider.GetCommittedOffsets(groupId);
@@ -252,6 +258,7 @@ public sealed class DefaultLagCalculator : ILagCalculator
         };
     }
 
+    /// <inheritdoc/>
     public LagSummary GetLagSummary()
     {
         var groups = new List<ConsumerGroupLagInfo>();
@@ -290,6 +297,7 @@ public sealed class DefaultLagCalculator : ILagCalculator
         };
     }
 
+    /// <inheritdoc/>
     public IEnumerable<Measurement<long>> GetLagMeasurements()
     {
         foreach (var groupId in _offsetProvider.GetGroupIds())
@@ -320,6 +328,7 @@ public sealed class DefaultLagCalculator : ILagCalculator
         }
     }
 
+    /// <inheritdoc/>
     public long GetMaxLag()
     {
         var maxLag = 0L;
@@ -412,8 +421,13 @@ public sealed class DefaultLagCalculator : ILagCalculator
 /// </summary>
 public enum LagAlertLevel
 {
+    /// <summary>The lag is below both thresholds.</summary>
     Normal,
+
+    /// <summary>The lag has reached the warning threshold.</summary>
     Warning,
+
+    /// <summary>The lag has reached the critical threshold.</summary>
     Critical
 }
 
@@ -422,12 +436,22 @@ public enum LagAlertLevel
 /// </summary>
 public sealed class LagAlertEventArgs : EventArgs
 {
+    /// <summary>The consumer group that lags.</summary>
     public string GroupId { get; }
+
+    /// <summary>The number of messages the group lags behind.</summary>
     public long CurrentLag { get; }
+
+    /// <summary>The threshold that was reached.</summary>
     public long Threshold { get; }
+
+    /// <summary>How serious the lag is.</summary>
     public LagAlertLevel Level { get; }
+
+    /// <summary>When the lag was measured.</summary>
     public DateTimeOffset Timestamp { get; }
 
+    /// <summary>Creates the event for a group that has reached a threshold.</summary>
     public LagAlertEventArgs(string groupId, long currentLag, long threshold, LagAlertLevel level)
     {
         GroupId = groupId;

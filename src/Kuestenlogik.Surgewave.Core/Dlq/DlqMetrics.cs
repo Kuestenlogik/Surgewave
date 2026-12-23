@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Core.Dlq;
 /// </summary>
 public sealed class DlqMetrics : IDisposable
 {
+    /// <summary>The name of the meter the metrics are reported under.</summary>
     public const string MeterName = "Kuestenlogik.Surgewave.Dlq";
 
     private readonly Meter _meter;
@@ -16,6 +17,7 @@ public sealed class DlqMetrics : IDisposable
     private readonly Counter<long> _dlqRoutingFailuresTotal;
     private readonly Histogram<double> _dlqRoutingLatency;
 
+    /// <summary>Creates the counters.</summary>
     public DlqMetrics()
     {
         _meter = new Meter(MeterName, "1.0.0");
@@ -80,6 +82,7 @@ public sealed class DlqMetrics : IDisposable
         });
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _meter.Dispose();

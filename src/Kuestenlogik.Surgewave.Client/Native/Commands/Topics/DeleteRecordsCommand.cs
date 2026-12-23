@@ -10,6 +10,7 @@ public sealed class DeleteRecordsCommand : ISurgewaveCommand<long>
 {
     private readonly DeleteRecordsRequestPayload _payload;
 
+    /// <summary>Creates the command that deletes the records of the partition before the given offset.</summary>
     public DeleteRecordsCommand(string topicName, int partition, long beforeOffset)
     {
         _payload = new DeleteRecordsRequestPayload
@@ -20,12 +21,16 @@ public sealed class DeleteRecordsCommand : ISurgewaveCommand<long>
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DeleteRecords;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _payload.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _payload.EstimateSize();
 
+    /// <inheritdoc/>
     public long ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = DeleteRecordsResponsePayload.Read(ref reader);

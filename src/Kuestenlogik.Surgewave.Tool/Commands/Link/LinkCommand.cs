@@ -5,6 +5,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Link;
 /// </summary>
 public class LinkCommand : CommandBase
 {
+    /// <summary>Creates the <c>link</c> command.</summary>
     public LinkCommand() : base("link", "Manage cluster links for geo-replication")
     {
         Subcommands.Add(new CreateLinkCommand());

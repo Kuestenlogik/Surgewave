@@ -14,6 +14,7 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public static class ConsumerLagRestApi
 {
+    /// <summary>Maps the endpoints that report how far consumer groups lag behind.</summary>
     public static IEndpointRouteBuilder MapConsumerLag(
         this IEndpointRouteBuilder app,
         ILagCalculator lagCalculator,

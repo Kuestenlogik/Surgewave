@@ -10,16 +10,19 @@ public sealed class LogAndFailDeserializationHandler : IDeserializationException
 {
     private readonly ILogger _logger;
 
+    /// <summary>Creates a handler that logs nothing.</summary>
     public LogAndFailDeserializationHandler()
         : this(NullLogger.Instance)
     {
     }
 
+    /// <summary>Creates a handler that logs.</summary>
     public LogAndFailDeserializationHandler(ILogger logger)
     {
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public DeserializationHandlerResponse Handle(
         string topic,
         int partition,

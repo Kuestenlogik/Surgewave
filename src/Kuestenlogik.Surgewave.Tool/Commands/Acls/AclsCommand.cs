@@ -13,6 +13,7 @@ internal static class AclsJsonOptions
 /// </summary>
 public class AclsCommand : CommandBase
 {
+    /// <summary>Creates the <c>acls</c> command.</summary>
     public AclsCommand() : base("acls", "Manage access control lists (ACLs)")
     {
         Subcommands.Add(new ListAclsCommand());

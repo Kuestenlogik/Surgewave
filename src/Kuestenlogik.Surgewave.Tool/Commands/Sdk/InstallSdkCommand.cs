@@ -46,6 +46,7 @@ public sealed class InstallSdkCommand : CommandBase
         Description = "Path to a plugin project directory. A nuget.config is written there pointing at the local feed.",
     };
 
+    /// <summary>Creates the <c>install</c> command.</summary>
     public InstallSdkCommand() : base("install", "Download the Surgewave SDK .nupkg assets into a local feed")
     {
         Options.Add(_versionOpt);

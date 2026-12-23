@@ -36,6 +36,10 @@ public sealed class LossyUdpProxy : IAsyncDisposable
     private long _brokerToClientForwarded;
     private long _brokerToClientDropped;
 
+    /// <summary>
+    /// Creates a proxy from <paramref name="listenPort"/> to <paramref name="upstreamPort"/> that drops datagrams at
+    /// the given rate (0 to 1) and delays the rest.
+    /// </summary>
     public LossyUdpProxy(int listenPort, int upstreamPort, double dropRate, int latencyMs)
     {
         _listenPort = listenPort;
@@ -47,6 +51,7 @@ public sealed class LossyUdpProxy : IAsyncDisposable
         _clientFacing.Bind(new IPEndPoint(IPAddress.Loopback, _listenPort));
     }
 
+    /// <summary>The local port that clients send to.</summary>
     public int ListenPort => _listenPort;
 
     /// <summary>The share of datagrams that is dropped, from 0 to 1. Set to 1, both ends are gone for each other without a word.</summary>
@@ -56,14 +61,25 @@ public sealed class LossyUdpProxy : IAsyncDisposable
         set => Volatile.Write(ref _dropRate, value);
     }
 
+    /// <summary>The datagrams passed on from the client to the broker so far.</summary>
     public long ClientToBrokerForwarded => Volatile.Read(ref _clientToBrokerForwarded);
+
+    /// <summary>The datagrams from the client that were dropped so far.</summary>
     public long ClientToBrokerDropped => Volatile.Read(ref _clientToBrokerDropped);
+
+    /// <summary>The datagrams passed on from the broker to the client so far.</summary>
     public long BrokerToClientForwarded => Volatile.Read(ref _brokerToClientForwarded);
+
+    /// <summary>The datagrams from the broker that were dropped so far.</summary>
     public long BrokerToClientDropped => Volatile.Read(ref _brokerToClientDropped);
 
+    /// <summary>The datagrams dropped in both directions.</summary>
     public long TotalDropped => ClientToBrokerDropped + BrokerToClientDropped;
+
+    /// <summary>The datagrams passed on in both directions.</summary>
     public long TotalForwarded => ClientToBrokerForwarded + BrokerToClientForwarded;
 
+    /// <summary>Starts forwarding datagrams.</summary>
     public Task Start() => Task.Run(ReceiveFromClientLoopAsync);
 
     private async Task ReceiveFromClientLoopAsync()
@@ -176,6 +192,7 @@ public sealed class LossyUdpProxy : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

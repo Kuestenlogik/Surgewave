@@ -5,14 +5,28 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct GetGroupLagResponsePayload
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
+
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>State it is in.</summary>
     public string State { get; init; }
+
+    /// <summary>Records that have not been read, over all partitions.</summary>
     public long TotalLag { get; init; }
+
+    /// <summary>How many partitions there are.</summary>
     public int PartitionCount { get; init; }
+
+    /// <summary>How many members the group has.</summary>
     public int MemberCount { get; init; }
+
+    /// <summary>The topics.</summary>
     public TopicLagPayload[] Topics { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static GetGroupLagResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var errorCode = reader.ReadUInt16();
@@ -63,6 +77,7 @@ public readonly record struct GetGroupLagResponsePayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteUInt16(ErrorCode);
@@ -96,6 +111,7 @@ public readonly record struct GetGroupLagResponsePayload
         }
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteUInt16(ErrorCode);
@@ -129,6 +145,7 @@ public readonly record struct GetGroupLagResponsePayload
         }
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         var size = 2 + // ErrorCode
@@ -159,8 +176,13 @@ public readonly record struct GetGroupLagResponsePayload
 /// </summary>
 public readonly record struct TopicLagPayload
 {
+    /// <summary>Name of the topic.</summary>
     public string Topic { get; init; }
+
+    /// <summary>Records that have not been read, over all partitions.</summary>
     public long TotalLag { get; init; }
+
+    /// <summary>The partitions.</summary>
     public PartitionLagPayload[] Partitions { get; init; }
 }
 
@@ -169,9 +191,18 @@ public readonly record struct TopicLagPayload
 /// </summary>
 public readonly record struct PartitionLagPayload
 {
+    /// <summary>Partition of the topic.</summary>
     public int Partition { get; init; }
+
+    /// <summary>Offset the group goes on from.</summary>
     public long CommittedOffset { get; init; }
+
+    /// <summary>Offset after the last record consumers may read.</summary>
     public long HighWatermark { get; init; }
+
+    /// <summary>Records that have not been read.</summary>
     public long Lag { get; init; }
+
+    /// <summary>Offset of the first record that is still there.</summary>
     public long LogStartOffset { get; init; }
 }

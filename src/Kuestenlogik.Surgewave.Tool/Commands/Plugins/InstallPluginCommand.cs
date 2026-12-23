@@ -97,6 +97,7 @@ public class InstallPluginCommand : CommandBase
     private PluginPackageSignerRegistry? _verifierRegistry;
     private bool _requireSigned;
 
+    /// <summary>Creates the <c>install</c> command.</summary>
     public InstallPluginCommand() : base("install", "Install a plugin package")
     {
         Arguments.Add(_packageArg);

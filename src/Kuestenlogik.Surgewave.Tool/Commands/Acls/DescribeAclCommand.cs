@@ -16,6 +16,7 @@ public class DescribeAclCommand : CommandBase
     private readonly Argument<string> _resourceTypeArg = new("resource-type") { Description = "Resource type (topic, group, cluster, transactional-id)" };
     private readonly Argument<string> _resourceNameArg = new("resource-name") { Description = "Resource name" };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeAclCommand() : base("describe", "Describe ACLs for a specific resource")
     {
         Aliases.Add("show");

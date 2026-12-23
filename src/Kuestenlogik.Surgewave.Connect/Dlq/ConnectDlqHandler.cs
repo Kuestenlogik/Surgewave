@@ -15,6 +15,9 @@ public sealed class ConnectDlqHandler
     private readonly string? _connectorClass;
     private readonly ILogger? _logger;
 
+    /// <summary>
+    /// Creates the handler that retries failed records of a task and then sends them to the dead letter topic.
+    /// </summary>
     public ConnectDlqHandler(
         DlqConfig config,
         IDlqRouter router,

@@ -21,6 +21,7 @@ public readonly record struct ControlledShutdownResponsePayload(
     IReadOnlyList<TopicPartition> RemainingPartitions)
     : ISerializablePayload<ControlledShutdownResponsePayload>
 {
+    /// <inheritdoc/>
     public static ControlledShutdownResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var status = (ClusterRpcStatus)reader.ReadInt16();
@@ -34,6 +35,7 @@ public readonly record struct ControlledShutdownResponsePayload(
         return new(status, remaining);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt16((short)Status);
@@ -41,6 +43,7 @@ public readonly record struct ControlledShutdownResponsePayload(
         foreach (var tp in RemainingPartitions) InterBrokerWire.Write(ref writer, tp);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt16((short)Status);
@@ -48,6 +51,7 @@ public readonly record struct ControlledShutdownResponsePayload(
         foreach (var tp in RemainingPartitions) InterBrokerWire.Write(writer, tp);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize()
     {
         var size = 2 + 4;

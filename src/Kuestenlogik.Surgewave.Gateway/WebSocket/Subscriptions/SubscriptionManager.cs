@@ -16,6 +16,7 @@ public sealed class SubscriptionManager : IAsyncDisposable
     private readonly ILogger<SubscriptionManager> _logger;
     private int _disposed;
 
+    /// <summary>Creates the subscription manager.</summary>
     public SubscriptionManager(
         WebSocketSession session,
         ClusterRegistry clusterRegistry,
@@ -286,6 +287,7 @@ public sealed class SubscriptionManager : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;

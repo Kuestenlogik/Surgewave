@@ -10,6 +10,7 @@ public sealed class CreatePartitionsCommand : VoidCommand
 {
     private readonly CreatePartitionsRequestPayload _payload;
 
+    /// <summary>Creates the command that raises the partition count of the topic to the given number.</summary>
     public CreatePartitionsCommand(string topicName, int totalPartitions)
     {
         _payload = new CreatePartitionsRequestPayload
@@ -19,9 +20,12 @@ public sealed class CreatePartitionsCommand : VoidCommand
         };
     }
 
+    /// <inheritdoc/>
     public override SurgewaveOpCode OpCode => SurgewaveOpCode.CreatePartitions;
 
+    /// <inheritdoc/>
     public override void WriteRequest(ref SurgewavePayloadWriter writer) => _payload.Write(ref writer);
 
+    /// <inheritdoc/>
     public override int EstimateRequestSize() => _payload.EstimateSize();
 }

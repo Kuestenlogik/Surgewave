@@ -5,9 +5,13 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Plugins;
 /// </summary>
 public readonly record struct GetPluginDependenciesRequestPayload
 {
+    /// <summary>Id of the package.</summary>
     public string PackageId { get; init; }
+
+    /// <summary>Version of the package; null for the newest.</summary>
     public string? Version { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static GetPluginDependenciesRequestPayload Read(ref SurgewavePayloadReader reader)
     {
         return new GetPluginDependenciesRequestPayload
@@ -17,18 +21,21 @@ public readonly record struct GetPluginDependenciesRequestPayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(PackageId);
         writer.WriteNullableString(Version);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(PackageId);
         writer.WriteNullableString(Version);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         return 2 + System.Text.Encoding.UTF8.GetByteCount(PackageId ?? "")
@@ -41,13 +48,25 @@ public readonly record struct GetPluginDependenciesRequestPayload
 /// </summary>
 public readonly record struct DependencyTreeNodePayload
 {
+    /// <summary>Id of the package.</summary>
     public string PackageId { get; init; }
+
+    /// <summary>Version of it.</summary>
     public string Version { get; init; }
+
+    /// <summary>Whether it is installed.</summary>
     public bool IsInstalled { get; init; }
+
+    /// <summary>Whether no repository has it.</summary>
     public bool IsMissing { get; init; }
+
+    /// <summary>Whether it needs a package that needs it.</summary>
     public bool IsCircular { get; init; }
+
+    /// <summary>Packages it needs.</summary>
     public IReadOnlyList<DependencyTreeNodePayload> Children { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static DependencyTreeNodePayload Read(ref SurgewavePayloadReader reader)
     {
         var packageId = reader.ReadString() ?? string.Empty;
@@ -75,6 +94,7 @@ public readonly record struct DependencyTreeNodePayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(PackageId);
@@ -94,6 +114,7 @@ public readonly record struct DependencyTreeNodePayload
         }
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(PackageId);
@@ -113,6 +134,7 @@ public readonly record struct DependencyTreeNodePayload
         }
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         int size = 2 + System.Text.Encoding.UTF8.GetByteCount(PackageId ?? "")
@@ -137,9 +159,13 @@ public readonly record struct DependencyTreeNodePayload
 /// </summary>
 public readonly record struct GetPluginDependenciesResponsePayload
 {
+    /// <summary>Whether the package was found.</summary>
     public bool Found { get; init; }
+
+    /// <summary>The package, with what it needs below it; null when it was not found.</summary>
     public DependencyTreeNodePayload? Root { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static GetPluginDependenciesResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var found = reader.ReadBoolean();
@@ -156,6 +182,7 @@ public readonly record struct GetPluginDependenciesResponsePayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteBoolean(Found);
@@ -165,6 +192,7 @@ public readonly record struct GetPluginDependenciesResponsePayload
         }
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteBoolean(Found);
@@ -174,6 +202,7 @@ public readonly record struct GetPluginDependenciesResponsePayload
         }
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         int size = 1;

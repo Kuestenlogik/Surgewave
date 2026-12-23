@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ShareGroups;
 /// </summary>
 public readonly record struct ShareGroupDescribeRequestPayload
 {
+    /// <summary>Ids of the groups.</summary>
     public string[] GroupIds { get; init; }
 
     /// <summary>
@@ -86,6 +87,7 @@ public readonly record struct ShareGroupDescribeRequestPayload
 /// </summary>
 public readonly record struct ShareGroupDescribeResponsePayload
 {
+    /// <summary>The groups.</summary>
     public DescribedShareGroup[] Groups { get; init; }
 
     /// <summary>
@@ -266,9 +268,16 @@ public readonly record struct ShareGroupDescribeResponsePayload
 /// </summary>
 public readonly record struct DescribedShareGroup
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>State it is in.</summary>
     public string State { get; init; }
+
+    /// <summary>Name of the assignor.</summary>
     public string AssignorName { get; init; }
+
+    /// <summary>Members of the group.</summary>
     public DescribedShareGroupMember[] Members { get; init; }
 }
 
@@ -277,11 +286,22 @@ public readonly record struct DescribedShareGroup
 /// </summary>
 public readonly record struct DescribedShareGroupMember
 {
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Rack the member is in; null when it did not say.</summary>
     public string? RackId { get; init; }
+
+    /// <summary>Client id the member gave.</summary>
     public string ClientId { get; init; }
+
+    /// <summary>Host the member connects from.</summary>
     public string ClientHost { get; init; }
+
+    /// <summary>Topics the member subscribes to.</summary>
     public string[] SubscribedTopicNames { get; init; }
+
+    /// <summary>What the member has been given.</summary>
     public DescribedTopicPartitions[] Assignment { get; init; }
 }
 

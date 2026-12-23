@@ -15,6 +15,7 @@ namespace Kuestenlogik.Surgewave.Broker.EmbeddedConnect;
 /// <param name="start">Starts the worker; disposing what it returns stops it.</param>
 /// <param name="retryPause">How long a start that failed is waited after before the next one.</param>
 /// <param name="stopTimeout">How long a worker may take to stop before it is left to itself.</param>
+/// <param name="logger">Receives what is worth logging.</param>
 internal sealed partial class ConnectSeat(
     Func<bool> isHere,
     Func<Task> changed,

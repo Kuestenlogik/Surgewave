@@ -11,8 +11,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,route,timestamp,topic")]
 public sealed class TimestampRouterNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(TimestampRouterNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.Low,
             "Fallback output topic (not typically used)")

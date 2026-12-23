@@ -9,8 +9,10 @@ namespace Kuestenlogik.Surgewave.Client.Native.Commands.ConsumerGroups;
 /// </summary>
 public sealed class GetLagSummaryCommand : NoRequestCommand<LagSummaryResult>
 {
+    /// <inheritdoc/>
     public override SurgewaveOpCode OpCode => SurgewaveOpCode.GetLagSummary;
 
+    /// <inheritdoc/>
     public override LagSummaryResult ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = GetLagSummaryResponsePayload.Read(ref reader);

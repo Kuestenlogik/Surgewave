@@ -18,6 +18,7 @@ public sealed class StreamsGroupApiHandler : IKafkaRequestHandler
     private readonly IStreamsGroupCoordinator _coordinator;
     private readonly ILogger<StreamsGroupApiHandler> _logger;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.StreamsGroupHeartbeat,
@@ -25,6 +26,7 @@ public sealed class StreamsGroupApiHandler : IKafkaRequestHandler
         ApiKey.StreamsGroupTopologyDescriptionUpdate,
     ];
 
+    /// <summary>Creates the handler of the streams group requests.</summary>
     public StreamsGroupApiHandler(
         IStreamsGroupCoordinator coordinator,
         ILogger<StreamsGroupApiHandler> logger)
@@ -33,6 +35,7 @@ public sealed class StreamsGroupApiHandler : IKafkaRequestHandler
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken) => request switch
     {
         StreamsGroupHeartbeatRequest r => ToHeartbeatResponse(

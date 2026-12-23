@@ -189,7 +189,10 @@ public record DebugPauseState(string? RecordKey, string? RecordValue, DateTimeOf
 /// </summary>
 public record DebugState
 {
+    /// <summary>The nodes that hold a record back, by node id.</summary>
     public Dictionary<string, PausedNodeInfo> PausedNodes { get; init; } = new();
+
+    /// <summary>The ids of the nodes with a breakpoint.</summary>
     public HashSet<string> Breakpoints { get; init; } = [];
 }
 
@@ -198,10 +201,19 @@ public record DebugState
 /// </summary>
 public record PausedNodeInfo
 {
+    /// <summary>The id of the node.</summary>
     public required string NodeId { get; init; }
+
+    /// <summary>The key of the record that is held back.</summary>
     public string? RecordKey { get; init; }
+
+    /// <summary>The value of the record that is held back.</summary>
     public string? RecordValue { get; init; }
+
+    /// <summary>When the node was paused.</summary>
     public DateTimeOffset PausedAt { get; init; }
+
+    /// <summary>The records waiting behind it.</summary>
     public int QueueDepth { get; init; }
 }
 
@@ -210,5 +222,6 @@ public record PausedNodeInfo
 /// </summary>
 public record SetBreakpointsRequest
 {
+    /// <summary>The ids of the nodes to pause at.</summary>
     public required string[] NodeIds { get; init; }
 }

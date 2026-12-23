@@ -120,10 +120,19 @@ public sealed class SendPreset
 /// </summary>
 public enum CompressionType
 {
+    /// <summary>No compression.</summary>
     None = 0,
+
+    /// <summary>Gzip: small, but slow.</summary>
     Gzip = 1,
+
+    /// <summary>Snappy: fast, with a moderate size.</summary>
     Snappy = 2,
+
+    /// <summary>LZ4: the fastest, with a moderate size.</summary>
     Lz4 = 3,
+
+    /// <summary>Zstandard: small and still fast.</summary>
     Zstd = 4
 }
 

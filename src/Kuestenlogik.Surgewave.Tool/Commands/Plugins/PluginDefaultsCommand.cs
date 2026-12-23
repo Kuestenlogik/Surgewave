@@ -33,6 +33,7 @@ public class PluginDefaultsCommand : CommandBase
         DefaultValueFactory = _ => "plugins",
     };
 
+    /// <summary>Creates the <c>defaults</c> command.</summary>
     public PluginDefaultsCommand() : base("defaults", "Print the bundled pluginsettings.json of an installed plugin")
     {
         Arguments.Add(_idArg);

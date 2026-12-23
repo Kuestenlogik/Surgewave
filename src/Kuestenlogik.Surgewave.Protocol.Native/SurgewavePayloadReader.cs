@@ -16,30 +16,44 @@ public ref struct SurgewavePayloadReader
     private readonly ReadOnlySpan<byte> _buffer;
     private int _position;
 
+    /// <summary>Creates a reader at the start of a buffer.</summary>
     public SurgewavePayloadReader(ReadOnlySpan<byte> buffer)
     {
         _buffer = buffer;
         _position = 0;
     }
 
+    /// <summary>How many bytes have been read.</summary>
     public int Position => _position;
+
+    /// <summary>How many bytes are left.</summary>
     public int Remaining => _buffer.Length - _position;
 
+    /// <summary>Reads a signed byte.</summary>
     public sbyte ReadInt8() => (sbyte)Take(1)[0];
+
+    /// <summary>Reads a byte.</summary>
     public byte ReadUInt8() => Take(1)[0];
 
+    /// <summary>Reads a signed number of 2 bytes.</summary>
     public short ReadInt16() => BinaryPrimitives.ReadInt16BigEndian(Take(2));
 
+    /// <summary>Reads a number of 2 bytes.</summary>
     public ushort ReadUInt16() => BinaryPrimitives.ReadUInt16BigEndian(Take(2));
 
+    /// <summary>Reads a signed number of 4 bytes.</summary>
     public int ReadInt32() => BinaryPrimitives.ReadInt32BigEndian(Take(4));
 
+    /// <summary>Reads a number of 4 bytes.</summary>
     public uint ReadUInt32() => BinaryPrimitives.ReadUInt32BigEndian(Take(4));
 
+    /// <summary>Reads a signed number of 8 bytes.</summary>
     public long ReadInt64() => BinaryPrimitives.ReadInt64BigEndian(Take(8));
 
+    /// <summary>Reads a number of 8 bytes.</summary>
     public ulong ReadUInt64() => BinaryPrimitives.ReadUInt64BigEndian(Take(8));
 
+    /// <summary>Reads text, or null.</summary>
     public string? ReadString()
     {
         var length = ReadInt16();
@@ -48,6 +62,7 @@ public ref struct SurgewavePayloadReader
         return Encoding.UTF8.GetString(Take(length));
     }
 
+    /// <summary>Reads bytes with their length in front.</summary>
     public ReadOnlySpan<byte> ReadBytes() => Take(ReadInt32());
 
     /// <summary>
@@ -55,6 +70,7 @@ public ref struct SurgewavePayloadReader
     /// </summary>
     public ReadOnlySpan<byte> ReadRaw(int length) => Take(length);
 
+    /// <summary>Passes over bytes.</summary>
     public void Skip(int bytes) => Take(bytes);
 
     /// <summary>

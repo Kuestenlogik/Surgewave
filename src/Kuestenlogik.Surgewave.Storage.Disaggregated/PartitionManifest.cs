@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Storage.Disaggregated;
 /// </summary>
 public sealed record PartitionManifest
 {
+    /// <summary>The partition the manifest describes.</summary>
     public required TopicPartition Partition { get; init; }
 
     /// <summary>Stream objects in increasing-offset order.</summary>
@@ -24,6 +25,7 @@ public sealed record PartitionManifest
     /// </summary>
     public required long Version { get; init; }
 
+    /// <summary>A manifest without any object.</summary>
     public static PartitionManifest Empty(TopicPartition partition) => new()
     {
         Partition = partition,

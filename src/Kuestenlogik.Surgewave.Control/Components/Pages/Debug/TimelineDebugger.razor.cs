@@ -7,6 +7,7 @@ using MudBlazor;
 
 namespace Kuestenlogik.Surgewave.Control.Components.Pages.Debug;
 
+/// <summary>Page that steps through the records of several topics in the order they were written.</summary>
 public sealed partial class TimelineDebugger : IDisposable
 {
     private static readonly System.Text.Json.JsonSerializerOptions IndentedJsonOptions = new()
@@ -58,6 +59,7 @@ public sealed partial class TimelineDebugger : IDisposable
         new("Timeline Debugger", null, true)
     ];
 
+    /// <inheritdoc/>
     protected override async Task OnInitializedAsync()
     {
         await LoadTopicsAsync();
@@ -364,6 +366,7 @@ public sealed partial class TimelineDebugger : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _replayTimer?.Dispose();

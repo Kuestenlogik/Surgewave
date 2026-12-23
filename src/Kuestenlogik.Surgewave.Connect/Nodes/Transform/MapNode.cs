@@ -15,8 +15,10 @@ using Kuestenlogik.Surgewave.Connect.Nodes.Logic;
     Tags = "transform,map,projection")]
 public sealed class MapNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(MapNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for mapped records")

@@ -38,6 +38,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
     // An answer is 13 or 21 bytes; anything far from that is a stream out of step, not an answer to allocate for.
     private const int MaxResponseBytes = 1024;
 
+    /// <summary>Creates the transport that reaches the other nodes over the given peer transport.</summary>
     public RaftTransport(
         ILogger<RaftTransport> logger,
         ClusterState clusterState,
@@ -50,6 +51,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         _peerTransport = peerTransport;
     }
 
+    /// <inheritdoc/>
     public void UseVoters(Func<RaftConfiguration?> votersOfLog)
     {
         ArgumentNullException.ThrowIfNull(votersOfLog);
@@ -108,6 +110,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         return endpoints;
     }
 
+    /// <inheritdoc/>
     public async Task<bool> IsPeerReachableAsync(int peerId, CancellationToken ct)
     {
         try
@@ -124,15 +127,19 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public Task<PreVoteResponse> SendPreVoteAsync(int peerId, PreVoteRequest request, CancellationToken ct) =>
         SendAsync(peerId, "PreVote", id => SerializePreVote(peerId, request, id), ParsePreVoteResponse, ct);
 
+    /// <inheritdoc/>
     public Task<RequestVoteResponse> SendRequestVoteAsync(int peerId, RequestVoteRequest request, CancellationToken ct) =>
         SendAsync(peerId, "RequestVote", id => SerializeRequestVote(peerId, request, id), ParseRequestVoteResponse, ct);
 
+    /// <inheritdoc/>
     public Task<AppendEntriesResponse> SendAppendEntriesAsync(int peerId, AppendEntriesRequest request, CancellationToken ct) =>
         SendAsync(peerId, "AppendEntries", id => SerializeAppendEntries(peerId, request, id), ParseAppendEntriesResponse, ct);
 
+    /// <inheritdoc/>
     public Task<InstallSnapshotResponse> SendInstallSnapshotAsync(int peerId, InstallSnapshotRequest request, CancellationToken ct) =>
         SendAsync(peerId, "InstallSnapshot", id => SerializeInstallSnapshot(peerId, request, id), ParseInstallSnapshotResponse, ct);
 
@@ -514,6 +521,7 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
         BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(4)),
         BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(8)));
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         // Whoever removes a connection closes it; see DropConnectionAsync.
@@ -560,7 +568,14 @@ public sealed partial class RaftTransport : IRaftTransport, IAsyncDisposable
 /// </summary>
 public sealed class RaftTransportException : Exception
 {
+    /// <summary>Creates a new <see cref="RaftTransportException"/> with its default message.</summary>
     public RaftTransportException() { }
+
+    /// <summary>Creates a new <see cref="RaftTransportException"/> with the given message.</summary>
     public RaftTransportException(string message) : base(message) { }
+
+    /// <summary>
+    /// Creates a new <see cref="RaftTransportException"/> with the given message and its cause.
+    /// </summary>
     public RaftTransportException(string message, Exception innerException) : base(message, innerException) { }
 }

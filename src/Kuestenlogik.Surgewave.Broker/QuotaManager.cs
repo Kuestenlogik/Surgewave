@@ -19,6 +19,7 @@ public sealed partial class QuotaManager : IDisposable, IQuotaManager
     private readonly string? _configFilePath;
     private readonly Lock _persistLock = new();
 
+    /// <summary>Creates the quota manager.</summary>
     public QuotaManager(QuotaConfig config, ILogger<QuotaManager> logger, string? dataDirectory = null)
     {
         _config = config;
@@ -248,6 +249,7 @@ public sealed partial class QuotaManager : IDisposable, IQuotaManager
     [LoggerMessage(Level = LogLevel.Debug, Message = "Cleaned up {Count} inactive quota client states")]
     private partial void LogClientsCleanedUp(int count);
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

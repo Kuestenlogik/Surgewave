@@ -8,11 +8,22 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct JoinGroupResponsePayload
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
+
+    /// <summary>Generation of the group, which rises with every rebalance.</summary>
     public int GenerationId { get; init; }
+
+    /// <summary>Assignment protocol the group chose.</summary>
     public string ProtocolName { get; init; }
+
+    /// <summary>Member that works out the assignment.</summary>
     public string LeaderId { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Members of the group.</summary>
     public JoinGroupMemberPayload[] Members { get; init; }
 
     /// <summary>
@@ -124,7 +135,12 @@ public readonly record struct JoinGroupResponsePayload
 /// </summary>
 public readonly record struct JoinGroupMemberPayload
 {
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Id a static member keeps over restarts; null for a dynamic member.</summary>
     public string? GroupInstanceId { get; init; }
+
+    /// <summary>What the member tells the assignor.</summary>
     public byte[] Metadata { get; init; }
 }

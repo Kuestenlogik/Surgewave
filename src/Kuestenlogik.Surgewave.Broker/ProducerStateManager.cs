@@ -135,6 +135,11 @@ public sealed class ProducerStateManager(IProducerIdSource? producerIds = null)
     /// Validates a produce request's sequence number for idempotent delivery, WITHOUT recording it.
     /// <see cref="CommitSequence"/> does the recording, once the batch is actually in the log.
     /// </summary>
+    /// <param name="producerId">The id of the producer.</param>
+    /// <param name="epoch">The epoch of the producer.</param>
+    /// <param name="baseSequence">The sequence number of the first record.</param>
+    /// <param name="lastOffsetDelta">The offset of the last record, relative to the first.</param>
+    /// <param name="topicPartition">The partition.</param>
     /// <param name="partitionNeverWritten">
     /// No record was ever appended to the partition (its log end offset is 0). Then no producer state
     /// can have been lost, and a producer without state must start at sequence 0 (KAFKA-15591).

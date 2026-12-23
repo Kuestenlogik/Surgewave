@@ -12,6 +12,7 @@ public class PauseMirrorCommand : CommandBase
 {
     private readonly Argument<string> _nameArgument = new("name") { Description = "Name of the replication flow to pause" };
 
+    /// <summary>Creates the <c>pause</c> command.</summary>
     public PauseMirrorCommand() : base("pause", "Pause a replication flow")
     {
         Arguments.Add(_nameArgument);

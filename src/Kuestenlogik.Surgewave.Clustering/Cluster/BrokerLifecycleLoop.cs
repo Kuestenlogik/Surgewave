@@ -37,6 +37,9 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     private CancellationTokenSource? _cts;
     private Task? _loopTask;
 
+    /// <param name="rpc">Sends the requests to the controller.</param>
+    /// <param name="config">The configuration of the topic, by key.</param>
+    /// <param name="logger">Receives what is worth logging.</param>
     /// <param name="metadataPosition">
     /// The index up to which this broker has consumed the metadata log: its Raft node's commit index. Sent with
     /// every heartbeat; the controller unfences the broker once it has reached its own registration entry.
@@ -103,6 +106,7 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     /// <summary>The broker epoch assigned by the controller, or -1 before a successful registration.</summary>
     public long BrokerEpoch => Interlocked.Read(ref _brokerEpoch);
 
+    /// <summary>Registers the broker with the controller and keeps its session alive until it is stopped.</summary>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         // A configured controller quorum is a cluster too (#169). Gating on ClusterNodes alone
@@ -250,6 +254,7 @@ public sealed partial class BrokerLifecycleLoop : IAsyncDisposable
     // ObjectDisposedException ended the broker process with an unhandled exception instead of 0 (#304).
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

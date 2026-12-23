@@ -7,8 +7,13 @@ namespace Kuestenlogik.Surgewave.Streams.Processors;
 /// </summary>
 public enum JoinType
 {
+    /// <summary>Only records that have a partner.</summary>
     Inner,
+
+    /// <summary>All records of the left side, with a partner or without.</summary>
     Left,
+
+    /// <summary>All records of both sides, with a partner or without.</summary>
     Outer
 }
 

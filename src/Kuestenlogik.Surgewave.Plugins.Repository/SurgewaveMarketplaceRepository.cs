@@ -13,9 +13,13 @@ public sealed class SurgewaveMarketplaceRepository : IConnectorRepository, IDisp
 {
     private readonly HttpClient _httpClient;
 
+    /// <inheritdoc/>
     public string Name { get; }
+
+    /// <inheritdoc/>
     public string Source { get; }
 
+    /// <summary>Creates the repository under the given name for the marketplace at the given address.</summary>
     public SurgewaveMarketplaceRepository(string name, string sourceUrl)
     {
         Name = name;
@@ -23,6 +27,7 @@ public sealed class SurgewaveMarketplaceRepository : IConnectorRepository, IDisp
         _httpClient = new HttpClient { BaseAddress = new Uri(Source) };
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ConnectorPackageInfo>> SearchAsync(
         string? query, int skip = 0, int take = 20, CancellationToken cancellationToken = default)
     {
@@ -36,6 +41,7 @@ public sealed class SurgewaveMarketplaceRepository : IConnectorRepository, IDisp
         return response.Data.Select(MapToPackageInfo).ToList();
     }
 
+    /// <inheritdoc/>
     public async Task<ConnectorPackageInfo?> GetPackageAsync(
         string packageId, string? version = null, CancellationToken cancellationToken = default)
     {
@@ -60,6 +66,7 @@ public sealed class SurgewaveMarketplaceRepository : IConnectorRepository, IDisp
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<string>> GetVersionsAsync(
         string packageId, CancellationToken cancellationToken = default)
     {
@@ -76,6 +83,7 @@ public sealed class SurgewaveMarketplaceRepository : IConnectorRepository, IDisp
         }
     }
 
+    /// <inheritdoc/>
     public async Task<string> DownloadAsync(
         string packageId, string version, string targetDirectory,
         CancellationToken cancellationToken = default)
@@ -94,6 +102,7 @@ public sealed class SurgewaveMarketplaceRepository : IConnectorRepository, IDisp
         return filePath;
     }
 
+    /// <inheritdoc/>
     public void Dispose() => _httpClient.Dispose();
 
     private static ConnectorPackageInfo MapToPackageInfo(MarketplacePackage pkg) => new()

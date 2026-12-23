@@ -42,6 +42,7 @@ public sealed class AdaptiveCompressionService : BackgroundService
 
     private readonly ConcurrentDictionary<string, AdaptiveCompressionSampler> _samplers = new();
 
+    /// <summary>Creates the service over the broker's log.</summary>
     public AdaptiveCompressionService(
         AdaptiveCompressionConfig config,
         LogManager logManager,

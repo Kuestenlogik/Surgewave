@@ -8,9 +8,18 @@ namespace Kuestenlogik.Surgewave.Setup;
 /// </summary>
 public enum SetupAuthMethod
 {
+    /// <summary>No authentication.</summary>
     None,
+
+    /// <summary>SASL PLAIN: a user name and a password.</summary>
     SaslPlain,
+
+    /// <summary>SASL SCRAM: a user name and a password that is never sent.</summary>
     SaslScram,
+
+    /// <summary>TLS, with a certificate for the broker only.</summary>
     Tls,
+
+    /// <summary>Mutual TLS: the client shows a certificate as well.</summary>
     MutualTls,
 }

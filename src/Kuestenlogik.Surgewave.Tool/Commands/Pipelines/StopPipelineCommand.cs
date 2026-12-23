@@ -14,6 +14,7 @@ public class StopPipelineCommand : CommandBase
         Description = "Pipeline id or name"
     };
 
+    /// <summary>Creates the <c>stop</c> command.</summary>
     public StopPipelineCommand() : base("stop", "Stop a running pipeline")
     {
         Arguments.Add(_pipelineArg);

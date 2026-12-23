@@ -277,11 +277,13 @@ public sealed class KafkaProtocolWriter : IDisposable
     private readonly ArrayBufferWriter<byte> _buffer;
     private bool _disposed;
 
+    /// <summary>Creates an empty writer whose buffer grows as needed.</summary>
     public KafkaProtocolWriter(int initialCapacity = 256)
     {
         _buffer = new ArrayBufferWriter<byte>(initialCapacity);
     }
 
+    /// <summary>The number of bytes written.</summary>
     public int Position => _buffer.WrittenCount;
 
     /// <summary>
@@ -289,6 +291,7 @@ public sealed class KafkaProtocolWriter : IDisposable
     /// </summary>
     public void Reset() => _buffer.ResetWrittenCount();
 
+    /// <summary>Writes an 8-bit integer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteInt8(sbyte value)
     {
@@ -297,6 +300,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(1);
     }
 
+    /// <summary>Writes a 16-bit integer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteInt16(short value)
     {
@@ -305,6 +309,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(2);
     }
 
+    /// <summary>Writes a 32-bit integer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteInt32(int value)
     {
@@ -313,6 +318,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(4);
     }
 
+    /// <summary>Writes a 64-bit integer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteInt64(long value)
     {
@@ -321,6 +327,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(8);
     }
 
+    /// <summary>Writes a 64-bit floating point number.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteFloat64(double value)
     {
@@ -329,6 +336,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(8);
     }
 
+    /// <summary>Writes a 32-bit integer without a sign.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteUInt32(uint value)
     {
@@ -337,6 +345,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(4);
     }
 
+    /// <summary>Writes a boolean.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteBoolean(bool value)
     {
@@ -345,6 +354,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(1);
     }
 
+    /// <summary>Writes a 32-bit integer in zigzag encoding with a variable length.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteVarInt(int value)
     {
@@ -353,6 +363,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(bytesWritten);
     }
 
+    /// <summary>Writes a 64-bit integer in zigzag encoding with a variable length.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteVarLong(long value)
     {
@@ -361,6 +372,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(bytesWritten);
     }
 
+    /// <summary>Writes text with a 16-bit length, or <c>null</c>.</summary>
     public void WriteString(string? value)
     {
         if (value == null)
@@ -389,6 +401,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         }
     }
 
+    /// <summary>Writes text with a variable-length length, or <c>null</c>.</summary>
     public void WriteCompactString(string? value)
     {
         if (value == null)
@@ -417,6 +430,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         }
     }
 
+    /// <summary>Writes bytes with a 32-bit length, or <c>null</c>.</summary>
     public void WriteBytes(byte[]? value)
     {
         if (value == null)
@@ -431,6 +445,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(value.Length);
     }
 
+    /// <summary>Writes bytes with a 32-bit length, or <c>null</c>.</summary>
     public void WriteBytes(ReadOnlySpan<byte> value)
     {
         WriteInt32(value.Length);
@@ -439,6 +454,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(value.Length);
     }
 
+    /// <summary>Writes bytes with a variable-length length, or <c>null</c>.</summary>
     public void WriteCompactBytes(byte[]? value)
     {
         if (value == null)
@@ -463,6 +479,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(value.Length);
     }
 
+    /// <summary>Writes the bytes as they are, without a length.</summary>
     public void WriteRaw(ReadOnlySpan<byte> value)
     {
         var span = _buffer.GetSpan(value.Length);
@@ -470,6 +487,7 @@ public sealed class KafkaProtocolWriter : IDisposable
         _buffer.Advance(value.Length);
     }
 
+    /// <summary>Writes an array with a 32-bit length, or <c>null</c>.</summary>
     public void WriteArray<T>(T[]? array, Action<T> writeElement)
     {
         if (array == null)
@@ -522,6 +540,7 @@ public sealed class KafkaProtocolWriter : IDisposable
             WriteVarInt(0);
     }
 
+    /// <summary>Writes an array with a variable-length length, or <c>null</c>.</summary>
     public void WriteCompactArray<T>(T[]? array, Action<T> writeElement)
     {
         if (array == null)
@@ -591,6 +610,7 @@ public sealed class KafkaProtocolWriter : IDisposable
     /// </summary>
     public ReadOnlyMemory<byte> WrittenMemory => _buffer.WrittenMemory;
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (!_disposed)
@@ -610,10 +630,12 @@ public sealed class KafkaProtocolReader
     private readonly int _length;
     private int _position;
 
+    /// <summary>Creates a reader over the given bytes.</summary>
     public KafkaProtocolReader(byte[] buffer) : this(buffer, buffer.Length)
     {
     }
 
+    /// <summary>Creates a reader over the given bytes.</summary>
     public KafkaProtocolReader(byte[] buffer, int length)
     {
         _buffer = buffer;
@@ -633,9 +655,13 @@ public sealed class KafkaProtocolReader
         _position = offset;
     }
 
+    /// <summary>Where the next value is read from.</summary>
     public int Position => _position;
+
+    /// <summary>The number of bytes that are left.</summary>
     public int Remaining => _length - _position;
 
+    /// <summary>Reads an 8-bit integer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public sbyte ReadInt8()
     {
@@ -644,6 +670,7 @@ public sealed class KafkaProtocolReader
         return (sbyte)_buffer[_position++];
     }
 
+    /// <summary>Reads a 16-bit integer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public short ReadInt16()
     {
@@ -654,6 +681,7 @@ public sealed class KafkaProtocolReader
         return value;
     }
 
+    /// <summary>Reads a 32-bit integer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int ReadInt32()
     {
@@ -664,6 +692,7 @@ public sealed class KafkaProtocolReader
         return value;
     }
 
+    /// <summary>Reads a 64-bit integer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public long ReadInt64()
     {
@@ -674,6 +703,7 @@ public sealed class KafkaProtocolReader
         return value;
     }
 
+    /// <summary>Reads a 64-bit floating point number.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public double ReadFloat64()
     {
@@ -684,6 +714,7 @@ public sealed class KafkaProtocolReader
         return BitConverter.Int64BitsToDouble(value);
     }
 
+    /// <summary>Reads a 32-bit integer without a sign.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public uint ReadUInt32()
     {
@@ -694,6 +725,7 @@ public sealed class KafkaProtocolReader
         return value;
     }
 
+    /// <summary>Reads a boolean.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool ReadBoolean()
     {
@@ -702,6 +734,7 @@ public sealed class KafkaProtocolReader
         return _buffer[_position++] != 0;
     }
 
+    /// <summary>Reads a 32-bit integer in zigzag encoding with a variable length.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int ReadVarInt()
     {
@@ -712,6 +745,7 @@ public sealed class KafkaProtocolReader
         return value;
     }
 
+    /// <summary>Reads a 64-bit integer in zigzag encoding with a variable length.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public long ReadVarLong()
     {
@@ -722,6 +756,7 @@ public sealed class KafkaProtocolReader
         return value;
     }
 
+    /// <summary>Reads text with a 16-bit length, or <c>null</c>.</summary>
     public string? ReadString()
     {
         var length = ReadInt16();
@@ -737,6 +772,7 @@ public sealed class KafkaProtocolReader
         return value;
     }
 
+    /// <summary>Reads text with a variable-length length, or <c>null</c>.</summary>
     public string? ReadCompactString()
     {
         var length = ReadVarInt() - 1; // -1 for compact encoding
@@ -770,6 +806,7 @@ public sealed class KafkaProtocolReader
     /// </summary>
     internal static string InternUtf8(ReadOnlySpan<byte> utf8) => s_stringCache.GetOrAdd(utf8);
 
+    /// <summary>Reads bytes with a 32-bit length, or <c>null</c>.</summary>
     public byte[]? ReadBytes()
     {
         var length = ReadInt32();
@@ -786,6 +823,7 @@ public sealed class KafkaProtocolReader
         return bytes;
     }
 
+    /// <summary>Reads bytes with a variable-length length, or <c>null</c>.</summary>
     public byte[]? ReadCompactBytes()
     {
         var length = ReadVarInt() - 1;
@@ -822,6 +860,7 @@ public sealed class KafkaProtocolReader
         return memory;
     }
 
+    /// <summary>Reads an array with a 32-bit length, or <c>null</c>.</summary>
     public T[] ReadArray<T>(Func<T> readElement)
     {
         var length = ReadInt32();
@@ -836,6 +875,7 @@ public sealed class KafkaProtocolReader
         return array;
     }
 
+    /// <summary>Reads an array with a variable-length length, or <c>null</c>.</summary>
     public T[] ReadCompactArray<T>(Func<T> readElement)
     {
         var length = ReadVarInt() - 1;
@@ -850,6 +890,7 @@ public sealed class KafkaProtocolReader
         return array;
     }
 
+    /// <summary>Passes over the given number of bytes.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Skip(int bytes)
     {

@@ -65,6 +65,7 @@ public class QuotaServiceImpl : QuotaService.QuotaServiceBase
     private readonly DescribeClientQuotasDelegate _describeClientQuotas;
     private readonly ListClientQuotasDelegate _listClientQuotas;
 
+    /// <summary>Creates the service over the functions of the quota manager it exposes.</summary>
     public QuotaServiceImpl(
         GetQuotaConfigDelegate getQuotaConfig,
         SetQuotaConfigDelegate setQuotaConfig,
@@ -77,6 +78,7 @@ public class QuotaServiceImpl : QuotaService.QuotaServiceBase
         _listClientQuotas = listClientQuotas;
     }
 
+    /// <inheritdoc/>
     public override Task<GetQuotaConfigResponse> GetQuotaConfig(GetQuotaConfigRequest request, ServerCallContext context)
     {
         var config = _getQuotaConfig();
@@ -94,6 +96,7 @@ public class QuotaServiceImpl : QuotaService.QuotaServiceBase
         });
     }
 
+    /// <inheritdoc/>
     public override Task<SetQuotaConfigResponse> SetQuotaConfig(SetQuotaConfigRequest request, ServerCallContext context)
     {
         _setQuotaConfig(
@@ -111,6 +114,7 @@ public class QuotaServiceImpl : QuotaService.QuotaServiceBase
         });
     }
 
+    /// <inheritdoc/>
     public override Task<DescribeClientQuotasResponse> DescribeClientQuotas(DescribeClientQuotasRequest request, ServerCallContext context)
     {
         var stats = _describeClientQuotas(request.ClientId);
@@ -142,6 +146,7 @@ public class QuotaServiceImpl : QuotaService.QuotaServiceBase
         });
     }
 
+    /// <inheritdoc/>
     public override Task<ListClientQuotasResponse> ListClientQuotas(ListClientQuotasRequest request, ServerCallContext context)
     {
         var allStats = _listClientQuotas();

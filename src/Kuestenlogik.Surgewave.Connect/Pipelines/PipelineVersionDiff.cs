@@ -5,13 +5,28 @@ namespace Kuestenlogik.Surgewave.Connect.Pipelines;
 /// </summary>
 public record PipelineVersionDiff
 {
+    /// <summary>The version that is compared.</summary>
     public required int FromVersion { get; init; }
+
+    /// <summary>The version it is compared with.</summary>
     public required int ToVersion { get; init; }
+
+    /// <summary>The nodes only the later version has.</summary>
     public required List<string> NodesAdded { get; init; }
+
+    /// <summary>The nodes only the earlier version has.</summary>
     public required List<string> NodesRemoved { get; init; }
+
+    /// <summary>The nodes both have, but not alike.</summary>
     public required List<string> NodesModified { get; init; }
+
+    /// <summary>The connections only the later version has.</summary>
     public required List<string> ConnectionsAdded { get; init; }
+
+    /// <summary>The connections only the earlier version has.</summary>
     public required List<string> ConnectionsRemoved { get; init; }
+
+    /// <summary>The configuration values that differ.</summary>
     public required List<ConfigChange> ConfigChanges { get; init; }
 
     /// <summary>
@@ -92,8 +107,15 @@ public record PipelineVersionDiff
 /// </summary>
 public record ConfigChange
 {
+    /// <summary>The node the value belongs to.</summary>
     public required string NodeId { get; init; }
+
+    /// <summary>The configuration key.</summary>
     public required string Key { get; init; }
+
+    /// <summary>The value in the earlier version, or <c>null</c> if it had none.</summary>
     public string? OldValue { get; init; }
+
+    /// <summary>The value in the later version, or <c>null</c> if it has none.</summary>
     public string? NewValue { get; init; }
 }

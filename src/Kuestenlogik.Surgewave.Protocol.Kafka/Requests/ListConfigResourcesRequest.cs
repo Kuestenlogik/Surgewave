@@ -10,6 +10,7 @@ public sealed class ListConfigResourcesRequest : KafkaRequest
     /// <summary>v1+: the config resource types to list; empty means all of them.</summary>
     public IReadOnlyList<sbyte> ResourceTypes { get; init; } = [];
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -23,6 +24,7 @@ public sealed class ListConfigResourcesRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ListConfigResourcesRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         // ResourceTypes (v1+) was not read; the tagged-field count was read from its length.
@@ -59,6 +61,7 @@ public sealed class ListConfigResourcesResponse : KafkaResponse
     /// <summary>Each client metrics resource in the response.</summary>
     public required List<ConfigResource> ConfigResources { get; init; }
 
+    /// <summary>A resource with a configuration, as the response carries it.</summary>
     public sealed class ConfigResource
     {
         /// <summary>The resource name.</summary>
@@ -68,6 +71,7 @@ public sealed class ListConfigResourcesResponse : KafkaResponse
         public sbyte ResourceType { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -91,6 +95,7 @@ public sealed class ListConfigResourcesResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ListConfigResourcesResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

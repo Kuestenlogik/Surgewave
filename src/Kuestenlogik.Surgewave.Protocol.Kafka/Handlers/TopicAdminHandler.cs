@@ -21,6 +21,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
     private readonly IAuditLogger? _auditLogger;
     private readonly ILogger<TopicAdminHandler> _logger;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.CreateTopics,
@@ -31,6 +32,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
         ApiKey.AlterReplicaLogDirs,
     ];
 
+    /// <summary>Creates the handler of the topic admin requests.</summary>
     public TopicAdminHandler(
         IBrokerConfigView config,
         LogManager logManager,
@@ -45,6 +47,7 @@ public sealed class TopicAdminHandler : IKafkaRequestHandler
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

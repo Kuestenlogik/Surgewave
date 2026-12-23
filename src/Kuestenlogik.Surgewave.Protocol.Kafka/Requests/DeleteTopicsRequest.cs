@@ -9,11 +9,13 @@ public sealed class DeleteTopicsRequest : KafkaRequest
     /// <summary>The topics to delete, each by its name or, from version 6 on, by its id.</summary>
     public required List<TopicState> Topics { get; init; }
 
+    /// <summary>The length of time in milliseconds to wait for the deletions to complete.</summary>
     public required int TimeoutMs { get; init; }
 
     /// <summary>A topic to delete: its name, or null and its id.</summary>
     public readonly record struct TopicState(string? Name, Guid TopicId = default);
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -37,6 +39,7 @@ public sealed class DeleteTopicsRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DeleteTopicsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 4;
@@ -116,19 +119,32 @@ public sealed class DeleteTopicsRequest : KafkaRequest
 /// </summary>
 public sealed class DeleteTopicsResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; } // v1+
+
+    /// <summary>The results for each topic we tried to delete.</summary>
     public required List<TopicResult> Responses { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicResult
     {
         /// <summary>The topic's name; null only from version 6 on, for an id no topic has.</summary>
         public required string? Name { get; init; }
 
+        /// <summary>The unique topic ID.</summary>
         public Guid TopicId { get; init; } // v6+
+
+        /// <summary>The deletion error, or 0 if the deletion succeeded.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The error message, or null if there was no error.</summary>
         public string? ErrorMessage { get; init; } // v5+
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 4;

@@ -16,6 +16,7 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 public readonly record struct BrokerHeartbeatRequestPayload(BrokerHeartbeatInput Input)
     : ISerializablePayload<BrokerHeartbeatRequestPayload>
 {
+    /// <inheritdoc/>
     public static BrokerHeartbeatRequestPayload Read(ref SurgewavePayloadReader reader)
     {
         var brokerId = reader.ReadInt32();
@@ -35,6 +36,7 @@ public readonly record struct BrokerHeartbeatRequestPayload(BrokerHeartbeatInput
             brokerId, brokerEpoch, currentMetadataOffset, wantFence, wantShutDown, offlineLogDirs));
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(Input.BrokerId);
@@ -47,6 +49,7 @@ public readonly record struct BrokerHeartbeatRequestPayload(BrokerHeartbeatInput
             writer.WriteBytes(dir.ToByteArray());
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(Input.BrokerId);
@@ -59,6 +62,7 @@ public readonly record struct BrokerHeartbeatRequestPayload(BrokerHeartbeatInput
             writer.WriteBytes(dir.ToByteArray());
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 4 + 8 + 8 + 1 + 1 + 4 + Input.OfflineLogDirs.Count * (4 + 16);
 }
 
@@ -66,6 +70,7 @@ public readonly record struct BrokerHeartbeatRequestPayload(BrokerHeartbeatInput
 public readonly record struct BrokerHeartbeatResponsePayload(BrokerHeartbeatOutcome Outcome)
     : ISerializablePayload<BrokerHeartbeatResponsePayload>
 {
+    /// <inheritdoc/>
     public static BrokerHeartbeatResponsePayload Read(ref SurgewavePayloadReader reader)
         => new(new BrokerHeartbeatOutcome(
             Status: (ClusterRpcStatus)reader.ReadInt16(),
@@ -73,6 +78,7 @@ public readonly record struct BrokerHeartbeatResponsePayload(BrokerHeartbeatOutc
             IsCaughtUp: reader.ReadBoolean(),
             ShouldShutDown: reader.ReadBoolean()));
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt16((short)Outcome.Status);
@@ -81,6 +87,7 @@ public readonly record struct BrokerHeartbeatResponsePayload(BrokerHeartbeatOutc
         writer.WriteBoolean(Outcome.ShouldShutDown);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt16((short)Outcome.Status);
@@ -89,5 +96,6 @@ public readonly record struct BrokerHeartbeatResponsePayload(BrokerHeartbeatOutc
         writer.WriteBoolean(Outcome.ShouldShutDown);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2 + 1 + 1 + 1;
 }

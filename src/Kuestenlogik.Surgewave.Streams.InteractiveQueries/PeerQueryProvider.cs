@@ -17,6 +17,7 @@ public sealed class PeerQueryProvider : IPeerQueryProvider
     private RemoteQueryServer? _queryServer;
     private ILogger? _logger;
 
+    /// <summary>Creates the provider for the instance that is reached at the given host and port.</summary>
     public PeerQueryProvider(HostInfo applicationServer)
     {
         _applicationServer = applicationServer;
@@ -33,11 +34,14 @@ public sealed class PeerQueryProvider : IPeerQueryProvider
     /// </summary>
     public StreamsMetadataState MetadataState => _metadataState;
 
+    /// <inheritdoc/>
     public IReadOnlyCollection<StreamsMetadata> AllMetadata => _metadataState.All;
 
+    /// <inheritdoc/>
     public IReadOnlyCollection<StreamsMetadata> AllMetadataForStore(string storeName)
         => _metadataState.ForStore(storeName);
 
+    /// <inheritdoc/>
     public StreamsMetadata? FindByKey(string storeName, byte[] keyBytes)
     {
         var partitionCount = _metadataState.GetMaxPartitionCount();
@@ -47,6 +51,7 @@ public sealed class PeerQueryProvider : IPeerQueryProvider
         return _metadataState.FindByPartitionAndStore(partition, storeName);
     }
 
+    /// <inheritdoc/>
     public async Task RegisterPeerAsync(HostInfo peer, CancellationToken cancellationToken = default)
     {
         using var client = new RemoteQueryClient(peer);
@@ -60,9 +65,11 @@ public sealed class PeerQueryProvider : IPeerQueryProvider
         }
     }
 
+    /// <inheritdoc/>
     public void UpdateLocalMetadata(StreamsMetadata metadata)
         => _metadataState.UpdateMetadata(metadata);
 
+    /// <inheritdoc/>
     public void Start(PeerQueryContext context)
     {
         _logger = context.Logger;
@@ -74,6 +81,7 @@ public sealed class PeerQueryProvider : IPeerQueryProvider
         _queryServer.Start();
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_queryServer != null)

@@ -10,6 +10,7 @@ public sealed class SubscribeHandler
 {
     private readonly ILogger<SubscribeHandler> _logger;
 
+    /// <summary>Creates the subscribe handler.</summary>
     public SubscribeHandler(ILogger<SubscribeHandler> logger)
     {
         _logger = logger;

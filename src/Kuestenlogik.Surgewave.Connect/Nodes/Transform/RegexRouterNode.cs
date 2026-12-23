@@ -12,8 +12,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,route,regex,topic")]
 public sealed class RegexRouterNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(RegexRouterNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.Low,
             "Fallback output topic when no regex pattern is configured")

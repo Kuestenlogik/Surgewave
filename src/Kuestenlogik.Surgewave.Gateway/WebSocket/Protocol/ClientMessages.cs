@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Gateway.WebSocket.Protocol;
 /// </summary>
 public sealed class SubscribePayload
 {
+    /// <summary>Topic to subscribe to.</summary>
     [JsonPropertyName("topic")]
     public required string Topic { get; set; }
 
@@ -51,6 +52,7 @@ public sealed class SubscribePayload
 /// </summary>
 public sealed class UnsubscribePayload
 {
+    /// <summary>Id of the subscription.</summary>
     [JsonPropertyName("subscription_id")]
     public required string SubscriptionId { get; set; }
 }
@@ -60,6 +62,7 @@ public sealed class UnsubscribePayload
 /// </summary>
 public sealed class ProducePayload
 {
+    /// <summary>Topic to write to.</summary>
     [JsonPropertyName("topic")]
     public required string Topic { get; set; }
 
@@ -96,17 +99,21 @@ public sealed class ProducePayload
 /// </summary>
 public sealed class ProduceBatchRecord
 {
+    /// <summary>Partition to write to; null lets the gateway choose.</summary>
     [JsonPropertyName("partition")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Partition { get; set; }
 
+    /// <summary>Key of the record; null for none.</summary>
     [JsonPropertyName("key")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Key { get; set; }
 
+    /// <summary>Value of the record.</summary>
     [JsonPropertyName("value")]
     public required string Value { get; set; }
 
+    /// <summary>Headers of the record; null for none.</summary>
     [JsonPropertyName("headers")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? Headers { get; set; }
@@ -117,9 +124,11 @@ public sealed class ProduceBatchRecord
 /// </summary>
 public sealed class ProduceBatchPayload
 {
+    /// <summary>Topic to write to.</summary>
     [JsonPropertyName("topic")]
     public required string Topic { get; set; }
 
+    /// <summary>Records to write.</summary>
     [JsonPropertyName("records")]
     public required ProduceBatchRecord[] Records { get; set; }
 }
@@ -129,12 +138,15 @@ public sealed class ProduceBatchPayload
 /// </summary>
 public sealed class CommitOffset
 {
+    /// <summary>Topic the record is in.</summary>
     [JsonPropertyName("topic")]
     public required string Topic { get; set; }
 
+    /// <summary>Partition the record is in.</summary>
     [JsonPropertyName("partition")]
     public int Partition { get; set; }
 
+    /// <summary>Offset to go on from next time.</summary>
     [JsonPropertyName("offset")]
     public long Offset { get; set; }
 }
@@ -144,9 +156,11 @@ public sealed class CommitOffset
 /// </summary>
 public sealed class CommitPayload
 {
+    /// <summary>Consumer group the offsets are for.</summary>
     [JsonPropertyName("consumer_group")]
     public required string ConsumerGroup { get; set; }
 
+    /// <summary>Offsets to commit.</summary>
     [JsonPropertyName("offsets")]
     public required CommitOffset[] Offsets { get; set; }
 }

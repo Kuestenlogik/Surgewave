@@ -15,6 +15,7 @@ public class ValidatePluginCommand : CommandBase
         Description = "Path to the .swpkg file to validate"
     };
 
+    /// <summary>Creates the <c>validate</c> command.</summary>
     public ValidatePluginCommand() : base("validate", "Validate a plugin package")
     {
         Arguments.Add(_packageArg);

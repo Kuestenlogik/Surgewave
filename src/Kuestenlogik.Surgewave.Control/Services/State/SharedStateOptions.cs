@@ -6,6 +6,7 @@ namespace Kuestenlogik.Surgewave.Control.Services.State;
 /// </summary>
 public sealed class SharedStateOptions
 {
+    /// <summary>Section of the configuration these settings are read from.</summary>
     public const string Section = "Surgewave:SharedState";
 
     /// <summary>The brokers with the topic, as <c>host:port</c> separated by commas: their client port.</summary>
@@ -24,6 +25,7 @@ public sealed class SharedStateOptions
     /// <summary>The replicas of the topic when it is created.</summary>
     public short ReplicationFactor { get; set; } = 1;
 
+    /// <summary>Whether the state is kept in the broker, for several instances of Control to share.</summary>
     public bool Enabled => !string.IsNullOrWhiteSpace(BootstrapServers);
 
     /// <exception cref="InvalidOperationException">A value is missing or not usable.</exception>

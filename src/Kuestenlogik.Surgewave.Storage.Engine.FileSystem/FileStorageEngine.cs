@@ -55,13 +55,25 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
     private const int BufferSize = 64 * 1024;
     private const FileOptions AsyncWriteOptions = FileOptions.Asynchronous | FileOptions.SequentialScan;
 
+    /// <inheritdoc/>
     public long BaseOffset => _baseOffset;
+
+    /// <inheritdoc/>
     public long CurrentOffset => Volatile.Read(ref _currentOffset);
+
+    /// <inheritdoc/>
     public long Size => Volatile.Read(ref _writePosition);
+
+    /// <inheritdoc/>
     public bool IsFull => Size >= _maxSize;
+
+    /// <inheritdoc/>
     public DateTime CreatedAt { get; }
+
+    /// <inheritdoc/>
     public long MaxTimestamp { get; private set; }
 
+    /// <inheritdoc/>
     public long? FirstOffset
     {
         get
@@ -83,6 +95,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
     /// </summary>
     public string LogFilePath { get; }
 
+    /// <summary>Opens the segment that begins at the given offset in the given directory, or creates it.</summary>
     public FileStorageEngine(
         string baseDirectory,
         long baseOffset,
@@ -187,6 +200,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ReadOnlySpan<byte> recordBatch,
         CancellationToken cancellationToken = default)
@@ -207,6 +221,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         return ValueTask.FromResult((batchBaseOffset, recordCount));
     }
 
+    /// <inheritdoc/>
     public async ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ISurgewaveBuffer recordBatch,
         CancellationToken cancellationToken = default)
@@ -235,6 +250,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         return (batchBaseOffset, recordCount);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<IStorageReadLease> ReadAsync(
         long startOffset,
         int maxBytes,
@@ -419,6 +435,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         return new StorageReadLease(finalBuffer, batchOffsets);
     }
 
+    /// <inheritdoc/>
     public async ValueTask FlushAsync(CancellationToken cancellationToken = default)
     {
         (long offset, long position, long timestamp)[]? remainingEntries = null;
@@ -457,6 +474,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         _pendingIndexCount = 0;
     }
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
         _orderedIndexLock.EnterReadLock();
@@ -867,6 +885,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         return (baseOffset, recordCount, maxTimestamp);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -912,6 +931,7 @@ public sealed class FileStorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
         Dispose();
@@ -943,6 +963,7 @@ public sealed class FileStorageEngineFactory : ISurgewaveStorageEngineFactory
     private readonly long _defaultMaxSize;
     private readonly bool _useMmap;
 
+    /// <summary>Creates a factory for segments that are kept in files.</summary>
     public FileStorageEngineFactory(
         ISurgewaveBufferPool? bufferPool = null,
         long defaultMaxSize = 1024L * 1024 * 1024,
@@ -953,11 +974,13 @@ public sealed class FileStorageEngineFactory : ISurgewaveStorageEngineFactory
         _useMmap = useMmap;
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Create(string directory, long baseOffset, long maxSize)
     {
         return new FileStorageEngine(directory, baseOffset, createNew: true, maxSize, _bufferPool, _useMmap);
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Open(string directory, long baseOffset)
     {
         return new FileStorageEngine(directory, baseOffset, createNew: false, _defaultMaxSize, _bufferPool, _useMmap);

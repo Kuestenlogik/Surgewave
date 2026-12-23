@@ -33,12 +33,25 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ShareGroups;
 /// </summary>
 public readonly record struct ShareFetchRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>How long the broker may wait for records, in milliseconds.</summary>
     public int MaxWaitMs { get; init; }
+
+    /// <summary>How many bytes are worth answering for.</summary>
     public int MinBytes { get; init; }
+
+    /// <summary>How many bytes the answer may have.</summary>
     public int MaxBytes { get; init; }
+
+    /// <summary>The topics.</summary>
     public ShareFetchTopic[] Topics { get; init; }
+
+    /// <summary>Topics to leave out of the session from now on.</summary>
     public ShareFetchForgottenTopic[] ForgottenTopics { get; init; }
 
     /// <summary>
@@ -248,7 +261,10 @@ public readonly record struct ShareFetchRequestPayload
 /// </summary>
 public readonly record struct ShareFetchResponsePayload
 {
+    /// <summary>How long the client should wait because of a quota, in milliseconds.</summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>What became of each topic.</summary>
     public ShareFetchTopicResponse[] Responses { get; init; }
 
     /// <summary>
@@ -420,8 +436,13 @@ public readonly record struct ShareFetchTopic(Guid TopicId, ShareFetchPartition[
 /// </summary>
 public readonly record struct ShareFetchPartition
 {
+    /// <summary>Partition of the topic.</summary>
     public int PartitionIndex { get; init; }
+
+    /// <summary>How many bytes of this partition the answer may have.</summary>
     public int PartitionMaxBytes { get; init; }
+
+    /// <summary>What became of the records the member had.</summary>
     public AcknowledgementBatch[] AcknowledgementBatches { get; init; }
 }
 
@@ -445,10 +466,19 @@ public readonly record struct ShareFetchTopicResponse(Guid TopicId, ShareFetchPa
 /// </summary>
 public readonly record struct ShareFetchPartitionResponse
 {
+    /// <summary>Partition of the topic.</summary>
     public int PartitionIndex { get; init; }
+
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public short ErrorCode { get; init; }
+
+    /// <summary>Offset after the last record consumers may read.</summary>
     public long HighWatermark { get; init; }
+
+    /// <summary>The records; null for none.</summary>
     public byte[]? Records { get; init; }
+
+    /// <summary>The records the member now holds.</summary>
     public AcquiredRecord[] AcquiredRecords { get; init; }
 }
 

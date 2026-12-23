@@ -18,12 +18,14 @@ public sealed class FileSystemPackageStorage : IPackageStorageService
 
     private readonly string _rootDir;
 
+    /// <summary>Creates a storage that keeps the packages below the given directory.</summary>
     public FileSystemPackageStorage(string dataDirectory)
     {
         _rootDir = Path.GetFullPath(Path.Combine(dataDirectory, "packages"));
         Directory.CreateDirectory(_rootDir);
     }
 
+    /// <inheritdoc/>
     public Task<Stream> GetPackageAsync(string id, string version, CancellationToken ct = default)
     {
         var path = GetPackagePath(id, version);
@@ -33,6 +35,7 @@ public sealed class FileSystemPackageStorage : IPackageStorageService
         return Task.FromResult<Stream>(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
     }
 
+    /// <inheritdoc/>
     public async Task SavePackageAsync(string id, string version, Stream content, CancellationToken ct = default)
     {
         var dir = GetPackageDir(id, version);
@@ -43,6 +46,7 @@ public sealed class FileSystemPackageStorage : IPackageStorageService
         await content.CopyToAsync(fileStream, ct);
     }
 
+    /// <inheritdoc/>
     public Task DeletePackageAsync(string id, string version, CancellationToken ct = default)
     {
         var dir = GetPackageDir(id, version);
@@ -57,11 +61,13 @@ public sealed class FileSystemPackageStorage : IPackageStorageService
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public Task<bool> ExistsAsync(string id, string version, CancellationToken ct = default)
     {
         return Task.FromResult(File.Exists(GetPackagePath(id, version)));
     }
 
+    /// <inheritdoc/>
     public Task<long> GetPackageSizeAsync(string id, string version, CancellationToken ct = default)
     {
         var path = GetPackagePath(id, version);
@@ -89,6 +95,7 @@ public sealed class FileSystemPackageStorage : IPackageStorageService
         return EnsureContained(path);
     }
 
+    /// <inheritdoc/>
     public async Task SaveSignatureAsync(string id, string version, string extension, Stream content, CancellationToken ct = default)
     {
         if (extension is not (".sig" or ".cms"))
@@ -100,6 +107,7 @@ public sealed class FileSystemPackageStorage : IPackageStorageService
         await content.CopyToAsync(fileStream, ct);
     }
 
+    /// <inheritdoc/>
     public Task<Stream?> GetSignatureAsync(string id, string version, CancellationToken ct = default)
     {
         var basePath = GetPackagePath(id, version);
@@ -112,6 +120,7 @@ public sealed class FileSystemPackageStorage : IPackageStorageService
         return Task.FromResult<Stream?>(null);
     }
 
+    /// <inheritdoc/>
     public Task<string?> GetSignatureExtensionAsync(string id, string version, CancellationToken ct = default)
     {
         var basePath = GetPackagePath(id, version);
@@ -123,6 +132,7 @@ public sealed class FileSystemPackageStorage : IPackageStorageService
         return Task.FromResult<string?>(null);
     }
 
+    /// <inheritdoc/>
     public async Task SaveSbomAsync(string id, string version, byte[] sbomBytes, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(sbomBytes);
@@ -130,6 +140,7 @@ public sealed class FileSystemPackageStorage : IPackageStorageService
         await File.WriteAllBytesAsync(GetSbomPath(id, version), sbomBytes, ct);
     }
 
+    /// <inheritdoc/>
     public Task<Stream?> GetSbomAsync(string id, string version, CancellationToken ct = default)
     {
         var path = GetSbomPath(id, version);

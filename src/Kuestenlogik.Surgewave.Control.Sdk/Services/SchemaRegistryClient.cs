@@ -13,6 +13,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
+    /// <summary>Creates the schema registry client.</summary>
     public SchemaRegistryClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
@@ -23,6 +24,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         };
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<string>> GetSubjectsAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -36,6 +38,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<int>> GetVersionsAsync(string subject, CancellationToken cancellationToken = default)
     {
         try
@@ -49,6 +52,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<SchemaModel?> GetSchemaAsync(string subject, int version, CancellationToken cancellationToken = default)
     {
         try
@@ -61,6 +65,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<SchemaModel?> GetLatestSchemaAsync(string subject, CancellationToken cancellationToken = default)
     {
         try
@@ -73,6 +78,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<int?> RegisterSchemaAsync(string subject, RegisterSchemaRequest request, CancellationToken cancellationToken = default)
     {
         try
@@ -90,6 +96,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<int>?> DeleteSubjectAsync(string subject, bool permanent = false, CancellationToken cancellationToken = default)
     {
         try
@@ -110,6 +117,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<int?> DeleteVersionAsync(string subject, int version, bool permanent = false, CancellationToken cancellationToken = default)
     {
         try
@@ -130,6 +138,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<CompatibilityCheckResult?> CheckCompatibilityAsync(string subject, RegisterSchemaRequest request, CancellationToken cancellationToken = default)
     {
         try
@@ -146,6 +155,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<string?> GetGlobalCompatibilityAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -159,6 +169,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> SetGlobalCompatibilityAsync(string compatibility, CancellationToken cancellationToken = default)
     {
         try
@@ -173,6 +184,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<string?> GetSubjectCompatibilityAsync(string subject, CancellationToken cancellationToken = default)
     {
         try
@@ -186,6 +198,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> SetSubjectCompatibilityAsync(string subject, string compatibility, CancellationToken cancellationToken = default)
     {
         try
@@ -200,6 +213,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<string>> GetSchemaTypesAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -213,6 +227,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<SchemaByIdModel?> GetSchemaByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         try
@@ -225,6 +240,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<SubjectVersionModel>> GetSchemaVersionsByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         try
@@ -238,6 +254,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<InferredSchemaModel?> InferSchemaAsync(string topic, int? sampleSize = null, CancellationToken cancellationToken = default)
     {
         try
@@ -255,6 +272,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<int?> InferAndRegisterSchemaAsync(string topic, CancellationToken cancellationToken = default)
     {
         try
@@ -272,6 +290,7 @@ public sealed class SchemaRegistryClient : ISchemaRegistryClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<InferredSchemaSummaryModel>> GetInferredSchemasAsync(CancellationToken cancellationToken = default)
     {
         try

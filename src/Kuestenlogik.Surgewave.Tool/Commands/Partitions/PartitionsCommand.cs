@@ -20,6 +20,7 @@ internal static class PartitionsJsonOptions
 /// </summary>
 public class PartitionsCommand : CommandBase
 {
+    /// <summary>Creates the <c>partitions</c> command.</summary>
     public PartitionsCommand() : base("partitions", "Manage partition assignments")
     {
         Subcommands.Add(new DescribePartitionsCommand());
@@ -39,6 +40,7 @@ public class DescribePartitionsCommand : CommandBase
 {
     private readonly Argument<string> _topicArg = new("topic") { Description = "Topic name" };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribePartitionsCommand() : base("describe", "Describe partition assignments for a topic")
     {
         Aliases.Add("show");
@@ -115,6 +117,7 @@ public class ReassignPartitionsCommand : CommandBase
     private readonly Option<bool> _executeOpt = new("--execute") { Description = "Execute the reassignment plan" };
     private readonly Option<bool> _verifyOpt = new("--verify") { Description = "Verify reassignment progress" };
 
+    /// <summary>Creates the <c>reassign</c> command.</summary>
     public ReassignPartitionsCommand() : base("reassign", "Reassign partition replicas")
     {
         Options.Add(_fileOpt);
@@ -422,6 +425,7 @@ public class ElectLeaderCommand : CommandBase
     private readonly Option<string> _electionTypeOpt = new("--election-type", "-e") { Description = "Election type: preferred or unclean", DefaultValueFactory = _ => "preferred" };
     private readonly Option<bool> _allOpt = new("--all", "-a") { Description = "Elect leaders for all partitions" };
 
+    /// <summary>Creates the <c>elect-leader</c> command.</summary>
     public ElectLeaderCommand() : base("elect-leader", "Trigger leader election for partitions")
     {
         Options.Add(_topicOpt);

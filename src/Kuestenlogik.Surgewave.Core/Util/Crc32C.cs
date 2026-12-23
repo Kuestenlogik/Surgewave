@@ -74,12 +74,14 @@ public static class Crc32C
         }
     }
 
+    /// <summary>The CRC-32C checksum of the data.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static uint Compute(Span<byte> data)
     {
         return Compute((ReadOnlySpan<byte>)data);
     }
 
+    /// <summary>The CRC-32C checksum of the data.</summary>
     public static uint Compute(ReadOnlySpan<byte> data)
     {
         if (UseSse42X64)

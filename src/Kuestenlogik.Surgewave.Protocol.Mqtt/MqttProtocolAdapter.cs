@@ -29,6 +29,7 @@ public sealed class MqttProtocolAdapter : BackgroundService
     private MqttServer? _mqttServer;
     private int _activeClients;
 
+    /// <summary>Creates the adapter over the broker's produce path.</summary>
     public MqttProtocolAdapter(
         IOptions<MqttConfig> config,
         IPayloadProducer producer,
@@ -47,6 +48,7 @@ public sealed class MqttProtocolAdapter : BackgroundService
     /// </summary>
     public int ActiveClients => _activeClients;
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!_config.Enabled)

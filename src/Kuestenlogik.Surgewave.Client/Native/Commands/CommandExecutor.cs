@@ -12,6 +12,7 @@ public sealed class CommandExecutor
 {
     private readonly SurgewaveNativeClient _client;
 
+    /// <summary>Creates the executor that sends commands over the given client.</summary>
     public CommandExecutor(SurgewaveNativeClient client)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));

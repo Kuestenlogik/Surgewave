@@ -24,6 +24,7 @@ public sealed partial class NativeShareStatePersister : IShareStatePersister
     private readonly int _localBrokerId;
     private readonly ILogger<NativeShareStatePersister> _logger;
 
+    /// <summary>Creates the persister that keeps share group state with the leader of its partition.</summary>
     public NativeShareStatePersister(ConnectionPool connectionPool, ClusterState clusterState, int localBrokerId, ILogger<NativeShareStatePersister> logger)
     {
         _connectionPool = connectionPool;
@@ -33,21 +34,25 @@ public sealed partial class NativeShareStatePersister : IShareStatePersister
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<(ShareStateStatus Status, ShareStateSnapshot? State)> ReadAsync(ShareStateKey key, CancellationToken cancellationToken)
     {
         var response = await SendAsync(new ShareStatePayload(ShareStateOperation.Read, key, -1, null), cancellationToken).ConfigureAwait(false);
         return (response.Status, response.State);
     }
 
+    /// <inheritdoc/>
     public async Task<ShareStateStatus> WriteAsync(ShareStateKey key, ShareStateSnapshot state, CancellationToken cancellationToken) =>
         (await SendAsync(new ShareStatePayload(ShareStateOperation.Write, key, -1, state), cancellationToken).ConfigureAwait(false)).Status;
 
+    /// <inheritdoc/>
     public async Task<(ShareStateStatus Status, int StateEpoch)> InitializeAsync(ShareStateKey key, long startOffset, CancellationToken cancellationToken)
     {
         var response = await SendAsync(new ShareStatePayload(ShareStateOperation.Initialize, key, startOffset, null), cancellationToken).ConfigureAwait(false);
         return (response.Status, response.StateEpoch);
     }
 
+    /// <inheritdoc/>
     public async Task<ShareStateStatus> DeleteAsync(ShareStateKey key, CancellationToken cancellationToken) =>
         (await SendAsync(new ShareStatePayload(ShareStateOperation.Delete, key, -1, null), cancellationToken).ConfigureAwait(false)).Status;
 

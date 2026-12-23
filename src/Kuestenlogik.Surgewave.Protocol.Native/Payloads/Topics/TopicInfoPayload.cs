@@ -16,7 +16,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Topics;
 /// </summary>
 public readonly record struct TopicInfoPayload
 {
+    /// <summary>Name of the topic.</summary>
     public string Name { get; init; }
+
+    /// <summary>How many partitions there are.</summary>
     public int PartitionCount { get; init; }
 
     /// <summary>

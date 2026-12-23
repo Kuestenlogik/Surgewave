@@ -16,6 +16,7 @@ public class AnalyzeCommand : CommandBase
         Description = "Path to the log segment file to analyze (e.g., data/topic/partition-0/00000000000000000000.log)"
     };
 
+    /// <summary>Creates the <c>analyze</c> command.</summary>
     public AnalyzeCommand() : base("analyze", "Analyze log segment files for RecordBatch structure and CRC integrity")
     {
         Arguments.Add(_pathArg);

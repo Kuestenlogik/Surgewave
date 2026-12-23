@@ -17,6 +17,7 @@ public sealed class TlsHandler : IDisposable
     private readonly SslProtocols _sslProtocols;
     private bool _disposed;
 
+    /// <summary>Creates the TLS handler.</summary>
     public TlsHandler(SecurityConfig config)
     {
         if (string.IsNullOrEmpty(config.CertificatePath))
@@ -164,6 +165,7 @@ public sealed class TlsHandler : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (!_disposed)

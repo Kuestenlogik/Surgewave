@@ -15,6 +15,7 @@ public class DeleteSubjectCommand : CommandBase
     private readonly Option<bool> _permanentOpt = new("--permanent", "-p") { Description = "Permanently delete (hard delete)" };
     private readonly Option<bool> _yesOpt = new("--yes", "-y") { Description = "Skip confirmation prompt" };
 
+    /// <summary>Creates the <c>delete-subject</c> command.</summary>
     public DeleteSubjectCommand() : base("delete-subject", "Delete a subject and all its versions")
     {
         Arguments.Add(_subjectArg);

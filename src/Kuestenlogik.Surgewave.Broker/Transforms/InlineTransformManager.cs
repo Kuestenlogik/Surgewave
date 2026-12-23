@@ -29,6 +29,7 @@ public sealed partial class InlineTransformManager : IDisposable
     /// </summary>
     private readonly ConcurrentDictionary<string, InlineTransformPipeline> _pipelineCache = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Creates the inline transform manager.</summary>
     public InlineTransformManager(TransformPluginLoader pluginLoader, ILogger<InlineTransformManager> logger)
     {
         _pluginLoader = pluginLoader;
@@ -177,6 +178,7 @@ public sealed partial class InlineTransformManager : IDisposable
         return names;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         foreach (var transform in _transforms.Values)

@@ -17,7 +17,10 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
     [ThreadStatic]
     private static byte[]? t_sizeBuffer;
 
+    /// <inheritdoc/>
     public string ProtocolName => "kafka";
+
+    /// <inheritdoc/>
     public string ProtocolVersion => "2.8.0"; // Compatible with Kafka 2.8.0+
 
     /// <summary>
@@ -119,6 +122,7 @@ public sealed class KafkaProtocolHandler : IProtocolHandler
     internal static KafkaProtocolWriter GetThreadLocalWriter()
         => t_responseWriter ??= new KafkaProtocolWriter(8192);
 
+    /// <inheritdoc/>
     public async Task WriteResponseAsync(Stream stream, IProtocolResponse response, CancellationToken cancellationToken = default)
     {
         if (response is not KafkaResponse kafkaResponse)

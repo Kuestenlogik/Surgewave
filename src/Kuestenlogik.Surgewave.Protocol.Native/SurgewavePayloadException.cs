@@ -12,16 +12,21 @@ namespace Kuestenlogik.Surgewave.Protocol.Native;
 /// </remarks>
 public sealed class SurgewavePayloadException : Exception
 {
+    /// <summary>Creates a new <see cref="SurgewavePayloadException"/> with its default message.</summary>
     public SurgewavePayloadException()
         : base("The payload does not hold what was to be read from it.")
     {
     }
 
+    /// <summary>Creates a new <see cref="SurgewavePayloadException"/> with the given message.</summary>
     public SurgewavePayloadException(string message)
         : base(message)
     {
     }
 
+    /// <summary>
+    /// Creates a new <see cref="SurgewavePayloadException"/> with the given message and its cause.
+    /// </summary>
     public SurgewavePayloadException(string message, Exception innerException)
         : base(message, innerException)
     {

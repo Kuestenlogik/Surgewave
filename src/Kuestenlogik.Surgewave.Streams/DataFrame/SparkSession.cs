@@ -252,30 +252,35 @@ public sealed class SparkSession
         private string _appName = "Surgewave-DataFrame";
         private readonly Dictionary<string, string> _config = new();
 
+        /// <summary>Sets the name of the application.</summary>
         public Builder AppName(string name)
         {
             _appName = name;
             return this;
         }
 
+        /// <summary>Sets a setting.</summary>
         public Builder Config(string key, string value)
         {
             _config[key] = value;
             return this;
         }
 
+        /// <summary>Sets the Spark master; kept for code written for Spark.</summary>
         public Builder Master(string master)
         {
             _config["spark.master"] = master;
             return this;
         }
 
+        /// <summary>Asks for Hive; kept for code written for Spark.</summary>
         public Builder EnableHiveSupport()
         {
             _config["spark.sql.catalogImplementation"] = "hive";
             return this;
         }
 
+        /// <summary>Creates the session and makes it the active one.</summary>
         public SparkSession Build()
         {
             var session = new SparkSession(_appName);
@@ -300,42 +305,49 @@ public sealed class DataFrameReader
         _session = session;
     }
 
+    /// <summary>Sets the form to read.</summary>
     public DataFrameReader Format(string format)
     {
         _format = format;
         return this;
     }
 
+    /// <summary>Sets an option.</summary>
     public DataFrameReader Option(string key, string value)
     {
         _options[key] = value;
         return this;
     }
 
+    /// <summary>Sets options.</summary>
     public DataFrameReader Options(Dictionary<string, string> options)
     {
         foreach (var kv in options) _options[kv.Key] = kv.Value;
         return this;
     }
 
+    /// <summary>Sets the schema of the rows.</summary>
     public DataFrameReader Schema(StructType schema)
     {
         _schema = schema;
         return this;
     }
 
+    /// <summary>Meant to set the schema from its text; has no effect yet.</summary>
     public DataFrameReader Schema(string schemaString)
     {
         // Would parse DDL-style schema string
         return this;
     }
 
+    /// <summary>Reads a file with a JSON object on each line.</summary>
     public IDataFrame Json(string path)
     {
         var lines = File.ReadAllLines(path);
         return _session.CreateDataFrameFromJson(lines);
     }
 
+    /// <summary>Reads a CSV file.</summary>
     public IDataFrame Csv(string path)
     {
         var lines = File.ReadAllLines(path);
@@ -361,11 +373,13 @@ public sealed class DataFrameReader
         return new DataFrameImpl(rows, schema);
     }
 
+    /// <summary>Meant to read a Parquet file; not supported yet.</summary>
     public IDataFrame Parquet(string path)
     {
         throw new NotSupportedException("Parquet format requires additional dependencies");
     }
 
+    /// <summary>Reads a text file, a row for each line.</summary>
     public IDataFrame Text(string path)
     {
         var lines = File.ReadAllLines(path);
@@ -374,6 +388,7 @@ public sealed class DataFrameReader
         return new DataFrameImpl(rows, schema);
     }
 
+    /// <summary>Reads a file in the form set with <see cref="Format"/>.</summary>
     public IDataFrame Load(string path)
     {
         return _format switch

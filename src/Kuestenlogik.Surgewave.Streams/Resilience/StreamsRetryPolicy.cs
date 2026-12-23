@@ -12,6 +12,7 @@ public sealed class StreamsRetryPolicy
     private static readonly System.Security.Cryptography.RandomNumberGenerator CryptoRng =
         System.Security.Cryptography.RandomNumberGenerator.Create();
 
+    /// <summary>Creates the streams retry policy.</summary>
     public StreamsRetryPolicy(StreamsRetryConfig config)
     {
         _config = config;
@@ -149,6 +150,7 @@ public sealed class StreamsRetryPolicy
         return ex is not (ArgumentException or InvalidOperationException or NotSupportedException);
     }
 
+    /// <summary>Time to wait before a try.</summary>
     public TimeSpan CalculateDelay(int attempt)
     {
         var delay = _config.BackoffStrategy switch

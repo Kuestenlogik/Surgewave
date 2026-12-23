@@ -8,8 +8,13 @@ namespace Kuestenlogik.Surgewave.Control.Components.Pipeline;
 /// </summary>
 public enum NodeValidationState
 {
+    /// <summary>The node can run as it is.</summary>
     Valid,
+
+    /// <summary>The node runs, though something about it should be looked at.</summary>
     Warning,
+
+    /// <summary>The node cannot run as it is.</summary>
     Error
 }
 
@@ -18,15 +23,27 @@ public enum NodeValidationState
 /// </summary>
 public sealed class ConnectorNode : NodeModel
 {
+    /// <summary>Creates a node at a position on the canvas.</summary>
     public ConnectorNode(Point? position = null) : base(position)
     {
     }
 
+    /// <summary>Id of the node in the pipeline.</summary>
     public required string NodeId { get; init; }
+
+    /// <summary>Kind of connector, such as its class name.</summary>
     public required string ConnectorType { get; init; }
+
+    /// <summary>Name shown on the node.</summary>
     public string? Label { get; set; }
+
+    /// <summary>Whether it brings records into the pipeline.</summary>
     public bool IsSource { get; init; }
+
+    /// <summary>Whether it takes records out of the pipeline.</summary>
     public bool IsSink { get; init; }
+
+    /// <summary>Configuration of the connector.</summary>
     public Dictionary<string, string> Config { get; init; } = new();
 
     /// <summary>
@@ -232,7 +249,10 @@ public sealed class ConnectorNode : NodeModel
     /// </summary>
     public string? LastExceptionMessage { get; set; }
 
+    /// <summary>Type of the node that runs a SQL statement over the stream.</summary>
     public const string SqlTransformType = "surgewave.streams.SqlTransform";
+
+    /// <summary>Type of the node that decides what happens to records that failed.</summary>
     public const string ExceptionHandlerType = "surgewave.streams.ExceptionHandler";
 
     private static string ExtractSimpleName(string fullName)

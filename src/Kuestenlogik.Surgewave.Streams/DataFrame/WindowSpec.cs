@@ -56,6 +56,7 @@ public sealed class WindowSpec
         return this;
     }
 
+    /// <inheritdoc/>
     public override string ToString()
     {
         var parts = new List<string>();
@@ -154,8 +155,13 @@ public static class Window
             : new Column($"LEAD({columnName}, {offset}, {defaultValue})");
     }
 
+    /// <summary>From the first row of the partition.</summary>
     public static long UnboundedPreceding => WindowSpec.UnboundedPreceding;
+
+    /// <summary>To the last row of the partition.</summary>
     public static long UnboundedFollowing => WindowSpec.UnboundedFollowing;
+
+    /// <summary>The row itself.</summary>
     public static long CurrentRow => WindowSpec.CurrentRow;
 }
 

@@ -64,14 +64,25 @@ public static class SubPipelineAnalyzer
 /// </summary>
 public sealed record SubPipelinePortInfo
 {
+    /// <summary>The id of the pipeline.</summary>
     public required string PipelineId { get; init; }
+
+    /// <summary>The nodes that can take records from outside.</summary>
     public List<PortInfo> InputPorts { get; init; } = [];
+
+    /// <summary>The nodes that can give records to the outside.</summary>
     public List<PortInfo> OutputPorts { get; init; } = [];
 
+    /// <summary>A node of an embedded pipeline that connects it with its parent.</summary>
     public sealed record PortInfo
     {
+        /// <summary>The id of the node.</summary>
         public required string NodeId { get; init; }
+
+        /// <summary>The label of the node.</summary>
         public string? Label { get; init; }
+
+        /// <summary>The type name of the node.</summary>
         public required string ConnectorType { get; init; }
     }
 }

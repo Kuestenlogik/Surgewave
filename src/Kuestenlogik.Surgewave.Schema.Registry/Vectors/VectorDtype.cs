@@ -8,9 +8,18 @@ namespace Kuestenlogik.Surgewave.Schema.Registry.Vectors;
 /// </summary>
 public enum VectorDtype
 {
+    /// <summary>32-bit floating point.</summary>
     F32,
+
+    /// <summary>64-bit floating point.</summary>
     F64,
+
+    /// <summary>16-bit floating point.</summary>
     F16,
+
+    /// <summary>8-bit integer with a sign.</summary>
     I8,
+
+    /// <summary>8-bit integer without a sign.</summary>
     U8,
 }

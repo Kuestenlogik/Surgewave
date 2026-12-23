@@ -26,12 +26,14 @@ public sealed class FileSystemMetadataService : IPackageMetadataService
     private readonly string _rootDir;
     private readonly ConcurrentDictionary<string, PackageMetadata> _index = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Creates a service that keeps the metadata below the given directory.</summary>
     public FileSystemMetadataService(string dataDirectory)
     {
         _rootDir = Path.GetFullPath(Path.Combine(dataDirectory, "metadata"));
         Directory.CreateDirectory(_rootDir);
     }
 
+    /// <inheritdoc/>
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         if (!Directory.Exists(_rootDir)) return;
@@ -52,6 +54,7 @@ public sealed class FileSystemMetadataService : IPackageMetadataService
         }
     }
 
+    /// <inheritdoc/>
     public Task<PackageMetadata?> GetAsync(string id, string? version = null, CancellationToken ct = default)
     {
         if (!_index.TryGetValue(id, out var meta))
@@ -63,6 +66,7 @@ public sealed class FileSystemMetadataService : IPackageMetadataService
         return Task.FromResult<PackageMetadata?>(meta);
     }
 
+    /// <inheritdoc/>
     public Task<IReadOnlyList<PackageMetadata>> SearchAsync(string? query, int skip, int take, CancellationToken ct = default)
     {
         var results = _index.Values
@@ -85,6 +89,7 @@ public sealed class FileSystemMetadataService : IPackageMetadataService
         return Task.FromResult<IReadOnlyList<PackageMetadata>>(results);
     }
 
+    /// <inheritdoc/>
     public async Task SaveAsync(PackageMetadata metadata, CancellationToken ct = default)
     {
         var dir = GetMetadataDir(metadata.Id);
@@ -97,6 +102,7 @@ public sealed class FileSystemMetadataService : IPackageMetadataService
         _index[metadata.Id] = metadata;
     }
 
+    /// <inheritdoc/>
     public Task DeleteAsync(string id, string version, CancellationToken ct = default)
     {
         var dir = GetMetadataDir(id);
@@ -124,6 +130,7 @@ public sealed class FileSystemMetadataService : IPackageMetadataService
         return full;
     }
 
+    /// <inheritdoc/>
     public Task<IReadOnlyList<string>> GetVersionsAsync(string id, CancellationToken ct = default)
     {
         if (_index.TryGetValue(id, out var meta))
@@ -132,6 +139,7 @@ public sealed class FileSystemMetadataService : IPackageMetadataService
         return Task.FromResult<IReadOnlyList<string>>([]);
     }
 
+    /// <inheritdoc/>
     public Task<PackageStatistics> GetStatisticsAsync(CancellationToken ct = default)
     {
         var stats = new PackageStatistics
@@ -143,6 +151,7 @@ public sealed class FileSystemMetadataService : IPackageMetadataService
         return Task.FromResult(stats);
     }
 
+    /// <inheritdoc/>
     public async Task IncrementDownloadCountAsync(string id, string version, CancellationToken ct = default)
     {
         if (_index.TryGetValue(id, out var meta))

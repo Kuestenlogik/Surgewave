@@ -8,9 +8,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct SyncGroupRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Generation of the group, which rises with every rebalance.</summary>
     public int GenerationId { get; init; }
+
+    /// <summary>What each member is given; only from the leader.</summary>
     public MemberAssignmentPayload[] Assignments { get; init; }
 
     /// <summary>
@@ -107,6 +114,9 @@ public readonly record struct SyncGroupRequestPayload
 /// </summary>
 public readonly record struct MemberAssignmentPayload
 {
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>What the member has been given.</summary>
     public byte[] Assignment { get; init; }
 }

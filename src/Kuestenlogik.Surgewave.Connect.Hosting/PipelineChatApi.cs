@@ -14,6 +14,7 @@ namespace Kuestenlogik.Surgewave.Connect.Pipelines.Chat;
 /// </summary>
 public static class PipelineChatManagerHolder
 {
+    /// <summary>The manager of the running host, or <c>null</c> if chat is not set up.</summary>
     public static PipelineChatManager? Instance { get; set; }
 }
 
@@ -264,56 +265,106 @@ public static class PipelineChatApi
 
 // --- Request/Response Models ---
 
+/// <summary>A message to the chat of a pipeline.</summary>
 public record ChatRequest
 {
+    /// <summary>The text of the message.</summary>
     public required string Message { get; init; }
+
+    /// <summary>The session to go on with, or <c>null</c> to begin a new one.</summary>
     public string? SessionId { get; init; }
 }
 
+/// <summary>The answer of a pipeline to a chat message.</summary>
 public record ChatResponse
 {
+    /// <summary>The session the answer belongs to.</summary>
     public required string SessionId { get; init; }
+
+    /// <summary>The id of the answer.</summary>
     public required string MessageId { get; init; }
+
+    /// <summary>The text of the answer.</summary>
     public required string Content { get; init; }
+
+    /// <summary>Who speaks, as chat models name it: <c>assistant</c> for the pipeline.</summary>
     public required string Role { get; init; }
+
+    /// <summary>When the answer was given.</summary>
     public DateTimeOffset Timestamp { get; init; }
+
+    /// <summary>Further values the pipeline has added.</summary>
     public Dictionary<string, string>? Metadata { get; init; }
 }
 
+/// <summary>Confirms a message whose answer is not waited for.</summary>
 public record AsyncChatResponse
 {
+    /// <summary>The session the message belongs to.</summary>
     public required string SessionId { get; init; }
+
+    /// <summary>The id of the message.</summary>
     public required string MessageId { get; init; }
 }
 
+/// <summary>The messages of one session.</summary>
 public record ChatHistoryResponse
 {
+    /// <summary>The id of the session.</summary>
     public required string SessionId { get; init; }
+
+    /// <summary>The pipeline the session talks to.</summary>
     public required string PipelineId { get; init; }
+
+    /// <summary>The messages, oldest first.</summary>
     public required IReadOnlyList<ChatMessage> Messages { get; init; }
+
+    /// <summary>When the session began.</summary>
     public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the last message was exchanged.</summary>
     public DateTimeOffset LastActivityAt { get; init; }
 }
 
+/// <summary>The sessions of one pipeline.</summary>
 public record ChatSessionListResponse
 {
+    /// <summary>The id of the pipeline.</summary>
     public required string PipelineId { get; init; }
+
+    /// <summary>The sessions.</summary>
     public required IReadOnlyList<ChatSessionSummary> Sessions { get; init; }
 }
 
+/// <summary>One session in a list.</summary>
 public record ChatSessionSummary
 {
+    /// <summary>The id of the session.</summary>
     public required string SessionId { get; init; }
+
+    /// <summary>The messages exchanged so far.</summary>
     public int MessageCount { get; init; }
+
+    /// <summary>The messages that still wait for an answer.</summary>
     public int PendingCount { get; init; }
+
+    /// <summary>When the session began.</summary>
     public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the last message was exchanged.</summary>
     public DateTimeOffset LastActivityAt { get; init; }
 }
 
+/// <summary>The topics the chat of a pipeline runs over.</summary>
 public record ChatTopicInfo
 {
+    /// <summary>The id of the pipeline.</summary>
     public required string PipelineId { get; init; }
+
+    /// <summary>The topic the user's messages are written to.</summary>
     public required string SignalTopic { get; init; }
+
+    /// <summary>The topic the answers are read from.</summary>
     public required string ResponseTopic { get; init; }
 }
 

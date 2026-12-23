@@ -7,7 +7,10 @@ namespace Kuestenlogik.Surgewave.Clustering.Cluster;
 /// </summary>
 public sealed class PartitionReplica
 {
+    /// <summary>The partition the replica belongs to.</summary>
     public required TopicPartition TopicPartition { get; init; }
+
+    /// <summary>The broker that holds the replica.</summary>
     public required int BrokerId { get; init; }
 
     /// <summary>

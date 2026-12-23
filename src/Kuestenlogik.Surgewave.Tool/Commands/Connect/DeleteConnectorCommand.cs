@@ -14,6 +14,7 @@ public class DeleteConnectorCommand : CommandBase
     private readonly Argument<string> _nameArg = new("name") { Description = "Connector name" };
     private readonly Option<bool> _yesOpt = new("--yes", "-y") { Description = "Skip confirmation prompt" };
 
+    /// <summary>Creates the <c>delete</c> command.</summary>
     public DeleteConnectorCommand() : base("delete", "Delete a connector")
     {
         Arguments.Add(_nameArg);

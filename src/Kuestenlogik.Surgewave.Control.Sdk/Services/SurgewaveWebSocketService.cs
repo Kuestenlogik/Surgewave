@@ -16,21 +16,28 @@ public sealed class SurgewaveWebSocketService : ISurgewaveWebSocketService
     private Task? _receiveTask;
     private int _requestId;
 
+    /// <inheritdoc/>
     public bool IsConnected => _webSocket?.State == WebSocketState.Open;
 
+    /// <inheritdoc/>
     public event EventHandler<WebSocketMessageEventArgs>? MessageReceived;
+
+    /// <inheritdoc/>
     public event EventHandler<bool>? ConnectionStateChanged;
 
+    /// <summary>Creates a service for the gateway at an address.</summary>
     public SurgewaveWebSocketService(Uri gatewayUri)
     {
         _gatewayUrl = gatewayUri.ToString().TrimEnd('/');
     }
 
+    /// <summary>Creates a service for the gateway at an address.</summary>
     public SurgewaveWebSocketService(string gatewayUrl)
         : this(new Uri(gatewayUrl))
     {
     }
 
+    /// <inheritdoc/>
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         if (IsConnected)
@@ -53,6 +60,7 @@ public sealed class SurgewaveWebSocketService : ISurgewaveWebSocketService
         ConnectionStateChanged?.Invoke(this, true);
     }
 
+    /// <inheritdoc/>
     public async Task DisconnectAsync()
     {
         if (_webSocket == null)
@@ -94,6 +102,7 @@ public sealed class SurgewaveWebSocketService : ISurgewaveWebSocketService
         ConnectionStateChanged?.Invoke(this, false);
     }
 
+    /// <inheritdoc/>
     public async Task SubscribeAsync(string topic, string? groupId = null, CancellationToken cancellationToken = default)
     {
         var message = new
@@ -110,6 +119,7 @@ public sealed class SurgewaveWebSocketService : ISurgewaveWebSocketService
         await SendMessageAsync(message, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async Task UnsubscribeAsync(string topic, CancellationToken cancellationToken = default)
     {
         var message = new
@@ -125,6 +135,7 @@ public sealed class SurgewaveWebSocketService : ISurgewaveWebSocketService
         await SendMessageAsync(message, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async Task<bool> PingAsync(CancellationToken cancellationToken = default)
     {
         if (!IsConnected)
@@ -239,6 +250,7 @@ public sealed class SurgewaveWebSocketService : ISurgewaveWebSocketService
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await DisconnectAsync();

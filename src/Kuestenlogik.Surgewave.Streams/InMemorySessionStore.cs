@@ -13,23 +13,30 @@ public sealed class InMemorySessionStore<TKey, TValue> : ISessionStore<TKey, TVa
     private readonly TimeSpan _retentionPeriod;
     private ProcessorContext? _context;
 
+    /// <inheritdoc/>
     public string Name { get; }
+
+    /// <inheritdoc/>
     public bool Persistent => false;
 
+    /// <summary>Creates the in-memory session store.</summary>
     public InMemorySessionStore(string name, TimeSpan retentionPeriod)
     {
         Name = name;
         _retentionPeriod = retentionPeriod;
     }
 
+    /// <inheritdoc/>
     public void Init(ProcessorContext context) => _context = context;
 
+    /// <inheritdoc/>
     public void Put(Windowed<TKey> sessionKey, TValue value)
     {
         _store[(sessionKey.Key, sessionKey.Window.StartMs, sessionKey.Window.EndMs)] = value;
         ExpireOldSessions();
     }
 
+    /// <inheritdoc/>
     public TValue? FetchSession(TKey key, long earliestSessionEndTime, long latestSessionStartTime)
     {
         var session = _store
@@ -41,6 +48,7 @@ public sealed class InMemorySessionStore<TKey, TValue> : ISessionStore<TKey, TVa
         return session.Key.Key != null ? session.Value : default;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<Windowed<TKey>, TValue>> FindSessions(TKey key, long earliestSessionEndTime, long latestSessionStartTime)
     {
         return _store
@@ -52,6 +60,7 @@ public sealed class InMemorySessionStore<TKey, TValue> : ISessionStore<TKey, TVa
                 kv.Value));
     }
 
+    /// <inheritdoc/>
     public void Remove(Windowed<TKey> sessionKey)
     {
         _store.TryRemove((sessionKey.Key, sessionKey.Window.StartMs, sessionKey.Window.EndMs), out _);
@@ -69,7 +78,12 @@ public sealed class InMemorySessionStore<TKey, TValue> : ISessionStore<TKey, TVa
         }
     }
 
+    /// <inheritdoc/>
     public void Flush() { }
+
+    /// <inheritdoc/>
     public void Close() => _store.Clear();
+
+    /// <inheritdoc/>
     public void Dispose() => Close();
 }

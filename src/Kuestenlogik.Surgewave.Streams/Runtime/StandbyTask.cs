@@ -15,8 +15,13 @@ public sealed class StandbyTask : IDisposable
     private readonly ILogger _logger;
     private bool _disposed;
 
+    /// <summary>Name of the task.</summary>
     public string TaskName => _taskName;
+
+    /// <summary>Name of the store it keeps a copy of.</summary>
     public string StoreName => _storeName;
+
+    /// <summary>State the task is in.</summary>
     public StandbyTaskState State { get; private set; } = StandbyTaskState.Created;
 
     /// <summary>
@@ -24,6 +29,7 @@ public sealed class StandbyTask : IDisposable
     /// </summary>
     public long ReplicatedOffset { get; private set; }
 
+    /// <summary>Creates the standby task.</summary>
     public StandbyTask(string taskName, string storeName, IStateStore replicaStore, ILogger logger)
     {
         _taskName = taskName;
@@ -68,6 +74,7 @@ public sealed class StandbyTask : IDisposable
         return _replicaStore;
     }
 
+    /// <summary>Ends the task.</summary>
     public void Close()
     {
         if (State == StandbyTaskState.Closed)
@@ -78,6 +85,7 @@ public sealed class StandbyTask : IDisposable
         _logger.LogDebug("Standby task {TaskName} closed", _taskName);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -91,10 +99,19 @@ public sealed class StandbyTask : IDisposable
 /// </summary>
 public enum StandbyTaskState
 {
+    /// <summary>It has not begun.</summary>
     Created,
+
+    /// <summary>It is catching up.</summary>
     Restoring,
+
+    /// <summary>It keeps up.</summary>
     Running,
+
+    /// <summary>It has taken over.</summary>
     Promoted,
+
+    /// <summary>It has ended.</summary>
     Closed
 }
 

@@ -41,6 +41,7 @@ public sealed class FilePartitionManifestStore : IPartitionManifestStore
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    /// <summary>Opens the store that keeps one manifest file per partition below the given directory.</summary>
     public FilePartitionManifestStore(string dataDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
@@ -48,12 +49,14 @@ public sealed class FilePartitionManifestStore : IPartitionManifestStore
         Directory.CreateDirectory(_root);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<PartitionManifest> GetAsync(TopicPartition partition, CancellationToken cancellationToken = default)
     {
         await EnsureHydratedAsync(cancellationToken).ConfigureAwait(false);
         return await _cache.GetAsync(partition, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<PartitionManifest> AppendObjectAsync(
         TopicPartition partition,
         StreamObjectRef newObject,
@@ -80,6 +83,7 @@ public sealed class FilePartitionManifestStore : IPartitionManifestStore
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<TopicPartition>> ListPartitionsAsync(CancellationToken cancellationToken = default)
     {
         await EnsureHydratedAsync(cancellationToken).ConfigureAwait(false);

@@ -13,6 +13,7 @@ public readonly record struct TopicConfigChangePayload(
     string Topic, IReadOnlyDictionary<string, string> Set, IReadOnlyList<string> Removed)
     : ISerializablePayload<TopicConfigChangePayload>
 {
+    /// <inheritdoc/>
     public static TopicConfigChangePayload Read(ref SurgewavePayloadReader reader)
     {
         var topic = reader.ReadString() ?? string.Empty;
@@ -30,6 +31,7 @@ public readonly record struct TopicConfigChangePayload(
         return new(topic, set, removed);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -44,6 +46,7 @@ public readonly record struct TopicConfigChangePayload(
             writer.WriteString(key);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -58,6 +61,7 @@ public readonly record struct TopicConfigChangePayload(
             writer.WriteString(key);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize()
         => 2 + System.Text.Encoding.UTF8.GetByteCount(Topic) + 4
             + Set.Sum(kv => 4 + System.Text.Encoding.UTF8.GetByteCount(kv.Key) + System.Text.Encoding.UTF8.GetByteCount(kv.Value))

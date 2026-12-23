@@ -10,15 +10,19 @@ namespace Kuestenlogik.Surgewave.Schema.Registry.Lineage;
 /// </summary>
 public sealed record SchemaConflictResponse
 {
+    /// <summary>The error code of the registry.</summary>
     [JsonPropertyName("error_code")]
     public required int ErrorCode { get; init; }
 
+    /// <summary>What went wrong.</summary>
     [JsonPropertyName("message")]
     public required string Message { get; init; }
 
+    /// <summary>The pipelines that would be affected by the change.</summary>
     [JsonPropertyName("affectedPipelines")]
     public required IReadOnlyList<AffectedPipeline> AffectedPipelines { get; init; }
 
+    /// <summary>The topics those pipelines write to.</summary>
     [JsonPropertyName("downstreamTopics")]
     public required IReadOnlyList<DownstreamTopic> DownstreamTopics { get; init; }
 }

@@ -11,6 +11,7 @@ public sealed class AlterTopicConfigCommand : ISurgewaveVoidCommand
 {
     private readonly AlterConfigRequestPayload _request;
 
+    /// <summary>Creates the command that sets the given configuration of the topic.</summary>
     public AlterTopicConfigCommand(string topicName, Dictionary<string, string> config)
     {
         var configs = config
@@ -24,17 +25,22 @@ public sealed class AlterTopicConfigCommand : ISurgewaveVoidCommand
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.AlterConfig;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public Unit ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         ValidateResponse(ref reader, header);
         return Unit.Value;
     }
 
+    /// <inheritdoc/>
     public void ValidateResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header) { }
 }

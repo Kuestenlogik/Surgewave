@@ -11,9 +11,16 @@ public readonly struct PooledBuffer : IDisposable
     private readonly IMemoryOwner<byte>? _owner;
     private readonly int _length;
 
+    /// <summary>The part of the buffer that is in use.</summary>
     public Memory<byte> Memory => _owner?.Memory.Slice(0, _length) ?? Memory<byte>.Empty;
+
+    /// <summary>The part of the buffer that is in use.</summary>
     public Span<byte> Span => Memory.Span;
+
+    /// <summary>The number of bytes in use.</summary>
     public int Length => _length;
+
+    /// <summary>Whether no byte is in use.</summary>
     public bool IsEmpty => _length == 0;
 
     private PooledBuffer(IMemoryOwner<byte> owner, int length)
@@ -64,9 +71,16 @@ public readonly struct PooledReadOnlyBuffer : IDisposable
     private readonly IMemoryOwner<byte>? _owner;
     private readonly int _length;
 
+    /// <summary>The part of the buffer that is in use.</summary>
     public ReadOnlyMemory<byte> Memory => _owner?.Memory.Slice(0, _length) ?? ReadOnlyMemory<byte>.Empty;
+
+    /// <summary>The part of the buffer that is in use.</summary>
     public ReadOnlySpan<byte> Span => Memory.Span;
+
+    /// <summary>The number of bytes in use.</summary>
     public int Length => _length;
+
+    /// <summary>Whether no byte is in use.</summary>
     public bool IsEmpty => _length == 0;
 
     internal PooledReadOnlyBuffer(IMemoryOwner<byte> owner, int length)
@@ -88,6 +102,7 @@ public readonly struct PooledReadOnlyBuffer : IDisposable
         return new PooledReadOnlyBuffer(owner, data.Length);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _owner?.Dispose();

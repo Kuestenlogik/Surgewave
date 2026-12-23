@@ -20,10 +20,16 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
     private ProcessorContext? _context;
     private long _currentChangelogOffset;
 
+    /// <inheritdoc/>
     public string Name => _innerStore.Name;
+
+    /// <inheritdoc/>
     public bool Persistent => true;
+
+    /// <inheritdoc/>
     public long ApproximateNumEntries => _innerStore.ApproximateNumEntries;
 
+    /// <summary>Creates a store that writes every change to a changelog.</summary>
     public ChangelogBackedStore(
         IKeyValueStore<TKey, TValue> innerStore,
         ISerde<TKey> keySerde,
@@ -38,6 +44,7 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         _logger = logger ?? NullLogger.Instance;
     }
 
+    /// <inheritdoc/>
     public void Init(ProcessorContext context)
     {
         _context = context;
@@ -53,11 +60,13 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         _logger.LogDebug("Initialized changelog-backed store {StoreName}", Name);
     }
 
+    /// <inheritdoc/>
     public TValue? Get(TKey key)
     {
         return _innerStore.Get(key);
     }
 
+    /// <inheritdoc/>
     public void Put(TKey key, TValue value)
     {
         _changelogWriter?.Write(key, value);
@@ -65,6 +74,7 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         Interlocked.Increment(ref _currentChangelogOffset);
     }
 
+    /// <inheritdoc/>
     public TValue? PutIfAbsent(TKey key, TValue value)
     {
         var existing = _innerStore.Get(key);
@@ -75,6 +85,7 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         return default;
     }
 
+    /// <inheritdoc/>
     public void PutAll(IEnumerable<KeyValue<TKey, TValue>> entries)
     {
         foreach (var entry in entries)
@@ -83,6 +94,7 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         }
     }
 
+    /// <inheritdoc/>
     public TValue? Delete(TKey key)
     {
         var existing = _innerStore.Get(key);
@@ -96,21 +108,25 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         return existing;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> All()
     {
         return _innerStore.All();
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> Range(TKey from, TKey to)
     {
         return _innerStore.Range(from, to);
     }
 
+    /// <inheritdoc/>
     public void Flush()
     {
         _innerStore.Flush();
     }
 
+    /// <inheritdoc/>
     public StoreCheckpoint CreateCheckpoint()
     {
         var entries = _innerStore.All().ToList();
@@ -138,6 +154,7 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         };
     }
 
+    /// <inheritdoc/>
     public void RestoreFromCheckpoint(StoreCheckpoint checkpoint)
     {
         if (checkpoint.SnapshotData == null || checkpoint.SnapshotData.Length == 0)
@@ -165,10 +182,16 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
     }
 
     // IChangelogBacked implementation
+    /// <inheritdoc/>
     public string ChangelogTopicName => _changelogWriter?.TopicName ?? ChangelogWriter<TKey, TValue>.TopicNameFor(_applicationId, Name);
+
+    /// <inheritdoc/>
     public int ChangelogPartition => _context?.Partition ?? 0;
+
+    /// <inheritdoc/>
     public ChangelogConfig ChangelogConfig { get; init; } = ChangelogConfig.Default;
 
+    /// <inheritdoc/>
     public void RestoreRecord(byte[] key, byte[] value)
     {
         var typedKey = _keySerde.Deserialize(key);
@@ -183,11 +206,13 @@ public sealed class ChangelogBackedStore<TKey, TValue> : IKeyValueStore<TKey, TV
         }
     }
 
+    /// <inheritdoc/>
     public void Close()
     {
         _innerStore.Close();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         Close();
@@ -208,9 +233,13 @@ public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey
     private ChangelogWriter<WindowedKey<TKey>, TValue>? _changelogWriter;
     private ProcessorContext? _context;
 
+    /// <inheritdoc/>
     public string Name => _innerStore.Name;
+
+    /// <inheritdoc/>
     public bool Persistent => true;
 
+    /// <summary>Creates a store that writes every change to a changelog.</summary>
     public ChangelogBackedWindowStore(
         IWindowStore<TKey, TValue> innerStore,
         ISerde<TKey> keySerde,
@@ -225,6 +254,7 @@ public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey
         _logger = logger ?? NullLogger.Instance;
     }
 
+    /// <inheritdoc/>
     public void Init(ProcessorContext context)
     {
         _context = context;
@@ -240,6 +270,7 @@ public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey
         _logger.LogDebug("Initialized changelog-backed window store {StoreName}", Name);
     }
 
+    /// <inheritdoc/>
     public void Put(TKey key, TValue value, long windowStartMs)
     {
         var windowedKey = new WindowedKey<TKey>(key, windowStartMs);
@@ -248,32 +279,42 @@ public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey
         _innerStore.Put(key, value, windowStartMs);
     }
 
+    /// <inheritdoc/>
     public TValue? Fetch(TKey key, long windowStartMs)
     {
         return _innerStore.Fetch(key, windowStartMs);
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<Windowed<TKey>, TValue>> Fetch(TKey key, long timeFrom, long timeTo)
     {
         return _innerStore.Fetch(key, timeFrom, timeTo);
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<Windowed<TKey>, TValue>> FetchAll(long timeFrom, long timeTo)
     {
         return _innerStore.FetchAll(timeFrom, timeTo);
     }
 
+    /// <inheritdoc/>
     public void Flush()
     {
         _innerStore.Flush();
     }
 
     // IChangelogBacked implementation
+    /// <inheritdoc/>
     public string ChangelogTopicName =>
         _changelogWriter?.TopicName ?? ChangelogWriter<WindowedKey<TKey>, TValue>.TopicNameFor(_applicationId, Name);
+
+    /// <inheritdoc/>
     public int ChangelogPartition => _context?.Partition ?? 0;
+
+    /// <inheritdoc/>
     public ChangelogConfig ChangelogConfig { get; init; } = ChangelogConfig.Default;
 
+    /// <inheritdoc/>
     public void RestoreRecord(byte[] key, byte[] value)
     {
         // Nothing is deleted from a window store but what its retention period ends, and that is not written.
@@ -283,11 +324,13 @@ public sealed class ChangelogBackedWindowStore<TKey, TValue> : IWindowStore<TKey
         _innerStore.Put(windowedKey.Key, _valueSerde.Deserialize(value), windowedKey.WindowStart);
     }
 
+    /// <inheritdoc/>
     public void Close()
     {
         _innerStore.Close();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         Close();

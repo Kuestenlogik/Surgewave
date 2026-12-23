@@ -4,6 +4,7 @@ using Kuestenlogik.Surgewave.Plugins.Packaging;
 
 namespace Kuestenlogik.Surgewave.Cli.Commands.Plugins;
 
+/// <summary>Signs an .swpkg plugin package.</summary>
 public class SignCommand : CommandBase
 {
     private readonly Argument<string> _packageArg = new("package") { Description = "Path to .swpkg package" };
@@ -30,6 +31,7 @@ public class SignCommand : CommandBase
         Description = "sealbolt: password for the PFX certificate"
     };
 
+    /// <summary>Creates the <c>sign</c> command.</summary>
     public SignCommand() : base("sign", "Sign an .swpkg plugin package")
     {
         Arguments.Add(_packageArg);

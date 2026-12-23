@@ -6,8 +6,10 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Assignors;
 /// </summary>
 public sealed class RangeAssignor : IPartitionAssignor
 {
+    /// <inheritdoc/>
     public string Name => "range";
 
+    /// <inheritdoc/>
     public Dictionary<string, List<AssignedPartition>> Assign(
         List<string> topics,
         Dictionary<string, int> topicPartitionCounts,

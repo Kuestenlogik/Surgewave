@@ -16,6 +16,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
     private readonly ClusterRegistry _registry;
     private readonly ILogger<ConsumerGroupGatewayService> _logger;
 
+    /// <summary>Creates the consumer group gateway service.</summary>
     public ConsumerGroupGatewayService(
         ClusterRegistry registry,
         ILogger<ConsumerGroupGatewayService> logger)
@@ -24,6 +25,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public override async Task<JoinGroupResponse> JoinGroup(JoinGroupRequest request, ServerCallContext context)
     {
         try
@@ -74,6 +76,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<SyncGroupResponse> SyncGroup(SyncGroupRequest request, ServerCallContext context)
     {
         try
@@ -106,6 +109,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<LeaveGroupResponse> LeaveGroup(LeaveGroupRequest request, ServerCallContext context)
     {
         try
@@ -128,6 +132,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<HeartbeatResponse> Heartbeat(HeartbeatRequest request, ServerCallContext context)
     {
         try
@@ -154,6 +159,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<ListGroupsResponse> ListGroups(ListGroupsRequest request, ServerCallContext context)
     {
         try
@@ -193,6 +199,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<DescribeGroupResponse> DescribeGroup(DescribeGroupRequest request, ServerCallContext context)
     {
         var client = _registry.GetClient(request.ClusterId);
@@ -248,6 +255,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<DeleteGroupResponse> DeleteGroup(DeleteGroupRequest request, ServerCallContext context)
     {
         var client = _registry.GetClient(request.ClusterId);
@@ -285,6 +293,7 @@ public sealed class ConsumerGroupGatewayService : ConsumerGroupService.ConsumerG
         return response;
     }
 
+    /// <inheritdoc/>
     public override Task<FindCoordinatorResponse> FindCoordinator(FindCoordinatorRequest request, ServerCallContext context)
     {
         // For a single-broker setup, the coordinator is always the connected broker

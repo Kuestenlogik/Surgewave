@@ -21,6 +21,7 @@ public sealed class PipelineStore : IAsyncDisposable
     private SurgewaveNativeClient? _client;
     private bool _isLoaded;
 
+    /// <summary>Creates the store of pipeline definitions.</summary>
     public PipelineStore(ConnectWorkerConfig config, ILogger<PipelineStore> logger)
     {
         _config = config;
@@ -187,6 +188,7 @@ public sealed class PipelineStore : IAsyncDisposable
         await SaveAsync(updated, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_client != null)

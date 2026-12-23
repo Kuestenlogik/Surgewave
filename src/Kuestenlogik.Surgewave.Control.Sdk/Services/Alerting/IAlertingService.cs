@@ -18,8 +18,13 @@ public interface IAlertingService
     /// <summary>Whether any rules exist — lets the evaluation worker skip idle cycles.</summary>
     bool HasRules { get; }
 
+    /// <summary>The rules.</summary>
     IReadOnlyList<AlertRule> GetRules();
+
+    /// <summary>The channels.</summary>
     IReadOnlyList<NotificationChannel> GetChannels();
+
+    /// <summary>The events, newest first.</summary>
     IReadOnlyList<AlertEvent> GetEvents();
 
     /// <summary>Stores the rules; whether that worked.</summary>
@@ -31,8 +36,13 @@ public interface IAlertingService
     /// <summary>Stores the channels, in the same way as <see cref="SaveRules"/>.</summary>
     bool SaveChannels(IEnumerable<NotificationChannel> channels, IEnumerable<NotificationChannel>? loaded = null);
 
+    /// <summary>Notes that somebody has seen an event; false when it does not exist.</summary>
     bool Acknowledge(string eventId, string acknowledgedBy);
+
+    /// <summary>Notes that somebody has seen all events, and returns how many were new to them.</summary>
     int AcknowledgeAll(string acknowledgedBy);
+
+    /// <summary>Marks an event as over; false when it does not exist.</summary>
     bool Resolve(string eventId);
 
     /// <summary>Remove resolved events from the history; returns how many were removed.</summary>

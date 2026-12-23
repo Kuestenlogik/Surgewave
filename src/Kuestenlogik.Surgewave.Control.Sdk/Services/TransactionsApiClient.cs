@@ -12,12 +12,14 @@ public sealed class TransactionsApiClient : ITransactionsApiClient
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
 
+    /// <summary>Creates the transactions API client.</summary>
     public TransactionsApiClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
         _jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<TxnListingModel>> ListKafkaTransactionsAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -32,6 +34,7 @@ public sealed class TransactionsApiClient : ITransactionsApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<TxnDescriptionModel>> DescribeKafkaTransactionsAsync(
         IReadOnlyList<string> transactionalIds, CancellationToken cancellationToken = default)
     {
@@ -51,6 +54,7 @@ public sealed class TransactionsApiClient : ITransactionsApiClient
         }
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<CrossTopicTransactionModel>> ListCrossTopicTransactionsAsync(CancellationToken cancellationToken = default)
     {
         try

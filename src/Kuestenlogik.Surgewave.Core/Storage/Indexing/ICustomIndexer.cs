@@ -37,6 +37,7 @@ public interface ICustomIndexer : IDisposable
     /// </summary>
     /// <param name="indexDirectory">Directory to save index files</param>
     /// <param name="segmentBaseOffset">Base offset of the segment this index belongs to</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     ValueTask SaveAsync(string indexDirectory, long segmentBaseOffset, CancellationToken cancellationToken = default);
 
     /// <summary>

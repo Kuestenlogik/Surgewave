@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Broker.Quotas;
 /// </summary>
 public static class BandwidthQuotaRestApi
 {
+    /// <summary>Maps the endpoints that read and change bandwidth quotas.</summary>
     public static IEndpointRouteBuilder MapSurgewaveBandwidthQuota(
         this IEndpointRouteBuilder app,
         BandwidthQuotaManager manager)

@@ -18,8 +18,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Icon = "Inventory2")]
 public sealed class AccumulatorNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(AccumulatorNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("batch.size", ConfigType.Int, "10", Importance.High,
             "Records per batch before emitting")

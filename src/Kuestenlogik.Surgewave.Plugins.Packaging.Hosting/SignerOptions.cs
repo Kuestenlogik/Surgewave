@@ -6,6 +6,7 @@ namespace Kuestenlogik.Surgewave.Plugins.Packaging.Hosting;
 /// </summary>
 public sealed class SignerOptions
 {
+    /// <summary>The configuration section the options are read from.</summary>
     public const string ConfigSection = "Surgewave:Plugins:Signer";
 
     /// <summary>

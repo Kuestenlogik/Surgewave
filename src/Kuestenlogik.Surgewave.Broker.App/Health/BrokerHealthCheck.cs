@@ -13,6 +13,7 @@ public sealed class BrokerHealthCheck : IHealthCheck
     private readonly BrokerConfig _config;
     private readonly RaftNode? _raftNode;
 
+    /// <summary>Creates the check over the cluster state and, on a clustered broker, its Raft node.</summary>
     public BrokerHealthCheck(ClusterState clusterState, BrokerConfig config, RaftNode? raftNode = null)
     {
         _clusterState = clusterState;
@@ -20,6 +21,7 @@ public sealed class BrokerHealthCheck : IHealthCheck
         _raftNode = raftNode;
     }
 
+    /// <inheritdoc/>
     public Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
         CancellationToken cancellationToken = default)

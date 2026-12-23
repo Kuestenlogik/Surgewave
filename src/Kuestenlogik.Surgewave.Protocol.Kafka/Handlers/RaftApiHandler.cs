@@ -47,6 +47,7 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
     private static QuorumCaller CallerOf(RequestContext context) =>
         new(context.ConnectionState.AuthenticatedUser, context.ConnectionState.ClientHost, context.ClientId);
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.DescribeQuorum,
@@ -55,6 +56,7 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
         ApiKey.UpdateRaftVoter,
     ];
 
+    /// <summary>Creates the handler of the raft requests.</summary>
     public RaftApiHandler(
         IBrokerConfigView config,
         RaftNode? raftNode,
@@ -76,6 +78,7 @@ public sealed partial class RaftApiHandler : IKafkaRequestHandler
         _clusterState = clusterState;
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         // The changes of the voters (KIP-853, #341) are the leader's to make: handed to it from whichever broker is

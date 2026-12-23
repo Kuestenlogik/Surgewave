@@ -13,6 +13,9 @@ public sealed class GrpcConsumer : IAsyncDisposable
     private readonly ConsumerService.ConsumerServiceClient _consumerClient;
     private readonly TopicService.TopicServiceClient _topicClient;
 
+    /// <summary>
+    /// Creates a consumer for the broker at the given gRPC address, such as <c>http://localhost:9093</c>.
+    /// </summary>
     public GrpcConsumer(string address)
     {
         _channel = GrpcChannel.ForAddress(address);
@@ -135,6 +138,7 @@ public sealed class GrpcConsumer : IAsyncDisposable
         return topicResult?.Status?.ErrorCode == ErrorCode.None ? topicResult : null;
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await _channel.ShutdownAsync();

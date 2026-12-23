@@ -9,15 +9,19 @@ namespace Kuestenlogik.Surgewave.Client.Native.Commands.Cluster;
 /// </summary>
 public sealed class TriggerLogCompactionCommand : ISurgewaveCommand<CompactionResultInfo>
 {
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.TriggerLogCompaction;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(0); // 0 = all compactable topics
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 4;
 
+    /// <inheritdoc/>
     public CompactionResultInfo ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var wirePayload = CompactionResultPayload.Read(ref reader);

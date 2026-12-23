@@ -7,111 +7,292 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka;
 /// </summary>
 public enum ApiKey : short
 {
+    /// <summary>Writes records to partitions.</summary>
     Produce = 0,
+
+    /// <summary>Reads records from partitions.</summary>
     Fetch = 1,
+
+    /// <summary>Finds offsets by timestamp, or the first and last of a partition.</summary>
     ListOffsets = 2,
+
+    /// <summary>Describes brokers, topics and partitions.</summary>
     Metadata = 3,
+
+    /// <summary>Tells a broker which partitions it leads or follows.</summary>
     LeaderAndIsr = 4,
+
+    /// <summary>Tells a broker to give up replicas.</summary>
     StopReplica = 5,
+
+    /// <summary>Sends the state of the cluster to a broker.</summary>
     UpdateMetadata = 6,
+
+    /// <summary>Hands over the leadership of a broker that is about to stop.</summary>
     ControlledShutdown = 7,
+
+    /// <summary>Commits the offsets of a consumer group.</summary>
     OffsetCommit = 8,
+
+    /// <summary>Reads the committed offsets of a consumer group.</summary>
     OffsetFetch = 9,
+
+    /// <summary>Finds the coordinator of a group or a transaction.</summary>
     FindCoordinator = 10,
+
+    /// <summary>Lets a member join a consumer group.</summary>
     JoinGroup = 11,
+
+    /// <summary>Keeps a member in its consumer group.</summary>
     Heartbeat = 12,
+
+    /// <summary>Takes members out of a consumer group.</summary>
     LeaveGroup = 13,
+
+    /// <summary>Hands out the assignments of a consumer group.</summary>
     SyncGroup = 14,
+
+    /// <summary>Describes consumer groups.</summary>
     DescribeGroups = 15,
+
+    /// <summary>Lists the groups of a broker.</summary>
     ListGroups = 16,
+
+    /// <summary>Chooses a SASL mechanism.</summary>
     SaslHandshake = 17,
+
+    /// <summary>Lists the requests a broker supports, with their versions.</summary>
     ApiVersions = 18,
+
+    /// <summary>Creates topics.</summary>
     CreateTopics = 19,
+
+    /// <summary>Deletes topics.</summary>
     DeleteTopics = 20,
+
+    /// <summary>Deletes the records before an offset.</summary>
     DeleteRecords = 21,
+
+    /// <summary>Gives a producer its id and epoch.</summary>
     InitProducerId = 22,
+
+    /// <summary>Finds where a leader epoch ends.</summary>
     OffsetForLeaderEpoch = 23,
+
+    /// <summary>Adds partitions to a transaction.</summary>
     AddPartitionsToTxn = 24,
+
+    /// <summary>Adds the offsets of a group to a transaction.</summary>
     AddOffsetsToTxn = 25,
+
+    /// <summary>Commits or aborts a transaction.</summary>
     EndTxn = 26,
+
+    /// <summary>Writes the end of a transaction into its partitions.</summary>
     WriteTxnMarkers = 27,
+
+    /// <summary>Commits offsets as part of a transaction.</summary>
     TxnOffsetCommit = 28,
+
+    /// <summary>Lists access control entries.</summary>
     DescribeAcls = 29,
+
+    /// <summary>Creates access control entries.</summary>
     CreateAcls = 30,
+
+    /// <summary>Deletes access control entries.</summary>
     DeleteAcls = 31,
+
+    /// <summary>Reads configurations.</summary>
     DescribeConfigs = 32,
+
+    /// <summary>Replaces configurations.</summary>
     AlterConfigs = 33,
+
+    /// <summary>Moves replicas to other log directories.</summary>
     AlterReplicaLogDirs = 34,
+
+    /// <summary>Describes the log directories of a broker.</summary>
     DescribeLogDirs = 35,
+
+    /// <summary>Carries one step of a SASL authentication.</summary>
     SaslAuthenticate = 36,
+
+    /// <summary>Raises the partition count of topics.</summary>
     CreatePartitions = 37,
+
+    /// <summary>Creates a delegation token.</summary>
     CreateDelegationToken = 38,
+
+    /// <summary>Renews a delegation token.</summary>
     RenewDelegationToken = 39,
+
+    /// <summary>Lets a delegation token expire.</summary>
     ExpireDelegationToken = 40,
+
+    /// <summary>Lists delegation tokens.</summary>
     DescribeDelegationToken = 41,
+
+    /// <summary>Deletes groups.</summary>
     DeleteGroups = 42,
+
+    /// <summary>Elects leaders of partitions.</summary>
     ElectLeaders = 43,
+
+    /// <summary>Changes single values of configurations.</summary>
     IncrementalAlterConfigs = 44,
+
+    /// <summary>Begins or cancels reassignments of partitions.</summary>
     AlterPartitionReassignments = 45,
+
+    /// <summary>Lists the reassignments under way.</summary>
     ListPartitionReassignments = 46,
+
+    /// <summary>Deletes committed offsets.</summary>
     OffsetDelete = 47,
+
+    /// <summary>Lists client quotas.</summary>
     DescribeClientQuotas = 48,
+
+    /// <summary>Changes client quotas.</summary>
     AlterClientQuotas = 49,
+
+    /// <summary>Lists the SCRAM credentials of users.</summary>
     DescribeUserScramCredentials = 50,
+
+    /// <summary>Changes the SCRAM credentials of users.</summary>
     AlterUserScramCredentials = 51,
+
+    /// <summary>Asks for a vote in the election of the metadata quorum.</summary>
     Vote = 52,
+
+    /// <summary>Announces the new leader of the metadata quorum.</summary>
     BeginQuorumEpoch = 53,
+
+    /// <summary>Announces that the leader of the metadata quorum steps down.</summary>
     EndQuorumEpoch = 54,
+
+    /// <summary>Describes the metadata quorum.</summary>
     DescribeQuorum = 55,
+
+    /// <summary>Reports a change of the in-sync replicas to the controller.</summary>
     AlterPartition = 56,
+
+    /// <summary>Changes the finalized feature levels of the cluster.</summary>
     UpdateFeatures = 57,
+
+    /// <summary>Forwards the request of a client to the controller.</summary>
     Envelope = 58,
+
+    /// <summary>Fetches a snapshot of the metadata.</summary>
     FetchSnapshot = 59,
+
+    /// <summary>Describes the cluster.</summary>
     DescribeCluster = 60,
+
+    /// <summary>Lists the producers that have written to partitions.</summary>
     DescribeProducers = 61,
+
+    /// <summary>Registers a broker with the controller.</summary>
     BrokerRegistration = 62,
+
+    /// <summary>Keeps the registration of a broker alive.</summary>
     BrokerHeartbeat = 63,
+
+    /// <summary>Removes the registration of a broker.</summary>
     UnregisterBroker = 64,
+
+    /// <summary>Describes transactions.</summary>
     DescribeTransactions = 65,
+
+    /// <summary>Lists transactions.</summary>
     ListTransactions = 66,
+
+    /// <summary>Gives a broker a range of producer ids.</summary>
     AllocateProducerIds = 67,
+
+    /// <summary>Keeps a member in a group of the newer consumer protocol (KIP-848).</summary>
     ConsumerGroupHeartbeat = 68,
+
+    /// <summary>Describes groups of the newer consumer protocol (KIP-848).</summary>
     ConsumerGroupDescribe = 69,
+
+    /// <summary>Registers a controller.</summary>
     ControllerRegistration = 70,
+
+    /// <summary>Tells a client which metrics it should send.</summary>
     GetTelemetrySubscriptions = 71,
+
+    /// <summary>Sends the metrics of a client.</summary>
     PushTelemetry = 72,
+
+    /// <summary>Tells the controller in which log directory a replica lies.</summary>
     AssignReplicasToDirs = 73,
+
+    /// <summary>Lists the resources that have a configuration.</summary>
     ListConfigResources = 74,
+
+    /// <summary>Describes the partitions of topics, page by page.</summary>
     DescribeTopicPartitions = 75,
 
     // Kafka 4.2: Share Groups (KIP-932)
+    /// <summary>Keeps a member in a share group.</summary>
     ShareGroupHeartbeat = 76,
+
+    /// <summary>Describes share groups.</summary>
     ShareGroupDescribe = 77,
+
+    /// <summary>Fetches records for a member of a share group.</summary>
     ShareFetch = 78,
+
+    /// <summary>Acknowledges records for a member of a share group.</summary>
     ShareAcknowledge = 79,
 
     // Kafka 4.1: Dynamic Raft Voters (KIP-853)
+    /// <summary>Adds a voter to the metadata quorum.</summary>
     AddRaftVoter = 80,
+
+    /// <summary>Removes a voter from the metadata quorum.</summary>
     RemoveRaftVoter = 81,
+
+    /// <summary>Changes the endpoints of a voter of the metadata quorum.</summary>
     UpdateRaftVoter = 82,
 
     // Kafka 4.2: Share Group State (KIP-932 internal)
+    /// <summary>Sets up the stored state of a share group.</summary>
     InitializeShareGroupState = 83,
+
+    /// <summary>Reads the stored state of a share group.</summary>
     ReadShareGroupState = 84,
+
+    /// <summary>Writes the stored state of a share group.</summary>
     WriteShareGroupState = 85,
+
+    /// <summary>Deletes the stored state of a share group.</summary>
     DeleteShareGroupState = 86,
+
+    /// <summary>Reads where a share group stands, without its records.</summary>
     ReadShareGroupStateSummary = 87,
 
     // Kafka 4.2: Streams Group Protocol (KIP-1071)
+    /// <summary>Keeps a member in a streams group.</summary>
     StreamsGroupHeartbeat = 88,
+
+    /// <summary>Describes streams groups.</summary>
     StreamsGroupDescribe = 89,
 
     // Kafka 4.2: Share Group Offset Management (KIP-932)
+    /// <summary>Reads the start offsets of share groups.</summary>
     DescribeShareGroupOffsets = 90,
+
+    /// <summary>Sets the start offsets of a share group.</summary>
     AlterShareGroupOffsets = 91,
+
+    /// <summary>Deletes the start offsets of a share group.</summary>
     DeleteShareGroupOffsets = 92,
 
     // KIP-1331: the description of a streams topology
+    /// <summary>Stores the description of a streams group's topology.</summary>
     StreamsGroupTopologyDescriptionUpdate = 93
 }
 
@@ -121,9 +302,16 @@ public enum ApiKey : short
 /// </summary>
 public abstract class KafkaRequest : IProtocolRequest
 {
+    /// <summary>The kind of request.</summary>
     public required ApiKey ApiKey { get; init; }
+
+    /// <summary>The version of the request.</summary>
     public required short ApiVersion { get; init; }
+
+    /// <inheritdoc/>
     public required int CorrelationId { get; init; }
+
+    /// <inheritdoc/>
     public required string ClientId { get; init; }
 
     /// <summary>
@@ -132,6 +320,7 @@ public abstract class KafkaRequest : IProtocolRequest
     /// </summary>
     public Guid? HeaderClientInstanceId { get; set; }
 
+    /// <summary>Writes the body of the request in its version.</summary>
     public abstract void WriteTo(KafkaProtocolWriter writer);
 
     /// <summary>
@@ -208,7 +397,10 @@ public abstract class KafkaResponse : IProtocolResponse
     private IDisposable? _lifetime;
     private List<IDisposable>? _additionalLifetimes;
 
+    /// <inheritdoc/>
     public required int CorrelationId { get; init; }
+
+    /// <summary>The version of the request that is answered.</summary>
     public required short ApiVersion { get; init; }
 
     /// <summary>
@@ -248,6 +440,7 @@ public abstract class KafkaResponse : IProtocolResponse
             lifetime.Dispose();
     }
 
+    /// <summary>Writes the body of the response in its version.</summary>
     public abstract void WriteTo(KafkaProtocolWriter writer);
 
     /// <summary>

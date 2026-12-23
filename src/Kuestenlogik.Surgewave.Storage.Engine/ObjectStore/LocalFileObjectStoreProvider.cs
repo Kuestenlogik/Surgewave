@@ -9,11 +9,13 @@ public sealed class LocalFileObjectStoreProvider : IObjectStoreProvider
 {
     private readonly string _basePath;
 
+    /// <summary>Creates a store that keeps its objects below the given directory.</summary>
     public LocalFileObjectStoreProvider(string basePath)
     {
         _basePath = basePath ?? throw new ArgumentNullException(nameof(basePath));
     }
 
+    /// <inheritdoc/>
     public async Task UploadAsync(
         string topic,
         int partition,
@@ -28,6 +30,7 @@ public sealed class LocalFileObjectStoreProvider : IObjectStoreProvider
         await File.WriteAllBytesAsync(filePath, data.ToArray(), cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async Task<byte[]?> DownloadAsync(
         string topic,
         int partition,
@@ -42,6 +45,7 @@ public sealed class LocalFileObjectStoreProvider : IObjectStoreProvider
         return await File.ReadAllBytesAsync(filePath, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public Task DeleteAsync(
         string topic,
         int partition,
@@ -56,6 +60,7 @@ public sealed class LocalFileObjectStoreProvider : IObjectStoreProvider
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public Task<IReadOnlyList<long>> ListSegmentOffsetsAsync(
         string topic,
         int partition,

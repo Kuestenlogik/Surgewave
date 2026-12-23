@@ -31,6 +31,7 @@ public class ShowPluginCommand : CommandBase
         DefaultValueFactory = _ => "plugins",
     };
 
+    /// <summary>Creates the <c>show</c> command.</summary>
     public ShowPluginCommand() : base("show", "Show details of an installed plugin (manifest, bundled settings, assemblies, install size)")
     {
         Arguments.Add(_idArg);

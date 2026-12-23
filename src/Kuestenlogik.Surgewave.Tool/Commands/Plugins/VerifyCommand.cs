@@ -4,6 +4,7 @@ using Kuestenlogik.Surgewave.Plugins.Packaging;
 
 namespace Kuestenlogik.Surgewave.Cli.Commands.Plugins;
 
+/// <summary>Verifies the signature of an .swpkg package.</summary>
 public class VerifyCommand : CommandBase
 {
     private readonly Argument<string> _packageArg = new("package") { Description = "Path to .swpkg package" };
@@ -26,6 +27,7 @@ public class VerifyCommand : CommandBase
         Description = "sealbolt: require OCSP/CRL revocation checks (default true)"
     };
 
+    /// <summary>Creates the <c>verify</c> command.</summary>
     public VerifyCommand() : base("verify", "Verify the signature of an .swpkg package")
     {
         Arguments.Add(_packageArg);

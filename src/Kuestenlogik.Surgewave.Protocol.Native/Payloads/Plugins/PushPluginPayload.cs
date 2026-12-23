@@ -6,10 +6,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Plugins;
 /// </summary>
 public readonly record struct PushPluginNotificationPayload
 {
+    /// <summary>Id of the plugin.</summary>
     public string PluginId { get; init; }
+
+    /// <summary>Version of it.</summary>
     public string Version { get; init; }
+
+    /// <summary>SHA-256 of the package.</summary>
     public string Sha256 { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static PushPluginNotificationPayload Read(ref SurgewavePayloadReader reader)
     {
         return new PushPluginNotificationPayload
@@ -20,6 +26,7 @@ public readonly record struct PushPluginNotificationPayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(PluginId);
@@ -27,6 +34,7 @@ public readonly record struct PushPluginNotificationPayload
         writer.WriteString(Sha256);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(PluginId);
@@ -34,6 +42,7 @@ public readonly record struct PushPluginNotificationPayload
         writer.WriteString(Sha256);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         return 2 + System.Text.Encoding.UTF8.GetByteCount(PluginId ?? "")

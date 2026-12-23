@@ -18,6 +18,7 @@ public class ListTemplatesCommand : CommandBase
         Description = "Filter by category"
     };
 
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListTemplatesCommand() : base("list", "List available pipeline templates")
     {
         Aliases.Add("ls");

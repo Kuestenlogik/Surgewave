@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 /// </summary>
 public readonly record struct GroupConfigPayload(string GroupId, string Name, string? Value) : ISerializablePayload<GroupConfigPayload>
 {
+    /// <inheritdoc/>
     public static GroupConfigPayload Read(ref SurgewavePayloadReader reader)
     {
         var groupId = reader.ReadString() ?? string.Empty;
@@ -19,6 +20,7 @@ public readonly record struct GroupConfigPayload(string GroupId, string Name, st
         return new(groupId, name, value);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(GroupId);
@@ -28,6 +30,7 @@ public readonly record struct GroupConfigPayload(string GroupId, string Name, st
             writer.WriteString(Value);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(GroupId);
@@ -37,6 +40,7 @@ public readonly record struct GroupConfigPayload(string GroupId, string Name, st
             writer.WriteString(Value);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() =>
         2 + System.Text.Encoding.UTF8.GetByteCount(GroupId) + 2 + System.Text.Encoding.UTF8.GetByteCount(Name)
         + 1 + (Value is null ? 0 : 2 + System.Text.Encoding.UTF8.GetByteCount(Value));

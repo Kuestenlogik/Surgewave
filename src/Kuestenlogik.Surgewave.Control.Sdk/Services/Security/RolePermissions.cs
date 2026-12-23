@@ -28,10 +28,17 @@ public static class RolePermissions
 
     /// <summary>Names of the four built-in roles that always exist.</summary>
     public const string Admin = "Admin";
+
+    /// <summary>Name of the role that manages topics and connectors and watches the cluster.</summary>
     public const string Operator = "Operator";
+
+    /// <summary>Name of the role that reads topics, writes records and manages schemas.</summary>
     public const string Developer = "Developer";
+
+    /// <summary>Name of the role that may only look.</summary>
     public const string Viewer = "Viewer";
 
+    /// <summary>Whether a role of this name comes with Control.</summary>
     public static bool IsBuiltInName(string name) =>
         name is Admin or Operator or Developer or Viewer;
 
@@ -44,6 +51,7 @@ public static class RolePermissions
         [Viewer] = ["topics.consume"],
     };
 
+    /// <summary>What the roles that come with Control are for.</summary>
     public static readonly IReadOnlyDictionary<string, string> BuiltInDescriptions = new Dictionary<string, string>
     {
         [Admin] = "Full access to all features",

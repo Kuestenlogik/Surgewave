@@ -5,11 +5,19 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class HeartbeatRequest : KafkaRequest
 {
+    /// <summary>The group id.</summary>
     public required string GroupId { get; init; }
+
+    /// <summary>The generation of the group.</summary>
     public required int GenerationId { get; init; }
+
+    /// <summary>The member ID.</summary>
     public required string MemberId { get; init; }
+
+    /// <summary>The unique identifier of the consumer instance provided by end user.</summary>
     public string? GroupInstanceId { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -27,6 +35,7 @@ public sealed class HeartbeatRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static HeartbeatRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         // v4+ is flexible: compact strings and tagged fields. Read as v0-3, a Java consumer's heartbeat
@@ -61,8 +70,10 @@ public sealed class HeartbeatRequest : KafkaRequest
 /// </summary>
 public sealed class HeartbeatResponse : KafkaResponse
 {
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Response header

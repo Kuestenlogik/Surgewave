@@ -29,6 +29,7 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
     private readonly LogManager? _logManager;
     private readonly int _brokerId;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.ElectLeaders,
@@ -58,6 +59,7 @@ public sealed partial class ClusterAdminHandler : IKafkaRequestHandler
         _brokerId = brokerId;
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

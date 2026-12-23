@@ -8,8 +8,10 @@ public sealed class CooperativeStickyAssignor : IPartitionAssignor
 {
     private readonly StickyAssignor _stickyAssignor = new();
 
+    /// <inheritdoc/>
     public string Name => "cooperative-sticky";
 
+    /// <inheritdoc/>
     public Dictionary<string, List<AssignedPartition>> Assign(
         List<string> topics,
         Dictionary<string, int> topicPartitionCounts,

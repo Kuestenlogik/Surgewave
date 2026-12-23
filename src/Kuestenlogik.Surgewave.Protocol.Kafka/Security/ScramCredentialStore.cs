@@ -16,6 +16,7 @@ public sealed class ScramCredentialStore
     private readonly HashAlgorithmName _hashAlgorithm;
     private readonly ScramCredential _fakeCredential;
 
+    /// <summary>Creates an empty store.</summary>
     public ScramCredentialStore(
         string? credentialsFilePath = null,
         HashAlgorithmName? hashAlgorithm = null,
@@ -181,9 +182,18 @@ public sealed class ScramCredentialStore
 /// </summary>
 public sealed class ScramCredential
 {
+    /// <summary>The name of the user.</summary>
     public required string Username { get; init; }
+
+    /// <summary>The salt of the password.</summary>
     public required byte[] Salt { get; init; }
+
+    /// <summary>How often the password is hashed.</summary>
     public required int Iterations { get; init; }
+
+    /// <summary>The key the proof of the client is checked with.</summary>
     public required byte[] StoredKey { get; init; }
+
+    /// <summary>The key the broker signs its last message with.</summary>
     public required byte[] ServerKey { get; init; }
 }

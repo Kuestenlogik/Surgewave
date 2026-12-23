@@ -20,12 +20,17 @@ namespace Kuestenlogik.Surgewave.Schema.Registry.Plugin;
 /// </summary>
 public sealed class SchemaRegistryBrokerPlugin : IBrokerPlugin
 {
+    /// <inheritdoc/>
     public string FeatureId => "Surgewave.SchemaRegistry";
+
+    /// <inheritdoc/>
     public string DisplayName => "Schema Registry";
 
+    /// <inheritdoc/>
     public bool IsConfigEnabled(IConfiguration configuration)
         => configuration.GetValue("Surgewave:SchemaRegistry:Enabled", true);
 
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         var externalUrl = configuration.GetValue<string>("Surgewave:SchemaRegistry:ExternalUrl");
@@ -110,6 +115,7 @@ public sealed class SchemaRegistryBrokerPlugin : IBrokerPlugin
         }
     }
 
+    /// <inheritdoc/>
     public void Configure(object host, IServiceProvider services)
     {
         var app = (WebApplication)host;

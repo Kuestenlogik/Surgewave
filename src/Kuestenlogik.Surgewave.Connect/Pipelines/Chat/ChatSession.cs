@@ -11,11 +11,19 @@ public sealed class ChatSession
     private readonly ConcurrentQueue<ChatMessage> _history = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<ChatMessage>> _pending = new();
 
+    /// <summary>The id of the session.</summary>
     public string SessionId { get; }
+
+    /// <summary>The pipeline the session talks to.</summary>
     public string PipelineId { get; }
+
+    /// <summary>When the session began.</summary>
     public DateTimeOffset CreatedAt { get; } = DateTimeOffset.UtcNow;
+
+    /// <summary>When the last message was exchanged.</summary>
     public DateTimeOffset LastActivityAt { get; private set; } = DateTimeOffset.UtcNow;
 
+    /// <summary>Creates an empty session.</summary>
     public ChatSession(string sessionId, string pipelineId)
     {
         SessionId = sessionId;

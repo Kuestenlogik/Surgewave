@@ -12,6 +12,7 @@ public sealed class AllocateProducerIdsRequest : KafkaRequest
     /// <summary>The epoch of the requesting broker.</summary>
     public long BrokerEpoch { get; init; } = -1;
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -23,6 +24,7 @@ public sealed class AllocateProducerIdsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AllocateProducerIdsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var brokerId = reader.ReadInt32();
@@ -59,6 +61,7 @@ public sealed class AllocateProducerIdsResponse : KafkaResponse
     /// <summary>The number of producer IDs in this range.</summary>
     public int ProducerIdLen { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -72,6 +75,7 @@ public sealed class AllocateProducerIdsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static AllocateProducerIdsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

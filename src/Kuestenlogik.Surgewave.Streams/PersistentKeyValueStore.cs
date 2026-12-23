@@ -23,10 +23,16 @@ public sealed class PersistentKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
     private const int FlushThreshold = 100;
     private readonly object _lock = new();
 
+    /// <inheritdoc/>
     public string Name { get; }
+
+    /// <inheritdoc/>
     public bool Persistent => true;
+
+    /// <inheritdoc/>
     public long ApproximateNumEntries => _cache.Count;
 
+    /// <summary>Creates the persistent key value store.</summary>
     public PersistentKeyValueStore(string name, ISerde<TKey> keySerde, ISerde<TValue> valueSerde, IComparer<TKey>? comparer = null)
     {
         Name = name;
@@ -35,6 +41,7 @@ public sealed class PersistentKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         _comparer = comparer;
     }
 
+    /// <inheritdoc/>
     public void Init(ProcessorContext context)
     {
         _context = context;
@@ -56,18 +63,21 @@ public sealed class PersistentKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         _logWriter = new StreamWriter(new FileStream(_logPath, FileMode.Append, FileAccess.Write, FileShare.Read));
     }
 
+    /// <inheritdoc/>
     public TValue? Get(TKey key)
     {
         _cache.TryGetValue(key, out var value);
         return value;
     }
 
+    /// <inheritdoc/>
     public void Put(TKey key, TValue value)
     {
         _cache[key] = value;
         WriteToLog(key, value, isDelete: false);
     }
 
+    /// <inheritdoc/>
     public TValue? PutIfAbsent(TKey key, TValue value)
     {
         if (_cache.TryAdd(key, value))
@@ -78,6 +88,7 @@ public sealed class PersistentKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         return _cache[key];
     }
 
+    /// <inheritdoc/>
     public void PutAll(IEnumerable<KeyValue<TKey, TValue>> entries)
     {
         foreach (var entry in entries)
@@ -86,6 +97,7 @@ public sealed class PersistentKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         }
     }
 
+    /// <inheritdoc/>
     public TValue? Delete(TKey key)
     {
         if (_cache.TryRemove(key, out var value))
@@ -96,6 +108,7 @@ public sealed class PersistentKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         return default;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> Range(TKey from, TKey to)
     {
         if (_comparer == null)
@@ -107,11 +120,13 @@ public sealed class PersistentKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
             .Select(kv => new KeyValue<TKey, TValue>(kv.Key, kv.Value));
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> All()
     {
         return _cache.Select(kv => new KeyValue<TKey, TValue>(kv.Key, kv.Value));
     }
 
+    /// <inheritdoc/>
     public void Flush()
     {
         lock (_lock)
@@ -127,6 +142,7 @@ public sealed class PersistentKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         }
     }
 
+    /// <inheritdoc/>
     public void Close()
     {
         lock (_lock)
@@ -143,6 +159,7 @@ public sealed class PersistentKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose() => Close();
 
     private void WriteToLog(TKey key, TValue value, bool isDelete)

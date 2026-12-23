@@ -21,6 +21,7 @@ public sealed class LogCompactor
 
     private readonly CompactionConfig _config;
 
+    /// <summary>Creates the compactor with the given settings.</summary>
     public LogCompactor(CompactionConfig? config = null)
     {
         _config = config ?? CompactionConfig.Default;

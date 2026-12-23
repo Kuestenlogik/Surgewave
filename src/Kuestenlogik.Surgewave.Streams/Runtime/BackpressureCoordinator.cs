@@ -20,6 +20,7 @@ public sealed class BackpressureCoordinator
     /// <summary>Whether the consumer is currently paused due to backpressure.</summary>
     public bool IsPaused => Volatile.Read(ref _isPaused) == 1;
 
+    /// <summary>Creates the backpressure coordinator.</summary>
     public BackpressureCoordinator(BackpressureConfig config)
     {
         _config = config;

@@ -16,6 +16,7 @@ public sealed class S3StorageEngineFactory : ISurgewaveStorageEngineFactory
     private readonly int _maxCacheSize;
     private readonly long _defaultMaxSize;
 
+    /// <summary>Creates a factory for segments that are kept in the given bucket.</summary>
     public S3StorageEngineFactory(
         Func<IAmazonS3> clientFactory,
         string bucketName,
@@ -34,6 +35,7 @@ public sealed class S3StorageEngineFactory : ISurgewaveStorageEngineFactory
         _defaultMaxSize = defaultMaxSize;
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Create(string directory, long baseOffset, long maxSize)
     {
         // For S3, we use the directory as an additional prefix component
@@ -53,6 +55,7 @@ public sealed class S3StorageEngineFactory : ISurgewaveStorageEngineFactory
             _maxCacheSize);
     }
 
+    /// <inheritdoc/>
     public ISurgewaveStorageEngine Open(string directory, long baseOffset)
     {
         var fullPrefix = string.IsNullOrEmpty(directory)

@@ -19,14 +19,31 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct ConsumerGroupHeartbeatRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Epoch of the member; 0 to join, -1 to leave.</summary>
     public int MemberEpoch { get; init; }
+
+    /// <summary>Id a static member keeps over restarts; null for a dynamic member.</summary>
     public string? InstanceId { get; init; }
+
+    /// <summary>Rack the member is in; null when it did not say.</summary>
     public string? RackId { get; init; }
+
+    /// <summary>How long a member may take to give up partitions, in milliseconds.</summary>
     public int RebalanceTimeoutMs { get; init; }
+
+    /// <summary>Topics the member subscribes to; null when they have not changed.</summary>
     public string[]? SubscribedTopicNames { get; init; }
+
+    /// <summary>Assignor the broker should use; null leaves it the choice.</summary>
     public string? ServerAssignor { get; init; }
+
+    /// <summary>Partitions the member has.</summary>
     public TopicPartitionAssignment[] TopicPartitions { get; init; }
 
     /// <summary>

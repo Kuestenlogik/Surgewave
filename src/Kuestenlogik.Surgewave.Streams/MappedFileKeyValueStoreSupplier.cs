@@ -6,11 +6,13 @@ namespace Kuestenlogik.Surgewave.Streams;
 public sealed class MappedFileKeyValueStoreSupplier<TKey, TValue> : IStoreSupplier<IKeyValueStore<TKey, TValue>>
     where TKey : notnull
 {
+    /// <inheritdoc/>
     public string Name { get; }
     private readonly ISerde<TKey> _keySerde;
     private readonly ISerde<TValue> _valueSerde;
     private readonly MappedFileStoreConfig? _config;
 
+    /// <summary>Creates the mapped file key value store supplier.</summary>
     public MappedFileKeyValueStoreSupplier(
         string name,
         ISerde<TKey> keySerde,
@@ -23,6 +25,7 @@ public sealed class MappedFileKeyValueStoreSupplier<TKey, TValue> : IStoreSuppli
         _config = config;
     }
 
+    /// <inheritdoc/>
     public IKeyValueStore<TKey, TValue> Get()
         => new MappedFileKeyValueStore<TKey, TValue>(Name, _keySerde, _valueSerde, _config);
 }

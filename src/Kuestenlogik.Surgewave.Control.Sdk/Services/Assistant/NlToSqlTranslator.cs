@@ -17,6 +17,7 @@ public sealed partial class NlToSqlTranslator : INlToSqlTranslator
     private readonly AssistantSettings _settings;
     private readonly ILogger<NlToSqlTranslator> _logger;
 
+    /// <summary>Creates the natural language to SQL translator.</summary>
     public NlToSqlTranslator(
         ISurgewaveApiClient apiClient,
         ILlmClient llmClient,

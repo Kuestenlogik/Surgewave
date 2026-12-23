@@ -38,9 +38,13 @@ public sealed class ExactlyOnceSourcePipeline : ITaskRunner
     private readonly SemaphoreSlim _pauseSemaphore = new(1, 1);
     private bool _disposed;
 
+    /// <inheritdoc/>
     public int TaskId { get; }
+
+    /// <inheritdoc/>
     public TaskRunnerState State { get; private set; } = TaskRunnerState.Unassigned;
 
+    /// <summary>Creates the pipeline that writes the records of a source and its offsets in one transaction.</summary>
     public ExactlyOnceSourcePipeline(
         string connectorName,
         int taskId,
@@ -62,6 +66,7 @@ public sealed class ExactlyOnceSourcePipeline : ITaskRunner
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -92,6 +97,7 @@ public sealed class ExactlyOnceSourcePipeline : ITaskRunner
             _connectorName, TaskId, _task.SourcePartition);
     }
 
+    /// <inheritdoc/>
     public async Task StopAsync()
     {
         _logger.LogInformation(
@@ -122,6 +128,7 @@ public sealed class ExactlyOnceSourcePipeline : ITaskRunner
             "Exactly-once source pipeline {Connector}/{TaskId} stopped", _connectorName, TaskId);
     }
 
+    /// <inheritdoc/>
     public async Task PauseAsync()
     {
         if (_isPaused) return;
@@ -133,6 +140,7 @@ public sealed class ExactlyOnceSourcePipeline : ITaskRunner
         State = TaskRunnerState.Paused;
     }
 
+    /// <inheritdoc/>
     public Task ResumeAsync()
     {
         if (!_isPaused) return Task.CompletedTask;
@@ -262,6 +270,7 @@ public sealed class ExactlyOnceSourcePipeline : ITaskRunner
         State = TaskRunnerState.Failed;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

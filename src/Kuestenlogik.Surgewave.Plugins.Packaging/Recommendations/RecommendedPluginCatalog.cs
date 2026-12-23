@@ -21,6 +21,7 @@ public static class RecommendedPluginCatalog
 
     private static IReadOnlyList<RecommendedPlugin>? _cached;
 
+    /// <summary>All recommended plugins.</summary>
     public static IReadOnlyList<RecommendedPlugin> Load()
     {
         if (_cached is not null) return _cached;
@@ -38,6 +39,7 @@ public static class RecommendedPluginCatalog
         return _cached;
     }
 
+    /// <summary>The plugins that are recommended on the given page of the Control UI.</summary>
     public static IReadOnlyList<RecommendedPlugin> ForPage(string pageRoute)
     {
         var route = pageRoute.TrimStart('/');

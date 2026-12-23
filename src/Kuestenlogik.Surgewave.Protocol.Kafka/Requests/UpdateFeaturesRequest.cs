@@ -18,6 +18,7 @@ public sealed class UpdateFeaturesRequest : KafkaRequest
     /// </summary>
     public bool ValidateOnly { get; init; }
 
+    /// <summary>A feature update, as the request carries it.</summary>
     public sealed class FeatureUpdateKey
     {
         /// <summary>The name of the finalized feature to be updated.</summary>
@@ -43,6 +44,7 @@ public sealed class UpdateFeaturesRequest : KafkaRequest
         public sbyte UpgradeType { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -76,6 +78,7 @@ public sealed class UpdateFeaturesRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static UpdateFeaturesRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var timeoutMs = reader.ReadInt32();
@@ -145,6 +148,7 @@ public sealed class UpdateFeaturesResponse : KafkaResponse
     /// <summary>Results for each feature update.</summary>
     public required List<UpdatableFeatureResult> Results { get; init; }
 
+    /// <summary>A feature and its outcome, as the response carries it.</summary>
     public sealed class UpdatableFeatureResult
     {
         /// <summary>The name of the finalized feature.</summary>
@@ -157,6 +161,7 @@ public sealed class UpdateFeaturesResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -178,6 +183,7 @@ public sealed class UpdateFeaturesResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static UpdateFeaturesResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

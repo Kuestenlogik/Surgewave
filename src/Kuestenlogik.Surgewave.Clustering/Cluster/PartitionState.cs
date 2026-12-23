@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Clustering.Cluster;
 /// </summary>
 public sealed class PartitionState
 {
+    /// <summary>The partition the state is about.</summary>
     public required TopicPartition TopicPartition { get; init; }
 
     /// <summary>

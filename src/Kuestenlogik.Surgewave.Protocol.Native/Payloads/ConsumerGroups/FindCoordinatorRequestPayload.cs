@@ -8,7 +8,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct FindCoordinatorRequestPayload
 {
+    /// <summary>Id to find the coordinator for.</summary>
     public string Key { get; init; }
+
+    /// <summary>What the key is: 0 for a group, 1 for a transactional id.</summary>
     public byte KeyType { get; init; }
 
     /// <summary>

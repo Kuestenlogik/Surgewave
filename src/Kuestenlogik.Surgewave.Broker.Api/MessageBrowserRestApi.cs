@@ -12,6 +12,7 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public static class MessageBrowserRestApi
 {
+    /// <summary>Maps the endpoints that read the messages of a topic and send new ones.</summary>
     public static IEndpointRouteBuilder MapMessageBrowser(this IEndpointRouteBuilder app, LogManager logManager, IPayloadProducer producer)
     {
         var group = app.MapGroup("/admin/messages")

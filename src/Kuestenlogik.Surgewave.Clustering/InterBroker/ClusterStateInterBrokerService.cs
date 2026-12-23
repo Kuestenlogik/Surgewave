@@ -36,6 +36,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
     private readonly Kuestenlogik.Surgewave.Core.Replication.IPartitionCommitGate? _commitGate;
     private readonly IDeadLetterAppender? _deadLetters;
 
+    /// <summary>Creates the service that carries out what other brokers ask of this one.</summary>
     public ClusterStateInterBrokerService(
         ILogger<ClusterStateInterBrokerService> logger,
         ClusterState clusterState,
@@ -78,6 +79,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         _leaderElector = leaderElector;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ClusterRpcStatus> ApplyTopicConfigAsync(TopicConfigChangePayload payload, CancellationToken ct = default)
     {
         // Only the controller writes to the metadata log; one that lost the role since the caller looked says so.
@@ -88,6 +90,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             : ClusterRpcStatus.Unknown;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ClusterRpcStatus> AppendDeadLettersAsync(DeadLettersPayload payload, CancellationToken ct = default)
     {
         // The appender here writes to this broker's own log and never asks on.
@@ -97,16 +100,19 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = payload.Topic, Partition = payload.Partition }, payload.RecordBatch, ct).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<VoterChangeResponsePayload> ChangeVoterAsync(VoterChangePayload payload, CancellationToken ct = default)
         => new(_quorum is null
             ? new Raft.VoterChangeResult(Raft.VoterChangeOutcome.NotLeader, "This broker has no metadata log.", -1, -1)
             : await _quorum.ChangeVoterAsLeaderAsync(payload.Change, ct).ConfigureAwait(false));
 
+    /// <inheritdoc/>
     public ValueTask<DescribeQuorumResponsePayload> DescribeQuorumAsync(CancellationToken ct = default)
         => ValueTask.FromResult(_quorum?.DescribeQuorumAsLeader() is { } quorum
             ? new DescribeQuorumResponsePayload(ClusterRpcStatus.None, quorum)
             : new DescribeQuorumResponsePayload(ClusterRpcStatus.NotController, null));
 
+    /// <inheritdoc/>
     public async ValueTask<ClusterRpcStatus> ApplyGroupConfigAsync(GroupConfigPayload payload, CancellationToken ct = default)
     {
         // Only the controller writes to the metadata log; one that lost the role since the caller looked says so.
@@ -117,6 +123,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             : ClusterRpcStatus.Unknown;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ShareStateResponsePayload> ShareStateAsync(ShareStatePayload payload, CancellationToken ct = default)
     {
         // The persister here is this broker's share coordinator, which answers for the keys it coordinates only.
@@ -143,6 +150,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         }
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<KeyValuePair<TopicPartition, PartitionOffsets>> LeaderOffsets(LeaderOffsetsPayload payload)
     {
         var offsets = new List<KeyValuePair<TopicPartition, PartitionOffsets>>();
@@ -154,6 +162,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return offsets;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ForwardRecordsResponsePayload> AppendForwardedAsync(ForwardRecordsPayload payload, CancellationToken ct = default)
     {
         var partition = new TopicPartition { Topic = payload.Topic, Partition = payload.Partition };
@@ -165,6 +174,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             ClusterRpcStatus.None, await _logManager.AppendBatchAsync(partition, payload.RecordBatch, ct).ConfigureAwait(false));
     }
 
+    /// <inheritdoc/>
     public async ValueTask<TxnErrorStatus> VerifyTxnPartitionAsync(VerifyTxnPartitionPayload payload, CancellationToken ct = default)
     {
         // The verifier here is this broker's own coordinator, which answers for the ids it coordinates and never
@@ -175,6 +185,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             payload.TransactionalId, payload.ProducerId, payload.ProducerEpoch, payload.Partition, payload.Version, ct).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ClusterRpcStatus> ApplyCreateTopicAsync(CreateTopicPayload payload, CancellationToken ct = default)
     {
         // Only the controller writes topics to the metadata log; a controller that lost the role since the caller
@@ -189,6 +200,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return created ? ClusterRpcStatus.None : ClusterRpcStatus.Unknown;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ClusterRpcStatus> ApplyCreatePartitionsAsync(CreatePartitionsPayload payload, CancellationToken ct = default)
     {
         // As ApplyCreateTopicAsync: only the controller writes to the metadata log.
@@ -201,6 +213,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return added ? ClusterRpcStatus.None : ClusterRpcStatus.Unknown;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ClusterRpcStatus> ApplyDeleteTopicAsync(DeleteTopicPayload payload, CancellationToken ct = default)
     {
         // As ApplyCreateTopicAsync: only the controller writes to the metadata log.
@@ -212,6 +225,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             : ClusterRpcStatus.Unknown;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ClusterRpcStatus> ApplyElectLeaderAsync(ElectLeaderPayload payload, CancellationToken ct = default)
     {
         // Asked only as the controller: a broker that is not it would hand the request on, back to the one that asked.
@@ -222,6 +236,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
             new Kuestenlogik.Surgewave.Core.Models.TopicPartition { Topic = payload.Topic, Partition = payload.Partition }, payload.Unclean, ct).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ControlledShutdownResponsePayload> ApplyControlledShutdownAsync(
         ControlledShutdownPayload payload, CancellationToken ct = default)
     {
@@ -241,6 +256,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return new ControlledShutdownResponsePayload(ClusterRpcStatus.None, stillLed);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ClusterRpcStatus> ApplyIsrChangeAsync(AlterPartitionPayload payload, CancellationToken ct = default)
     {
         // Only the controller may apply ISR updates (mirrors the Kafka-wire AlterPartition handler).
@@ -273,6 +289,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return await _registrationCoordinator.RegisterAsync(input, ct).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public ValueTask<BrokerHeartbeatOutcome> HeartbeatAsync(BrokerHeartbeatInput input, CancellationToken ct = default)
     {
         if (_membership is null || !IsController)
@@ -281,6 +298,7 @@ public sealed partial class ClusterStateInterBrokerService : INativeInterBrokerS
         return ValueTask.FromResult(_membership.Heartbeat(input));
     }
 
+    /// <inheritdoc/>
     public async ValueTask<ClusterRpcStatus> ApplyWriteTxnMarkersAsync(WriteTxnMarkersRequestPayload payload, CancellationToken ct = default)
     {
         // The sender groups by leader, so every partition here should be led by this broker. Verify

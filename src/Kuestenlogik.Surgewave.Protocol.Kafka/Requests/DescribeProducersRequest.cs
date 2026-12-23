@@ -10,6 +10,7 @@ public sealed class DescribeProducersRequest : KafkaRequest
     /// <summary>The topics to describe producers for.</summary>
     public required List<TopicRequest> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicRequest
     {
         /// <summary>The topic name.</summary>
@@ -19,6 +20,7 @@ public sealed class DescribeProducersRequest : KafkaRequest
         public required List<int> PartitionIndexes { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions are flexible (v0+)
@@ -40,6 +42,7 @@ public sealed class DescribeProducersRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DescribeProducersRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var topicCount = reader.ReadVarInt() - 1;
@@ -89,6 +92,7 @@ public sealed class DescribeProducersResponse : KafkaResponse
     /// <summary>Each topic in the response.</summary>
     public required List<TopicResponse> Topics { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicResponse
     {
         /// <summary>The topic name.</summary>
@@ -98,6 +102,7 @@ public sealed class DescribeProducersResponse : KafkaResponse
         public required List<PartitionResponse> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResponse
     {
         /// <summary>The partition index.</summary>
@@ -113,6 +118,7 @@ public sealed class DescribeProducersResponse : KafkaResponse
         public required List<ProducerState> ActiveProducers { get; init; }
     }
 
+    /// <summary>A producer state, as the response carries it.</summary>
     public sealed class ProducerState
     {
         /// <summary>The producer ID.</summary>
@@ -138,6 +144,7 @@ public sealed class DescribeProducersResponse : KafkaResponse
         public long CurrentTxnStartOffset { get; init; } = -1;
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions are flexible
@@ -181,6 +188,7 @@ public sealed class DescribeProducersResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DescribeProducersResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

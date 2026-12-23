@@ -12,6 +12,7 @@ public sealed class RequestDispatcher
     private readonly FrozenDictionary<ApiKey, IKafkaRequestHandler> _handlers;
     private readonly ILogger<RequestDispatcher>? _logger;
 
+    /// <summary>Creates the dispatcher over the handlers of the broker.</summary>
     public RequestDispatcher(IEnumerable<IKafkaRequestHandler> handlers, ILogger<RequestDispatcher>? logger = null)
     {
         _logger = logger;

@@ -181,9 +181,28 @@ public sealed class CruiseControlConfigUpdate
 /// </summary>
 public sealed class BalanceGoalsUpdate
 {
+    /// <summary>
+    /// The new partition count imbalance that is allowed, in percent, or <c>null</c> to keep the current one.
+    /// </summary>
     public double? MaxPartitionImbalancePercent { get; set; }
+
+    /// <summary>
+    /// The new disk usage imbalance that is allowed, in percent, or <c>null</c> to keep the current one.
+    /// </summary>
     public double? MaxDiskImbalancePercent { get; set; }
+
+    /// <summary>
+    /// The new leader count imbalance that is allowed, in percent, or <c>null</c> to keep the current one.
+    /// </summary>
     public double? MaxLeaderImbalancePercent { get; set; }
+
+    /// <summary>
+    /// The new network load imbalance that is allowed, in percent, or <c>null</c> to keep the current one.
+    /// </summary>
     public double? MaxNetworkImbalancePercent { get; set; }
+
+    /// <summary>
+    /// The new minimum number of moves that makes a plan worth running, or <c>null</c> to keep the current one.
+    /// </summary>
     public int? MinPartitionsToRebalance { get; set; }
 }

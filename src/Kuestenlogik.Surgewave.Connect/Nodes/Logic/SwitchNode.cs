@@ -13,8 +13,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "logic,switch,route,branch")]
 public sealed class SwitchNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(SwitchNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("discriminator", ConfigType.String, "$.type", Importance.High,
             "JSONPath to discriminator field")

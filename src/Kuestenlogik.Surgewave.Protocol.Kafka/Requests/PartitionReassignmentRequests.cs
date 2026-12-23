@@ -15,6 +15,7 @@ public sealed class AlterPartitionReassignmentsRequest : KafkaRequest
     /// <summary>The topics to reassign.</summary>
     public required List<ReassignableTopic> Topics { get; init; }
 
+    /// <summary>A topic to reassign, as the request carries it.</summary>
     public sealed class ReassignableTopic
     {
         /// <summary>The topic name.</summary>
@@ -24,6 +25,7 @@ public sealed class AlterPartitionReassignmentsRequest : KafkaRequest
         public required List<ReassignablePartition> Partitions { get; init; }
     }
 
+    /// <summary>A partition to reassign, as the request carries it.</summary>
     public sealed class ReassignablePartition
     {
         /// <summary>The partition index.</summary>
@@ -35,6 +37,7 @@ public sealed class AlterPartitionReassignmentsRequest : KafkaRequest
         public List<int>? Replicas { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -77,6 +80,7 @@ public sealed class AlterPartitionReassignmentsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AlterPartitionReassignmentsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var timeoutMs = reader.ReadInt32();
@@ -157,6 +161,7 @@ public sealed class AlterPartitionReassignmentsResponse : KafkaResponse
     /// <summary>The responses to topics to reassign.</summary>
     public required List<ReassignableTopicResponse> Responses { get; init; }
 
+    /// <summary>A topic to reassign and its outcome, as the response carries it.</summary>
     public sealed class ReassignableTopicResponse
     {
         /// <summary>The topic name.</summary>
@@ -166,6 +171,7 @@ public sealed class AlterPartitionReassignmentsResponse : KafkaResponse
         public required List<ReassignablePartitionResponse> Partitions { get; init; }
     }
 
+    /// <summary>A partition to reassign and its outcome, as the response carries it.</summary>
     public sealed class ReassignablePartitionResponse
     {
         /// <summary>The partition index.</summary>
@@ -181,6 +187,7 @@ public sealed class AlterPartitionReassignmentsResponse : KafkaResponse
     /// <summary>v1+: echoes whether the request allowed replication-factor changes.</summary>
     public bool AllowReplicationFactorChange { get; init; } = true;
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -217,6 +224,7 @@ public sealed class AlterPartitionReassignmentsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static AlterPartitionReassignmentsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -283,6 +291,7 @@ public sealed class ListPartitionReassignmentsRequest : KafkaRequest
     /// </summary>
     public List<ListPartitionReassignmentsTopic>? Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class ListPartitionReassignmentsTopic
     {
         /// <summary>The topic name.</summary>
@@ -292,6 +301,7 @@ public sealed class ListPartitionReassignmentsRequest : KafkaRequest
         public required List<int> PartitionIndexes { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -323,6 +333,7 @@ public sealed class ListPartitionReassignmentsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ListPartitionReassignmentsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var timeoutMs = reader.ReadInt32();
@@ -384,6 +395,7 @@ public sealed class ListPartitionReassignmentsResponse : KafkaResponse
     /// <summary>The ongoing reassignments for each topic.</summary>
     public required List<OngoingTopicReassignment> Topics { get; init; }
 
+    /// <summary>A topic that is being reassigned, as the response carries it.</summary>
     public sealed class OngoingTopicReassignment
     {
         /// <summary>The topic name.</summary>
@@ -393,6 +405,7 @@ public sealed class ListPartitionReassignmentsResponse : KafkaResponse
         public required List<OngoingPartitionReassignment> Partitions { get; init; }
     }
 
+    /// <summary>A partition that is being reassigned, as the response carries it.</summary>
     public sealed class OngoingPartitionReassignment
     {
         /// <summary>The partition index.</summary>
@@ -408,6 +421,7 @@ public sealed class ListPartitionReassignmentsResponse : KafkaResponse
         public required List<int> RemovingReplicas { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -454,6 +468,7 @@ public sealed class ListPartitionReassignmentsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ListPartitionReassignmentsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

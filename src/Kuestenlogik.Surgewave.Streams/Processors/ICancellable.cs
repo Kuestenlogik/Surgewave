@@ -5,5 +5,6 @@ namespace Kuestenlogik.Surgewave.Streams.Processors;
 /// </summary>
 public interface ICancellable
 {
+    /// <summary>Stops the punctuation.</summary>
     void Cancel();
 }

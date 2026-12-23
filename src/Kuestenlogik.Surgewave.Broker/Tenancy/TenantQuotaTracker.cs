@@ -12,6 +12,7 @@ public sealed partial class TenantQuotaTracker
     private readonly ConcurrentDictionary<TenantId, TenantQuotaState> _states = new();
     private readonly ILogger<TenantQuotaTracker> _logger;
 
+    /// <summary>Creates the tenant quota tracker.</summary>
     public TenantQuotaTracker(ILogger<TenantQuotaTracker> logger)
     {
         _logger = logger;

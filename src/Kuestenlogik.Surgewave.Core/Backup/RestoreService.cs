@@ -664,6 +664,7 @@ public sealed class FileRestoreEventArgs : EventArgs
     /// <summary>Size of the file in bytes.</summary>
     public long FileSize { get; }
 
+    /// <summary>Creates the event for a file that was restored.</summary>
     public FileRestoreEventArgs(string filePath, long fileSize)
     {
         FilePath = filePath;
@@ -679,6 +680,7 @@ public sealed class RestoreProgressEventArgs : EventArgs
     /// <summary>Current progress information.</summary>
     public RestoreProgress Progress { get; }
 
+    /// <summary>Creates the event for the progress made so far.</summary>
     public RestoreProgressEventArgs(RestoreProgress progress)
     {
         Progress = progress;

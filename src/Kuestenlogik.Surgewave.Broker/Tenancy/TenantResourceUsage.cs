@@ -1,5 +1,6 @@
 namespace Kuestenlogik.Surgewave.Broker.Tenancy;
 
+/// <summary>What a tenant uses.</summary>
 public sealed record TenantResourceUsage(
     TenantId TenantId,
     int TopicCount,

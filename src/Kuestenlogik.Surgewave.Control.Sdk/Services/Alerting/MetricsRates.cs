@@ -13,6 +13,7 @@ public readonly record struct MetricsRates(
     double ErrorsPerSecond,
     bool Available)
 {
+    /// <summary>There are not two readings to work rates out from yet.</summary>
     public static readonly MetricsRates Unavailable = new(0, 0, Available: false);
 
     /// <summary>

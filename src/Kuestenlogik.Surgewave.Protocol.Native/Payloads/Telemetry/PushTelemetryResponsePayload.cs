@@ -10,7 +10,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Telemetry;
 /// </summary>
 public readonly record struct PushTelemetryResponsePayload
 {
+    /// <summary>How long the client should wait because of a quota, in milliseconds.</summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public short ErrorCode { get; init; }
 
     /// <summary>

@@ -11,6 +11,7 @@ public abstract record Violation
     /// <summary>Short human-readable summary of what went wrong.</summary>
     public abstract string Description { get; }
 
+    /// <inheritdoc/>
     public sealed override string ToString() => Description;
 }
 
@@ -26,6 +27,7 @@ public sealed record OffsetCollisionViolation(
     byte[] AckedValueA,
     byte[] AckedValueB) : Violation
 {
+    /// <inheritdoc/>
     public override string Description =>
         $"Offset collision at {Topic}:{Partition}@{Offset} — two different values were " +
         $"both acknowledged to the same offset (lengths {AckedValueA.Length} vs {AckedValueB.Length}).";
@@ -43,6 +45,7 @@ public sealed record DivergentReadViolation(
     byte[] AckedValue,
     byte[] ReadValue) : Violation
 {
+    /// <inheritdoc/>
     public override string Description =>
         $"Divergent read at {Topic}:{Partition}@{Offset} — consumer saw a value that " +
         $"differs from the acknowledged produce (lengths {AckedValue.Length} vs {ReadValue.Length}).";
@@ -61,6 +64,7 @@ public sealed record InconsistentReadsViolation(
     byte[] ValueA,
     byte[] ValueB) : Violation
 {
+    /// <inheritdoc/>
     public override string Description =>
         $"Inconsistent reads at {Topic}:{Partition}@{Offset} — two consumers saw " +
         $"different values at the same offset (lengths {ValueA.Length} vs {ValueB.Length}).";
@@ -79,6 +83,7 @@ public sealed record PotentiallyLostWriteViolation(
     long Offset,
     byte[] AckedValue) : Violation
 {
+    /// <inheritdoc/>
     public override string Description =>
         $"Potentially lost write at {Topic}:{Partition}@{Offset} — produce was " +
         $"acknowledged but no consumer in the history observed the offset despite " +
@@ -97,6 +102,7 @@ public sealed record OffsetGapViolation(
     long GapStart,
     long GapEnd) : Violation
 {
+    /// <inheritdoc/>
     public override string Description =>
         $"Offset gap at {Topic}:{Partition} — no produce acknowledged between " +
         $"offsets {GapStart} and {GapEnd}, but both sides were acknowledged.";

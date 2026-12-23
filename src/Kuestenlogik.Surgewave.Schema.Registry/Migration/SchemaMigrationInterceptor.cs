@@ -34,6 +34,7 @@ public sealed class SchemaMigrationInterceptor
     /// </summary>
     public long Errors => Interlocked.Read(ref _errors);
 
+    /// <summary>Creates the interceptor that migrates messages to the schema their reader expects.</summary>
     public SchemaMigrationInterceptor(
         SchemaMigrator migrator,
         SchemaMigrationCache cache,

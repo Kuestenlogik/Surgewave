@@ -76,6 +76,7 @@ public sealed class SurgewaveNativeHandler
     public void SetDynamicConfig(IDynamicBrokerConfig? dynamicConfig)
         => Volatile.Write(ref _dynamicConfig, dynamicConfig);
 
+    /// <summary>Creates the Surgewave native handler.</summary>
     public SurgewaveNativeHandler(
         LogManager logManager,
         RecordBatchSerializer recordBatchSerializer,

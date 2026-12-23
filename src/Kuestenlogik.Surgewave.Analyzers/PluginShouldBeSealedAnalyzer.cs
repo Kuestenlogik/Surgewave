@@ -11,9 +11,11 @@ namespace Kuestenlogik.Surgewave.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class PluginShouldBeSealedAnalyzer : DiagnosticAnalyzer
 {
+    /// <inheritdoc/>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         ImmutableArray.Create(SurgewaveDiagnostics.SRWV001_PluginShouldBeSealed);
 
+    /// <inheritdoc/>
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);

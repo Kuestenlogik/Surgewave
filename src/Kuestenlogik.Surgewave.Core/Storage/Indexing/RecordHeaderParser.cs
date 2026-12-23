@@ -191,18 +191,45 @@ public static class RecordHeaderParser
 /// </summary>
 public readonly record struct BatchHeader
 {
+    /// <summary>The offset of the first record.</summary>
     public long BaseOffset { get; init; }
+
+    /// <summary>The length of the batch after this field, in bytes.</summary>
     public int BatchLength { get; init; }
+
+    /// <summary>The epoch of the leader that wrote the batch.</summary>
     public int PartitionLeaderEpoch { get; init; }
+
+    /// <summary>The version of the format, 2 for all current batches.</summary>
     public byte Magic { get; init; }
+
+    /// <summary>The CRC-32C checksum of everything after this field.</summary>
     public uint Crc { get; init; }
+
+    /// <summary>
+    /// The compression, the timestamp type and whether the batch is transactional or a control batch.
+    /// </summary>
     public short Attributes { get; init; }
+
+    /// <summary>The offset of the last record, relative to the first.</summary>
     public int LastOffsetDelta { get; init; }
+
+    /// <summary>The timestamp of the first record, in milliseconds since the epoch.</summary>
     public long BaseTimestamp { get; init; }
+
+    /// <summary>The largest timestamp of a record, in milliseconds since the epoch.</summary>
     public long MaxTimestamp { get; init; }
+
+    /// <summary>The id of the idempotent producer, or -1.</summary>
     public long ProducerId { get; init; }
+
+    /// <summary>The epoch of the idempotent producer, or -1.</summary>
     public short ProducerEpoch { get; init; }
+
+    /// <summary>The sequence number of the first record, or -1.</summary>
     public int BaseSequence { get; init; }
+
+    /// <summary>The number of records.</summary>
     public int RecordCount { get; init; }
 }
 
@@ -245,9 +272,16 @@ public readonly ref struct ParsedRecord
     private readonly int _headersStart;
     private readonly int _headersCount;
 
+    /// <summary>The offset of the record.</summary>
     public long Offset { get; }
+
+    /// <summary>The timestamp of the record, in milliseconds since the epoch.</summary>
     public long Timestamp { get; }
+
+    /// <summary>The key, empty if there is none.</summary>
     public ReadOnlySpan<byte> Key { get; }
+
+    /// <summary>The value.</summary>
     public ReadOnlySpan<byte> Value { get; }
 
     internal ParsedRecord(
@@ -310,8 +344,10 @@ public ref struct RecordEnumerator
         _current = default;
     }
 
+    /// <summary>The record the enumerator stands at.</summary>
     public ParsedRecord Current => _current;
 
+    /// <summary>Moves to the next record. Returns <c>false</c> at the end of the batch.</summary>
     public bool MoveNext()
     {
         _currentRecord++;
@@ -427,8 +463,10 @@ public ref struct HeaderEnumerator
         }
     }
 
+    /// <summary>The header the enumerator stands at.</summary>
     public RecordHeader Current => _current;
 
+    /// <summary>Moves to the next header. Returns <c>false</c> after the last one.</summary>
     public bool MoveNext()
     {
         _currentHeader++;
@@ -464,6 +502,7 @@ public ref struct HeaderEnumerator
         }
     }
 
+    /// <summary>The enumerator itself, so that it can be used with <c>foreach</c>.</summary>
     public HeaderEnumerator GetEnumerator() => this;
 }
 

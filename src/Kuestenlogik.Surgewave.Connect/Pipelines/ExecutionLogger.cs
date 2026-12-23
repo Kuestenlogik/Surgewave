@@ -13,6 +13,7 @@ public sealed class ExecutionLogger
     private readonly ILogger<ExecutionLogger> _logger;
     private readonly ConcurrentDictionary<string, ExecutionContext> _activeExecutions = new();
 
+    /// <summary>Creates the logger that keeps the executions of pipelines in the given store.</summary>
     public ExecutionLogger(ExecutionStore store, ILogger<ExecutionLogger> logger)
     {
         _store = store;
@@ -231,12 +232,25 @@ public sealed class ExecutionLogger
 /// </summary>
 public record ExecutionStats
 {
+    /// <summary>The id of the execution.</summary>
     public required string ExecutionId { get; init; }
+
+    /// <summary>The pipeline that was run.</summary>
     public required string PipelineId { get; init; }
+
+    /// <summary>When the execution started.</summary>
     public DateTimeOffset StartedAt { get; init; }
+
+    /// <summary>The records all nodes have taken in.</summary>
     public long TotalRecordsIn { get; init; }
+
+    /// <summary>The records all nodes have passed on.</summary>
     public long TotalRecordsOut { get; init; }
+
+    /// <summary>The records nodes have failed on.</summary>
     public long TotalRecordsFailed { get; init; }
+
+    /// <summary>The same figures for each node.</summary>
     public required List<NodeStats> NodeStats { get; init; }
 }
 
@@ -245,8 +259,15 @@ public record ExecutionStats
 /// </summary>
 public record NodeStats
 {
+    /// <summary>The id of the node.</summary>
     public required string NodeId { get; init; }
+
+    /// <summary>The records the node has taken in.</summary>
     public long RecordsIn { get; init; }
+
+    /// <summary>The records the node has passed on.</summary>
     public long RecordsOut { get; init; }
+
+    /// <summary>The records the node has failed on.</summary>
     public long RecordsFailed { get; init; }
 }

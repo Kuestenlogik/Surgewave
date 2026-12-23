@@ -10,6 +10,7 @@ public class PauseLinkCommand : CommandBase
 {
     private readonly Option<string> _linkIdOption = new("--link-id", "-l") { Description = "Link ID to pause", Required = true };
 
+    /// <summary>Creates the <c>pause</c> command.</summary>
     public PauseLinkCommand() : base("pause", "Pause a cluster link")
     {
         Options.Add(_linkIdOption);

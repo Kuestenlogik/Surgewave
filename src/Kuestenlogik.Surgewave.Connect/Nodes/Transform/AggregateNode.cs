@@ -15,8 +15,10 @@ using Kuestenlogik.Surgewave.Connect.Nodes.Logic;
     Tags = "transform,aggregate,group")]
 public sealed class AggregateNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(AggregateNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for aggregated records")

@@ -14,18 +14,26 @@ public sealed class MetricsWrappedKeyValueStore<TKey, TValue> : IKeyValueStore<T
     private readonly IKeyValueStore<TKey, TValue> _inner;
     private readonly StateStoreMetrics _metrics;
 
+    /// <summary>Creates a store that counts what is done with another store.</summary>
     public MetricsWrappedKeyValueStore(IKeyValueStore<TKey, TValue> inner, StateStoreMetrics metrics)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
         _metrics = metrics ?? throw new ArgumentNullException(nameof(metrics));
     }
 
+    /// <inheritdoc/>
     public string Name => _inner.Name;
+
+    /// <inheritdoc/>
     public bool Persistent => _inner.Persistent;
+
+    /// <inheritdoc/>
     public long ApproximateNumEntries => _inner.ApproximateNumEntries;
 
+    /// <inheritdoc/>
     public void Init(ProcessorContext context) => _inner.Init(context);
 
+    /// <inheritdoc/>
     public TValue? Get(TKey key)
     {
         var sw = Stopwatch.GetTimestamp();
@@ -34,6 +42,7 @@ public sealed class MetricsWrappedKeyValueStore<TKey, TValue> : IKeyValueStore<T
         return result;
     }
 
+    /// <inheritdoc/>
     public void Put(TKey key, TValue value)
     {
         var sw = Stopwatch.GetTimestamp();
@@ -41,6 +50,7 @@ public sealed class MetricsWrappedKeyValueStore<TKey, TValue> : IKeyValueStore<T
         _metrics.RecordPut(ElapsedMs(sw));
     }
 
+    /// <inheritdoc/>
     public TValue? PutIfAbsent(TKey key, TValue value)
     {
         var sw = Stopwatch.GetTimestamp();
@@ -49,6 +59,7 @@ public sealed class MetricsWrappedKeyValueStore<TKey, TValue> : IKeyValueStore<T
         return result;
     }
 
+    /// <inheritdoc/>
     public void PutAll(IEnumerable<KeyValue<TKey, TValue>> entries)
     {
         var list = entries as IReadOnlyList<KeyValue<TKey, TValue>> ?? entries.ToList();
@@ -61,6 +72,7 @@ public sealed class MetricsWrappedKeyValueStore<TKey, TValue> : IKeyValueStore<T
             _metrics.RecordPut(latencyMs / list.Count);
     }
 
+    /// <inheritdoc/>
     public TValue? Delete(TKey key)
     {
         var sw = Stopwatch.GetTimestamp();
@@ -69,12 +81,15 @@ public sealed class MetricsWrappedKeyValueStore<TKey, TValue> : IKeyValueStore<T
         return result;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> Range(TKey from, TKey to)
         => _inner.Range(from, to);
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> All()
         => _inner.All();
 
+    /// <inheritdoc/>
     public void Flush()
     {
         var sw = Stopwatch.GetTimestamp();
@@ -82,8 +97,10 @@ public sealed class MetricsWrappedKeyValueStore<TKey, TValue> : IKeyValueStore<T
         _metrics.RecordFlush(ElapsedMs(sw));
     }
 
+    /// <inheritdoc/>
     public void Close() => _inner.Close();
 
+    /// <inheritdoc/>
     public void Dispose() => _inner.Dispose();
 
     private static double ElapsedMs(long start)

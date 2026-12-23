@@ -9,6 +9,7 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Telemetry;
 /// </summary>
 public readonly record struct GetTelemetrySubscriptionsRequestPayload
 {
+    /// <summary>Id of the client; empty to be given one.</summary>
     public Guid ClientInstanceId { get; init; }
 
     /// <summary>

@@ -21,100 +21,206 @@ public interface IDataFrame : IEnumerable<Row>
     IReadOnlyList<string> Columns { get; }
 
     // Schema operations
+    /// <summary>Prints the schema to the console.</summary>
     IDataFrame PrintSchema();
 
     // Selection operations
+    /// <summary>The given columns only.</summary>
     IDataFrame Select(params string[] columns);
+
+    /// <summary>The given columns only.</summary>
     IDataFrame Select(params Column[] columns);
+
+    /// <summary>The given columns only. Expressions are not worked out yet: only names of columns do.</summary>
     IDataFrame SelectExpr(params string[] expressions);
+
+    /// <summary>All columns but the given ones.</summary>
     IDataFrame Drop(params string[] columns);
 
     // Filtering
+    /// <summary>The rows where the condition is true.</summary>
     IDataFrame Filter(Column condition);
+
+    /// <summary>The rows for which the function returns true.</summary>
     IDataFrame Filter(Func<Row, bool> predicate);
+
+    /// <summary>The rows where the condition is true.</summary>
     IDataFrame Where(Column condition);
+
+    /// <summary>The rows for which the function returns true.</summary>
     IDataFrame Where(Func<Row, bool> predicate);
 
     // Column operations
+    /// <summary>Adds a column, or replaces the one of this name.</summary>
     IDataFrame WithColumn(string name, Column column);
+
+    /// <summary>Adds a column worked out from each row, or replaces the one of this name.</summary>
     IDataFrame WithColumn(string name, Func<Row, object?> expression);
+
+    /// <summary>Gives a column another name.</summary>
     IDataFrame WithColumnRenamed(string existing, string newName);
 
     // Null handling
+    /// <summary>
+    /// Returns the rows as they are; <see cref="DropNulls()"/> and <see cref="FillNulls(object)"/> handle nulls.
+    /// </summary>
     IDataFrame Na();
+
+    /// <summary>The rows without a null.</summary>
     IDataFrame DropNulls();
+
+    /// <summary>The rows without a null in the given columns.</summary>
     IDataFrame DropNulls(params string[] columns);
+
+    /// <summary>Puts a value where there is a null.</summary>
     IDataFrame FillNulls(object value);
+
+    /// <summary>Puts a value where there is a null, by column.</summary>
     IDataFrame FillNulls(Dictionary<string, object> values);
+
+    /// <summary>Puts one value where there is another.</summary>
     IDataFrame Replace<T>(T toReplace, T replacement);
 
     // Sorting
+    /// <summary>The rows in the order of the columns.</summary>
     IDataFrame Sort(params string[] columns);
+
+    /// <summary>The rows in the order of the columns.</summary>
     IDataFrame Sort(params Column[] columns);
+
+    /// <summary>The rows in the order of the columns.</summary>
     IDataFrame OrderBy(params string[] columns);
+
+    /// <summary>The rows in the order of the columns.</summary>
     IDataFrame OrderBy(params Column[] columns);
 
     // Grouping
+    /// <summary>Groups the rows with the same values in the columns.</summary>
     IGroupedDataFrame GroupBy(params string[] columns);
+
+    /// <summary>Groups the rows with the same values in the columns.</summary>
     IGroupedDataFrame GroupBy(params Column[] columns);
 
     // Aggregation (without grouping)
+    /// <summary>Works the aggregates out over all rows.</summary>
     IDataFrame Agg(params Column[] aggregates);
 
     // Joins
+    /// <summary>Joins the rows with the same value in the column.</summary>
     IDataFrame Join(IDataFrame other, string column);
+
+    /// <summary>Joins the rows with the same values in the columns.</summary>
     IDataFrame Join(IDataFrame other, params string[] columns);
+
+    /// <summary>Joins every row with every other. The condition is not applied yet.</summary>
     IDataFrame Join(IDataFrame other, Column condition);
+
+    /// <summary>Joins every row with every other. The condition and the kind of join are not applied yet.</summary>
     IDataFrame Join(IDataFrame other, Column condition, string joinType);
+
+    /// <summary>Joins every row with every other.</summary>
     IDataFrame CrossJoin(IDataFrame other);
 
     // Set operations
+    /// <summary>The rows of both, each once.</summary>
     IDataFrame Union(IDataFrame other);
+
+    /// <summary>The rows of both.</summary>
     IDataFrame UnionAll(IDataFrame other);
+
+    /// <summary>The rows of both, matched by the names of the columns.</summary>
     IDataFrame UnionByName(IDataFrame other);
+
+    /// <summary>The rows that are in both.</summary>
     IDataFrame Intersect(IDataFrame other);
+
+    /// <summary>The rows that are not in the other.</summary>
     IDataFrame Except(IDataFrame other);
+
+    /// <summary>The rows, each once.</summary>
     IDataFrame Distinct();
+
+    /// <summary>The first row for each value of the columns.</summary>
     IDataFrame DropDuplicates(params string[] columns);
 
     // Limiting
+    /// <summary>The first rows.</summary>
     IDataFrame Limit(int n);
+
+    /// <summary>The first rows.</summary>
     IDataFrame Take(int n);
+
+    /// <summary>The first row; null when there is none.</summary>
     Row? First();
+
+    /// <summary>The first row; null when there is none.</summary>
     Row? Head();
+
+    /// <summary>The first rows.</summary>
     IReadOnlyList<Row> Head(int n);
+
+    /// <summary>The last rows.</summary>
     IReadOnlyList<Row> Tail(int n);
+
+    /// <summary>All rows.</summary>
     IReadOnlyList<Row> Collect();
 
     // Statistics
+    /// <summary>How many rows there are.</summary>
     long Count();
+
+    /// <summary>Meant to work out statistics of the columns; returns the rows as they are for now.</summary>
     IDataFrame Describe(params string[] columns);
+
+    /// <summary>Meant to work out statistics of the rows; returns the rows as they are for now.</summary>
     IDataFrame Summary(params string[] statistics);
 
     // Sampling
+    /// <summary>A random part of the rows. A row is never taken twice.</summary>
     IDataFrame Sample(double fraction, bool withReplacement = false, long? seed = null);
 
     // Explode/Flatten
+    /// <summary>A row for each entry of the list in a column.</summary>
     IDataFrame Explode(string column);
+
+    /// <summary>A row for each entry of the list in a column, and one for rows without entries.</summary>
     IDataFrame ExplodeOuter(string column);
 
     // Pivot
+    /// <summary>Groups by the columns; subtotals are not worked out yet.</summary>
     IGroupedDataFrame Rollup(params string[] columns);
+
+    /// <summary>Groups by the columns; subtotals are not worked out yet.</summary>
     IGroupedDataFrame Cube(params string[] columns);
 
     // Output
+    /// <summary>Prints the first rows to the console.</summary>
     void Show(int numRows = 20, bool truncate = true);
+
+    /// <summary>Returns the rows as they are: they are in memory anyway.</summary>
     IDataFrame Cache();
+
+    /// <summary>Returns the rows as they are: they are in memory anyway.</summary>
     IDataFrame Persist();
+
+    /// <summary>Returns the rows as they are: they have no partitions.</summary>
     IDataFrame Coalesce(int numPartitions);
+
+    /// <summary>Returns the rows as they are: they have no partitions.</summary>
     IDataFrame Repartition(int numPartitions);
+
+    /// <summary>Returns the rows as they are: they have no partitions.</summary>
     IDataFrame Repartition(int numPartitions, params Column[] columns);
 
     // Convert to other types
+    /// <summary>Meant to turn the rows into a stream; not implemented yet.</summary>
     IStream<Row, Row> ToStream();
+
+    /// <summary>The rows as objects, whose properties are filled by the names of the columns.</summary>
     IEnumerable<T> As<T>() where T : new();
 
     // Write operations
+    /// <summary>A writer for the rows.</summary>
     DataFrameWriter Write();
 }
 
@@ -123,14 +229,31 @@ public interface IDataFrame : IEnumerable<Row>
 /// </summary>
 public interface IGroupedDataFrame
 {
+    /// <summary>How many rows each group has.</summary>
     IDataFrame Count();
+
+    /// <summary>The sum of the columns in each group.</summary>
     IDataFrame Sum(params string[] columns);
+
+    /// <summary>The mean of the columns in each group.</summary>
     IDataFrame Avg(params string[] columns);
+
+    /// <summary>The mean of the columns in each group.</summary>
     IDataFrame Mean(params string[] columns);
+
+    /// <summary>The least value of the columns in each group.</summary>
     IDataFrame Min(params string[] columns);
+
+    /// <summary>The greatest value of the columns in each group.</summary>
     IDataFrame Max(params string[] columns);
+
+    /// <summary>Works the aggregates out for each group.</summary>
     IDataFrame Agg(params Column[] aggregates);
+
+    /// <summary>Meant to turn values into columns; returns the rows as they are for now.</summary>
     IDataFrame Pivot(string pivotColumn);
+
+    /// <summary>Meant to turn values into columns; returns the rows as they are for now.</summary>
     IDataFrame Pivot(string pivotColumn, params object[] values);
 }
 
@@ -150,42 +273,54 @@ public sealed class DataFrameWriter
         _df = df;
     }
 
+    /// <summary>Sets the form to write.</summary>
     public DataFrameWriter Format(string format)
     {
         _format = format;
         return this;
     }
 
+    /// <summary>Sets what happens to rows that are there already.</summary>
     public DataFrameWriter Mode(string mode)
     {
         _mode = mode;
         return this;
     }
 
+    /// <summary>Sets an option.</summary>
     public DataFrameWriter Option(string key, string value)
     {
         _options[key] = value;
         return this;
     }
 
+    /// <summary>Sets options.</summary>
     public DataFrameWriter Options(Dictionary<string, string> options)
     {
         foreach (var kv in options) _options[kv.Key] = kv.Value;
         return this;
     }
 
+    /// <summary>Sets the columns the output is divided by.</summary>
     public DataFrameWriter PartitionBy(params string[] columns)
     {
         _partitionBy.AddRange(columns);
         return this;
     }
 
+    /// <summary>Meant to write JSON; prints what it would write for now.</summary>
     public void Json(string path) => Save(path, "json");
+
+    /// <summary>Meant to write CSV; prints what it would write for now.</summary>
     public void Csv(string path) => Save(path, "csv");
+
+    /// <summary>Meant to write Parquet; prints what it would write for now.</summary>
     public void Parquet(string path) => Save(path, "parquet");
 
+    /// <summary>Meant to write the rows; prints what it would write for now.</summary>
     public void Save(string path) => Save(path, _format);
 
+    /// <summary>Meant to write the rows; prints what it would write for now.</summary>
     public void Save(string path, string format)
     {
         // In a real implementation, this would write to the storage system

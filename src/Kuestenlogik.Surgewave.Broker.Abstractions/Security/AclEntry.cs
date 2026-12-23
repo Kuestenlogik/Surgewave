@@ -62,6 +62,7 @@ public sealed record AclEntry
     /// </summary>
     public required AclPermission Permission { get; init; }
 
+    /// <inheritdoc/>
     public override string ToString() =>
         $"(principal={Principal}, host={Host}, resource={ResourceType}:{PatternType}:{ResourceName}, operation={Operation}, permission={Permission})";
 
@@ -193,10 +194,19 @@ public sealed record AclEntry
 /// </summary>
 public enum AclPatternType
 {
+    /// <summary>A value this version does not know.</summary>
     Unknown = 0,
+
+    /// <summary>In a filter: any pattern type.</summary>
     Any = 1,
+
+    /// <summary>In a filter: every pattern that covers the given name, whatever its type.</summary>
     Match = 2,
+
+    /// <summary>The name is compared as a whole, <c>*</c> stands for all names.</summary>
     Literal = 3,
+
+    /// <summary>The name has to begin with the pattern.</summary>
     Prefixed = 4,
     /// <summary>
     /// Suffix matching - resource name must end with the pattern
@@ -213,8 +223,15 @@ public enum AclPatternType
 /// </summary>
 public enum AclPermission
 {
+    /// <summary>A value this version does not know.</summary>
     Unknown = 0,
+
+    /// <summary>In a filter: allowed as well as denied.</summary>
     Any = 1,
+
+    /// <summary>The operation is denied. This outweighs any entry that allows it.</summary>
     Deny = 2,
+
+    /// <summary>The operation is allowed.</summary>
     Allow = 3
 }

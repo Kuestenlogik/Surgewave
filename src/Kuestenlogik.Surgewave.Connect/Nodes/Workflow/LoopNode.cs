@@ -15,8 +15,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Icon = "Loop")]
 public sealed class LoopNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(LoopNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("max.iterations", ConfigType.Int, "5", Importance.High,
             "Maximum loop iterations before forcing exit")

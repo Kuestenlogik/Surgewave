@@ -13,7 +13,10 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Operations.Transactions;
 /// </summary>
 public readonly record struct CrossTopicTxnBeginResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required CrossTopicTxnBeginResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -24,18 +27,23 @@ public sealed class CrossTopicTxnBeginOperation : IOperationHandler<CrossTopicTx
 {
     private readonly CrossTopicTransactionManager _manager;
 
+    /// <summary>Creates the operation.</summary>
     public CrossTopicTxnBeginOperation(CrossTopicTransactionManager manager)
     {
         _manager = manager;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CrossTopicTxnBegin;
 
+    /// <inheritdoc/>
     public CrossTopicTxnBeginRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => CrossTopicTxnBeginRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in CrossTopicTxnBeginRequestPayload request) { }
 
+    /// <inheritdoc/>
     public Task<CrossTopicTxnBeginResult> ExecuteAsync(CrossTopicTxnBeginRequestPayload request, CancellationToken cancellationToken)
     {
         TimeSpan? timeout = request.TimeoutSeconds > 0 ? TimeSpan.FromSeconds(request.TimeoutSeconds) : null;
@@ -50,6 +58,7 @@ public sealed class CrossTopicTxnBeginOperation : IOperationHandler<CrossTopicTx
         return Task.FromResult(new CrossTopicTxnBeginResult { Response = response, ErrorCode = SurgewaveErrorCode.None });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in CrossTopicTxnBeginResult response)
         => response.Response.WriteTo(writer);
 }
@@ -61,7 +70,10 @@ public sealed class CrossTopicTxnBeginOperation : IOperationHandler<CrossTopicTx
 /// </summary>
 public readonly record struct CrossTopicTxnAddWriteResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required CrossTopicTxnAddWriteResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -72,18 +84,23 @@ public sealed class CrossTopicTxnAddWriteOperation : IOperationHandler<CrossTopi
 {
     private readonly CrossTopicTransactionManager _manager;
 
+    /// <summary>Creates the operation.</summary>
     public CrossTopicTxnAddWriteOperation(CrossTopicTransactionManager manager)
     {
         _manager = manager;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CrossTopicTxnAddWrite;
 
+    /// <inheritdoc/>
     public CrossTopicTxnAddWriteRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => CrossTopicTxnAddWriteRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in CrossTopicTxnAddWriteRequestPayload request) { }
 
+    /// <inheritdoc/>
     public Task<CrossTopicTxnAddWriteResult> ExecuteAsync(CrossTopicTxnAddWriteRequestPayload request, CancellationToken cancellationToken)
     {
         try
@@ -114,6 +131,7 @@ public sealed class CrossTopicTxnAddWriteOperation : IOperationHandler<CrossTopi
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in CrossTopicTxnAddWriteResult response)
         => response.Response.WriteTo(writer);
 }
@@ -125,7 +143,10 @@ public sealed class CrossTopicTxnAddWriteOperation : IOperationHandler<CrossTopi
 /// </summary>
 public readonly record struct CrossTopicTxnCommitResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required CrossTopicTxnCommitResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -136,18 +157,23 @@ public sealed class CrossTopicTxnCommitOperation : IOperationHandler<CrossTopicT
 {
     private readonly CrossTopicTransactionManager _manager;
 
+    /// <summary>Creates the operation.</summary>
     public CrossTopicTxnCommitOperation(CrossTopicTransactionManager manager)
     {
         _manager = manager;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CrossTopicTxnCommit;
 
+    /// <inheritdoc/>
     public CrossTopicTxnCommitRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => CrossTopicTxnCommitRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in CrossTopicTxnCommitRequestPayload request) { }
 
+    /// <inheritdoc/>
     public async Task<CrossTopicTxnCommitResult> ExecuteAsync(CrossTopicTxnCommitRequestPayload request, CancellationToken cancellationToken)
     {
         var result = await _manager.CommitAsync(request.TransactionId, cancellationToken);
@@ -165,6 +191,7 @@ public sealed class CrossTopicTxnCommitOperation : IOperationHandler<CrossTopicT
         return new CrossTopicTxnCommitResult { Response = response, ErrorCode = errorCode };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in CrossTopicTxnCommitResult response)
         => response.Response.WriteTo(writer);
 }
@@ -176,7 +203,10 @@ public sealed class CrossTopicTxnCommitOperation : IOperationHandler<CrossTopicT
 /// </summary>
 public readonly record struct CrossTopicTxnAbortResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required CrossTopicTxnAbortResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -187,18 +217,23 @@ public sealed class CrossTopicTxnAbortOperation : IOperationHandler<CrossTopicTx
 {
     private readonly CrossTopicTransactionManager _manager;
 
+    /// <summary>Creates the operation.</summary>
     public CrossTopicTxnAbortOperation(CrossTopicTransactionManager manager)
     {
         _manager = manager;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CrossTopicTxnAbort;
 
+    /// <inheritdoc/>
     public CrossTopicTxnAbortRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => CrossTopicTxnAbortRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in CrossTopicTxnAbortRequestPayload request) { }
 
+    /// <inheritdoc/>
     public async Task<CrossTopicTxnAbortResult> ExecuteAsync(CrossTopicTxnAbortRequestPayload request, CancellationToken cancellationToken)
     {
         await _manager.AbortAsync(request.TransactionId, cancellationToken);
@@ -211,6 +246,7 @@ public sealed class CrossTopicTxnAbortOperation : IOperationHandler<CrossTopicTx
         return new CrossTopicTxnAbortResult { Response = response, ErrorCode = SurgewaveErrorCode.None };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in CrossTopicTxnAbortResult response)
         => response.Response.WriteTo(writer);
 }

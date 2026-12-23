@@ -26,6 +26,7 @@ public sealed class WasmPluginManager : IAsyncDisposable
     private readonly ConcurrentQueue<string> _pendingReloads = new();
     private bool _disposed;
 
+    /// <summary>Creates the manager over the runtime that the modules run in.</summary>
     public WasmPluginManager(
         WasmPluginConfig config,
         WasmRuntime runtime,
@@ -284,6 +285,7 @@ public sealed class WasmPluginManager : IAsyncDisposable
         return null;
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

@@ -20,11 +20,13 @@ public sealed class LogManagerRawTopicReader : IRawTopicReader
     private const int MaxBatchBytes = 1_048_576;
     private const int MaxBatchesPerPartition = 1024;
 
+    /// <summary>Creates a reader over the broker's logs.</summary>
     public LogManagerRawTopicReader(LogManager logManager)
     {
         _logManager = logManager;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<RawTopicMessage> ReadTopic(string topicName)
     {
         var partitions = DiscoverPartitions(topicName);

@@ -6,6 +6,7 @@ namespace Kuestenlogik.Surgewave.Core.Observability;
 /// </summary>
 public sealed class SurgewaveObservabilityOptions
 {
+    /// <summary>The configuration section the options are read from.</summary>
     public const string ConfigSection = "Surgewave:Observability";
 
     /// <summary>

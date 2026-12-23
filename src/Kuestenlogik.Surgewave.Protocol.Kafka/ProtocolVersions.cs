@@ -13,8 +13,10 @@ public sealed class UnsupportedApiVersionException(ApiKey apiKey, short apiVersi
     : Exception(
         $"{apiKey} request in version {apiVersion}: this broker takes versions {taken.Min} to {taken.Max}")
 {
+    /// <summary>The kind of request.</summary>
     public ApiKey ApiKey { get; } = apiKey;
 
+    /// <summary>The version that is not supported.</summary>
     public short ApiVersion { get; } = apiVersion;
 }
 
@@ -24,6 +26,7 @@ public sealed class UnsupportedApiVersionException(ApiKey apiKey, short apiVersi
 /// </summary>
 public sealed class UnansweredApiException(ApiKey apiKey) : Exception($"{apiKey} request: this broker does not serve the API")
 {
+    /// <summary>The kind of request.</summary>
     public ApiKey ApiKey { get; } = apiKey;
 }
 

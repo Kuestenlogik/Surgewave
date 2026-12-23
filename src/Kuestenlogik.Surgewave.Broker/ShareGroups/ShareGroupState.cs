@@ -9,6 +9,7 @@ namespace Kuestenlogik.Surgewave.Broker.ShareGroups;
 /// </summary>
 public sealed class ShareGroupState
 {
+    /// <summary>Id of the group.</summary>
     [JsonInclude]
     public string GroupId { get; set; } = "";
 
@@ -27,12 +28,25 @@ public sealed class ShareGroupState
 /// </summary>
 public sealed class ShareGroupMember
 {
+    /// <summary>Id of the member.</summary>
     [JsonInclude]
     public string MemberId { get; set; } = "";
+
+    /// <summary>Rack the member is in; null when it did not say.</summary>
     public string? RackId { get; set; }
+
+    /// <summary>Client id the member gave.</summary>
     public string? ClientId { get; set; }
+
+    /// <summary>Host the member connects from.</summary>
     public string? ClientHost { get; set; }
+
+    /// <summary>Topics the member subscribes to.</summary>
     public List<string> SubscribedTopicNames { get; set; } = [];
+
+    /// <summary>Epoch of the member, which rises with every change to its partitions.</summary>
     public int MemberEpoch { get; set; }
+
+    /// <summary>When the member was heard from last.</summary>
     public DateTime LastHeartbeat { get; set; } = DateTime.UtcNow;
 }

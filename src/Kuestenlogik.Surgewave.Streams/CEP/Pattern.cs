@@ -233,11 +233,22 @@ public sealed class Pattern<T>
 /// </summary>
 public enum PatternType
 {
+    /// <summary>The first pattern.</summary>
     Start,
+
+    /// <summary>The next record has to match.</summary>
     Strict,
+
+    /// <summary>A later record has to match; others in between are passed over.</summary>
     Relaxed,
+
+    /// <summary>Any later record may match, also when an earlier one did already.</summary>
     NonDeterministicRelaxed,
+
+    /// <summary>The next record must not match.</summary>
     NotStrict,
+
+    /// <summary>No record until the next pattern may match.</summary>
     NotRelaxed
 }
 
@@ -246,16 +257,31 @@ public enum PatternType
 /// </summary>
 public readonly struct Quantifier
 {
+    /// <summary>Exactly once.</summary>
     public static readonly Quantifier One = new(1, 1);
+
+    /// <summary>Once or not at all.</summary>
     public static readonly Quantifier Optional = new(0, 1);
+
+    /// <summary>Once or more.</summary>
     public static readonly Quantifier OneOrMore = new(1, int.MaxValue);
+
+    /// <summary>Any number of times, or not at all.</summary>
     public static readonly Quantifier ZeroOrMore = new(0, int.MaxValue);
 
+    /// <summary>How often it has to match at least.</summary>
     public int Min { get; }
+
+    /// <summary>How often it may match at most.</summary>
     public int Max { get; }
+
+    /// <summary>Whether it takes as many records as it can.</summary>
     public bool IsGreedy { get; }
+
+    /// <summary>Whether the records have to follow each other directly.</summary>
     public bool IsConsecutive { get; }
 
+    /// <summary>Creates a quantifier.</summary>
     public Quantifier(int min, int max, bool greedy = false, bool consecutive = false)
     {
         Min = min;
@@ -264,7 +290,10 @@ public readonly struct Quantifier
         IsConsecutive = consecutive;
     }
 
+    /// <summary>The same quantifier, taking as many records as it can.</summary>
     public Quantifier AsGreedy() => new(Min, Max, true, IsConsecutive);
+
+    /// <summary>The same quantifier, for records that follow each other directly.</summary>
     public Quantifier AsConsecutive() => new(Min, Max, IsGreedy, true);
 }
 
@@ -273,9 +302,22 @@ public readonly struct Quantifier
 /// </summary>
 public enum AfterMatchSkipStrategy
 {
+    /// <summary>Every match is returned, also those that overlap.</summary>
     NoSkip,
+
+    /// <summary>Meant to go on with the next record; for now only the attempt that matched ends.</summary>
     SkipToNext,
+
+    /// <summary>
+    /// Meant to go on after the last record of the match; for now only the attempt that matched ends.
+    /// </summary>
     SkipPastLastEvent,
+
+    /// <summary>
+    /// Meant to go on with the first record of the match; for now only the attempt that matched ends.
+    /// </summary>
     SkipToFirst,
+
+    /// <summary>Meant to go on with the last record of the match; for now only the attempt that matched ends.</summary>
     SkipToLast
 }

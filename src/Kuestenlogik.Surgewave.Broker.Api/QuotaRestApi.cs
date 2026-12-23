@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public static class QuotaRestApi
 {
+    /// <summary>Maps the endpoints that read and change client quotas.</summary>
     public static IEndpointRouteBuilder MapSurgewaveQuota(this IEndpointRouteBuilder app, QuotaManager quotaManager)
     {
         var group = app.MapGroup("/admin/quotas")

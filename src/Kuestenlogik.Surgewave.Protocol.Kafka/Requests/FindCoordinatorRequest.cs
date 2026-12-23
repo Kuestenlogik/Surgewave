@@ -12,6 +12,7 @@ public sealed class FindCoordinatorRequest : KafkaRequest
     /// <summary>Batch lookup keys (v4+)</summary>
     public List<string>? CoordinatorKeys { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 3;
@@ -51,6 +52,7 @@ public sealed class FindCoordinatorRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static FindCoordinatorRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = ProtocolVersions.IsFlexible(ApiKey.FindCoordinator, apiVersion);
@@ -134,20 +136,38 @@ public sealed class FindCoordinatorResponse : KafkaResponse
     public string? Host { get; init; }
     /// <summary>Port (v0-3, deprecated in v4+)</summary>
     public int Port { get; init; }
+
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
     /// <summary>Batch coordinator results (v4+)</summary>
     public List<Coordinator>? Coordinators { get; init; }
 
+    /// <summary>A coordinator, as the response carries it.</summary>
     public sealed class Coordinator
     {
+        /// <summary>The coordinator key.</summary>
         public required string Key { get; init; }
+
+        /// <summary>The node id.</summary>
         public required int NodeId { get; init; }
+
+        /// <summary>The host name.</summary>
         public required string Host { get; init; }
+
+        /// <summary>The port.</summary>
         public required int Port { get; init; }
+
+        /// <summary>The error code, or 0 if there was no error.</summary>
         public ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The error message, or null if there was no error.</summary>
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 3;

@@ -32,9 +32,13 @@ public sealed class TransactionalSinkTaskRunner : ITaskRunner
     private volatile bool _isPaused;
     private readonly SemaphoreSlim _pauseSemaphore = new(1, 1);
 
+    /// <inheritdoc/>
     public int TaskId { get; }
+
+    /// <inheritdoc/>
     public TaskRunnerState State { get; private set; } = TaskRunnerState.Unassigned;
 
+    /// <summary>Creates the runner that reads for a sink and commits its offsets transactionally.</summary>
     public TransactionalSinkTaskRunner(
         string connectorName,
         int taskId,
@@ -60,6 +64,7 @@ public sealed class TransactionalSinkTaskRunner : ITaskRunner
         _consumerGroupId = $"{workerConfig.GroupId}-{connectorName}";
     }
 
+    /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -83,6 +88,7 @@ public sealed class TransactionalSinkTaskRunner : ITaskRunner
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public async Task StopAsync()
     {
         _logger.LogInformation("Stopping transactional sink task {Connector}/{TaskId}", _connectorName, TaskId);
@@ -111,6 +117,7 @@ public sealed class TransactionalSinkTaskRunner : ITaskRunner
         _logger.LogInformation("Transactional sink task {Connector}/{TaskId} stopped", _connectorName, TaskId);
     }
 
+    /// <inheritdoc/>
     public async Task PauseAsync()
     {
         if (_isPaused) return;
@@ -122,6 +129,7 @@ public sealed class TransactionalSinkTaskRunner : ITaskRunner
         _logger.LogInformation("Transactional sink task {Connector}/{TaskId} paused", _connectorName, TaskId);
     }
 
+    /// <inheritdoc/>
     public Task ResumeAsync()
     {
         if (!_isPaused) return Task.CompletedTask;
@@ -481,6 +489,7 @@ public sealed class TransactionalSinkTaskRunner : ITaskRunner
         State = TaskRunnerState.Failed;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

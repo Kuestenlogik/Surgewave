@@ -46,6 +46,7 @@ public class CreateBackupCommand : CommandBase
         Description = "Optional description for this backup"
     };
 
+    /// <summary>Creates the <c>create</c> command.</summary>
     public CreateBackupCommand() : base("create", "Create a backup of Surgewave data")
     {
         Options.Add(_outputOpt);

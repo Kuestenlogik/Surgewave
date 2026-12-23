@@ -13,6 +13,10 @@ public sealed class RemoteQueryClient : IDisposable
     private readonly HostInfo _target;
     private readonly TimeSpan _timeout;
 
+    /// <summary>
+    /// Creates a client for the instance at the given host and port. A query is given up after the timeout, 10
+    /// seconds by default.
+    /// </summary>
     public RemoteQueryClient(HostInfo target, TimeSpan? timeout = null)
     {
         _target = target;
@@ -181,5 +185,6 @@ public sealed class RemoteQueryClient : IDisposable
         return client;
     }
 
+    /// <inheritdoc/>
     public void Dispose() { }
 }

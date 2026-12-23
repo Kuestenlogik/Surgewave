@@ -86,6 +86,7 @@ public sealed class WasmSourceTask : SourceTask
         _manager = manager;
     }
 
+    /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
         if (disposing)

@@ -18,6 +18,9 @@ public sealed class OptionsTrackingSigner : ISppSigner, IDisposable
     private readonly IDisposable? _subscription;
     private volatile ISppSigner _current;
 
+    /// <summary>
+    /// Creates a signer that resolves its provider from the registry again whenever the options change.
+    /// </summary>
     public OptionsTrackingSigner(PluginPackageSignerRegistry registry, IOptionsMonitor<SignerOptions> monitor)
     {
         ArgumentNullException.ThrowIfNull(registry);
@@ -29,16 +32,21 @@ public sealed class OptionsTrackingSigner : ISppSigner, IDisposable
         _subscription = monitor.OnChange(opts => _current = Build(opts));
     }
 
+    /// <inheritdoc/>
     public string Name => _current.Name;
 
+    /// <inheritdoc/>
     public bool HasSignature(string packagePath) => _current.HasSignature(packagePath);
 
+    /// <inheritdoc/>
     public Task<string> SignAsync(string packagePath, CancellationToken ct = default)
         => _current.SignAsync(packagePath, ct);
 
+    /// <inheritdoc/>
     public Task<SignatureVerification> VerifyAsync(string packagePath, CancellationToken ct = default)
         => _current.VerifyAsync(packagePath, ct);
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _subscription?.Dispose();

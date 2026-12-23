@@ -13,8 +13,10 @@ using Kuestenlogik.Surgewave.Connect.Nodes.Logic;
     Tags = "transform,split,explode,flatten")]
 public sealed class SplitNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(SplitNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for split records")

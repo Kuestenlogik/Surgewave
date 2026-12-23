@@ -32,9 +32,13 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
     private CancellationTokenSource? _cts;
     private Task? _fetchLoopTask;
 
+    /// <summary>How long the fetcher waits after a fetch that brought nothing.</summary>
     public TimeSpan FetchInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>The most bytes one fetch asks for.</summary>
     public int MaxFetchBytes { get; set; } = 1024 * 1024; // 1MB per fetch
 
+    /// <summary>Creates the fetcher that copies partitions from their leaders.</summary>
     public ReplicaFetcher(
         ILogger logger,
         ClusterState clusterState,
@@ -53,6 +57,7 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         _metrics = metrics;
     }
 
+    /// <summary>Starts the fetcher.</summary>
     public Task StartAsync(CancellationToken ct)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -62,6 +67,7 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
@@ -83,6 +89,7 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         _cts?.Dispose();
     }
 
+    /// <summary>Begins to copy the partition from the given leader.</summary>
     public void StartFetching(TopicPartition tp, int leaderId)
     {
         var state = new FetchState
@@ -97,6 +104,7 @@ public sealed partial class ReplicaFetcher : IAsyncDisposable
         LogStartedFetching(tp.Topic, tp.Partition, leaderId, state.FetchOffset);
     }
 
+    /// <summary>Stops copying the partition.</summary>
     public void StopFetching(TopicPartition tp)
     {
         if (_fetchStates.TryRemove(tp, out var state))

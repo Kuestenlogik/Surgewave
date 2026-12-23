@@ -9,15 +9,23 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public readonly record struct DelayedRecord(long DeliverAtMs, long Offset) : IComparable<DelayedRecord>
 {
+    /// <inheritdoc/>
     public int CompareTo(DelayedRecord other)
     {
         var cmp = DeliverAtMs.CompareTo(other.DeliverAtMs);
         return cmp != 0 ? cmp : Offset.CompareTo(other.Offset);
     }
 
+    /// <summary>Whether the left one is delivered earlier.</summary>
     public static bool operator <(DelayedRecord left, DelayedRecord right) => left.CompareTo(right) < 0;
+
+    /// <summary>Whether the left one is delivered later.</summary>
     public static bool operator >(DelayedRecord left, DelayedRecord right) => left.CompareTo(right) > 0;
+
+    /// <summary>Whether the left one is delivered earlier or is the same.</summary>
     public static bool operator <=(DelayedRecord left, DelayedRecord right) => left.CompareTo(right) <= 0;
+
+    /// <summary>Whether the left one is delivered later or is the same.</summary>
     public static bool operator >=(DelayedRecord left, DelayedRecord right) => left.CompareTo(right) >= 0;
 }
 
@@ -33,6 +41,7 @@ public sealed class DelayIndex : IDisposable, IDelayIndex
     private readonly ILogger<DelayIndex> _logger;
     private readonly Timer _sweepTimer;
 
+    /// <summary>Creates the delay index.</summary>
     public DelayIndex(DeliveryDelayConfig config, BrokerMetrics? metrics, ILogger<DelayIndex> logger)
     {
         _config = config;
@@ -155,6 +164,7 @@ public sealed class DelayIndex : IDisposable, IDelayIndex
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _sweepTimer.Dispose();

@@ -5,7 +5,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Topics;
 /// </summary>
 public readonly record struct CreatePartitionsRequestPayload
 {
+    /// <summary>Name of the topic.</summary>
     public string TopicName { get; init; }
+
+    /// <summary>How many partitions the topic should have.</summary>
     public int TotalPartitions { get; init; }
 
     /// <summary>

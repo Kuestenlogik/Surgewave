@@ -10,8 +10,10 @@ public sealed class WrappedSurgewaveBuffer : ISurgewaveBuffer
     private ReadOnlyMemory<byte> _memory;
     private bool _disposed;
 
+    /// <inheritdoc/>
     public int Length => _memory.Length;
 
+    /// <inheritdoc/>
     public ReadOnlySpan<byte> Span
     {
         get
@@ -21,6 +23,7 @@ public sealed class WrappedSurgewaveBuffer : ISurgewaveBuffer
         }
     }
 
+    /// <inheritdoc/>
     public ReadOnlyMemory<byte> Memory
     {
         get
@@ -30,11 +33,13 @@ public sealed class WrappedSurgewaveBuffer : ISurgewaveBuffer
         }
     }
 
+    /// <summary>Wraps the given memory without copying it.</summary>
     public WrappedSurgewaveBuffer(ReadOnlyMemory<byte> memory)
     {
         _memory = memory;
     }
 
+    /// <inheritdoc/>
     public bool TryGetMemory(out ReadOnlyMemory<byte> memory)
     {
         if (_disposed)
@@ -46,22 +51,26 @@ public sealed class WrappedSurgewaveBuffer : ISurgewaveBuffer
         return true;
     }
 
+    /// <inheritdoc/>
     public MemoryHandle Pin()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return _memory.Pin();
     }
 
+    /// <inheritdoc/>
     public void CopyTo(Span<byte> destination)
     {
         Span.CopyTo(destination);
     }
 
+    /// <inheritdoc/>
     public byte[] ToArray()
     {
         return Span.ToArray();
     }
 
+    /// <inheritdoc/>
     public ISurgewaveBuffer Slice(int start, int length)
     {
         if (start < 0 || length < 0 || start + length > _memory.Length)
@@ -72,6 +81,7 @@ public sealed class WrappedSurgewaveBuffer : ISurgewaveBuffer
         return new WrappedSurgewaveBuffer(_memory.Slice(start, length));
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _disposed = true;

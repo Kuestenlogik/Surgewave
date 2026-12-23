@@ -51,10 +51,21 @@ public interface ISurgewaveWebSocketService : IAsyncDisposable
 /// </summary>
 public class WebSocketMessageEventArgs : EventArgs
 {
+    /// <summary>Kind of message.</summary>
     public required string Type { get; init; }
+
+    /// <summary>Name of the topic.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>Key of the record; null for none.</summary>
     public string? Key { get; init; }
+
+    /// <summary>Value of the record; null for none.</summary>
     public string? Value { get; init; }
+
+    /// <summary>Offset of the record.</summary>
     public long Offset { get; init; }
+
+    /// <summary>Timestamp of the record.</summary>
     public long Timestamp { get; init; }
 }

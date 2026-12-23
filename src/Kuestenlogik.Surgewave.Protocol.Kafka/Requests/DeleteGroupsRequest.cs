@@ -10,6 +10,7 @@ public sealed class DeleteGroupsRequest : KafkaRequest
     /// <summary>The group IDs to delete.</summary>
     public required List<string> GroupIds { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -37,6 +38,7 @@ public sealed class DeleteGroupsRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static DeleteGroupsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -82,6 +84,7 @@ public sealed class DeleteGroupsResponse : KafkaResponse
     /// <summary>The deletion results for each group.</summary>
     public required List<DeletableGroupResult> Results { get; init; }
 
+    /// <summary>A group and its outcome, as the response carries it.</summary>
     public sealed class DeletableGroupResult
     {
         /// <summary>The group ID.</summary>
@@ -94,6 +97,7 @@ public sealed class DeleteGroupsResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -135,6 +139,7 @@ public sealed class DeleteGroupsResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static DeleteGroupsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 2;

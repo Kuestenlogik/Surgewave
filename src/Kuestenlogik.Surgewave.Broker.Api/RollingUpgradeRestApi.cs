@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public static class RollingUpgradeRestApi
 {
+    /// <summary>Maps the endpoints that prepare a rolling upgrade and shut the broker down for it.</summary>
     public static IEndpointRouteBuilder MapRollingUpgrade(
         this IEndpointRouteBuilder app,
         ClusterState clusterState,
@@ -210,19 +211,23 @@ public static class RollingUpgradeRestApi
 
 // --- Response DTOs ---
 
+/// <summary>The version of this broker and of every other one in the cluster.</summary>
 public sealed record ClusterVersionResponse(
     string LocalVersion,
     int LocalBrokerId,
     List<BrokerVersionInfo> Brokers);
 
+/// <summary>The version one broker of the cluster runs.</summary>
 public sealed record BrokerVersionInfo(
     int BrokerId,
     string Host,
     int Port,
     string Version);
 
+/// <summary>Asks whether the cluster can be upgraded to the given version.</summary>
 public sealed record UpgradeCheckRequest(string TargetVersion);
 
+/// <summary>Whether the cluster can be upgraded to the version, and what stands in the way.</summary>
 public sealed record UpgradeCheckResponse(
     bool IsCompatible,
     string TargetVersion,
@@ -230,22 +235,26 @@ public sealed record UpgradeCheckResponse(
     string? Reason,
     List<string> Warnings);
 
+/// <summary>Whether the broker can be taken down for the upgrade, and what was checked.</summary>
 public sealed record UpgradePrepareResponse(
     bool Ready,
     string CurrentVersion,
     List<PreFlightCheck> Checks);
 
+/// <summary>One check before the upgrade, and how it went.</summary>
 public sealed record PreFlightCheck(
     string Name,
     bool Passed,
     string Message);
 
+/// <summary>How far the controlled shutdown of the broker is.</summary>
 public sealed record ShutdownStatusResponse(
     bool InProgress,
     string Phase,
     string Message,
     ShutdownDetails? Details);
 
+/// <summary>What the controlled shutdown has moved and closed.</summary>
 public sealed record ShutdownDetails(
     int PartitionsTransferred,
     int ConnectionsClosed,

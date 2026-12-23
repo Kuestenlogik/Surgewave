@@ -29,13 +29,16 @@ public sealed class ConsumerGroupV2ApiHandler : IKafkaRequestHandler
 
     private bool IsLocal(string groupId) => _coordinators?.IsLocal(CoordinatorKind.Group, groupId) ?? true;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.ConsumerGroupHeartbeat,
         ApiKey.ConsumerGroupDescribe
     ];
 
+    /// <param name="coordinator">The coordinator the calls go to.</param>
     /// <param name="topicName">Resolves a topic id to its name; ConsumerGroupDescribe reports both.</param>
+    /// <param name="logger">Receives what is worth logging.</param>
     public ConsumerGroupV2ApiHandler(
         IConsumerGroupV2Coordinator coordinator,
         Func<Guid, string?> topicName,
@@ -46,6 +49,7 @@ public sealed class ConsumerGroupV2ApiHandler : IKafkaRequestHandler
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         KafkaResponse response = request switch

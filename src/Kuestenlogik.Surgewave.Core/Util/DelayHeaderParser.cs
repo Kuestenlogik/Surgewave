@@ -31,6 +31,7 @@ public static class DelayHeaderParser
     /// Scans all records in the batch for surgewave-deliver-at-ms or surgewave-deliver-after-ms headers.
     /// Returns null if no delay headers are found.
     /// </summary>
+    /// <param name="recordBatch">The record batch.</param>
     /// <param name="maxDecompressedBytes">
     /// Ceiling on the decompressed records section. The batch is producer-supplied, so an unbounded
     /// expansion here is a memory DoS for the cost of a few kilobytes on the wire; a batch that

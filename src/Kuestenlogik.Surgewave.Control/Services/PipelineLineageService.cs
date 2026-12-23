@@ -103,25 +103,47 @@ public sealed class PipelineLineageService
     }
 }
 
+/// <summary>How the pipelines hang together by their topics.</summary>
 public sealed record PipelineLineageGraph
 {
+    /// <summary>The pipelines.</summary>
     public List<PipelineLineageEntry> Pipelines { get; init; } = [];
+
+    /// <summary>The topics one pipeline writes and another reads.</summary>
     public List<TopicConnection> Connections { get; init; } = [];
 }
 
+/// <summary>A pipeline with the topics it reads and writes.</summary>
 public sealed record PipelineLineageEntry
 {
+    /// <summary>Id of the pipeline.</summary>
     public required string PipelineId { get; init; }
+
+    /// <summary>Name of the pipeline.</summary>
     public required string Name { get; init; }
+
+    /// <summary>State the pipeline is in.</summary>
     public PipelineStatus Status { get; init; }
+
+    /// <summary>How many nodes the pipeline has.</summary>
     public int NodeCount { get; init; }
+
+    /// <summary>Topics the pipeline reads.</summary>
     public List<string> SourceTopics { get; init; } = [];
+
+    /// <summary>Topics the pipeline writes.</summary>
     public List<string> SinkTopics { get; init; } = [];
 }
 
+/// <summary>A topic one pipeline writes and another reads.</summary>
 public sealed record TopicConnection
 {
+    /// <summary>Name of the topic.</summary>
     public required string TopicName { get; init; }
+
+    /// <summary>Pipeline that writes the topic.</summary>
     public required string ProducerPipelineId { get; init; }
+
+    /// <summary>Pipeline that reads the topic.</summary>
     public required string ConsumerPipelineId { get; init; }
 }

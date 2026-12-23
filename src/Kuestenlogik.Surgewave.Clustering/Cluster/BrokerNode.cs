@@ -5,9 +5,16 @@ namespace Kuestenlogik.Surgewave.Clustering.Cluster;
 /// </summary>
 public sealed record BrokerNode
 {
+    /// <summary>The id of the broker.</summary>
     public required int BrokerId { get; init; }
+
+    /// <summary>The host the broker is reached at.</summary>
     public required string Host { get; init; }
+
+    /// <summary>The port clients reach the broker at.</summary>
     public required int Port { get; init; }
+
+    /// <summary>The rack the broker stands in, or <c>null</c>.</summary>
     public string? Rack { get; init; }
 
     /// <summary>
@@ -74,13 +81,20 @@ public sealed record BrokerNode
         return (Host, Port);
     }
 
+    /// <summary>The host and port for clients.</summary>
     public string Endpoint => $"{Host}:{Port}";
+
+    /// <summary>The host and port for replication.</summary>
     public string ReplicationEndpoint => $"{Host}:{ReplicationPort}";
 
+    /// <inheritdoc/>
     public override string ToString() => $"Broker-{BrokerId}@{Endpoint}";
 
     // Records use all properties for equality by default.
     // Override to only use BrokerId for dictionary key behavior.
+    /// <inheritdoc/>
     public bool Equals(BrokerNode? other) => other is not null && BrokerId == other.BrokerId;
+
+    /// <inheritdoc/>
     public override int GetHashCode() => BrokerId.GetHashCode();
 }

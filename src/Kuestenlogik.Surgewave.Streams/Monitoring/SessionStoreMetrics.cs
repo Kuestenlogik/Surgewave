@@ -21,12 +21,22 @@ public sealed class SessionStoreMetrics
     private long _totalRemoves;
     private long _totalMerges;
 
+    /// <summary>Name of the store.</summary>
     public string StoreName { get; }
+
+    /// <summary>Writes to the store.</summary>
     public long TotalPuts => _totalPuts;
+
+    /// <summary>Reads from the store.</summary>
     public long TotalFetches => _totalFetches;
+
+    /// <summary>Deletions from the store.</summary>
     public long TotalRemoves => _totalRemoves;
+
+    /// <summary>Sessions that were merged.</summary>
     public long TotalMerges => _totalMerges;
 
+    /// <summary>Creates the session store metrics.</summary>
     public SessionStoreMetrics(Meter meter, string storeName)
     {
         StoreName = storeName;

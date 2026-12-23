@@ -9,8 +9,10 @@ namespace Kuestenlogik.Surgewave.Client.Native.Commands.Cluster;
 /// </summary>
 public sealed class ListBrokersCommand : NoRequestCommand<List<BrokerInfo>>
 {
+    /// <inheritdoc/>
     public override SurgewaveOpCode OpCode => SurgewaveOpCode.ListBrokers;
 
+    /// <inheritdoc/>
     public override List<BrokerInfo> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var wirePayload = ListBrokersPayload.Read(ref reader);

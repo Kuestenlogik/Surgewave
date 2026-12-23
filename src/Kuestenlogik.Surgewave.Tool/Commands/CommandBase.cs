@@ -14,6 +14,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands;
 /// </summary>
 public abstract class CommandBase : Command
 {
+    /// <summary>Creates a command.</summary>
     protected CommandBase(string name, string? description = null)
         : base(name, description)
     {

@@ -106,6 +106,10 @@ public sealed class CoordinatorStateLog
     /// <paramref name="apply"/> runs under <see cref="SyncRoot"/> with the log offset of the first record — unless the
     /// partition changed hands meanwhile, when the next owner reads the records from the log instead.
     /// </summary>
+    /// <param name="partition">The partition.</param>
+    /// <param name="records">The records to write, each with its key and value.</param>
+    /// <param name="apply">Called with the offset of the first record once the records are written.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     /// <param name="transaction">
     /// The producer whose transaction the batch belongs to, or null: a transactional batch counts once the marker of
     /// its transaction follows it in the partition (Kafka's transactional offset commits).
@@ -377,6 +381,9 @@ public interface ICoordinatorStateOwner
 }
 
 /// <summary>A record of a state topic; an empty value is a tombstone.</summary>
+/// <param name="Key">The key of the record.</param>
+/// <param name="Value">The value of the record, empty if it deletes the key.</param>
+/// <param name="Offset">The offset of the record.</param>
 /// <param name="ProducerId">The producer whose transaction the record was written in; -1 outside any transaction.</param>
 /// <param name="Marker">
 /// For the marker of a transaction rather than a record of the owner's: true when it commits, false when it aborts.

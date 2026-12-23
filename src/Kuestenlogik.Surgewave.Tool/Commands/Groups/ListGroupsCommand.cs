@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Groups;
 /// </summary>
 public class ListGroupsCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListGroupsCommand() : base("list", "List all consumer groups")
     {
         Aliases.Add("ls");

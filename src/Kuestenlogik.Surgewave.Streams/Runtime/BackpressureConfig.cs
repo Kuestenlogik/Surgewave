@@ -8,18 +8,24 @@ namespace Kuestenlogik.Surgewave.Streams.Runtime;
 /// </summary>
 public sealed class BackpressureConfig : IValidatableConfig
 {
+    /// <summary>How many records the buffer takes.</summary>
     [Range(1, int.MaxValue)]
     public int MaxBufferedRecords { get; init; } = 10_000;
 
+    /// <summary>What happens when the buffer is full.</summary>
     public BackpressureStrategy Strategy { get; init; } = BackpressureStrategy.Block;
 
+    /// <summary>How long a record waits for room.</summary>
     public TimeSpan MaxWaitTime { get; init; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>Whether reading pauses while the buffer is nearly full.</summary>
     public bool PauseConsumerOnHighWatermark { get; init; } = true;
 
+    /// <summary>Share of the buffer at which reading pauses.</summary>
     [Range(0.0, 1.0)]
     public double HighWatermarkRatio { get; init; } = 0.8;
 
+    /// <summary>Share of the buffer at which reading goes on.</summary>
     [Range(0.0, 1.0)]
     public double LowWatermarkRatio { get; init; } = 0.5;
 

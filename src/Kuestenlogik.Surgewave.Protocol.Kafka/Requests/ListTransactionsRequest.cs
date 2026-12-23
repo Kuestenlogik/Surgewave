@@ -40,6 +40,7 @@ public sealed class ListTransactionsRequest : KafkaRequest
     /// </summary>
     public string? TransactionalIdPattern { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions are flexible (v0+)
@@ -74,6 +75,7 @@ public sealed class ListTransactionsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ListTransactionsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var stateCount = reader.ReadVarInt() - 1;
@@ -130,6 +132,7 @@ public sealed class ListTransactionsResponse : KafkaResponse
     /// <summary>The list of transactions.</summary>
     public required List<TransactionListing> TransactionStates { get; init; }
 
+    /// <summary>A transaction listing, as the response carries it.</summary>
     public sealed class TransactionListing
     {
         /// <summary>The transactional ID.</summary>
@@ -145,6 +148,7 @@ public sealed class ListTransactionsResponse : KafkaResponse
         public required string TransactionState { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions are flexible
@@ -176,6 +180,7 @@ public sealed class ListTransactionsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ListTransactionsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

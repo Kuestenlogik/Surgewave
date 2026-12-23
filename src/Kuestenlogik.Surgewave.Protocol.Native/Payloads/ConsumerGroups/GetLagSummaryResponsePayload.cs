@@ -5,14 +5,28 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct GetLagSummaryResponsePayload
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
+
+    /// <summary>How many groups there are.</summary>
     public int GroupCount { get; init; }
+
+    /// <summary>How many groups are far behind.</summary>
     public int GroupsWithHighLag { get; init; }
+
+    /// <summary>Records that have not been read, over all partitions.</summary>
     public long TotalLag { get; init; }
+
+    /// <summary>Records the slowest group has not read.</summary>
     public long MaxLag { get; init; }
+
+    /// <summary>Id of the slowest group; null when there is none.</summary>
     public string? MaxLagGroup { get; init; }
+
+    /// <summary>The groups.</summary>
     public LagSummaryGroupPayload[] Groups { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static GetLagSummaryResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var errorCode = reader.ReadUInt16();
@@ -48,6 +62,7 @@ public readonly record struct GetLagSummaryResponsePayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteUInt16(ErrorCode);
@@ -71,6 +86,7 @@ public readonly record struct GetLagSummaryResponsePayload
         }
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteUInt16(ErrorCode);
@@ -94,6 +110,7 @@ public readonly record struct GetLagSummaryResponsePayload
         }
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         var size = 2 + // ErrorCode
@@ -123,9 +140,18 @@ public readonly record struct GetLagSummaryResponsePayload
 /// </summary>
 public readonly record struct LagSummaryGroupPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>State it is in.</summary>
     public string State { get; init; }
+
+    /// <summary>Records that have not been read, over all partitions.</summary>
     public long TotalLag { get; init; }
+
+    /// <summary>How many partitions there are.</summary>
     public int PartitionCount { get; init; }
+
+    /// <summary>How many members the group has.</summary>
     public int MemberCount { get; init; }
 }

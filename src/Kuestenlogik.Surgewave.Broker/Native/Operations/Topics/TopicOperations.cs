@@ -15,13 +15,17 @@ public sealed class CreateTopicOperation : IVoidOperationHandler<CreateTopicRequ
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the operation.</summary>
     public CreateTopicOperation(LogManager logManager) => _logManager = logManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CreateTopic;
 
+    /// <inheritdoc/>
     public CreateTopicRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => CreateTopicRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in CreateTopicRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.Name))
@@ -65,6 +69,7 @@ public sealed class CreateTopicOperation : IVoidOperationHandler<CreateTopicRequ
         }
     }
 
+    /// <inheritdoc/>
     public async Task ExecuteAsync(CreateTopicRequestPayload request, CancellationToken cancellationToken)
     {
         Dictionary<string, string>? config = null;
@@ -96,19 +101,24 @@ public sealed class DeleteTopicOperation : IVoidOperationHandler<DeleteTopicRequ
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the operation.</summary>
     public DeleteTopicOperation(LogManager logManager) => _logManager = logManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DeleteTopic;
 
+    /// <inheritdoc/>
     public DeleteTopicRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => DeleteTopicRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in DeleteTopicRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.Name))
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "Topic name required");
     }
 
+    /// <inheritdoc/>
     public async Task ExecuteAsync(DeleteTopicRequestPayload request, CancellationToken cancellationToken)
     {
         try
@@ -127,6 +137,7 @@ public sealed class DeleteTopicOperation : IVoidOperationHandler<DeleteTopicRequ
 /// </summary>
 public readonly record struct ListTopicsResult
 {
+    /// <summary>The topics.</summary>
     public required TopicInfoPayload[] Topics { get; init; }
 }
 
@@ -142,10 +153,13 @@ public sealed class ListTopicsOperation : INoRequestOperationHandler<ListTopicsR
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the operation.</summary>
     public ListTopicsOperation(LogManager logManager) => _logManager = logManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListTopics;
 
+    /// <inheritdoc/>
     public Task<ListTopicsResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         // The cluster's, not only those this broker holds a replica of (#299).
@@ -161,6 +175,7 @@ public sealed class ListTopicsOperation : INoRequestOperationHandler<ListTopicsR
         return Task.FromResult(new ListTopicsResult { Topics = topics });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ListTopicsResult response)
     {
         var responsePayload = new ListTopicsResponsePayload { Topics = response.Topics };
@@ -189,19 +204,24 @@ public sealed class AlterConfigOperation : IVoidOperationHandler<AlterConfigRequ
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the operation.</summary>
     public AlterConfigOperation(LogManager logManager) => _logManager = logManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.AlterConfig;
 
+    /// <inheritdoc/>
     public AlterConfigRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => AlterConfigRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in AlterConfigRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.TopicName))
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "Topic name required");
     }
 
+    /// <inheritdoc/>
     public async Task ExecuteAsync(AlterConfigRequestPayload request, CancellationToken cancellationToken)
     {
         var configUpdates = new Dictionary<string, string>();
@@ -225,7 +245,10 @@ public sealed class AlterConfigOperation : IVoidOperationHandler<AlterConfigRequ
 /// </summary>
 public readonly record struct DescribeConfigResult
 {
+    /// <summary>Name of the topic.</summary>
     public required string TopicName { get; init; }
+
+    /// <summary>Settings of the topic.</summary>
     public required TopicConfigPayload[] Configs { get; init; }
 }
 
@@ -236,19 +259,24 @@ public sealed class DescribeConfigOperation : IOperationHandler<DescribeConfigRe
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the operation.</summary>
     public DescribeConfigOperation(LogManager logManager) => _logManager = logManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DescribeConfig;
 
+    /// <inheritdoc/>
     public DescribeConfigRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => DescribeConfigRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in DescribeConfigRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.TopicName))
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "Topic name required");
     }
 
+    /// <inheritdoc/>
     public Task<DescribeConfigResult> ExecuteAsync(DescribeConfigRequestPayload request, CancellationToken cancellationToken)
     {
         var config = _logManager.GetTopicConfig(request.TopicName);
@@ -263,6 +291,7 @@ public sealed class DescribeConfigOperation : IOperationHandler<DescribeConfigRe
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in DescribeConfigResult response)
     {
         var responsePayload = new DescribeConfigResponsePayload
@@ -279,6 +308,7 @@ public sealed class DescribeConfigOperation : IOperationHandler<DescribeConfigRe
 /// </summary>
 public readonly record struct DescribeTopicResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required DescribeTopicResponsePayload Payload { get; init; }
 }
 
@@ -291,6 +321,7 @@ public sealed class DescribeTopicOperation : IOperationHandler<DescribeTopicRequ
     private readonly NativeRequestContext _context;
     private readonly Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView? _cluster;
 
+    /// <summary>Creates the operation.</summary>
     public DescribeTopicOperation(
         LogManager logManager, NativeRequestContext context, Kuestenlogik.Surgewave.Clustering.Cluster.ClusterView? cluster = null)
     {
@@ -299,17 +330,21 @@ public sealed class DescribeTopicOperation : IOperationHandler<DescribeTopicRequ
         _cluster = cluster;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DescribeTopic;
 
+    /// <inheritdoc/>
     public DescribeTopicRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => DescribeTopicRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in DescribeTopicRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.TopicName))
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "Topic name required");
     }
 
+    /// <inheritdoc/>
     public async Task<DescribeTopicResult> ExecuteAsync(DescribeTopicRequestPayload request, CancellationToken cancellationToken)
     {
         // The cluster's topic first (#272): a broker that holds no replica of a topic has no metadata of its own for
@@ -357,6 +392,7 @@ public sealed class DescribeTopicOperation : IOperationHandler<DescribeTopicRequ
         return new DescribeTopicResult { Payload = payload };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in DescribeTopicResult response)
         => response.Payload.WriteTo(writer);
 }
@@ -368,13 +404,17 @@ public sealed class CreatePartitionsOperation : IVoidOperationHandler<CreatePart
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the operation.</summary>
     public CreatePartitionsOperation(LogManager logManager) => _logManager = logManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CreatePartitions;
 
+    /// <inheritdoc/>
     public CreatePartitionsRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => CreatePartitionsRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in CreatePartitionsRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.TopicName))
@@ -383,6 +423,7 @@ public sealed class CreatePartitionsOperation : IVoidOperationHandler<CreatePart
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "Total partitions must be positive");
     }
 
+    /// <inheritdoc/>
     public async Task ExecuteAsync(CreatePartitionsRequestPayload request, CancellationToken cancellationToken)
     {
         // As the cluster knows the topic (#321): a broker that hosts no replica of it has no metadata of its own.
@@ -412,6 +453,7 @@ public sealed class CreatePartitionsOperation : IVoidOperationHandler<CreatePart
 /// </summary>
 public readonly record struct DeleteRecordsResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required DeleteRecordsResponsePayload Payload { get; init; }
 }
 
@@ -422,13 +464,17 @@ public sealed class DeleteRecordsOperation : IOperationHandler<DeleteRecordsRequ
 {
     private readonly LogManager _logManager;
 
+    /// <summary>Creates the operation.</summary>
     public DeleteRecordsOperation(LogManager logManager) => _logManager = logManager;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DeleteRecords;
 
+    /// <inheritdoc/>
     public DeleteRecordsRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => DeleteRecordsRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in DeleteRecordsRequestPayload request)
     {
         if (string.IsNullOrEmpty(request.TopicName))
@@ -437,6 +483,7 @@ public sealed class DeleteRecordsOperation : IOperationHandler<DeleteRecordsRequ
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidRequest, "Partition must be non-negative");
     }
 
+    /// <inheritdoc/>
     public Task<DeleteRecordsResult> ExecuteAsync(DeleteRecordsRequestPayload request, CancellationToken cancellationToken)
     {
         var tp = new TopicPartition { Topic = request.TopicName, Partition = request.Partition };
@@ -459,6 +506,7 @@ public sealed class DeleteRecordsOperation : IOperationHandler<DeleteRecordsRequ
         return Task.FromResult(new DeleteRecordsResult { Payload = payload });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in DeleteRecordsResult response)
         => response.Payload.WriteTo(writer);
 }

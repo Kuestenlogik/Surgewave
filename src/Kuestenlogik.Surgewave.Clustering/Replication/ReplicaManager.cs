@@ -46,6 +46,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
     /// </summary>
     public TimeSpan IsrShrinkGracePeriod { get; set; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>Creates the manager of the replicas this broker holds.</summary>
     public ReplicaManager(
         ILogger<ReplicaManager> logger,
         ClusterState clusterState,
@@ -127,6 +128,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
     /// <summary>The partition's ISR report on its way, done once it is answered; a completed task when none is.</summary>
     internal Task IsrReportOf(TopicPartition tp) => _isrReporting.TryGetValue(tp, out var report) ? report : Task.CompletedTask;
 
+    /// <summary>Starts the replica fetcher and the checks of the in-sync replicas.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -147,6 +149,7 @@ public sealed partial class ReplicaManager : IAsyncDisposable
     // ObjectDisposedException ended the broker process with an unhandled exception instead of 0 (#304).
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)
@@ -189,6 +192,9 @@ public sealed partial class ReplicaManager : IAsyncDisposable
     /// <summary>
     /// Called when this broker becomes leader for a partition.
     /// </summary>
+    /// <param name="tp">The partition.</param>
+    /// <param name="leaderEpoch">The epoch of the leader.</param>
+    /// <param name="ct">Cancels the operation.</param>
     /// <param name="topicId">
     /// The cluster-wide topic id when the caller knows it. Optional because not every inter-broker
     /// path carries it: an older controller on the Kafka wire sends no id at all, and a caller that

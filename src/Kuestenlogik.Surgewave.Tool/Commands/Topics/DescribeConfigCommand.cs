@@ -13,6 +13,7 @@ public class DescribeConfigCommand : CommandBase
 {
     private readonly Argument<string> _topicArg = new("topic") { Description = "Name of the topic" };
 
+    /// <summary>Creates the <c>describe-config</c> command.</summary>
     public DescribeConfigCommand() : base("describe-config", "Show topic configuration")
     {
         Arguments.Add(_topicArg);

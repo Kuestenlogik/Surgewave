@@ -30,6 +30,7 @@ public sealed partial class ReassignmentExecutor : IAsyncDisposable
     private int _disposed;
     private Task? _monitorTask;
 
+    /// <summary>Creates the executor that carries out reassignment plans, a few partitions at a time.</summary>
     public ReassignmentExecutor(
         ILogger<ReassignmentExecutor> logger,
         ClusterState clusterState,

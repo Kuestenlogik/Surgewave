@@ -6,6 +6,7 @@ namespace Kuestenlogik.Surgewave.Streams.Sql.MaterializedViews;
 /// </summary>
 public sealed class MaterializedViewOptions
 {
+    /// <summary>Section of the configuration these settings are read from.</summary>
     public const string SectionName = "Surgewave:Streams:MaterializedViews";
 
     /// <summary>

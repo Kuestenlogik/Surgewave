@@ -53,6 +53,7 @@ public sealed class TopicNameStrategy : ISubjectNameStrategy
 
     private TopicNameStrategy() { }
 
+    /// <inheritdoc/>
     public string GetSubjectName(string topic, bool isKey, string? recordName = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(topic);
@@ -73,6 +74,7 @@ public sealed class RecordNameStrategy : ISubjectNameStrategy
 
     private RecordNameStrategy() { }
 
+    /// <inheritdoc/>
     public string GetSubjectName(string topic, bool isKey, string? recordName = null)
     {
         if (string.IsNullOrEmpty(recordName))
@@ -95,6 +97,7 @@ public sealed class TopicRecordNameStrategy : ISubjectNameStrategy
 
     private TopicRecordNameStrategy() { }
 
+    /// <inheritdoc/>
     public string GetSubjectName(string topic, bool isKey, string? recordName = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(topic);

@@ -16,13 +16,16 @@ public sealed class LocalRegistryPublisher : IPublishableRepository
 
     private readonly string _registryRoot;
 
+    /// <summary>Creates a publisher that copies packages into the registry at the given directory.</summary>
     public LocalRegistryPublisher(string registryRoot)
     {
         _registryRoot = registryRoot;
     }
 
+    /// <inheritdoc/>
     public bool CanPublish => true;
 
+    /// <inheritdoc/>
     public async Task<PackagePublishResult> PublishAsync(string packagePath, bool force = false, CancellationToken cancellationToken = default)
     {
         var warnings = new List<string>();

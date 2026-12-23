@@ -25,6 +25,7 @@ public class ConsumeCommand : CommandBase
     private readonly Option<string?> _outputOpt = new("--output") { Description = "Output file path (writes consumed messages to file)" };
     private readonly Option<string> _outputFormatOpt = new("--output-format") { Description = "Output format: string, json, jsonl, binary", DefaultValueFactory = _ => "string" };
 
+    /// <summary>Creates the <c>consume</c> command.</summary>
     public ConsumeCommand() : base("consume", "Consume messages from a topic")
     {
         Arguments.Add(_topicArg);

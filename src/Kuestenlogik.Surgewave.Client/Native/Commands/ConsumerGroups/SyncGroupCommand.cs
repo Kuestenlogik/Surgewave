@@ -11,6 +11,7 @@ public sealed class SyncGroupCommand : ISurgewaveCommand<SyncGroupResponse>
 {
     private readonly SyncGroupRequestPayload _request;
 
+    /// <summary>Creates the command that hands in the assignments of a leader and asks for the member's own.</summary>
     public SyncGroupCommand(
         string groupId,
         string memberId,
@@ -36,12 +37,16 @@ public sealed class SyncGroupCommand : ISurgewaveCommand<SyncGroupResponse>
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.SyncGroup;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public SyncGroupResponse ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = SyncGroupResponsePayload.Read(ref reader);
