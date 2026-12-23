@@ -497,6 +497,14 @@ jobs:
           echo "----- release-body.md (with change list) -----"
           cat release-body.md
 
+      # GitHub takes 125,000 characters, and refuses more after the packages are out.
+      - name: Make the body fit into a release
+        run: |
+          set -euo pipefail
+          NOTES="docs/release-notes/${GITHUB_REF_NAME}.md"
+          [[ -f "$NOTES" ]] || NOTES="docs/release-notes/upcoming.md"
+          node scripts/ci/fit-release-body.mjs release-body.md             "${{ github.server_url }}/${{ github.repository }}/blob/${GITHUB_REF_NAME}/${NOTES}"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
