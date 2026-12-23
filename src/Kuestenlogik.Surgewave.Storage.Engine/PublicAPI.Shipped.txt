@@ -85,6 +85,8 @@ Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngineFactory.Open(
 Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreKeyFormatter
 Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory
 Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.CreateSegment(string! baseDirectory, long baseOffset, bool createNew, long maxSegmentSize = 1073741824) -> Kuestenlogik.Surgewave.Core.Storage.ILogSegment!
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.DeleteSegments(string! baseDirectory) -> void
+Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.FindSegments(string! baseDirectory) -> System.Collections.Generic.IReadOnlyList<long>!
 Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.IsPersistent.get -> bool
 Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreLogSegmentFactory.ObjectStoreLogSegmentFactory(Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreEngineFactory! engineFactory) -> void
 Kuestenlogik.Surgewave.Storage.Engine.ObjectStore.ObjectStoreProviderConfig

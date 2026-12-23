@@ -1,1 +1,442 @@
 #nullable enable
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.AsyncKeyDeserializer.get -> Kuestenlogik.Surgewave.Client.Serialization.IAsyncDeserializer<TKey>?
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.AsyncKeyDeserializer.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.AsyncValueDeserializer.get -> Kuestenlogik.Surgewave.Client.Serialization.IAsyncDeserializer<TValue>?
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.AsyncValueDeserializer.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.AutoCommitIntervalMs.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.AutoCommitIntervalMs.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.AutoOffsetReset.get -> Kuestenlogik.Surgewave.Client.Consumer.AutoOffsetReset
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.AutoOffsetReset.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.ConsumerOptions() -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.EnableAutoCommit.get -> bool
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.EnableAutoCommit.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.GroupId.get -> string?
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.GroupId.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.Interceptors.get -> System.Collections.Generic.IList<Kuestenlogik.Surgewave.Client.Abstractions.IConsumerInterceptor<TKey, TValue>!>!
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.IsolationLevel.get -> Kuestenlogik.Surgewave.Client.Consumer.IsolationLevel
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.IsolationLevel.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.KeyDeserializer.get -> Kuestenlogik.Surgewave.Client.Serialization.IDeserializer<TKey>?
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.KeyDeserializer.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.MaxPollIntervalMs.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.MaxPollIntervalMs.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.SessionTimeoutMs.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.SessionTimeoutMs.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.TopicDiscoveryTimeoutMs.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.TopicDiscoveryTimeoutMs.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.ValueDeserializer.get -> Kuestenlogik.Surgewave.Client.Serialization.IDeserializer<TValue>?
+Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>.ValueDeserializer.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryHandler<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.<Clone>$() -> Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>!
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.DeliveryReport() -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Equals(Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>? other) -> bool
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Error.get -> System.Exception?
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Error.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>?
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Headers.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Key.get -> TKey?
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Key.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Offset.get -> long
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Offset.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Partition.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Partition.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Status.get -> Kuestenlogik.Surgewave.Client.Abstractions.DeliveryStatus
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Status.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Timestamp.get -> System.DateTimeOffset
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Timestamp.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Topic.get -> string!
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Topic.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Value.get -> TValue?
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Value.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryStatus
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryStatus.Error = 1 -> Kuestenlogik.Surgewave.Client.Abstractions.DeliveryStatus
+Kuestenlogik.Surgewave.Client.Abstractions.DeliveryStatus.Success = 0 -> Kuestenlogik.Surgewave.Client.Abstractions.DeliveryStatus
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.Assign(string! topic, int partition, long offset = 0) -> void
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.Assignment.get -> System.Collections.Generic.IReadOnlyList<(string! topic, int partition)>!
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.CommitAsync(Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset offset, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.CommitAsync(Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>! result, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.CommitAsync(System.Collections.Generic.IEnumerable<Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset>! offsets, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.CommitAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.ConsumeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>?>!
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.ConsumeAsync(System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>?>!
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.IsConnected.get -> bool
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.Protocol.get -> Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.Seek(string! topic, int partition, long offset) -> void
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.Subscribe(params string![]! topics) -> void
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>.SubscribeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), params string![]! topics) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumerInterceptor<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumerInterceptor<TKey, TValue>.Close() -> void
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumerInterceptor<TKey, TValue>.OnCommit(System.Collections.Generic.IEnumerable<Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset>! offsets) -> void
+Kuestenlogik.Surgewave.Client.Abstractions.IConsumerInterceptor<TKey, TValue>.OnConsume(Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>! result) -> Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>!
+Kuestenlogik.Surgewave.Client.Abstractions.IProducer<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Abstractions.IProducer<TKey, TValue>.FlushAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Client.Abstractions.IProducer<TKey, TValue>.ProduceAsync(string! topic, TKey? key, TValue value, System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>? headers, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult!>!
+Kuestenlogik.Surgewave.Client.Abstractions.IProducer<TKey, TValue>.ProduceAsync(string! topic, TKey? key, TValue value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult!>!
+Kuestenlogik.Surgewave.Client.Abstractions.IProducer<TKey, TValue>.ProduceAsync(string! topic, int partition, TKey? key, TValue value, System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>? headers, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult!>!
+Kuestenlogik.Surgewave.Client.Abstractions.IProducer<TKey, TValue>.ProduceAsync(string! topic, int partition, TKey? key, TValue value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult!>!
+Kuestenlogik.Surgewave.Client.Abstractions.IProducer<TKey, TValue>.Protocol.get -> Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType
+Kuestenlogik.Surgewave.Client.Abstractions.IProducerInterceptor<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Abstractions.IProducerInterceptor<TKey, TValue>.Close() -> void
+Kuestenlogik.Surgewave.Client.Abstractions.IProducerInterceptor<TKey, TValue>.OnAcknowledgement(Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult? result, System.Exception? exception) -> void
+Kuestenlogik.Surgewave.Client.Abstractions.IProducerInterceptor<TKey, TValue>.OnSend(Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>! record) -> Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>!
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient.BootstrapServers.get -> string!
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient.ClientId.get -> string?
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient.ConnectAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient.CreateConsumer<TKey, TValue>(System.Action<Kuestenlogik.Surgewave.Client.Abstractions.ConsumerOptions<TKey, TValue>!>? configure = null) -> Kuestenlogik.Surgewave.Client.Abstractions.IConsumer<TKey, TValue>!
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient.CreateProducer<TKey, TValue>(System.Action<Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>!>? configure = null) -> Kuestenlogik.Surgewave.Client.Abstractions.IProducer<TKey, TValue>!
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient.IsConnected.get -> bool
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient.Protocol.get -> Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClientProvider
+Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClientProvider.ConnectAsync(Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings! settings, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient!>!
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.<Clone>$() -> Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult!
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Equals(Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult? other) -> bool
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Offset.get -> long
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Offset.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Partition.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Partition.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.ProduceResult() -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Timestamp.get -> System.DateTimeOffset
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Timestamp.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Topic.get -> string!
+Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Topic.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.AsyncKeySerializer.get -> Kuestenlogik.Surgewave.Client.Serialization.IAsyncSerializer<TKey>?
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.AsyncKeySerializer.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.AsyncValueSerializer.get -> Kuestenlogik.Surgewave.Client.Serialization.IAsyncSerializer<TValue>?
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.AsyncValueSerializer.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.BatchSize.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.BatchSize.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.DeliveryHandler.get -> Kuestenlogik.Surgewave.Client.Abstractions.DeliveryHandler<TKey, TValue>?
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.DeliveryHandler.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.Interceptors.get -> System.Collections.Generic.IList<Kuestenlogik.Surgewave.Client.Abstractions.IProducerInterceptor<TKey, TValue>!>!
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.KeySerializer.get -> Kuestenlogik.Surgewave.Client.Serialization.ISerializer<TKey>?
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.KeySerializer.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.LingerMs.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.LingerMs.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.ProducerOptions() -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.RequestTimeoutMs.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.RequestTimeoutMs.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.RequiredAcks.get -> short
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.RequiredAcks.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.ValueSerializer.get -> Kuestenlogik.Surgewave.Client.Serialization.ISerializer<TValue>?
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerOptions<TKey, TValue>.ValueSerializer.set -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.<Clone>$() -> Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>!
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Equals(Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>? other) -> bool
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>?
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Headers.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Key.get -> TKey?
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Key.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Partition.get -> int?
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Partition.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.ProducerRecord() -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Timestamp.get -> System.DateTimeOffset?
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Timestamp.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Topic.get -> string!
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Topic.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Value.get -> TValue
+Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Value.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType
+Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType.Auto = 2 -> Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType
+Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType.Kafka = 1 -> Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType
+Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType.SurgewaveNative = 0 -> Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.BootstrapServers.get -> string!
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.BootstrapServers.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.ClientId.get -> string?
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.ClientId.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.ConnectTimeout.get -> System.TimeSpan?
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.ConnectTimeout.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.Protocol.get -> Kuestenlogik.Surgewave.Client.Abstractions.ProtocolType
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.Protocol.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.Sasl.get -> Kuestenlogik.Surgewave.Client.Security.SaslOptions?
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.Sasl.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.Ssl.get -> Kuestenlogik.Surgewave.Client.Security.SslOptions?
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.Ssl.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.SurgewaveClientSettings() -> void
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.Transport.get -> Kuestenlogik.Surgewave.Transport.SurgewaveTransportType
+Kuestenlogik.Surgewave.Client.Abstractions.SurgewaveClientSettings.Transport.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Equals(Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset other) -> bool
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Offset.get -> long
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Offset.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Partition.get -> int
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Partition.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Topic.get -> string!
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Topic.init -> void
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.TopicPartitionOffset() -> void
+Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.TopicPartitionOffset(string! topic, int partition, long offset) -> void
+Kuestenlogik.Surgewave.Client.BrokerAuthenticationException
+Kuestenlogik.Surgewave.Client.BrokerAuthenticationException.BrokerAuthenticationException() -> void
+Kuestenlogik.Surgewave.Client.BrokerAuthenticationException.BrokerAuthenticationException(string! message) -> void
+Kuestenlogik.Surgewave.Client.BrokerAuthenticationException.BrokerAuthenticationException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.BrokerConnectionException
+Kuestenlogik.Surgewave.Client.BrokerConnectionException.BrokerConnectionException() -> void
+Kuestenlogik.Surgewave.Client.BrokerConnectionException.BrokerConnectionException(string! message) -> void
+Kuestenlogik.Surgewave.Client.BrokerConnectionException.BrokerConnectionException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.BrokerConnectionException.BrokerConnectionException(string! message, string? host, int? port, System.Exception? innerException = null) -> void
+Kuestenlogik.Surgewave.Client.BrokerConnectionException.Host.get -> string?
+Kuestenlogik.Surgewave.Client.BrokerConnectionException.Port.get -> int?
+Kuestenlogik.Surgewave.Client.BrokerConnectionException.RecoverySuggestion.get -> string?
+Kuestenlogik.Surgewave.Client.BrokerResponseException
+Kuestenlogik.Surgewave.Client.BrokerResponseException.ApiName.get -> string?
+Kuestenlogik.Surgewave.Client.BrokerResponseException.BrokerResponseException() -> void
+Kuestenlogik.Surgewave.Client.BrokerResponseException.BrokerResponseException(string! message) -> void
+Kuestenlogik.Surgewave.Client.BrokerResponseException.BrokerResponseException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.BrokerResponseException.BrokerResponseException(string! message, string? apiName) -> void
+Kuestenlogik.Surgewave.Client.BrokerUnreachableException
+Kuestenlogik.Surgewave.Client.BrokerUnreachableException.Attempts.get -> int
+Kuestenlogik.Surgewave.Client.BrokerUnreachableException.BrokerUnreachableException() -> void
+Kuestenlogik.Surgewave.Client.BrokerUnreachableException.BrokerUnreachableException(string! message) -> void
+Kuestenlogik.Surgewave.Client.BrokerUnreachableException.BrokerUnreachableException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.BrokerUnreachableException.Brokers.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Core.Util.BrokerAddress>!
+Kuestenlogik.Surgewave.Client.BrokerUnreachableException.Elapsed.get -> System.TimeSpan
+Kuestenlogik.Surgewave.Client.ConsumeException
+Kuestenlogik.Surgewave.Client.ConsumeException.ConsumeException() -> void
+Kuestenlogik.Surgewave.Client.ConsumeException.ConsumeException(Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode errorCode, string? topic = null, int? partition = null) -> void
+Kuestenlogik.Surgewave.Client.ConsumeException.ConsumeException(string! message) -> void
+Kuestenlogik.Surgewave.Client.ConsumeException.ConsumeException(string! message, Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode errorCode, string? topic = null, int? partition = null) -> void
+Kuestenlogik.Surgewave.Client.ConsumeException.ConsumeException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.ConsumeException.ErrorCode.get -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Client.ConsumeException.Partition.get -> int?
+Kuestenlogik.Surgewave.Client.ConsumeException.RecoverySuggestion.get -> string?
+Kuestenlogik.Surgewave.Client.ConsumeException.Topic.get -> string?
+Kuestenlogik.Surgewave.Client.Consumer.AutoOffsetReset
+Kuestenlogik.Surgewave.Client.Consumer.AutoOffsetReset.Earliest = 0 -> Kuestenlogik.Surgewave.Client.Consumer.AutoOffsetReset
+Kuestenlogik.Surgewave.Client.Consumer.AutoOffsetReset.Latest = 1 -> Kuestenlogik.Surgewave.Client.Consumer.AutoOffsetReset
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.<Clone>$() -> Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>!
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.ConsumeResult() -> void
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Equals(Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>? other) -> bool
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>?
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Headers.init -> void
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Key.get -> TKey?
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Key.init -> void
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Offset.get -> long
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Offset.init -> void
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Partition.get -> int
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Partition.init -> void
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Timestamp.get -> System.DateTimeOffset
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Timestamp.init -> void
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Topic.get -> string!
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Topic.init -> void
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Value.get -> TValue
+Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Value.init -> void
+Kuestenlogik.Surgewave.Client.Consumer.IsolationLevel
+Kuestenlogik.Surgewave.Client.Consumer.IsolationLevel.ReadCommitted = 1 -> Kuestenlogik.Surgewave.Client.Consumer.IsolationLevel
+Kuestenlogik.Surgewave.Client.Consumer.IsolationLevel.ReadUncommitted = 0 -> Kuestenlogik.Surgewave.Client.Consumer.IsolationLevel
+Kuestenlogik.Surgewave.Client.Diagnostics.IRecoverableException
+Kuestenlogik.Surgewave.Client.Diagnostics.IRecoverableException.RecoverySuggestion.get -> string?
+Kuestenlogik.Surgewave.Client.Diagnostics.RecoverySuggestion
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException.InvalidConfigurationException() -> void
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException.InvalidConfigurationException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException.InvalidConfigurationException(string! propertyName) -> void
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException.InvalidConfigurationException(string! propertyName, object? invalidValue) -> void
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException.InvalidConfigurationException(string! propertyName, object? invalidValue, string? reason) -> void
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException.InvalidValue.get -> object?
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException.PropertyName.get -> string!
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException.Reason.get -> string?
+Kuestenlogik.Surgewave.Client.InvalidConfigurationException.RecoverySuggestion.get -> string?
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.CompatibilityCheckResult(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult! original) -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.CompatibilityCheckResult(bool IsCompatible, System.Collections.Generic.IReadOnlyList<string!>! Messages) -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.Deconstruct(out bool IsCompatible, out System.Collections.Generic.IReadOnlyList<string!>! Messages) -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.IsCompatible.get -> bool
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.IsCompatible.init -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.Messages.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.Messages.init -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.ISchemaRegistryOperations
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.ISchemaRegistryOperations.GetSchemaByIdAsync(int schemaId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo?>!
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.ISchemaRegistryOperations.GetSchemaByVersionAsync(string! subject, int version, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo?>!
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.ISchemaRegistryOperations.GetSubjectVersionsAsync(string! subject, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<int>!>!
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.ISchemaRegistryOperations.RegisterSchemaAsync(string! subject, string! schemaString, string! schemaType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult!>!
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.Id.get -> int
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.Id.init -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.SchemaInfo() -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.SchemaInfo(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo! original) -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.SchemaString.get -> string!
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.SchemaString.init -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.SchemaType.get -> string!
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.SchemaType.init -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.Subject.get -> string!
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.Subject.init -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.Version.get -> int
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.Version.init -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.Deconstruct(out int SchemaId, out int Version) -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.SchemaId.get -> int
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.SchemaId.init -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.SchemaRegistrationResult(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult! original) -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.SchemaRegistrationResult(int SchemaId, int Version) -> void
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.Version.get -> int
+Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.Version.init -> void
+Kuestenlogik.Surgewave.Client.ProduceException
+Kuestenlogik.Surgewave.Client.ProduceException.ErrorCode.get -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Client.ProduceException.Partition.get -> int?
+Kuestenlogik.Surgewave.Client.ProduceException.ProduceException() -> void
+Kuestenlogik.Surgewave.Client.ProduceException.ProduceException(Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode errorCode, string? topic = null, int? partition = null) -> void
+Kuestenlogik.Surgewave.Client.ProduceException.ProduceException(string! message) -> void
+Kuestenlogik.Surgewave.Client.ProduceException.ProduceException(string! message, Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode errorCode, string? topic = null, int? partition = null) -> void
+Kuestenlogik.Surgewave.Client.ProduceException.ProduceException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.ProduceException.RecoverySuggestion.get -> string?
+Kuestenlogik.Surgewave.Client.ProduceException.Topic.get -> string?
+Kuestenlogik.Surgewave.Client.ProtocolException
+Kuestenlogik.Surgewave.Client.ProtocolException.ErrorCode.get -> Kuestenlogik.Surgewave.Protocol.Native.SurgewaveErrorCode
+Kuestenlogik.Surgewave.Client.ProtocolException.Operation.get -> Kuestenlogik.Surgewave.Protocol.Native.SurgewaveOpCode
+Kuestenlogik.Surgewave.Client.ProtocolException.ProtocolException() -> void
+Kuestenlogik.Surgewave.Client.ProtocolException.ProtocolException(Kuestenlogik.Surgewave.Protocol.Native.SurgewaveOpCode operation, Kuestenlogik.Surgewave.Protocol.Native.SurgewaveErrorCode errorCode) -> void
+Kuestenlogik.Surgewave.Client.ProtocolException.ProtocolException(string! message) -> void
+Kuestenlogik.Surgewave.Client.ProtocolException.ProtocolException(string! message, Kuestenlogik.Surgewave.Protocol.Native.SurgewaveOpCode operation, Kuestenlogik.Surgewave.Protocol.Native.SurgewaveErrorCode errorCode) -> void
+Kuestenlogik.Surgewave.Client.ProtocolException.ProtocolException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.Security.SaslMechanism
+Kuestenlogik.Surgewave.Client.Security.SaslMechanism.OAuthBearer = 3 -> Kuestenlogik.Surgewave.Client.Security.SaslMechanism
+Kuestenlogik.Surgewave.Client.Security.SaslMechanism.Plain = 0 -> Kuestenlogik.Surgewave.Client.Security.SaslMechanism
+Kuestenlogik.Surgewave.Client.Security.SaslMechanism.ScramSha256 = 1 -> Kuestenlogik.Surgewave.Client.Security.SaslMechanism
+Kuestenlogik.Surgewave.Client.Security.SaslMechanism.ScramSha512 = 2 -> Kuestenlogik.Surgewave.Client.Security.SaslMechanism
+Kuestenlogik.Surgewave.Client.Security.SaslOptions
+Kuestenlogik.Surgewave.Client.Security.SaslOptions.<Clone>$() -> Kuestenlogik.Surgewave.Client.Security.SaslOptions!
+Kuestenlogik.Surgewave.Client.Security.SaslOptions.Equals(Kuestenlogik.Surgewave.Client.Security.SaslOptions? other) -> bool
+Kuestenlogik.Surgewave.Client.Security.SaslOptions.Mechanism.get -> Kuestenlogik.Surgewave.Client.Security.SaslMechanism
+Kuestenlogik.Surgewave.Client.Security.SaslOptions.Mechanism.init -> void
+Kuestenlogik.Surgewave.Client.Security.SaslOptions.Password.get -> string!
+Kuestenlogik.Surgewave.Client.Security.SaslOptions.Password.init -> void
+Kuestenlogik.Surgewave.Client.Security.SaslOptions.SaslOptions() -> void
+Kuestenlogik.Surgewave.Client.Security.SaslOptions.Username.get -> string!
+Kuestenlogik.Surgewave.Client.Security.SaslOptions.Username.init -> void
+Kuestenlogik.Surgewave.Client.Security.SslOptions
+Kuestenlogik.Surgewave.Client.Security.SslOptions.<Clone>$() -> Kuestenlogik.Surgewave.Client.Security.SslOptions!
+Kuestenlogik.Surgewave.Client.Security.SslOptions.AllowSelfSigned.get -> bool
+Kuestenlogik.Surgewave.Client.Security.SslOptions.AllowSelfSigned.init -> void
+Kuestenlogik.Surgewave.Client.Security.SslOptions.CaCertificatePem.get -> string?
+Kuestenlogik.Surgewave.Client.Security.SslOptions.CaCertificatePem.init -> void
+Kuestenlogik.Surgewave.Client.Security.SslOptions.CertificatePem.get -> string!
+Kuestenlogik.Surgewave.Client.Security.SslOptions.CertificatePem.init -> void
+Kuestenlogik.Surgewave.Client.Security.SslOptions.Equals(Kuestenlogik.Surgewave.Client.Security.SslOptions? other) -> bool
+Kuestenlogik.Surgewave.Client.Security.SslOptions.Passphrase.get -> string?
+Kuestenlogik.Surgewave.Client.Security.SslOptions.Passphrase.init -> void
+Kuestenlogik.Surgewave.Client.Security.SslOptions.PrivateKeyPem.get -> string!
+Kuestenlogik.Surgewave.Client.Security.SslOptions.PrivateKeyPem.init -> void
+Kuestenlogik.Surgewave.Client.Security.SslOptions.SslOptions() -> void
+Kuestenlogik.Surgewave.Client.Serialization.IAsyncDeserializer<T>
+Kuestenlogik.Surgewave.Client.Serialization.IAsyncDeserializer<T>.DeserializeAsync(System.ReadOnlyMemory<byte> data, string! topic, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T>
+Kuestenlogik.Surgewave.Client.Serialization.IAsyncSerializer<T>
+Kuestenlogik.Surgewave.Client.Serialization.IAsyncSerializer<T>.SerializeAsync(T? data, string! topic, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<byte[]?>
+Kuestenlogik.Surgewave.Client.Serialization.IDeserializer<T>
+Kuestenlogik.Surgewave.Client.Serialization.IDeserializer<T>.Deserialize(System.ReadOnlySpan<byte> data, string! topic) -> T
+Kuestenlogik.Surgewave.Client.Serialization.ISerializer<T>
+Kuestenlogik.Surgewave.Client.Serialization.ISerializer<T>.Serialize(T? data, string! topic) -> byte[]?
+Kuestenlogik.Surgewave.Client.SerializationDirection
+Kuestenlogik.Surgewave.Client.SerializationDirection.Deserialize = 1 -> Kuestenlogik.Surgewave.Client.SerializationDirection
+Kuestenlogik.Surgewave.Client.SerializationDirection.Serialize = 0 -> Kuestenlogik.Surgewave.Client.SerializationDirection
+Kuestenlogik.Surgewave.Client.SerializationException
+Kuestenlogik.Surgewave.Client.SerializationException.Direction.get -> Kuestenlogik.Surgewave.Client.SerializationDirection
+Kuestenlogik.Surgewave.Client.SerializationException.RecoverySuggestion.get -> string?
+Kuestenlogik.Surgewave.Client.SerializationException.SerializationException() -> void
+Kuestenlogik.Surgewave.Client.SerializationException.SerializationException(Kuestenlogik.Surgewave.Client.SerializationDirection direction, System.Type? targetType, string? topic, System.Exception? innerException = null) -> void
+Kuestenlogik.Surgewave.Client.SerializationException.SerializationException(string! message) -> void
+Kuestenlogik.Surgewave.Client.SerializationException.SerializationException(string! message, Kuestenlogik.Surgewave.Client.SerializationDirection direction, System.Type? targetType, string? topic) -> void
+Kuestenlogik.Surgewave.Client.SerializationException.SerializationException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.SerializationException.TargetType.get -> System.Type?
+Kuestenlogik.Surgewave.Client.SerializationException.Topic.get -> string?
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.BuildAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClient!>!
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.SurgewaveClientBuilder(string! bootstrapServers) -> void
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.UseAutoDetect() -> Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder!
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.UseKafkaProtocol() -> Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder!
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.UseSurgewaveProtocol() -> Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder!
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.WithClientId(string! clientId) -> Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder!
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.WithConnectTimeout(System.TimeSpan timeout) -> Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder!
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.WithSasl(Kuestenlogik.Surgewave.Client.Security.SaslMechanism mechanism, string! username, string! password) -> Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder!
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.WithSslPem(string! certificatePem, string! privateKeyPem, string? passphrase = null, string? caCertificatePem = null, bool allowSelfSigned = false) -> Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder!
+Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.WithTransport(Kuestenlogik.Surgewave.Transport.SurgewaveTransportType transport) -> Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder!
+Kuestenlogik.Surgewave.Client.SurgewaveClientException
+Kuestenlogik.Surgewave.Client.SurgewaveClientException.SurgewaveClientException() -> void
+Kuestenlogik.Surgewave.Client.SurgewaveClientException.SurgewaveClientException(string! message) -> void
+Kuestenlogik.Surgewave.Client.SurgewaveClientException.SurgewaveClientException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.TopicPartitionException
+Kuestenlogik.Surgewave.Client.TopicPartitionException.Partition.get -> int?
+Kuestenlogik.Surgewave.Client.TopicPartitionException.RecoverySuggestion.get -> string?
+Kuestenlogik.Surgewave.Client.TopicPartitionException.Topic.get -> string?
+Kuestenlogik.Surgewave.Client.TopicPartitionException.TopicPartitionException() -> void
+Kuestenlogik.Surgewave.Client.TopicPartitionException.TopicPartitionException(string! message) -> void
+Kuestenlogik.Surgewave.Client.TopicPartitionException.TopicPartitionException(string! message, System.Exception! innerException) -> void
+Kuestenlogik.Surgewave.Client.TopicPartitionException.TopicPartitionException(string! topic, int? partition = null) -> void
+override Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.ToString() -> string!
+override Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.ToString() -> string!
+override Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.ToString() -> string!
+override Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.ToString() -> string!
+override Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.ToString() -> string!
+override Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.ToString() -> string!
+override Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.ToString() -> string!
+override Kuestenlogik.Surgewave.Client.Security.SaslOptions.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Client.Security.SaslOptions.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Security.SaslOptions.ToString() -> string!
+override Kuestenlogik.Surgewave.Client.Security.SslOptions.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Client.Security.SslOptions.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Client.Security.SslOptions.ToString() -> string!
+static Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Failed(string! topic, TKey? key, TValue? value, System.Exception! error, System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>? headers = null) -> Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>!
+static Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.Success(Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult! result, TKey? key, TValue? value, System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>? headers = null) -> Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>!
+static Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.operator !=(Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>? left, Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>? right) -> bool
+static Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>.operator ==(Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>? left, Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>? right) -> bool
+static Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.operator !=(Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult? left, Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult? right) -> bool
+static Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult.operator ==(Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult? left, Kuestenlogik.Surgewave.Client.Abstractions.ProduceResult? right) -> bool
+static Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.operator !=(Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>? left, Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>? right) -> bool
+static Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>.operator ==(Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>? left, Kuestenlogik.Surgewave.Client.Abstractions.ProducerRecord<TKey, TValue>? right) -> bool
+static Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.operator !=(Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset left, Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset right) -> bool
+static Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.operator ==(Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset left, Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset right) -> bool
+static Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.operator !=(Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>? left, Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>? right) -> bool
+static Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>.operator ==(Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>? left, Kuestenlogik.Surgewave.Client.Consumer.ConsumeResult<TKey, TValue>? right) -> bool
+static Kuestenlogik.Surgewave.Client.Diagnostics.RecoverySuggestion.ForConfigurationError(string! propertyName) -> string!
+static Kuestenlogik.Surgewave.Client.Diagnostics.RecoverySuggestion.ForConnectionError(string? host, int? port) -> string!
+static Kuestenlogik.Surgewave.Client.Diagnostics.RecoverySuggestion.ForErrorCode(Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode errorCode) -> string?
+static Kuestenlogik.Surgewave.Client.Diagnostics.RecoverySuggestion.ForSerializationError(System.Type? targetType, Kuestenlogik.Surgewave.Client.SerializationDirection direction) -> string!
+static Kuestenlogik.Surgewave.Client.Diagnostics.RecoverySuggestion.ForTopicPartitionError(string? topic, int? partition) -> string!
+static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.operator !=(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult? left, Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult? right) -> bool
+static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.operator ==(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult? left, Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult? right) -> bool
+static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.operator !=(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo? left, Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo? right) -> bool
+static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.operator ==(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo? left, Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo? right) -> bool
+static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.operator !=(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult? left, Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult? right) -> bool
+static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.operator ==(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult? left, Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult? right) -> bool
+static Kuestenlogik.Surgewave.Client.Security.SaslOptions.From(string? mechanism, string? username, string? password) -> Kuestenlogik.Surgewave.Client.Security.SaslOptions?
+static Kuestenlogik.Surgewave.Client.Security.SaslOptions.operator !=(Kuestenlogik.Surgewave.Client.Security.SaslOptions? left, Kuestenlogik.Surgewave.Client.Security.SaslOptions? right) -> bool
+static Kuestenlogik.Surgewave.Client.Security.SaslOptions.operator ==(Kuestenlogik.Surgewave.Client.Security.SaslOptions? left, Kuestenlogik.Surgewave.Client.Security.SaslOptions? right) -> bool
+static Kuestenlogik.Surgewave.Client.Security.SslOptions.operator !=(Kuestenlogik.Surgewave.Client.Security.SslOptions? left, Kuestenlogik.Surgewave.Client.Security.SslOptions? right) -> bool
+static Kuestenlogik.Surgewave.Client.Security.SslOptions.operator ==(Kuestenlogik.Surgewave.Client.Security.SslOptions? left, Kuestenlogik.Surgewave.Client.Security.SslOptions? right) -> bool
+static Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.Provider.get -> Kuestenlogik.Surgewave.Client.Abstractions.ISurgewaveClientProvider?
+static Kuestenlogik.Surgewave.Client.SurgewaveClientBuilder.Provider.set -> void
+virtual Kuestenlogik.Surgewave.Client.Abstractions.DeliveryHandler<TKey, TValue>.Invoke(Kuestenlogik.Surgewave.Client.Abstractions.DeliveryReport<TKey, TValue>! report) -> void
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.<Clone>$() -> Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult!
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.Equals(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult? other) -> bool
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.CompatibilityCheckResult.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.<Clone>$() -> Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo!
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.Equals(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo? other) -> bool
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.<Clone>$() -> Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult!
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.EqualityContract.get -> System.Type!
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.Equals(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult? other) -> bool
+virtual Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.PrintMembers(System.Text.StringBuilder! builder) -> bool
+~override Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.ToString() -> string

@@ -1,4 +1,14 @@
 #nullable enable
+Kuestenlogik.Surgewave.Plugins.ActsAs
+Kuestenlogik.Surgewave.Plugins.ActsAs.<Clone>$() -> Kuestenlogik.Surgewave.Plugins.ActsAs!
+Kuestenlogik.Surgewave.Plugins.ActsAs.ActsAs(string! Verb) -> void
+Kuestenlogik.Surgewave.Plugins.ActsAs.Deconstruct(out string! Verb) -> void
+Kuestenlogik.Surgewave.Plugins.ActsAs.Equals(Kuestenlogik.Surgewave.Plugins.ActsAs? other) -> bool
+Kuestenlogik.Surgewave.Plugins.ActsAs.Verb.get -> string!
+Kuestenlogik.Surgewave.Plugins.ActsAs.Verb.init -> void
+Kuestenlogik.Surgewave.Plugins.ChangesTakeRole
+Kuestenlogik.Surgewave.Plugins.ChangesTakeRole.ChangesTakeRole(params string![]! roles) -> void
+Kuestenlogik.Surgewave.Plugins.ChangesTakeRole.Roles.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef
 Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef.ConfigDef() -> void
 Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef.Define(string! name, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigType type, Kuestenlogik.Surgewave.Plugins.Configuration.Importance importance, string! documentation) -> Kuestenlogik.Surgewave.Plugins.Configuration.ConfigDef!
@@ -247,6 +257,18 @@ Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry.Url.set ->
 Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.Sources.get -> System.Collections.Generic.List<Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.SourceEntry!>!
 Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceConfig.Sources.set -> void
 Kuestenlogik.Surgewave.Plugins.Sources.PluginSourceFactory
+Kuestenlogik.Surgewave.Plugins.SurgewaveRoles
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Acls = "surgewave-acl" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Clients = "surgewave-clients" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Connectors = "surgewave-connectors" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Pipelines = "surgewave-pipelines" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Plugins = "surgewave-plugins" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Quotas = "surgewave-quotas" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Schemas = "surgewave-schemas" -> string!
+const Kuestenlogik.Surgewave.Plugins.SurgewaveRoles.Topics = "surgewave-topics" -> string!
+override Kuestenlogik.Surgewave.Plugins.ActsAs.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Plugins.ActsAs.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Plugins.ActsAs.ToString() -> string!
 override Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.ToString() -> string!
@@ -259,6 +281,8 @@ override Kuestenlogik.Surgewave.Plugins.Pipeline.PipelineValidationResult.ToStri
 override Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Plugins.Sources.PluginPackageInfo.ToString() -> string!
+static Kuestenlogik.Surgewave.Plugins.ActsAs.operator !=(Kuestenlogik.Surgewave.Plugins.ActsAs? left, Kuestenlogik.Surgewave.Plugins.ActsAs? right) -> bool
+static Kuestenlogik.Surgewave.Plugins.ActsAs.operator ==(Kuestenlogik.Surgewave.Plugins.ActsAs? left, Kuestenlogik.Surgewave.Plugins.ActsAs? right) -> bool
 static Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.operator !=(Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey? left, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey? right) -> bool
 static Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey.operator ==(Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey? left, Kuestenlogik.Surgewave.Plugins.Configuration.ConfigKey? right) -> bool
 static Kuestenlogik.Surgewave.Plugins.ControlNavItem.operator !=(Kuestenlogik.Surgewave.Plugins.ControlNavItem? left, Kuestenlogik.Surgewave.Plugins.ControlNavItem? right) -> bool

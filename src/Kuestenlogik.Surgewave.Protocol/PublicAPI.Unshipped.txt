@@ -1,17 +1,1 @@
 #nullable enable
-*REMOVED*Kuestenlogik.Surgewave.Protocol.ConnectionContext.ConnectionContext(string! ClientHost, System.Net.EndPoint? Endpoint, System.Threading.CancellationToken Draining = default(System.Threading.CancellationToken)) -> void
-*REMOVED*Kuestenlogik.Surgewave.Protocol.ConnectionContext.Deconstruct(out string! ClientHost, out System.Net.EndPoint? Endpoint, out System.Threading.CancellationToken Draining) -> void
-Kuestenlogik.Surgewave.Protocol.ConnectionContext.ConnectionContext(string! ClientHost, System.Net.EndPoint? Endpoint, System.Threading.CancellationToken Draining = default(System.Threading.CancellationToken), string? Listener = null) -> void
-Kuestenlogik.Surgewave.Protocol.ConnectionContext.Deconstruct(out string! ClientHost, out System.Net.EndPoint? Endpoint, out System.Threading.CancellationToken Draining, out string? Listener) -> void
-Kuestenlogik.Surgewave.Protocol.ConnectionContext.Listener.get -> string?
-Kuestenlogik.Surgewave.Protocol.ConnectionContext.Listener.init -> void
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DuplicateVoter = 126 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.EligibleLeadersNotAvailable = 83 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.FencedInstanceId = 82 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.OffsetNotAvailable = 78 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StreamsInvalidTopology = 130 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StreamsInvalidTopologyEpoch = 131 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StreamsTopologyDescriptionUpdateFailed = 135 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StreamsTopologyFenced = 132 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.UnstableOffsetCommit = 88 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
-Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.VoterNotFound = 127 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode

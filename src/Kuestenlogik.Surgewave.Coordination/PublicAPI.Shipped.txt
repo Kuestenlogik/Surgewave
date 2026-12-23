@@ -35,6 +35,7 @@ Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus.RebalanceI
 Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus.StaleMemberEpoch = 3 -> Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus
 Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus.UnknownMember = 1 -> Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus
 Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus.UnknownTopicId = 2 -> Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus.UnstableOffset = 14 -> Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus
 Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupFenceStatus
 Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupFenceStatus.CoordinatorLoadInProgress = 7 -> Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupFenceStatus
 Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupFenceStatus.CoordinatorNotAvailable = 8 -> Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupFenceStatus
@@ -214,9 +215,11 @@ Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupCoordinator.LeaveGrou
 Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupCoordinator.ListGroups(System.Collections.Generic.IReadOnlyList<string!>? statesFilter) -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Consumer.GroupListing!>!
 Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupCoordinator.SyncGroupAsync(Kuestenlogik.Surgewave.Coordination.Consumer.SyncGroupCommand! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Coordination.Consumer.SyncGroupResult!>!
 Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator
+Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator.DeleteGroupAsync(string! groupId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus?>!
 Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator.Describe(System.Collections.Generic.IReadOnlyList<string!>! groupIds) -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupDescription!>!
 Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator.HeartbeatAsync(Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerHeartbeatCommand! command, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerHeartbeatResult!>!
 Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator.IsPartitionAssignmentValid(string! groupId, string? memberId, int memberEpoch, System.Guid topicId, int partition) -> bool
+Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator.IsSubscribedTo(string! groupId, string! topic) -> bool
 Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator.ListGroups(System.Collections.Generic.IReadOnlyList<string!>? statesFilter) -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Consumer.GroupListing!>!
 Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator.SweepStaleMembersAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Coordination.Consumer.IConsumerGroupV2Coordinator.ValidateMemberForOffsetOperation(string! groupId, string? memberId, int memberEpoch) -> Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupFenceStatus
@@ -240,6 +243,8 @@ Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupCommand.RebalanceTimeoutMs
 Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupCommand.RebalanceTimeoutMs.init -> void
 Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupCommand.SessionTimeoutMs.get -> int
 Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupCommand.SessionTimeoutMs.init -> void
+Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupCommand.TakesUnknownMemberId.get -> bool
+Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupCommand.TakesUnknownMemberId.init -> void
 Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupMemberInfo
 Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupMemberInfo.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupMemberInfo!
 Kuestenlogik.Surgewave.Coordination.Consumer.JoinGroupMemberInfo.Deconstruct(out string! MemberId, out string? GroupInstanceId, out byte[]! Metadata) -> void
@@ -411,6 +416,8 @@ Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchCommand.Equals(Kuestenlo
 Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchCommand.Groups.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchGroupRequest!>!
 Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchCommand.Groups.init -> void
 Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchCommand.OffsetFetchCommand() -> void
+Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchCommand.RequireStable.get -> bool
+Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchCommand.RequireStable.init -> void
 Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchCommand.UseTopicId.get -> bool
 Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchCommand.UseTopicId.init -> void
 Kuestenlogik.Surgewave.Coordination.Consumer.OffsetFetchGroupRequest
@@ -971,6 +978,7 @@ Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState
 Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState.Acknowledged = 2 -> Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState
 Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState.Acquired = 1 -> Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState
 Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState.Archived = 4 -> Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState
+Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState.Archiving = 3 -> Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState
 Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState.Available = 0 -> Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareRecordState
 Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareStateBatch
 Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareStateBatch.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareStateBatch!
@@ -1028,14 +1036,53 @@ Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions.ShareTopicP
 Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions.TopicId.get -> System.Guid
 Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions.TopicId.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator
+Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.DeleteGroupAsync(string! groupId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupErrorStatus?>!
 Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.Describe(System.Collections.Generic.IReadOnlyList<string!>! groupIds) -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription!>!
-Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.Heartbeat(Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand! command) -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult!
-Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.SweepStaleMembers() -> void
+Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.HeartbeatAsync(Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand! command, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult!>!
+Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.IsPartitionAssignmentValid(string! groupId, string? memberId, int memberEpoch, string! topic, int partition) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.IsSubscribedTo(string! groupId, string! topic) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.ListGroups(System.Collections.Generic.IReadOnlyList<string!>? statesFilter) -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Consumer.GroupListing!>!
+Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.SweepStaleMembersAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.UpdateTopologyDescription(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand! command) -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult!
+Kuestenlogik.Surgewave.Coordination.Streams.IStreamsGroupCoordinator.ValidateMemberForOffsetOperation(string! groupId, string? memberId, int memberEpoch) -> Kuestenlogik.Surgewave.Coordination.Consumer.ConsumerGroupFenceStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.Deconstruct(out System.Collections.Generic.IReadOnlyList<short>! SourceTopics, out System.Collections.Generic.IReadOnlyList<short>! RepartitionSourceTopics) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.RepartitionSourceTopics.get -> System.Collections.Generic.IReadOnlyList<short>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.RepartitionSourceTopics.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.SourceTopics.get -> System.Collections.Generic.IReadOnlyList<short>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.SourceTopics.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.StreamsCopartitionGroup(System.Collections.Generic.IReadOnlyList<short>! SourceTopics, System.Collections.Generic.IReadOnlyList<short>! RepartitionSourceTopics) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.Deconstruct(out string! Host, out int Port) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.Host.get -> string!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.Host.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.Port.get -> int
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.Port.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.StreamsEndpoint(string! Host, int Port) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.Active.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.Active.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.Deconstruct(out Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint! Endpoint, out System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions!>! Active, out System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions!>! Standby) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.Endpoint.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.Endpoint.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.Standby.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.Standby.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.StreamsEndpointPartitions(Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint! Endpoint, System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions!>! Active, System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions!>! Standby) -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.AssignmentEpoch.get -> int
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.AssignmentEpoch.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.AssignorName.get -> string?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.AssignorName.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Error.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Error.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.GroupEpoch.get -> int
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.GroupEpoch.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.GroupId.get -> string!
@@ -1044,11 +1091,24 @@ Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Members.get 
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Members.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Phase.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Phase.init -> void
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Status.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatus
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Status.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.StreamsGroupDescription() -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Topology.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Topology.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.TopologyDescription.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.TopologyDescription.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.CoordinatorLoadInProgress = 2 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.CoordinatorNotAvailable = 3 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.FencedEpoch = 7 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.FencedInstanceId = 9 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.GroupNotFound = 5 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.InvalidRequest = 4 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.InvalidTopology = 10 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.InvalidTopologyEpoch = 11 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.None = 0 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.NotCoordinator = 1 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.UnknownMember = 6 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus.UnreleasedInstanceId = 8 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.ActiveTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>!
@@ -1057,6 +1117,8 @@ Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.Client
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.ClientHost.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.ClientId.get -> string?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.ClientId.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.ClientTags.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.ClientTags.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription? other) -> bool
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.InstanceId.get -> string?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.InstanceId.init -> void
@@ -1071,25 +1133,59 @@ Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.RackId
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.StandbyTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.StandbyTasks.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.StreamsGroupMemberDescription() -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TargetActiveTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TargetActiveTasks.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TargetStandbyTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TargetStandbyTasks.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TaskEndOffsets.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TaskEndOffsets.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TaskOffsets.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TaskOffsets.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TopologyEpoch.get -> int
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.TopologyEpoch.init -> void
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.WarmupTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>!
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.WarmupTasks.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.UserEndpoint.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.UserEndpoint.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase.Empty = 0 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase.Stable = 1 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatus
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatus.GroupNotFound = 1 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatus
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatus.Ok = 0 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase.NotReady = 1 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase.Reconciling = 2 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase.Stable = 3 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupPhase
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode.AssignmentDelayed = 5 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode.IncorrectlyPartitionedTopics = 2 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode.MissingClientTags = 6 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode.MissingInternalTopics = 3 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode.MissingSourceTopics = 1 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode.ShutdownApplication = 4 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode.StaleTopology = 0 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.Code.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.Code.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.Deconstruct(out Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode Code, out string! Detail) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.Detail.get -> string!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.Detail.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.StreamsGroupStatusInfo(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusCode Code, string! Detail) -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ActiveTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ActiveTasks.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ClientHost.get -> string?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ClientHost.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ClientId.get -> string?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ClientId.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ClientTags.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ClientTags.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.EndpointInformationEpoch.get -> int
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.EndpointInformationEpoch.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand? other) -> bool
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.GroupId.get -> string!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.GroupId.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.InstanceId.get -> string?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.InstanceId.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.KnowsVersion1.get -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.KnowsVersion1.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.MemberEpoch.get -> int
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.MemberEpoch.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.MemberId.get -> string!
@@ -1098,35 +1194,71 @@ Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ProcessId.ge
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ProcessId.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.RackId.get -> string?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.RackId.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.RebalanceTimeoutMs.get -> int
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.RebalanceTimeoutMs.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ShutdownApplication.get -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ShutdownApplication.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.StandbyTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.StandbyTasks.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.StreamsHeartbeatCommand() -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.TaskEndOffsets.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset!>?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.TaskEndOffsets.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.TaskOffsets.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset!>?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.TaskOffsets.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.Topology.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.Topology.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.UserEndpoint.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.UserEndpoint.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.WarmupTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.WarmupTasks.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult!
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.AcceptableRecoveryLag.get -> int
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.AcceptableRecoveryLag.get -> long
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.AcceptableRecoveryLag.init -> void
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.ActiveTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.ActiveTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.ActiveTasks.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.EndpointInformationEpoch.get -> int
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.EndpointInformationEpoch.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.Error.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.Error.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.ErrorMessage.get -> string?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.ErrorMessage.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.HeartbeatIntervalMs.get -> int
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.HeartbeatIntervalMs.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.MemberEpoch.get -> int
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.MemberEpoch.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.MemberId.get -> string!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.MemberId.init -> void
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.StandbyTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.PartitionsByUserEndpoint.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions!>?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.PartitionsByUserEndpoint.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.StandbyTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.StandbyTasks.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.Statuses.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.Statuses.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.StreamsHeartbeatResult() -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.TaskOffsetIntervalMs.get -> int
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.TaskOffsetIntervalMs.init -> void
-Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.WarmupTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.TopologyDescriptionRequired.get -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.TopologyDescriptionRequired.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.WarmupTasks.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment!>?
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.WarmupTasks.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.CopartitionGroups.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.CopartitionGroups.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.Deconstruct(out string! SubtopologyId, out System.Collections.Generic.IReadOnlyList<string!>! SourceTopics) -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.RepartitionSinkTopics.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.RepartitionSinkTopics.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.RepartitionSourceTopics.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.RepartitionSourceTopics.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.SourceTopicRegex.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.SourceTopicRegex.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.SourceTopics.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.SourceTopics.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.StateChangelogTopics.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.StateChangelogTopics.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.StreamsSubtopology(string! SubtopologyId, System.Collections.Generic.IReadOnlyList<string!>! SourceTopics) -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.SubtopologyId.get -> string!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.SubtopologyId.init -> void
@@ -1139,6 +1271,39 @@ Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment.Partitions.ini
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment.StreamsTaskAssignment(string! SubtopologyId, System.Collections.Generic.IReadOnlyList<int>! Partitions) -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment.SubtopologyId.get -> string!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment.SubtopologyId.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.Deconstruct(out string! SubtopologyId, out int Partition, out long Offset) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.Offset.get -> long
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.Offset.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.Partition.get -> int
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.Partition.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.StreamsTaskOffset(string! SubtopologyId, int Partition, long Offset) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.SubtopologyId.get -> string!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.SubtopologyId.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.Configs.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.Configs.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.Deconstruct(out string! Name, out int Partitions, out short ReplicationFactor, out System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>! Configs) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.Name.get -> string!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.Name.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.Partitions.get -> int
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.Partitions.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.ReplicationFactor.get -> short
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.ReplicationFactor.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.StreamsTopicInfo(string! Name, int Partitions, short ReplicationFactor, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>! Configs) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.Deconstruct(out string! Topic, out System.Collections.Generic.IReadOnlyList<int>! Partitions) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.Partitions.get -> System.Collections.Generic.IReadOnlyList<int>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.Partitions.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.StreamsTopicPartitions(string! Topic, System.Collections.Generic.IReadOnlyList<int>! Partitions) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.Topic.get -> string!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.Topic.init -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.Deconstruct(out int Epoch, out System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology!>! Subtopologies) -> void
@@ -1148,6 +1313,77 @@ Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.Equals(Kuestenlogik.
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.StreamsTopology(int Epoch, System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology!>! Subtopologies) -> void
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.Subtopologies.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology!>!
 Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.Subtopologies.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.Deconstruct(out System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes!>! Subtopologies, out System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore!>! GlobalStores) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.GlobalStores.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.GlobalStores.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.StreamsTopologyDescription(System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes!>! Subtopologies, System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore!>! GlobalStores) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.Subtopologies.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.Subtopologies.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.Deconstruct(out string! GroupId, out string! MemberId, out int TopologyEpoch, out Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription! Description) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.Description.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.Description.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.GroupId.get -> string!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.GroupId.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.MemberId.get -> string!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.MemberId.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.StreamsTopologyDescriptionCommand(string! GroupId, string! MemberId, int TopologyEpoch, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription! Description) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.TopologyEpoch.get -> int
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.TopologyEpoch.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.Deconstruct(out Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus Error, out string? ErrorMessage) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.Error.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.Error.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.ErrorMessage.get -> string?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.ErrorMessage.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.StreamsTopologyDescriptionResult(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupErrorStatus Error, string? ErrorMessage = null) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.Deconstruct(out Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode! Source, out Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode! Processor) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.Processor.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.Processor.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.Source.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.Source.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.StreamsTopologyGlobalStore(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode! Source, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode! Processor) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Deconstruct(out string! Name, out Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType Type, out System.Collections.Generic.IReadOnlyList<string!>! SourceTopics, out string? SinkTopic, out System.Collections.Generic.IReadOnlyList<string!>! Stores, out System.Collections.Generic.IReadOnlyList<string!>! Successors) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Name.get -> string!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Name.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.SinkTopic.get -> string?
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.SinkTopic.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.SourceTopics.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.SourceTopics.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Stores.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Stores.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.StreamsTopologyNode(string! Name, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType Type, System.Collections.Generic.IReadOnlyList<string!>! SourceTopics, string? SinkTopic, System.Collections.Generic.IReadOnlyList<string!>! Stores, System.Collections.Generic.IReadOnlyList<string!>! Successors) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Successors.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Successors.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Type.get -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Type.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType.None = 0 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType.Processor = 2 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType.Sink = 3 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType.Source = 1 -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNodeType
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.Deconstruct(out string! SubtopologyId, out System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode!>! Nodes) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.Equals(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes? other) -> bool
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.Nodes.get -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode!>!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.Nodes.init -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.StreamsTopologySubtopologyNodes(string! SubtopologyId, System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode!>! Nodes) -> void
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.SubtopologyId.get -> string!
+Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.SubtopologyId.init -> void
 Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand
 Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand.<Clone>$() -> Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand!
 Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand.AddOffsetsToTxnCommand() -> void
@@ -1277,6 +1513,7 @@ Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator
 Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator.CommitProduceBatch(long producerId, short epoch, int baseSequence, int lastOffsetDelta, Kuestenlogik.Surgewave.Core.Models.TopicPartition topicPartition, long baseOffset) -> void
 Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator.FilterForReadCommitted(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, System.Collections.Generic.List<byte[]!>! batches, long highWatermark) -> System.Collections.Generic.List<byte[]!>!
 Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator.FilterForReadUncommitted(System.Collections.Generic.List<byte[]!>! batches) -> System.Collections.Generic.List<byte[]!>!
+Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator.GetLastStableOffset(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long highWatermark) -> long
 Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator.RecordTransactionalBatch(Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, long producerId, long baseOffset) -> void
 Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator.ValidateProduceBatch(long producerId, short epoch, int baseSequence, int lastOffsetDelta, Kuestenlogik.Surgewave.Core.Models.TopicPartition topicPartition, bool partitionNeverWritten) -> Kuestenlogik.Surgewave.Coordination.Transactions.ProduceSequenceCheck
 Kuestenlogik.Surgewave.Coordination.Transactions.IProduceTransactionCoordinator.VerifyTransactionalBatchAsync(string! transactionalId, long producerId, short producerEpoch, Kuestenlogik.Surgewave.Core.Models.TopicPartition partition, Kuestenlogik.Surgewave.Coordination.Transactions.TransactionVersion version, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kuestenlogik.Surgewave.Coordination.Transactions.TxnErrorStatus>!
@@ -1741,12 +1978,24 @@ override Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareStateSnapshot.ToSt
 override Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.ToString() -> string!
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.ToString() -> string!
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.ToString() -> string!
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.ToString() -> string!
@@ -1759,9 +2008,36 @@ override Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.ToString
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.ToString() -> string!
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.ToString() -> string!
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.Equals(object? obj) -> bool
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.ToString() -> string!
 override Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand.Equals(object? obj) -> bool
 override Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand.ToString() -> string!
@@ -2010,10 +2286,18 @@ static Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareStateSnapshot.operat
 static Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareStateSnapshot.operator ==(Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareStateSnapshot? left, Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareStateSnapshot? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions.operator !=(Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions? left, Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions.operator ==(Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions? left, Kuestenlogik.Surgewave.Coordination.ShareGroups.ShareTopicPartitions? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsCopartitionGroup? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpoint? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsEndpointPartitions? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupDescription? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupMemberDescription? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsGroupStatusInfo? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatCommand? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsHeartbeatResult? right) -> bool
@@ -2022,8 +2306,26 @@ static Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.operator !
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsSubtopology? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskAssignment? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTaskOffset? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicInfo? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopicPartitions? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopology? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescription? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionCommand? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyDescriptionResult? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyGlobalStore? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologyNode? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.operator !=(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes? right) -> bool
+static Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes.operator ==(Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes? left, Kuestenlogik.Surgewave.Coordination.Streams.StreamsTopologySubtopologyNodes? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand.operator !=(Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand? left, Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand.operator ==(Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand? left, Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnCommand? right) -> bool
 static Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnResult.operator !=(Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnResult? left, Kuestenlogik.Surgewave.Coordination.Transactions.AddOffsetsToTxnResult? right) -> bool

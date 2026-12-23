@@ -49,6 +49,7 @@ Kuestenlogik.Surgewave.Transport.PendingResponse.TrySetException(System.Exceptio
 Kuestenlogik.Surgewave.Transport.PendingResponse.TrySetResult(Kuestenlogik.Surgewave.Transport.SurgewaveResponseLease result) -> bool
 Kuestenlogik.Surgewave.Transport.PendingResponse.ValueTask.get -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Transport.SurgewaveResponseLease>
 Kuestenlogik.Surgewave.Transport.PendingResponse.Version.get -> short
+Kuestenlogik.Surgewave.Transport.PushDelivery
 Kuestenlogik.Surgewave.Transport.QuicPeerTransportOptions
 Kuestenlogik.Surgewave.Transport.QuicPeerTransportOptions.BrokerCertificatePassword.get -> string?
 Kuestenlogik.Surgewave.Transport.QuicPeerTransportOptions.BrokerCertificatePassword.init -> void
@@ -62,6 +63,13 @@ Kuestenlogik.Surgewave.Transport.QuicPeerTransportOptions.QuicPeerTransportOptio
 Kuestenlogik.Surgewave.Transport.QuicPeerTransportOptions.TrustAllCertificates.get -> bool?
 Kuestenlogik.Surgewave.Transport.QuicPeerTransportOptions.TrustAllCertificates.init -> void
 Kuestenlogik.Surgewave.Transport.ResponseDelivery
+Kuestenlogik.Surgewave.Transport.ResponseWatch
+Kuestenlogik.Surgewave.Transport.ResponseWatch.Describe(string! host, int port) -> System.IO.IOException!
+Kuestenlogik.Surgewave.Transport.ResponseWatch.IsEnabled.get -> bool
+Kuestenlogik.Surgewave.Transport.ResponseWatch.ReadExactlyAsync(System.IO.Stream! stream, System.Memory<byte> buffer, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Kuestenlogik.Surgewave.Transport.ResponseWatch.ResponseWatch(System.TimeSpan timeout) -> void
+Kuestenlogik.Surgewave.Transport.ResponseWatch.WaitForAsync(System.Threading.Tasks.Task! answer, System.Func<System.Threading.Tasks.Task!>! ask) -> System.Threading.Tasks.Task<bool>!
+Kuestenlogik.Surgewave.Transport.ResponseWatch.WatchAsync(System.Func<bool>! isWaitedOn, System.Func<System.Threading.Tasks.Task!>! ask, System.Action! lost, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Kuestenlogik.Surgewave.Transport.SurgewaveResponseLease
 Kuestenlogik.Surgewave.Transport.SurgewaveResponseLease.Dispose() -> void
 Kuestenlogik.Surgewave.Transport.SurgewaveResponseLease.Header.get -> Kuestenlogik.Surgewave.Protocol.Native.SurgewaveResponseHeader
@@ -96,6 +104,8 @@ Kuestenlogik.Surgewave.Transport.TransportOptions.Port.get -> int
 Kuestenlogik.Surgewave.Transport.TransportOptions.Port.init -> void
 Kuestenlogik.Surgewave.Transport.TransportOptions.ReceiveBufferSize.get -> int
 Kuestenlogik.Surgewave.Transport.TransportOptions.ReceiveBufferSize.init -> void
+Kuestenlogik.Surgewave.Transport.TransportOptions.ResponseTimeout.get -> System.TimeSpan
+Kuestenlogik.Surgewave.Transport.TransportOptions.ResponseTimeout.init -> void
 Kuestenlogik.Surgewave.Transport.TransportOptions.SendBufferSize.get -> int
 Kuestenlogik.Surgewave.Transport.TransportOptions.SendBufferSize.init -> void
 Kuestenlogik.Surgewave.Transport.TransportOptions.TransportOptions() -> void
@@ -113,6 +123,7 @@ static Kuestenlogik.Surgewave.Transport.PeerTransportFactory.CreateWithFallback(
 static Kuestenlogik.Surgewave.Transport.PeerTransportFactory.IsRegistered(string! name) -> bool
 static Kuestenlogik.Surgewave.Transport.PeerTransportFactory.Register(string! name, System.Func<Kuestenlogik.Surgewave.Transport.IPeerTransport!>! factory) -> void
 static Kuestenlogik.Surgewave.Transport.PeerTransportFactory.RegisteredNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+static Kuestenlogik.Surgewave.Transport.PushDelivery.Deliver(System.Collections.Concurrent.ConcurrentDictionary<Kuestenlogik.Surgewave.Protocol.Native.SurgewaveOpCode, System.Func<Kuestenlogik.Surgewave.Protocol.Native.SurgewaveResponseHeader, System.ReadOnlyMemory<byte>, System.Threading.Tasks.Task!>!>! handlers, Kuestenlogik.Surgewave.Protocol.Native.SurgewaveResponseHeader header, System.ReadOnlyMemory<byte> payload) -> void
 static Kuestenlogik.Surgewave.Transport.ResponseDelivery.DeliverOrRelease(System.Collections.Concurrent.ConcurrentDictionary<uint, Kuestenlogik.Surgewave.Transport.PendingResponse!>! pendingRequests, uint requestId, Kuestenlogik.Surgewave.Transport.SurgewaveResponseLease lease) -> bool
 static Kuestenlogik.Surgewave.Transport.SurgewaveTransportFactory.CreateAsync(Kuestenlogik.Surgewave.Transport.TransportOptions! options, Kuestenlogik.Surgewave.Transport.SurgewaveTransportType transportType = Kuestenlogik.Surgewave.Transport.SurgewaveTransportType.Auto) -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Transport.ISurgewaveTransport!>
 static Kuestenlogik.Surgewave.Transport.SurgewaveTransportFactory.CreateAutoTransportAsync(Kuestenlogik.Surgewave.Transport.TransportOptions! options) -> System.Threading.Tasks.ValueTask<Kuestenlogik.Surgewave.Transport.ISurgewaveTransport!>
@@ -124,3 +135,4 @@ static Kuestenlogik.Surgewave.Transport.SurgewaveTransportFactory.RegisterQuicTr
 static Kuestenlogik.Surgewave.Transport.SurgewaveTransportFactory.RegisterSharedMemoryTransport(System.Func<Kuestenlogik.Surgewave.Transport.TransportOptions!, Kuestenlogik.Surgewave.Transport.ISurgewaveTransport!>! factory) -> void
 static Kuestenlogik.Surgewave.Transport.SurgewaveTransportFactory.RegisterTcpTransport(System.Func<Kuestenlogik.Surgewave.Transport.TransportOptions!, Kuestenlogik.Surgewave.Transport.ISurgewaveTransport!>! factory) -> void
 static readonly Kuestenlogik.Surgewave.Transport.PeerTransportMetrics.Instance -> Kuestenlogik.Surgewave.Transport.PeerTransportMetrics!
+static readonly Kuestenlogik.Surgewave.Transport.TransportOptions.DefaultResponseTimeout -> System.TimeSpan

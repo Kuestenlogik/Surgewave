@@ -1,13 +1,1 @@
 #nullable enable
-Kuestenlogik.Surgewave.Transport.PushDelivery
-Kuestenlogik.Surgewave.Transport.ResponseWatch
-Kuestenlogik.Surgewave.Transport.ResponseWatch.Describe(string! host, int port) -> System.IO.IOException!
-Kuestenlogik.Surgewave.Transport.ResponseWatch.IsEnabled.get -> bool
-Kuestenlogik.Surgewave.Transport.ResponseWatch.ReadExactlyAsync(System.IO.Stream! stream, System.Memory<byte> buffer, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-Kuestenlogik.Surgewave.Transport.ResponseWatch.ResponseWatch(System.TimeSpan timeout) -> void
-Kuestenlogik.Surgewave.Transport.ResponseWatch.WaitForAsync(System.Threading.Tasks.Task! answer, System.Func<System.Threading.Tasks.Task!>! ask) -> System.Threading.Tasks.Task<bool>!
-Kuestenlogik.Surgewave.Transport.ResponseWatch.WatchAsync(System.Func<bool>! isWaitedOn, System.Func<System.Threading.Tasks.Task!>! ask, System.Action! lost, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-Kuestenlogik.Surgewave.Transport.TransportOptions.ResponseTimeout.get -> System.TimeSpan
-Kuestenlogik.Surgewave.Transport.TransportOptions.ResponseTimeout.init -> void
-static Kuestenlogik.Surgewave.Transport.PushDelivery.Deliver(System.Collections.Concurrent.ConcurrentDictionary<Kuestenlogik.Surgewave.Protocol.Native.SurgewaveOpCode, System.Func<Kuestenlogik.Surgewave.Protocol.Native.SurgewaveResponseHeader, System.ReadOnlyMemory<byte>, System.Threading.Tasks.Task!>!>! handlers, Kuestenlogik.Surgewave.Protocol.Native.SurgewaveResponseHeader header, System.ReadOnlyMemory<byte> payload) -> void
-static readonly Kuestenlogik.Surgewave.Transport.TransportOptions.DefaultResponseTimeout -> System.TimeSpan
