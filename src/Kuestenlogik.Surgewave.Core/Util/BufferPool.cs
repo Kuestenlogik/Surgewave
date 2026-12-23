@@ -33,6 +33,7 @@ public sealed class BufferPool
 
     private int _xlargeBufferCount;
 
+    /// <summary>Creates an empty pool.</summary>
     public BufferPool()
     {
         _smallPool = ArrayPool<byte>.Create(SmallBufferSize, 100);
@@ -126,10 +127,17 @@ public sealed class BufferPool
 public readonly struct RentedBuffer : IDisposable
 {
     private readonly BufferPool _pool;
+
+    /// <summary>The rented array. It can be longer than what was asked for.</summary>
     public byte[] Array { get; }
+
+    /// <summary>The length of the rented array.</summary>
     public int Length => Array.Length;
 
+    /// <summary>The rented array as a span.</summary>
     public Span<byte> Span => Array.AsSpan();
+
+    /// <summary>The rented array as memory.</summary>
     public Memory<byte> Memory => Array.AsMemory();
 
     internal RentedBuffer(BufferPool pool, byte[] array)
@@ -138,13 +146,19 @@ public readonly struct RentedBuffer : IDisposable
         Array = array;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _pool.Return(Array);
     }
 
+    /// <summary>The rented array.</summary>
     public static implicit operator byte[](RentedBuffer buffer) => buffer.Array;
+
+    /// <summary>The rented array as a span.</summary>
     public static implicit operator Span<byte>(RentedBuffer buffer) => buffer.Span;
+
+    /// <summary>The rented array as memory.</summary>
     public static implicit operator Memory<byte>(RentedBuffer buffer) => buffer.Memory;
 }
 

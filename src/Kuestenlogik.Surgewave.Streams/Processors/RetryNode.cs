@@ -11,6 +11,7 @@ public sealed class RetryNode<TKey, TValue> : ProcessorNode
     private readonly ISerde<TValue> _valueSerde;
     private readonly StreamsRetryPolicy _retryPolicy;
 
+    /// <summary>Creates the retry node.</summary>
     public RetryNode(
         string name,
         ISerde<TKey> keySerde,
@@ -23,8 +24,10 @@ public sealed class RetryNode<TKey, TValue> : ProcessorNode
         _retryPolicy = new StreamsRetryPolicy(retryConfig);
     }
 
+    /// <inheritdoc/>
     public override void Init(ProcessorContext context) => Context = context;
 
+    /// <inheritdoc/>
     public override void Process(byte[] key, byte[] value, long timestamp)
     {
         _retryPolicy.Execute(
@@ -32,5 +35,6 @@ public sealed class RetryNode<TKey, TValue> : ProcessorNode
             Context?.Metrics);
     }
 
+    /// <inheritdoc/>
     public override void Close() { }
 }

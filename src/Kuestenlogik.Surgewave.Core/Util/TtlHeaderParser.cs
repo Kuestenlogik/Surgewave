@@ -24,6 +24,7 @@ public static class TtlHeaderParser
     /// Scans all records in the batch for surgewave-ttl-ms headers.
     /// Returns the minimum expiry timestamp (baseTimestamp + ttlMs) if found, null otherwise.
     /// </summary>
+    /// <param name="recordBatch">The record batch.</param>
     /// <param name="maxDecompressedBytes">
     /// Ceiling on the decompressed records section. The batch is producer-supplied, so an unbounded
     /// expansion here is a memory DoS for the cost of a few kilobytes on the wire; a batch that

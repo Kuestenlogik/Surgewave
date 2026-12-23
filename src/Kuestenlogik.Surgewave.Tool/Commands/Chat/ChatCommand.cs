@@ -31,6 +31,7 @@ public sealed class ChatCommand : CommandBase
         Description = "Session ID (auto-generated if omitted)"
     };
 
+    /// <summary>Creates the <c>chat</c> command.</summary>
     public ChatCommand() : base("chat", "Interactive chat via Surgewave topics")
     {
         Options.Add(_inTopicOpt);

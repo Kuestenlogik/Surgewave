@@ -13,6 +13,7 @@ namespace Kuestenlogik.Surgewave.Marketplace;
 /// </summary>
 public static class MarketplaceReviewsApi
 {
+    /// <summary>Maps the endpoints that read and write reviews.</summary>
     public static IEndpointRouteBuilder MapMarketplaceReviews(
         this IEndpointRouteBuilder app,
         IReviewService reviews)
@@ -102,5 +103,6 @@ public static class MarketplaceReviewsApi
         return app;
     }
 
+    /// <summary>The new content of a review.</summary>
     public sealed record UpdateReviewRequest(int Rating, string? Title, string? Comment, List<string>? Tags);
 }

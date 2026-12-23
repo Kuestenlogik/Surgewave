@@ -47,6 +47,7 @@ public sealed class TcpTransport : ISurgewaveTransport
     // Server-push handler support (streaming subscriptions)
     private readonly ConcurrentDictionary<SurgewaveOpCode, Func<SurgewaveResponseHeader, ReadOnlyMemory<byte>, Task>> _pushHandlers = new();
 
+    /// <inheritdoc/>
     public SurgewaveTransportType TransportType => SurgewaveTransportType.Tcp;
 
     /// <summary>
@@ -55,8 +56,11 @@ public sealed class TcpTransport : ISurgewaveTransport
     /// open to the OS — the peer stopped making sense of the stream, so it is not usable (#117).
     /// </summary>
     public bool IsConnected => Volatile.Read(ref _ended) is null && Volatile.Read(ref _connectionFaulted) == 0 && _client?.Connected == true;
+
+    /// <inheritdoc/>
     public bool ServerSupportsCompression { get; private set; }
 
+    /// <summary>Creates the transport with the given options. Nothing is connected yet.</summary>
     public TcpTransport(TransportOptions options)
     {
         _options = options;
@@ -131,6 +135,7 @@ public sealed class TcpTransport : ISurgewaveTransport
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask ConnectAsync(CancellationToken cancellationToken = default)
     {
         _client = new TcpClient
@@ -691,6 +696,7 @@ public sealed class TcpTransport : ISurgewaveTransport
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_readerCts != null)

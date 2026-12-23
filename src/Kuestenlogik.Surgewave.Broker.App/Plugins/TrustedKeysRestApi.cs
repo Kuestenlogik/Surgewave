@@ -15,6 +15,7 @@ namespace Kuestenlogik.Surgewave.Broker.Plugins;
 /// </summary>
 public static class TrustedKeysRestApi
 {
+    /// <summary>Maps the endpoints that list and change the keys whose plugin signatures are trusted.</summary>
     public static IEndpointRouteBuilder MapSurgewaveTrustedKeys(
         this IEndpointRouteBuilder app,
         SignerOptions? signerOptions)
@@ -161,5 +162,6 @@ public static class TrustedKeysRestApi
         return app;
     }
 
+    /// <summary>The request to generate a signing key under the given name.</summary>
     public sealed record GenerateKeyRequest(string Name);
 }

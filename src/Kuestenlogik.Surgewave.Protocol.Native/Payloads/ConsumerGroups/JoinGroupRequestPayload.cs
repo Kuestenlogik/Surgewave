@@ -8,13 +8,28 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct JoinGroupRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string? MemberId { get; init; }
+
+    /// <summary>Id a static member keeps over restarts; null for a dynamic member.</summary>
     public string? GroupInstanceId { get; init; }
+
+    /// <summary>Client id the member gave.</summary>
     public string ClientId { get; init; }
+
+    /// <summary>Kind of group, such as <c>consumer</c>.</summary>
     public string ProtocolType { get; init; }
+
+    /// <summary>How long a member may be silent before it is out, in milliseconds.</summary>
     public int SessionTimeoutMs { get; init; }
+
+    /// <summary>How long a member may take to give up partitions, in milliseconds.</summary>
     public int RebalanceTimeoutMs { get; init; }
+
+    /// <summary>Assignment protocols the member supports, the preferred one first.</summary>
     public GroupProtocol[] Protocols { get; init; }
 
     /// <summary>

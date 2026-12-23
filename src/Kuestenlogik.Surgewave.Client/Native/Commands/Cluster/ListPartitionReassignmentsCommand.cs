@@ -9,8 +9,10 @@ namespace Kuestenlogik.Surgewave.Client.Native.Commands.Cluster;
 /// </summary>
 public sealed class ListPartitionReassignmentsCommand : NoRequestCommand<List<PartitionReassignmentStatus>>
 {
+    /// <inheritdoc/>
     public override SurgewaveOpCode OpCode => SurgewaveOpCode.ListPartitionReassignments;
 
+    /// <inheritdoc/>
     public override List<PartitionReassignmentStatus> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var wirePayload = ListReassignmentsPayload.Read(ref reader);

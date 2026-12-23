@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Control.Components.Pipeline;
 /// </summary>
 public sealed class NodeGroup : GroupModel
 {
+    /// <summary>Creates a frame around the given nodes.</summary>
     public NodeGroup(IEnumerable<NodeModel>? children = null, byte padding = 30)
         : base(children ?? [], padding)
     {

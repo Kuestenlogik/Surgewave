@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 
 namespace Kuestenlogik.Surgewave.Control.Services;
 
+/// <summary>Lists the kinds of connectors the broker offers, with their settings.</summary>
 public sealed class ConnectorRegistryService : IConnectorRegistryService
 {
     private readonly HttpClient _httpClient;
@@ -9,11 +10,13 @@ public sealed class ConnectorRegistryService : IConnectorRegistryService
     private DateTime _cacheExpiry;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(60);
 
+    /// <summary>Creates the connector registry service.</summary>
     public ConnectorRegistryService(HttpClient httpClient)
     {
         _httpClient = httpClient;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ConnectorTypeInfo>> GetConnectorTypesAsync(CancellationToken cancellationToken = default)
     {
         if (_cachedTypes != null && DateTime.UtcNow < _cacheExpiry)
@@ -35,6 +38,7 @@ public sealed class ConnectorRegistryService : IConnectorRegistryService
         _cachedTypes = null;
     }
 
+    /// <inheritdoc/>
     public async Task<ConnectorConfigSchema?> GetConfigSchemaAsync(string connectorType, CancellationToken cancellationToken = default)
     {
         try

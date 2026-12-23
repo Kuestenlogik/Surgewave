@@ -26,6 +26,7 @@ public sealed class AlertingService : IAlertingService
     // evaluation, and count for the cooldown until then.
     private volatile IReadOnlyList<AlertEvent> _unsaved = [];
 
+    /// <summary>Creates the service over a store.</summary>
     public AlertingService(
         IStateStore<AlertingStateDocument> store,
         AlertNotificationDispatcher dispatcher,
@@ -40,18 +41,25 @@ public sealed class AlertingService : IAlertingService
         _state.Changed += () => Changed?.Invoke();
     }
 
+    /// <inheritdoc/>
     public event Action? Changed;
 
+    /// <inheritdoc/>
     public DateTime? LastEvaluatedAt { get; private set; }
 
+    /// <inheritdoc/>
     public bool HasRules => _state.Current.Rules.Count > 0;
 
+    /// <inheritdoc/>
     public IReadOnlyList<AlertRule> GetRules() => DeepClone(_state.Current.Rules);
 
+    /// <inheritdoc/>
     public IReadOnlyList<NotificationChannel> GetChannels() => DeepClone(_state.Current.Channels);
 
+    /// <inheritdoc/>
     public IReadOnlyList<AlertEvent> GetEvents() => DeepClone(_state.Current.Events.Concat(_unsaved).ToList());
 
+    /// <inheritdoc/>
     public bool SaveRules(IEnumerable<AlertRule> rules, IEnumerable<AlertRule>? loaded = null)
     {
         var edited = DeepClone(rules.ToList());
@@ -62,6 +70,7 @@ public sealed class AlertingService : IAlertingService
         }).Stored;
     }
 
+    /// <inheritdoc/>
     public bool SaveChannels(IEnumerable<NotificationChannel> channels, IEnumerable<NotificationChannel>? loaded = null)
     {
         var edited = DeepClone(channels.ToList());
@@ -72,6 +81,7 @@ public sealed class AlertingService : IAlertingService
         }).Stored;
     }
 
+    /// <inheritdoc/>
     public bool Acknowledge(string eventId, string acknowledgedBy)
     {
         var update = _state.Update(state =>
@@ -87,6 +97,7 @@ public sealed class AlertingService : IAlertingService
         return update is (true, true);
     }
 
+    /// <inheritdoc/>
     public int AcknowledgeAll(string acknowledgedBy)
     {
         var acknowledged = 0;
@@ -104,6 +115,7 @@ public sealed class AlertingService : IAlertingService
         return update.Stored ? acknowledged : 0;
     }
 
+    /// <inheritdoc/>
     public bool Resolve(string eventId)
     {
         var update = _state.Update(state =>
@@ -119,6 +131,7 @@ public sealed class AlertingService : IAlertingService
         return update is (true, true);
     }
 
+    /// <inheritdoc/>
     public int ClearResolvedHistory()
     {
         var removed = 0;
@@ -126,6 +139,7 @@ public sealed class AlertingService : IAlertingService
         return update.Stored ? removed : 0;
     }
 
+    /// <inheritdoc/>
     public async Task EvaluateAsync(
         MetricsSnapshot metrics,
         IReadOnlyList<ConsumerGroupLag> lags,
@@ -196,6 +210,7 @@ public sealed class AlertingService : IAlertingService
         Changed?.Invoke();
     }
 
+    /// <inheritdoc/>
     public Task<bool> SendTestAsync(NotificationChannel channel, CancellationToken cancellationToken = default)
         => _dispatcher.SendTestAsync(channel, cancellationToken);
 

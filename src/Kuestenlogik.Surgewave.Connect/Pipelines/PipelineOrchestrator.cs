@@ -34,6 +34,7 @@ public sealed class PipelineOrchestrator : IAsyncDisposable
     /// </summary>
     public TaskAssignmentTracker AssignmentTracker => _assignmentTracker;
 
+    /// <summary>Creates the orchestrator that runs pipelines as connectors of the given worker.</summary>
     public PipelineOrchestrator(
         PipelineStore store,
         PipelineTopicManager topicManager,
@@ -920,6 +921,7 @@ public sealed class PipelineOrchestrator : IAsyncDisposable
         await _configTopicProducer.ProduceAsync(_workerConfig.ConfigTopic, key, value);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_workerCoordinator != null)
@@ -961,8 +963,13 @@ internal sealed class PipelineRunState
 /// </summary>
 public record PipelineRuntimeStatus
 {
+    /// <summary>The id of the pipeline.</summary>
     public required string PipelineId { get; init; }
+
+    /// <summary>The state of the pipeline.</summary>
     public PipelineStatus Status { get; init; }
+
+    /// <summary>The state of each node.</summary>
     public required List<NodeStatus> Nodes { get; init; }
 }
 
@@ -971,10 +978,19 @@ public record PipelineRuntimeStatus
 /// </summary>
 public record NodeStatus
 {
+    /// <summary>The id of the node.</summary>
     public required string NodeId { get; init; }
+
+    /// <summary>The connector that runs the node.</summary>
     public required string ConnectorName { get; init; }
+
+    /// <summary>The state of that connector.</summary>
     public required string State { get; init; }
+
+    /// <summary>The number of its tasks.</summary>
     public int TaskCount { get; init; }
+
+    /// <summary>What went wrong in the node, or <c>null</c>.</summary>
     public string? Error { get; init; }
 
     /// <summary>

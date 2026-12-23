@@ -12,8 +12,10 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Operations.Connect;
 /// </summary>
 public readonly record struct ConnectorNameRequest
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
 
+    /// <summary>Reads the request.</summary>
     public static ConnectorNameRequest Read(ref SurgewavePayloadReader reader)
         => new() { Name = reader.ReadString() ?? string.Empty };
 }
@@ -23,6 +25,7 @@ public readonly record struct ConnectorNameRequest
 /// </summary>
 public readonly record struct ListConnectorsResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required ListConnectorsPayload Response { get; init; }
 }
 
@@ -33,10 +36,13 @@ public sealed class ListConnectorsOperation : INoRequestOperationHandler<ListCon
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public ListConnectorsOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListConnectors;
 
+    /// <inheritdoc/>
     public Task<ListConnectorsResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var connectors = _connectWorker.ListConnectors();
@@ -44,6 +50,7 @@ public sealed class ListConnectorsOperation : INoRequestOperationHandler<ListCon
         return Task.FromResult(new ListConnectorsResult { Response = response });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ListConnectorsResult response)
         => response.Response.WriteTo(writer);
 }
@@ -53,6 +60,7 @@ public sealed class ListConnectorsOperation : INoRequestOperationHandler<ListCon
 /// </summary>
 public readonly record struct GetConnectorResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required ConnectorInfoPayload Response { get; init; }
 }
 
@@ -63,15 +71,20 @@ public sealed class GetConnectorOperation : IOperationHandler<ConnectorNameReque
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public GetConnectorOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetConnector;
 
+    /// <inheritdoc/>
     public ConnectorNameRequest ParseRequest(ref SurgewavePayloadReader reader)
         => ConnectorNameRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in ConnectorNameRequest request) { }
 
+    /// <inheritdoc/>
     public Task<GetConnectorResult> ExecuteAsync(ConnectorNameRequest request, CancellationToken cancellationToken)
     {
         var info = _connectWorker.GetConnectorStatus(request.Name)
@@ -96,6 +109,7 @@ public sealed class GetConnectorOperation : IOperationHandler<ConnectorNameReque
         return Task.FromResult(new GetConnectorResult { Response = response });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetConnectorResult response)
         => response.Response.WriteTo(writer);
 }
@@ -105,9 +119,13 @@ public sealed class GetConnectorOperation : IOperationHandler<ConnectorNameReque
 /// </summary>
 public readonly record struct CreateConnectorRequest
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
+
+    /// <summary>Configuration of the connector.</summary>
     public required Dictionary<string, string> Config { get; init; }
 
+    /// <summary>Reads the request.</summary>
     public static CreateConnectorRequest Read(ref SurgewavePayloadReader reader)
     {
         var name = reader.ReadString() ?? string.Empty;
@@ -128,7 +146,10 @@ public readonly record struct CreateConnectorRequest
 /// </summary>
 public readonly record struct CreateConnectorResult
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
+
+    /// <summary>How many tasks the connector got.</summary>
     public required int TaskCount { get; init; }
 }
 
@@ -139,19 +160,24 @@ public sealed class CreateConnectorOperation : IOperationHandler<CreateConnector
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public CreateConnectorOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CreateConnector;
 
+    /// <inheritdoc/>
     public CreateConnectorRequest ParseRequest(ref SurgewavePayloadReader reader)
         => CreateConnectorRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in CreateConnectorRequest request)
     {
         if (!request.Config.ContainsKey("connector.class"))
             throw new SurgewaveOperationException(SurgewaveErrorCode.InvalidConnectorConfig, "Missing 'connector.class' in configuration");
     }
 
+    /// <inheritdoc/>
     public async Task<CreateConnectorResult> ExecuteAsync(CreateConnectorRequest request, CancellationToken cancellationToken)
     {
         var connectorClass = request.Config["connector.class"];
@@ -172,6 +198,7 @@ public sealed class CreateConnectorOperation : IOperationHandler<CreateConnector
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in CreateConnectorResult response)
     {
         writer.WriteString(response.Name);
@@ -184,6 +211,7 @@ public sealed class CreateConnectorOperation : IOperationHandler<CreateConnector
 /// </summary>
 public readonly record struct DeleteConnectorResult
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
 }
 
@@ -194,15 +222,20 @@ public sealed class DeleteConnectorOperation : IOperationHandler<ConnectorNameRe
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public DeleteConnectorOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DeleteConnector;
 
+    /// <inheritdoc/>
     public ConnectorNameRequest ParseRequest(ref SurgewavePayloadReader reader)
         => ConnectorNameRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in ConnectorNameRequest request) { }
 
+    /// <inheritdoc/>
     public async Task<DeleteConnectorResult> ExecuteAsync(ConnectorNameRequest request, CancellationToken cancellationToken)
     {
         _ = _connectWorker.GetConnectorStatus(request.Name)
@@ -219,6 +252,7 @@ public sealed class DeleteConnectorOperation : IOperationHandler<ConnectorNameRe
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in DeleteConnectorResult response)
         => writer.WriteString(response.Name);
 }
@@ -228,6 +262,7 @@ public sealed class DeleteConnectorOperation : IOperationHandler<ConnectorNameRe
 /// </summary>
 public readonly record struct GetConnectorConfigResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required ConnectorConfigPayload Response { get; init; }
 }
 
@@ -238,15 +273,20 @@ public sealed class GetConnectorConfigOperation : IOperationHandler<ConnectorNam
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public GetConnectorConfigOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetConnectorConfig;
 
+    /// <inheritdoc/>
     public ConnectorNameRequest ParseRequest(ref SurgewavePayloadReader reader)
         => ConnectorNameRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in ConnectorNameRequest request) { }
 
+    /// <inheritdoc/>
     public Task<GetConnectorConfigResult> ExecuteAsync(ConnectorNameRequest request, CancellationToken cancellationToken)
     {
         var info = _connectWorker.GetConnectorStatus(request.Name)
@@ -256,6 +296,7 @@ public sealed class GetConnectorConfigOperation : IOperationHandler<ConnectorNam
         return Task.FromResult(new GetConnectorConfigResult { Response = response });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetConnectorConfigResult response)
         => response.Response.WriteTo(writer);
 }
@@ -265,9 +306,13 @@ public sealed class GetConnectorConfigOperation : IOperationHandler<ConnectorNam
 /// </summary>
 public readonly record struct UpdateConnectorConfigRequest
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
+
+    /// <summary>Configuration of the connector.</summary>
     public required Dictionary<string, string> Config { get; init; }
 
+    /// <summary>Reads the request.</summary>
     public static UpdateConnectorConfigRequest Read(ref SurgewavePayloadReader reader)
     {
         var name = reader.ReadString() ?? string.Empty;
@@ -288,6 +333,7 @@ public readonly record struct UpdateConnectorConfigRequest
 /// </summary>
 public readonly record struct UpdateConnectorConfigResult
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
 }
 
@@ -298,15 +344,20 @@ public sealed class UpdateConnectorConfigOperation : IOperationHandler<UpdateCon
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public UpdateConnectorConfigOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.UpdateConnectorConfig;
 
+    /// <inheritdoc/>
     public UpdateConnectorConfigRequest ParseRequest(ref SurgewavePayloadReader reader)
         => UpdateConnectorConfigRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in UpdateConnectorConfigRequest request) { }
 
+    /// <inheritdoc/>
     public async Task<UpdateConnectorConfigResult> ExecuteAsync(UpdateConnectorConfigRequest request, CancellationToken cancellationToken)
     {
         _ = _connectWorker.GetConnectorStatus(request.Name)
@@ -323,6 +374,7 @@ public sealed class UpdateConnectorConfigOperation : IOperationHandler<UpdateCon
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in UpdateConnectorConfigResult response)
         => writer.WriteString(response.Name);
 }
@@ -332,6 +384,7 @@ public sealed class UpdateConnectorConfigOperation : IOperationHandler<UpdateCon
 /// </summary>
 public readonly record struct GetConnectorStatusResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required ConnectorStatusPayload Response { get; init; }
 }
 
@@ -342,15 +395,20 @@ public sealed class GetConnectorStatusOperation : IOperationHandler<ConnectorNam
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public GetConnectorStatusOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetConnectorStatus;
 
+    /// <inheritdoc/>
     public ConnectorNameRequest ParseRequest(ref SurgewavePayloadReader reader)
         => ConnectorNameRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in ConnectorNameRequest request) { }
 
+    /// <inheritdoc/>
     public Task<GetConnectorStatusResult> ExecuteAsync(ConnectorNameRequest request, CancellationToken cancellationToken)
     {
         var info = _connectWorker.GetConnectorStatus(request.Name)
@@ -374,6 +432,7 @@ public sealed class GetConnectorStatusOperation : IOperationHandler<ConnectorNam
         return Task.FromResult(new GetConnectorStatusResult { Response = response });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetConnectorStatusResult response)
         => response.Response.WriteTo(writer);
 }
@@ -383,6 +442,7 @@ public sealed class GetConnectorStatusOperation : IOperationHandler<ConnectorNam
 /// </summary>
 public readonly record struct RestartConnectorResult
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
 }
 
@@ -393,15 +453,20 @@ public sealed class RestartConnectorOperation : IOperationHandler<ConnectorNameR
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public RestartConnectorOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.RestartConnector;
 
+    /// <inheritdoc/>
     public ConnectorNameRequest ParseRequest(ref SurgewavePayloadReader reader)
         => ConnectorNameRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in ConnectorNameRequest request) { }
 
+    /// <inheritdoc/>
     public async Task<RestartConnectorResult> ExecuteAsync(ConnectorNameRequest request, CancellationToken cancellationToken)
     {
         _ = _connectWorker.GetConnectorStatus(request.Name)
@@ -418,6 +483,7 @@ public sealed class RestartConnectorOperation : IOperationHandler<ConnectorNameR
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in RestartConnectorResult response)
         => writer.WriteString(response.Name);
 }
@@ -427,6 +493,7 @@ public sealed class RestartConnectorOperation : IOperationHandler<ConnectorNameR
 /// </summary>
 public readonly record struct PauseConnectorResult
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
 }
 
@@ -437,15 +504,20 @@ public sealed class PauseConnectorOperation : IOperationHandler<ConnectorNameReq
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public PauseConnectorOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.PauseConnector;
 
+    /// <inheritdoc/>
     public ConnectorNameRequest ParseRequest(ref SurgewavePayloadReader reader)
         => ConnectorNameRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in ConnectorNameRequest request) { }
 
+    /// <inheritdoc/>
     public async Task<PauseConnectorResult> ExecuteAsync(ConnectorNameRequest request, CancellationToken cancellationToken)
     {
         _ = _connectWorker.GetConnectorStatus(request.Name)
@@ -462,6 +534,7 @@ public sealed class PauseConnectorOperation : IOperationHandler<ConnectorNameReq
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in PauseConnectorResult response)
         => writer.WriteString(response.Name);
 }
@@ -471,6 +544,7 @@ public sealed class PauseConnectorOperation : IOperationHandler<ConnectorNameReq
 /// </summary>
 public readonly record struct ResumeConnectorResult
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
 }
 
@@ -481,15 +555,20 @@ public sealed class ResumeConnectorOperation : IOperationHandler<ConnectorNameRe
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public ResumeConnectorOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ResumeConnector;
 
+    /// <inheritdoc/>
     public ConnectorNameRequest ParseRequest(ref SurgewavePayloadReader reader)
         => ConnectorNameRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in ConnectorNameRequest request) { }
 
+    /// <inheritdoc/>
     public async Task<ResumeConnectorResult> ExecuteAsync(ConnectorNameRequest request, CancellationToken cancellationToken)
     {
         _ = _connectWorker.GetConnectorStatus(request.Name)
@@ -506,6 +585,7 @@ public sealed class ResumeConnectorOperation : IOperationHandler<ConnectorNameRe
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ResumeConnectorResult response)
         => writer.WriteString(response.Name);
 }
@@ -515,7 +595,10 @@ public sealed class ResumeConnectorOperation : IOperationHandler<ConnectorNameRe
 /// </summary>
 public readonly record struct GetConnectorTasksResult
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
+
+    /// <summary>Numbers of the tasks.</summary>
     public required IReadOnlyList<int> TaskIds { get; init; }
 }
 
@@ -526,15 +609,20 @@ public sealed class GetConnectorTasksOperation : IOperationHandler<ConnectorName
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public GetConnectorTasksOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.GetConnectorTasks;
 
+    /// <inheritdoc/>
     public ConnectorNameRequest ParseRequest(ref SurgewavePayloadReader reader)
         => ConnectorNameRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in ConnectorNameRequest request) { }
 
+    /// <inheritdoc/>
     public Task<GetConnectorTasksResult> ExecuteAsync(ConnectorNameRequest request, CancellationToken cancellationToken)
     {
         var info = _connectWorker.GetConnectorStatus(request.Name)
@@ -547,6 +635,7 @@ public sealed class GetConnectorTasksOperation : IOperationHandler<ConnectorName
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in GetConnectorTasksResult response)
     {
         writer.WriteInt32(response.TaskIds.Count);
@@ -563,9 +652,13 @@ public sealed class GetConnectorTasksOperation : IOperationHandler<ConnectorName
 /// </summary>
 public readonly record struct RestartConnectorTaskRequest
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
+
+    /// <summary>Number of the task.</summary>
     public required int TaskId { get; init; }
 
+    /// <summary>Reads the request.</summary>
     public static RestartConnectorTaskRequest Read(ref SurgewavePayloadReader reader)
         => new()
         {
@@ -579,7 +672,10 @@ public readonly record struct RestartConnectorTaskRequest
 /// </summary>
 public readonly record struct RestartConnectorTaskResult
 {
+    /// <summary>Name of the connector.</summary>
     public required string Name { get; init; }
+
+    /// <summary>Number of the task.</summary>
     public required int TaskId { get; init; }
 }
 
@@ -590,15 +686,20 @@ public sealed class RestartConnectorTaskOperation : IOperationHandler<RestartCon
 {
     private readonly ConnectWorker _connectWorker;
 
+    /// <summary>Creates the operation.</summary>
     public RestartConnectorTaskOperation(ConnectWorker connectWorker) => _connectWorker = connectWorker;
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.RestartConnectorTask;
 
+    /// <inheritdoc/>
     public RestartConnectorTaskRequest ParseRequest(ref SurgewavePayloadReader reader)
         => RestartConnectorTaskRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in RestartConnectorTaskRequest request) { }
 
+    /// <inheritdoc/>
     public async Task<RestartConnectorTaskResult> ExecuteAsync(RestartConnectorTaskRequest request, CancellationToken cancellationToken)
     {
         var info = _connectWorker.GetConnectorStatus(request.Name)
@@ -618,6 +719,7 @@ public sealed class RestartConnectorTaskOperation : IOperationHandler<RestartCon
         }
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in RestartConnectorTaskResult response)
     {
         writer.WriteString(response.Name);
@@ -630,6 +732,7 @@ public sealed class RestartConnectorTaskOperation : IOperationHandler<RestartCon
 /// </summary>
 public readonly record struct ListConnectorPluginsResult
 {
+    /// <summary>The kinds of connectors.</summary>
     public required IReadOnlyList<(string ClassName, string Type, string Version)> Plugins { get; init; }
 }
 
@@ -640,13 +743,16 @@ public sealed class ListConnectorPluginsOperation : INoRequestOperationHandler<L
 {
     private readonly PluginDiscovery? _pluginDiscovery;
 
+    /// <summary>Creates the operation.</summary>
     public ListConnectorPluginsOperation(PluginDiscovery? pluginDiscovery)
     {
         _pluginDiscovery = pluginDiscovery;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListConnectorPlugins;
 
+    /// <inheritdoc/>
     public Task<ListConnectorPluginsResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var plugins = _pluginDiscovery?.GetAllPlugins()
@@ -656,6 +762,7 @@ public sealed class ListConnectorPluginsOperation : INoRequestOperationHandler<L
         return Task.FromResult(new ListConnectorPluginsResult { Plugins = plugins });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ListConnectorPluginsResult response)
     {
         writer.WriteInt32(response.Plugins.Count);

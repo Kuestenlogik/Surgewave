@@ -35,10 +35,16 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
     private long _nextSegmentSeq;
     private bool _disposed;
 
+    /// <inheritdoc/>
     public string Name { get; }
+
+    /// <inheritdoc/>
     public bool Persistent => true;
+
+    /// <inheritdoc/>
     public long ApproximateNumEntries => Interlocked.Read(ref _approximateEntries);
 
+    /// <summary>Creates the mapped file key value store.</summary>
     public MappedFileKeyValueStore(
         string name,
         ISerde<TKey> keySerde,
@@ -51,6 +57,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         _config = config ?? new MappedFileStoreConfig();
     }
 
+    /// <inheritdoc/>
     public void Init(ProcessorContext context)
     {
         _context = context;
@@ -74,6 +81,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         _metrics = context.Metrics.GetOrCreateStoreMetrics(Name, () => ApproximateNumEntries);
     }
 
+    /// <inheritdoc/>
     public TValue? Get(TKey key)
     {
         var keyBytes = _keySerde.Serialize(key);
@@ -100,6 +108,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         return default;
     }
 
+    /// <inheritdoc/>
     public void Put(TKey key, TValue value)
     {
         var keyBytes = _keySerde.Serialize(key);
@@ -114,6 +123,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
             FlushMemTable();
     }
 
+    /// <inheritdoc/>
     public TValue? PutIfAbsent(TKey key, TValue value)
     {
         var keyBytes = _keySerde.Serialize(key);
@@ -138,6 +148,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         return default;
     }
 
+    /// <inheritdoc/>
     public void PutAll(IEnumerable<KeyValue<TKey, TValue>> entries)
     {
         var count = 0;
@@ -157,6 +168,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
             FlushMemTable();
     }
 
+    /// <inheritdoc/>
     public TValue? Delete(TKey key)
     {
         var keyBytes = _keySerde.Serialize(key);
@@ -175,6 +187,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         return existing;
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> Range(TKey from, TKey to)
     {
         var fromBytes = _keySerde.Serialize(from);
@@ -209,6 +222,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         }
     }
 
+    /// <inheritdoc/>
     public IEnumerable<KeyValue<TKey, TValue>> All()
     {
         var merged = new SortedDictionary<byte[], byte[]?>(ByteArrayComparer.Instance);
@@ -233,6 +247,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         }
     }
 
+    /// <inheritdoc/>
     public void Flush()
     {
         if (_memTable.Count > 0)
@@ -244,6 +259,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         UpdateApproximateEntries();
     }
 
+    /// <inheritdoc/>
     public void Close()
     {
         if (_disposed) return;
@@ -268,6 +284,7 @@ public sealed class MappedFileKeyValueStore<TKey, TValue> : IKeyValueStore<TKey,
         _disposed = true;
     }
 
+    /// <inheritdoc/>
     public void Dispose() => Close();
 
     // --- Internal operations ---

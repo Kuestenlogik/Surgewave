@@ -16,6 +16,7 @@ public sealed class ConnectorRequestForwarder : IDisposable
     private readonly TaskAssignmentTracker _assignmentTracker;
     private readonly ILogger<ConnectorRequestForwarder> _logger;
 
+    /// <summary>Creates the forwarder that sends requests to the worker that runs the connector.</summary>
     public ConnectorRequestForwarder(
         WorkerCoordinator coordinator,
         TaskAssignmentTracker assignmentTracker,
@@ -137,6 +138,7 @@ public sealed class ConnectorRequestForwarder : IDisposable
         return worker?.RestUrl;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _httpClient.Dispose();

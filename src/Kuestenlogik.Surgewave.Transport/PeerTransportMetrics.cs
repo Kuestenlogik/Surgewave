@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Transport;
 /// </summary>
 public sealed class PeerTransportMetrics
 {
+    /// <summary>The instance every peer transport of the process reports to.</summary>
     public static readonly PeerTransportMetrics Instance = new();
 
     private readonly Meter _meter = new("surgewave.transport.peer", "1.0.0");
@@ -50,30 +51,39 @@ public sealed class PeerTransportMetrics
             description: "Total peer transport errors");
     }
 
+    /// <summary>Counts a connection that was opened.</summary>
     public void RecordConnectionOpened(string transport) =>
         _connectionsOpened.Add(1, new KeyValuePair<string, object?>("transport", transport));
 
+    /// <summary>Counts a connection that was closed.</summary>
     public void RecordConnectionClosed(string transport) =>
         _connectionsClosed.Add(1, new KeyValuePair<string, object?>("transport", transport));
 
+    /// <summary>Adds one to the connections that are open now.</summary>
     public void IncrementActiveConnections(string transport) =>
         _activeConnections.Add(1, new KeyValuePair<string, object?>("transport", transport));
 
+    /// <summary>Takes one from the connections that are open now.</summary>
     public void DecrementActiveConnections(string transport) =>
         _activeConnections.Add(-1, new KeyValuePair<string, object?>("transport", transport));
 
+    /// <summary>Counts a stream that was opened.</summary>
     public void RecordStreamOpened(string transport) =>
         _streamsOpened.Add(1, new KeyValuePair<string, object?>("transport", transport));
 
+    /// <summary>Counts a stream that was closed.</summary>
     public void RecordStreamClosed(string transport) =>
         _streamsClosed.Add(1, new KeyValuePair<string, object?>("transport", transport));
 
+    /// <summary>Adds to the bytes that were sent.</summary>
     public void RecordBytesSent(long bytes, string transport) =>
         _bytesSent.Add(bytes, new KeyValuePair<string, object?>("transport", transport));
 
+    /// <summary>Adds to the bytes that were received.</summary>
     public void RecordBytesReceived(long bytes, string transport) =>
         _bytesReceived.Add(bytes, new KeyValuePair<string, object?>("transport", transport));
 
+    /// <summary>Counts an error.</summary>
     public void RecordError(string transport) =>
         _errors.Add(1, new KeyValuePair<string, object?>("transport", transport));
 }

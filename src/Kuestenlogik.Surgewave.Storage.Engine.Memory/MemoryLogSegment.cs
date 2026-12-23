@@ -36,13 +36,25 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
     // ConcurrentDictionary. This eliminates ReaderWriterLockSlim overhead (~100ns per read).
     private readonly Lock _writeLock = new();
 
+    /// <inheritdoc/>
     public long BaseOffset => _baseOffset;
+
+    /// <inheritdoc/>
     public long CurrentOffset => _currentOffset;
+
+    /// <inheritdoc/>
     public long Size => _writePosition;
+
+    /// <inheritdoc/>
     public bool IsFull => Size >= _maxSegmentSize;
+
+    /// <inheritdoc/>
     public DateTime CreatedAt { get; }
+
+    /// <inheritdoc/>
     public long MaxTimestamp { get; private set; }
 
+    /// <summary>Creates an empty segment that begins at the given offset.</summary>
     public MemoryLogSegment(long baseOffset, long maxSegmentSize = ILogSegment.DefaultMaxSegmentSize)
     {
         _baseOffset = baseOffset;
@@ -52,12 +64,14 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
         CreatedAt = DateTime.UtcNow;
     }
 
+    /// <inheritdoc/>
     public long? GetFirstMessageOffset()
     {
         if (Volatile.Read(ref _writePosition) < 8) return null;
         return BinaryPrimitives.ReadInt64BigEndian(_data.AsSpan(0, 8));
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendBatchAsync(byte[] recordBatch, CancellationToken cancellationToken = default)
     {
         return AppendBatchAsync(recordBatch.AsMemory(), cancellationToken);
@@ -107,12 +121,14 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask FlushAsync(CancellationToken cancellationToken = default)
     {
         // No-op for memory segment - data is always "flushed"
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public ValueTask<List<byte[]>> ReadBatchesAsync(long startOffset, int maxBytes, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -165,6 +181,7 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
         return ValueTask.FromResult(batches);
     }
 
+    /// <inheritdoc/>
     public ValueTask<(ReadOnlyMemory<byte> Data, List<int> BatchOffsets)> ReadBatchesContiguousAsync(long startOffset, int maxBytes, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -223,6 +240,7 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
         }
     }
 
+    /// <inheritdoc/>
     public long? GetFilePositionForOffset(long startOffset)
     {
         // Lock-free: ConcurrentDictionary.TryGetValue is thread-safe
@@ -231,6 +249,7 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
         return _offsetIndex.TryGetValue(batchOffset.Value, out var position) ? position : null;
     }
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
         // Lock-free: _timestampsInOrder is append-only (writers hold _writeLock),
@@ -261,6 +280,7 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
         return null;
     }
 
+    /// <inheritdoc/>
     public void DeleteFiles()
     {
         // No-op for memory segment - no files to delete
@@ -326,6 +346,7 @@ public sealed class MemoryLogSegment : IMemoryLogSegment
         return (baseOffset, recordCount, maxTimestamp);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

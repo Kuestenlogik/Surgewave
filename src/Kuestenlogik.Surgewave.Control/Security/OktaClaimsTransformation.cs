@@ -12,9 +12,11 @@ public sealed class OktaClaimsTransformation : IClaimsTransformation
 {
     private const string TransformIssuer = "OktaTransform";
 
+    /// <inheritdoc/>
     public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal) =>
         Task.FromResult(principal);
 
+    /// <summary>Gives the user the roles the identity provider's configuration maps their groups to.</summary>
     public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal, IdpProviderConfig providerConfig)
     {
         if (principal.Identity is not ClaimsIdentity identity)

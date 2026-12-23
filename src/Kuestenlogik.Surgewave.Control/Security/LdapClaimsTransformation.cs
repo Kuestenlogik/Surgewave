@@ -12,9 +12,11 @@ public sealed class LdapClaimsTransformation : IClaimsTransformation
     private const string TransformIssuer = "LdapTransform";
     private const string LdapGroupClaimType = "ldap:groups";
 
+    /// <inheritdoc/>
     public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal) =>
         Task.FromResult(principal);
 
+    /// <summary>Gives the user the roles the identity provider's configuration maps their groups to.</summary>
     public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal, IdpProviderConfig providerConfig)
     {
         if (principal.Identity is not ClaimsIdentity identity)

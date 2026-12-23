@@ -12,6 +12,9 @@ public sealed class StreamsQueryContext
     private readonly SurgewaveQueryContext _topicContext;
     private readonly IStateStoreRegistry _storeRegistry;
 
+    /// <summary>
+    /// Creates the context over a topic query context and the registry the state stores are looked up in.
+    /// </summary>
     public StreamsQueryContext(SurgewaveQueryContext topicContext, IStateStoreRegistry storeRegistry)
     {
         _topicContext = topicContext ?? throw new ArgumentNullException(nameof(topicContext));

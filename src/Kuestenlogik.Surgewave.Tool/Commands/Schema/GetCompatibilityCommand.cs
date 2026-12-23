@@ -13,6 +13,7 @@ public class GetCompatibilityCommand : CommandBase
 {
     private readonly Option<string?> _subjectOpt = new("--subject", "-s") { Description = "Subject name (omit for global)" };
 
+    /// <summary>Creates the <c>get</c> command.</summary>
     public GetCompatibilityCommand() : base("get", "Get compatibility configuration")
     {
         Options.Add(_subjectOpt);

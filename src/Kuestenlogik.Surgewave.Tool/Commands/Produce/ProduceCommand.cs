@@ -27,6 +27,7 @@ public class ProduceCommand : CommandBase
     private readonly Option<string?> _inputOpt = new("--input") { Description = "Input file path (alternative to stdin or --value)" };
     private readonly Option<string> _inputFormatOpt = new("--input-format") { Description = "Input format: string, json, jsonl, binary", DefaultValueFactory = _ => "string" };
 
+    /// <summary>Creates the <c>produce</c> command.</summary>
     public ProduceCommand() : base("produce", "Produce messages to a topic")
     {
         Arguments.Add(_topicArg);

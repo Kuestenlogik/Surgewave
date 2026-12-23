@@ -12,14 +12,17 @@ public sealed class StorageEngineSegmentFactory : ILogSegmentFactory
     private readonly ISurgewaveStorageEngineFactory _engineFactory;
     private readonly bool _isPersistent;
 
+    /// <inheritdoc/>
     public bool IsPersistent => _isPersistent;
 
+    /// <summary>Creates a log segment factory over the given engine factory.</summary>
     public StorageEngineSegmentFactory(ISurgewaveStorageEngineFactory engineFactory, bool isPersistent)
     {
         _engineFactory = engineFactory;
         _isPersistent = isPersistent;
     }
 
+    /// <inheritdoc/>
     public ILogSegment CreateSegment(string baseDirectory, long baseOffset, bool createNew, long maxSegmentSize)
     {
         var engine = createNew

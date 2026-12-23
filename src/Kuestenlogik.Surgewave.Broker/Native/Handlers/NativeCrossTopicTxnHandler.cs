@@ -12,6 +12,7 @@ public sealed class NativeCrossTopicTxnHandler : NativeHandlerBase
 {
     private readonly CrossTopicTransactionManager? _manager;
 
+    /// <summary>Creates the native cross-topic transaction handler.</summary>
     public NativeCrossTopicTxnHandler(CrossTopicTransactionManager? manager)
     {
         _manager = manager;
@@ -26,6 +27,7 @@ public sealed class NativeCrossTopicTxnHandler : NativeHandlerBase
             SurgewaveOpCode.CrossTopicTxnAbort, _ => new CrossTopicTxnAbortOperation(manager!));
     }
 
+    /// <inheritdoc/>
     protected override Task? PreExecuteCheck(NativeRequestContext context, CancellationToken cancellationToken)
     {
         if (_manager == null)

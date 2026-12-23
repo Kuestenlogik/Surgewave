@@ -18,6 +18,7 @@ public class DiagnoseCommand : CommandBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
+    /// <summary>Creates the <c>diagnose</c> command.</summary>
     public DiagnoseCommand() : base("diagnose", "Run comprehensive diagnostics and report issues")
     {
         this.SetAction(ExecuteAsync);

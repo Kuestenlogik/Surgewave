@@ -7,7 +7,10 @@ namespace Kuestenlogik.Surgewave.Client;
 /// </summary>
 public enum SerializationDirection
 {
+    /// <summary>An object was turned into bytes.</summary>
     Serialize,
+
+    /// <summary>Bytes were turned into an object.</summary>
     Deserialize
 }
 
@@ -36,12 +39,20 @@ public class SerializationException : SurgewaveClientException, IRecoverableExce
     /// </summary>
     public string? RecoverySuggestion => Diagnostics.RecoverySuggestion.ForSerializationError(TargetType, Direction);
 
+    /// <summary>Creates a new <see cref="SerializationException"/> with its default message.</summary>
     public SerializationException() { }
 
+    /// <summary>Creates a new <see cref="SerializationException"/> with the given message.</summary>
     public SerializationException(string message) : base(message) { }
 
+    /// <summary>
+    /// Creates a new <see cref="SerializationException"/> with the given message and its cause.
+    /// </summary>
     public SerializationException(string message, Exception innerException) : base(message, innerException) { }
 
+    /// <summary>
+    /// Creates the exception for a value that could not be converted, with a message made from the arguments.
+    /// </summary>
     public SerializationException(SerializationDirection direction, Type? targetType, string? topic, Exception? innerException = null)
         : base(FormatMessage(direction, targetType, topic), innerException!)
     {
@@ -50,6 +61,7 @@ public class SerializationException : SurgewaveClientException, IRecoverableExce
         Topic = topic;
     }
 
+    /// <summary>Creates the exception for a value that could not be converted, with the given message.</summary>
     public SerializationException(string message, SerializationDirection direction, Type? targetType, string? topic)
         : base(message)
     {

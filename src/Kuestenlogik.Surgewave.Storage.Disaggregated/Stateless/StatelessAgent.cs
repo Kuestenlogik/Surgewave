@@ -35,6 +35,7 @@ public sealed class StatelessAgent : IAsyncDisposable
     private CancellationTokenSource? _cts;
     private Task? _ageLoop;
 
+    /// <summary>Creates the agent over the manifests and the remote storage.</summary>
     public StatelessAgent(
         IPartitionManifestStore manifests,
         IRemoteStorageProvider remote,
@@ -87,8 +88,10 @@ public sealed class StatelessAgent : IAsyncDisposable
         return TriggerFlushAsync(buffer, cancellationToken);
     }
 
+    /// <summary>The partitions the agent has a buffer for.</summary>
     public IReadOnlyList<TopicPartition> KnownPartitions() => _buffers.Keys.ToArray();
 
+    /// <summary>Starts the loop that flushes buffers by age. Calling it again changes nothing.</summary>
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         if (_ageLoop is not null) return Task.CompletedTask;
@@ -97,6 +100,7 @@ public sealed class StatelessAgent : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    /// <summary>Stops the loop and flushes what the buffers still hold.</summary>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         if (_ageLoop is null) return;
@@ -113,6 +117,7 @@ public sealed class StatelessAgent : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await StopAsync(CancellationToken.None).ConfigureAwait(false);

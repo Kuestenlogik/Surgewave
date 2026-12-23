@@ -267,12 +267,17 @@ public sealed class PipelineValidator
 /// </summary>
 public sealed record PipelineValidationResult
 {
+    /// <summary>Whether the pipeline can be deployed.</summary>
     public bool IsValid { get; init; }
+
+    /// <summary>Everything that was found.</summary>
     public IReadOnlyList<PipelineValidationIssue> Issues { get; init; } = [];
 
+    /// <summary>What keeps the pipeline from being deployed.</summary>
     public IReadOnlyList<PipelineValidationIssue> Errors =>
         Issues.Where(i => i.Severity == ValidationSeverity.Error).ToList();
 
+    /// <summary>What deserves a look but does not stop the deployment.</summary>
     public IReadOnlyList<PipelineValidationIssue> Warnings =>
         Issues.Where(i => i.Severity == ValidationSeverity.Warning).ToList();
 }
@@ -282,10 +287,19 @@ public sealed record PipelineValidationResult
 /// </summary>
 public sealed record PipelineValidationIssue
 {
+    /// <summary>The node the finding is about.</summary>
     public required string NodeId { get; init; }
+
+    /// <summary>The label of that node, for display.</summary>
     public required string NodeLabel { get; init; }
+
+    /// <summary>How serious the finding is.</summary>
     public required ValidationSeverity Severity { get; init; }
+
+    /// <summary>The code of the finding, for programs.</summary>
     public required string Code { get; init; }
+
+    /// <summary>The finding, for people.</summary>
     public required string Message { get; init; }
 }
 

@@ -23,6 +23,7 @@ public sealed partial class ConnectionPool : IDisposable
     private readonly Timer _cleanupTimer;
     private bool _disposed;
 
+    /// <summary>Creates a pool of connections to the other brokers.</summary>
     public ConnectionPool(
         ILogger<ConnectionPool> logger,
         IPeerTransport peerTransport,
@@ -168,6 +169,7 @@ public sealed partial class ConnectionPool : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -224,8 +226,13 @@ public sealed class PooledConnection : IDisposable
     // concurrent double-Return/Discard cannot both pass the guard and double-release the permit.
     private int _returned;
 
+    /// <summary>The host and port the connection leads to.</summary>
     public string Endpoint { get; }
+
+    /// <summary>The stream to write requests to and read responses from.</summary>
     public Stream Stream => _connection.Stream;
+
+    /// <summary>Whether the connection can still be used.</summary>
     public bool IsAlive => _connection.IsConnected && !_disposed;
 
     internal PooledConnection(IPeerConnection connection, string endpoint, ConnectionPool pool)
@@ -281,6 +288,7 @@ public sealed class PooledConnection : IDisposable
         _pool.ReturnConnection(this);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

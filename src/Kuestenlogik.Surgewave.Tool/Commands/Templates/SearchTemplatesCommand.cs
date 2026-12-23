@@ -29,6 +29,7 @@ public class SearchTemplatesCommand : CommandBase
         DefaultValueFactory = _ => 20
     };
 
+    /// <summary>Creates the <c>search</c> command.</summary>
     public SearchTemplatesCommand() : base("search", "Search for pipeline templates")
     {
         Arguments.Add(_queryArg);

@@ -30,6 +30,7 @@ public sealed class KafkaProducer : IAsyncDisposable
     private int _correlationId = 100;
     private bool _disposed;
 
+    /// <summary>Creates the producer from its configuration.</summary>
     public KafkaProducer(ProducerConfig config)
     {
         _config = config;
@@ -163,6 +164,7 @@ public sealed class KafkaProducer : IAsyncDisposable
         ]);
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
         if (_disposed) return ValueTask.CompletedTask;

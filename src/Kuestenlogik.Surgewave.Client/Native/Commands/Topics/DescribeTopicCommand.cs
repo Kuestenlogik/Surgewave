@@ -11,20 +11,25 @@ public sealed class DescribeTopicCommand : ISurgewaveCommand<TopicDescription>
 {
     private readonly DescribeTopicRequestPayload _request;
 
+    /// <summary>Creates the command for the topic of the given name.</summary>
     public DescribeTopicCommand(string topicName)
     {
         _request = new DescribeTopicRequestPayload { TopicName = topicName };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DescribeTopic;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         _request.Write(ref writer);
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public TopicDescription ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = DescribeTopicResponsePayload.Read(ref reader);

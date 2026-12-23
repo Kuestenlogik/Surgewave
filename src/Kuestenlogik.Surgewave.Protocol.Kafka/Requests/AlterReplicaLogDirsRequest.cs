@@ -10,6 +10,7 @@ public sealed class AlterReplicaLogDirsRequest : KafkaRequest
     /// <summary>The directories to add to.</summary>
     public required List<DirEntry> Dirs { get; init; }
 
+    /// <summary>A log directory, as the request carries it.</summary>
     public sealed class DirEntry
     {
         /// <summary>The absolute directory path.</summary>
@@ -19,6 +20,7 @@ public sealed class AlterReplicaLogDirsRequest : KafkaRequest
         public required List<TopicEntry> Topics { get; init; }
     }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicEntry
     {
         /// <summary>The topic name.</summary>
@@ -28,6 +30,7 @@ public sealed class AlterReplicaLogDirsRequest : KafkaRequest
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var isFlexible = ApiVersion >= 2;
@@ -93,6 +96,7 @@ public sealed class AlterReplicaLogDirsRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AlterReplicaLogDirsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var isFlexible = apiVersion >= 2;
@@ -168,6 +172,7 @@ public sealed class AlterReplicaLogDirsResponse : KafkaResponse
     /// <summary>The results for each topic.</summary>
     public required List<TopicResult> Results { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class TopicResult
     {
         /// <summary>The topic name.</summary>
@@ -177,6 +182,7 @@ public sealed class AlterReplicaLogDirsResponse : KafkaResponse
         public required List<PartitionResult> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
         /// <summary>The partition index.</summary>
@@ -186,6 +192,7 @@ public sealed class AlterReplicaLogDirsResponse : KafkaResponse
         public ErrorCode ErrorCode { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var isFlexible = ApiVersion >= 2;
@@ -245,6 +252,7 @@ public sealed class AlterReplicaLogDirsResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static AlterReplicaLogDirsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         var isFlexible = apiVersion >= 2;

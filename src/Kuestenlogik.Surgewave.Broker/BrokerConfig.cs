@@ -27,13 +27,16 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     /// </summary>
     public const string SectionName = "Surgewave";
 
+    /// <inheritdoc/>
     [Range(0, int.MaxValue)]
     public int BrokerId { get; set; } = 0;
 
+    /// <inheritdoc/>
     [Required]
     [MinLength(1)]
     public string Host { get; set; } = "localhost";
 
+    /// <inheritdoc/>
     [Range(1, 65535)]
     public int Port { get; set; } = KafkaConstants.Ports.Kafka;
 
@@ -125,6 +128,7 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
         return host.Contains(':', StringComparison.Ordinal) ? $"[{host}]:{Port}" : $"{host}:{Port}";
     }
 
+    /// <summary>Port for gRPC.</summary>
     [Range(1, 65535)]
     public int GrpcPort { get; set; } = KafkaConstants.Ports.Grpc;
 
@@ -156,24 +160,30 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     /// </summary>
     public string? GrpcCertificateKeyPath { get; set; }
 
+    /// <inheritdoc/>
     [Required]
     [MinLength(1)]
     public string DataDirectory { get; set; } = "./data";
 
+    /// <summary>Directory the logs are kept in.</summary>
     [Required]
     [MinLength(1)]
     public string LogDirectory { get; set; } = "./logs";
 
     // Network settings
+    /// <inheritdoc/>
     [Range(1, int.MaxValue)]
     public int MaxConnectionsPerIp { get; set; } = 100;
 
+    /// <inheritdoc/>
     [Range(1024, int.MaxValue)]
     public int SocketSendBufferBytes { get; set; } = KafkaConstants.BufferSizes.SocketDefault;
 
+    /// <inheritdoc/>
     [Range(1024, int.MaxValue)]
     public int SocketReceiveBufferBytes { get; set; } = KafkaConstants.BufferSizes.SocketDefault;
 
+    /// <inheritdoc/>
     [Range(1024, int.MaxValue)]
     public int MaxRequestSize { get; set; } = KafkaConstants.BufferSizes.MaxRequest;
 
@@ -193,6 +203,7 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public bool EnableDualMode { get; set; } = true;
 
     // Log settings
+    /// <inheritdoc/>
     [Range(1024, long.MaxValue)]
     public long LogSegmentBytes { get; set; } = KafkaConstants.Defaults.MaxSegmentSize;
 
@@ -200,6 +211,7 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     [Range(-1, int.MaxValue)]
     public int LogRetentionHours { get; set; } = KafkaConstants.Retention.DefaultHours;
 
+    /// <inheritdoc/>
     public long LogRetentionBytes { get; set; } = KafkaConstants.Retention.Unlimited;
 
     /// <summary>
@@ -224,11 +236,14 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public string StorageEngine { get; set; } = StorageEngines.File;
 
     // Topic defaults
+    /// <inheritdoc/>
     public bool AutoCreateTopics { get; set; } = true;
 
+    /// <inheritdoc/>
     [Range(1, short.MaxValue)]
     public short DefaultReplicationFactor { get; set; } = 1;
 
+    /// <inheritdoc/>
     [Range(1, int.MaxValue)]
     public int DefaultNumPartitions { get; set; } = 1;
 
@@ -304,6 +319,7 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public int ProducerMaxBatchMessages { get; set; } = 10000;
 
     // Native protocol settings
+    /// <summary>Whether the native protocol may compress its payloads.</summary>
     public bool NativeProtocolCompressionEnabled { get; set; } = true;
 
     /// <summary>
@@ -327,20 +343,38 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public int KafkaPipelineDepth { get; set; } = 8;
 
     // SIMD batch threshold: -1 = disabled (scalar), 0 = auto (always SIMD), >0 = min batch size
+    /// <summary>
+    /// How many numbers are worth swapping with SIMD: -1 for never, 0 for always, more for at least that many.
+    /// </summary>
     public int SimdBatchThreshold { get; set; } = 4;
 
     // Channel pipeline settings (for high-throughput mode)
+    /// <summary>Meant to switch the write pipeline on; the broker does not read it at present.</summary>
     public bool UseChannelPipeline { get; set; } = true;
+
+    /// <summary>
+    /// Meant for the number of write workers, 0 for twice the processors; only the auto-tuner reads it at present.
+    /// </summary>
     public int ChannelWriteWorkers { get; set; } = 0; // 0 = auto (2x processor count, min 8)
+
+    /// <summary>Meant for the number of read workers; the broker does not read it at present.</summary>
     public int ChannelReadWorkers { get; set; } = 8;
+
+    /// <summary>Meant for the size of the write buffer; only the auto-tuner reads it at present.</summary>
     public int ChannelWriteBufferSize { get; set; } = 10000;
+
+    /// <summary>Meant for the number of records written at once; the broker does not read it at present.</summary>
     public int ChannelWriteBatchSize { get; set; } = 100; // Batch size for high throughput
+
+    /// <summary>Meant for the milliseconds to wait for more records; the broker does not read it at present.</summary>
     public int ChannelWriteBatchDelayMs { get; set; } = 10;
 
     // Shutdown settings
+    /// <summary>Seconds the broker may take to stop.</summary>
     public int ShutdownTimeoutSeconds { get; set; } = KafkaConstants.Timeouts.ShutdownTimeoutSeconds;
 
     // Replication settings
+    /// <summary>Port other brokers reach this one at.</summary>
     [Range(1, 65535)]
     public int ReplicationPort { get; set; } = KafkaConstants.Ports.Replication;
 
@@ -377,16 +411,30 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     /// </summary>
     public string InterBrokerCaCertificatePath { get; set; } = "";
 
+    /// <inheritdoc/>
     [Range(1, int.MaxValue)]
     public int MinInSyncReplicas { get; set; } = 1;
+
+    /// <inheritdoc/>
     public int ReplicaLagTimeMaxMs { get; set; } = KafkaConstants.Timeouts.ReplicaLagTimeMaxMs;
+
+    /// <inheritdoc/>
     public long ReplicaLagMaxMessages { get; set; } = 10000;
+
+    /// <inheritdoc/>
     public int ReplicaFetchMaxBytes { get; set; } = KafkaConstants.BufferSizes.FetchDefault;
+
+    /// <inheritdoc/>
     public int ReplicaFetchWaitMaxMs { get; set; } = KafkaConstants.Timeouts.FetchMaxWaitMs;
 
     // Cluster settings (comma-separated list of broker endpoints)
+    /// <summary>Addresses of the brokers of the cluster, separated by commas; empty for a broker on its own.</summary>
     public string ClusterNodes { get; set; } = "";
+
+    /// <inheritdoc/>
     public string? Rack { get; set; }
+
+    /// <inheritdoc/>
     public string? ClusterId { get; set; }
 
     private Func<string?>? _clusterIdentity;
@@ -405,17 +453,25 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public string? ResolvedClusterId => _clusterIdentity is null ? ClusterId : _clusterIdentity();
 
     // Controller settings
+    /// <inheritdoc/>
     public bool AllowAutoLeaderRebalance { get; set; } = true;
+
+    /// <inheritdoc/>
     public int LeaderImbalanceCheckIntervalSeconds { get; set; } = KafkaConstants.Timeouts.LeaderImbalanceCheckSeconds;
+
+    /// <inheritdoc/>
     public int ControlledShutdownMaxRetries { get; set; } = 3;
 
     // Heartbeat settings (Phase 1: Failure Detection)
+    /// <summary>Milliseconds between two heartbeats to the other brokers.</summary>
     [Range(1, int.MaxValue)]
     public int HeartbeatIntervalMs { get; set; } = KafkaConstants.Timeouts.HeartbeatIntervalMs;
 
+    /// <summary>Milliseconds after which a broker that does not answer counts as failed.</summary>
     [Range(1, int.MaxValue)]
     public int HeartbeatTimeoutMs { get; set; } = KafkaConstants.Timeouts.HeartbeatTimeoutMs;
 
+    /// <summary>How many heartbeats in a row may fail before a broker counts as failed.</summary>
     [Range(1, int.MaxValue)]
     public int MaxHeartbeatFailures { get; set; } = 3;
 
@@ -455,9 +511,16 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public string ResolvedRaftDataDirectory =>
         string.IsNullOrEmpty(RaftDataDirectory) ? Path.Combine(DataDirectory, "raft") : RaftDataDirectory;
 
+    /// <summary>Least time without a leader before a broker asks for votes, in milliseconds.</summary>
     public int RaftElectionTimeoutMinMs { get; set; } = KafkaConstants.Raft.ElectionTimeoutMinMs;
+
+    /// <summary>Longest time without a leader before a broker asks for votes, in milliseconds.</summary>
     public int RaftElectionTimeoutMaxMs { get; set; } = KafkaConstants.Raft.ElectionTimeoutMaxMs;
+
+    /// <summary>Milliseconds between two heartbeats of the metadata log's leader.</summary>
     public int RaftHeartbeatIntervalMs { get; set; } = KafkaConstants.Raft.HeartbeatIntervalMs;
+
+    /// <summary>Seconds to wait for the other voters at the start.</summary>
     public int RaftPeerDiscoveryTimeoutSeconds { get; set; } = 30;
 
     /// <summary>How long a controller that reaches no majority of the voters stays in office.</summary>
@@ -509,94 +572,126 @@ public sealed class BrokerConfig : IValidatableConfig, IBrokerConfigView
     public string ControllerQuorumVoters { get; set; } = "";
 
     // Partition reassignment settings (Phase 4)
+    /// <summary>Bytes per second moving partitions may take.</summary>
     public long ReassignmentThrottleBytesPerSec { get; set; } = 50_000_000; // 50 MB/s
+
+    /// <summary>How many partitions are moved at once.</summary>
     public int ReassignmentMaxConcurrent { get; set; } = 5;
 
     // Auto-rebalancing settings (Phase 5)
+    /// <summary>Whether the cluster is balanced by itself.</summary>
     public bool AutoRebalanceEnabled { get; set; } = true;
 
+    /// <summary>Seconds between two looks at the balance.</summary>
     [Range(1, int.MaxValue)]
     public int RebalanceCheckIntervalSeconds { get; set; } = 300;
 
+    /// <summary>Share by which brokers may differ before the cluster is balanced.</summary>
     [Range(0.0, 1.0)]
     public double RebalanceImbalanceThreshold { get; set; } = 0.1; // 10%
 
     // Transaction settings
+    /// <summary>Settings for transactions.</summary>
     public TransactionConfig Transactions { get; set; } = new();
 
     // Quota settings
+    /// <summary>Settings for quotas.</summary>
     public QuotaConfig Quotas { get; set; } = new();
 
     // Delegation token settings
+    /// <summary>Settings for delegation tokens.</summary>
     public DelegationTokenConfig DelegationTokens { get; set; } = new();
 
     // Security settings
+    /// <summary>Settings for security: who may connect, how, and what they may do.</summary>
     public SecurityConfig Security { get; set; } = new();
 
     // Tiered storage settings
+    /// <summary>Settings for keeping old segments in cheaper storage.</summary>
     public TieredStorageConfig TieredStorage { get; set; } = new();
 
     // Schema Registry settings
+    /// <summary>Settings for the schema registry.</summary>
     public SchemaRegistryConfig SchemaRegistry { get; set; } = new();
 
     // Shared memory transport settings
+    /// <summary>Settings for connections over shared memory.</summary>
     public SharedMemoryBrokerConfig SharedMemory { get; set; } = new();
 
     // Kafka Connect settings
+    /// <summary>Settings for running connectors.</summary>
     public ConnectConfig Connect { get; set; } = new();
 
     // Kafka wire-protocol surface (listener acceptance, handler array, dispatcher)
+    /// <summary>Settings for the Kafka protocol.</summary>
     public KafkaConfig Kafka { get; set; } = new();
 
     // GC/Performance settings
+    /// <summary>Settings for the garbage collector.</summary>
     public GcConfig Gc { get; set; } = new();
 
     // Audit logging settings
+    /// <summary>Settings for recording who did what.</summary>
     public AuditConfig Audit { get; set; } = new();
 
     // Client telemetry settings (KIP-714).
+    /// <summary>Settings for the metrics clients send.</summary>
     public ClientTelemetryConfig Telemetry { get; set; } = new();
 
     // Data integrity settings
+    /// <summary>Settings for checking the logs.</summary>
     public DataIntegrityConfig DataIntegrity { get; set; } = new();
 
     // Delayed delivery settings
+    /// <summary>Settings for records that are delivered later.</summary>
     public DeliveryDelayConfig DelayDelivery { get; set; } = new();
 
     // TTL settings
+    /// <summary>Settings for records that expire.</summary>
     public TtlConfig Ttl { get; set; } = new();
 
     // Broker-level DLQ settings
+    /// <summary>Settings for dead letter topics.</summary>
     public DlqManagerConfig BrokerDlq { get; set; } = new();
 
     // Deduplication settings
+    /// <summary>Settings for leaving out records that come twice.</summary>
     public DeduplicationConfig Deduplication { get; set; } = new();
 
     // GraphQL API settings
+    /// <summary>Settings for GraphQL.</summary>
     public GraphQLConfig GraphQL { get; set; } = new();
 
     // WASM plugin settings
+    /// <summary>Settings for WebAssembly plugins.</summary>
     public WasmPluginConfig Wasm { get; set; } = new();
 
     // Bandwidth quota settings (per-client/user bandwidth throttling)
+    /// <summary>Settings for how many bytes clients and users may move.</summary>
     public BandwidthQuotaConfig BandwidthQuota { get; set; } = new();
 
     // Schema evolution settings
+    /// <summary>Settings for what new schemas must stay compatible with.</summary>
     public SchemaEvolutionConfig SchemaEvolution { get; set; } = new();
 
     // Schema migration settings (zero-downtime schema migration)
+    /// <summary>Settings for moving a topic to a new schema while it is used.</summary>
     public SchemaMigrationConfig SchemaMigration { get; set; } = new();
 
     // Schema linking settings (cross-cluster schema synchronization)
+    /// <summary>Settings for keeping schemas the same in several clusters.</summary>
     public SchemaLinkingConfig SchemaLinking { get; set; } = new();
 
     // Cross-topic transaction settings
+    /// <summary>Settings for transactions over several topics.</summary>
     public Transactions.CrossTopicTransactionConfig CrossTopicTransactions { get; set; } = new();
 
     // Auto-tuning settings
+    /// <summary>Settings for the broker's tuning of itself.</summary>
     public AutoTuning.AutoTuningConfig AutoTuning { get; set; } = new();
 
     // Cruise Control (auto-balance) settings
+    /// <summary>Settings for the balance of the cluster.</summary>
     public CruiseControl.CruiseControlConfig CruiseControl { get; set; } = new();
 
     // Geo-replication settings

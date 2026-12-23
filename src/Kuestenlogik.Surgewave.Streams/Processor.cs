@@ -18,21 +18,43 @@ public sealed class ProcessorContext
     private long _lastStreamTime;
     private long _lastWallClockCheck;
 
+    /// <summary>Id of the application.</summary>
     public string ApplicationId { get; }
+
+    /// <summary>Task the processor runs in.</summary>
     public string? TaskId { get; internal set; }
+
+    /// <summary>Topic the current record came from.</summary>
     public string? Topic { get; internal set; }
+
+    /// <summary>Partition the current record came from.</summary>
     public int Partition { get; internal set; }
+
+    /// <summary>Offset of the current record.</summary>
     public long Offset { get; internal set; }
+
+    /// <summary>Timestamp of the current record in Unix milliseconds.</summary>
     public long Timestamp { get; internal set; }
+
+    /// <summary>Headers of the current record; null for none.</summary>
     public IReadOnlyDictionary<string, byte[]>? Headers { get; internal set; }
+
+    /// <summary>Configuration of the application.</summary>
     public StreamsConfig Config { get; }
+
+    /// <summary>Metrics of the application.</summary>
     public StreamsMetrics Metrics { get; }
+
+    /// <summary>Where the processor can log.</summary>
     public ILogger Logger { get; }
+
+    /// <summary>Trace of the current record; null when nobody listens.</summary>
     public Activity? CurrentActivity { get; internal set; }
 
     /// <summary>Writes to the broker; null where the topology runs without one, such as in the test driver.</summary>
     internal StreamsProducer? Producer { get; set; }
 
+    /// <summary>Creates a context.</summary>
     public ProcessorContext(StreamsConfig config, StreamsMetrics metrics, ILogger logger)
     {
         ApplicationId = config.ApplicationId;
@@ -42,12 +64,14 @@ public sealed class ProcessorContext
         _lastWallClockCheck = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     }
 
+    /// <summary>Makes a store known to the processors.</summary>
     public void RegisterStateStore(IStateStore store)
     {
         _stateStores[store.Name] = store;
         store.Init(this);
     }
 
+    /// <summary>A store by its name; null when there is none of this kind.</summary>
     public TStore? GetStateStore<TStore>(string name) where TStore : class, IStateStore
     {
         if (_stateStores.TryGetValue(name, out var store) && store is TStore typedStore)
@@ -57,6 +81,7 @@ public sealed class ProcessorContext
         return null;
     }
 
+    /// <summary>Passes a record on to the next processors.</summary>
     public void Forward<TKey, TValue>(TKey key, TValue value, ISerde<TKey> keySerde, ISerde<TValue> valueSerde)
     {
         var keyBytes = keySerde.Serialize(key);
@@ -72,6 +97,7 @@ public sealed class ProcessorContext
         _forwards.Add(handler);
     }
 
+    /// <summary>Writes the stores out.</summary>
     public void Commit()
     {
         foreach (var store in _stateStores.Values)
@@ -94,8 +120,10 @@ public sealed class ProcessorContext
             CurrentWatermark = watermark;
     }
 
+    /// <summary>Timestamp of the current record in Unix milliseconds.</summary>
     public long CurrentStreamTimeMs() => Timestamp;
 
+    /// <summary>The time now, in Unix milliseconds.</summary>
     public long CurrentSystemTimeMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     /// <summary>

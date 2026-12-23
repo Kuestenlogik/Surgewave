@@ -14,6 +14,7 @@ public sealed class PeriodicWatermarkEmitter<T> : IAsyncDisposable
     private Task? _emitTask;
     private Watermark _lastEmitted = Watermark.None;
 
+    /// <summary>Creates an emitter that asks the generator for a watermark at an interval.</summary>
     public PeriodicWatermarkEmitter(
         IWatermarkGenerator<T> generator,
         TimeSpan interval,
@@ -86,6 +87,7 @@ public sealed class PeriodicWatermarkEmitter<T> : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

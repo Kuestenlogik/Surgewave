@@ -5,23 +5,46 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class JoinGroupRequest : KafkaRequest
 {
+    /// <summary>The group identifier.</summary>
     public required string GroupId { get; init; }
+
+    /// <summary>
+    /// The coordinator considers the consumer dead if it receives no heartbeat after this timeout in milliseconds.
+    /// </summary>
     public required int SessionTimeoutMs { get; init; }
+
+    /// <summary>
+    /// The maximum time in milliseconds that the coordinator will wait for each member to rejoin when rebalancing the
+    /// group.
+    /// </summary>
     public required int RebalanceTimeoutMs { get; init; }
+
+    /// <summary>The member id assigned by the group coordinator.</summary>
     public required string MemberId { get; init; }
+
+    /// <summary>The unique identifier of the consumer instance provided by end user.</summary>
     public string? GroupInstanceId { get; init; }
+
+    /// <summary>The unique name the for class of protocols implemented by the group we want to join.</summary>
     public required string ProtocolType { get; init; }
+
+    /// <summary>The list of protocols that the member supports.</summary>
     public required GroupProtocol[] Protocols { get; init; }
 
     /// <summary>v8+: why the member (re)joins, for the broker's log (KIP-800). Null when not given.</summary>
     public string? Reason { get; init; }
 
+    /// <summary>An assignment protocol the member supports, as the request carries it.</summary>
     public sealed class GroupProtocol
     {
+        /// <summary>The protocol name.</summary>
         public required string Name { get; init; }
+
+        /// <summary>The protocol metadata.</summary>
         public required byte[] Metadata { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -58,6 +81,7 @@ public sealed class JoinGroupRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static JoinGroupRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         // Version 6+ uses flexible format (compact strings/arrays)
@@ -151,28 +175,44 @@ public sealed class JoinGroupRequest : KafkaRequest
 /// </summary>
 public sealed class JoinGroupResponse : KafkaResponse
 {
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
+
+    /// <summary>The generation ID of the group.</summary>
     public required int GenerationId { get; init; }
 
     /// <summary>v7+: the group's protocol type (e.g. "consumer").</summary>
     public string? ProtocolType { get; init; }
 
+    /// <summary>The group protocol selected by the coordinator.</summary>
     public required string ProtocolName { get; init; }
+
+    /// <summary>The leader of the group.</summary>
     public required string Leader { get; init; }
 
     /// <summary>v9+: the leader skips computing the assignment (static membership, KIP-814).</summary>
     public bool SkipAssignment { get; init; }
 
+    /// <summary>The member ID assigned by the group coordinator.</summary>
     public required string MemberId { get; init; }
+
+    /// <summary>The group members.</summary>
     public required JoinGroupMember[] Members { get; init; }
 
+    /// <summary>A member of the group, as the response carries it.</summary>
     public sealed class JoinGroupMember
     {
+        /// <summary>The id of the member.</summary>
         public required string MemberId { get; init; }
+
+        /// <summary>The unique identifier of the consumer instance provided by end user.</summary>
         public string? GroupInstanceId { get; init; }
+
+        /// <summary>The group member metadata.</summary>
         public required byte[] Metadata { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Response header

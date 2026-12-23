@@ -37,6 +37,7 @@ public sealed class SqlTopicSource : IEnumerable<Dictionary<string, object?>>
         _limit = limit;
     }
 
+    /// <inheritdoc/>
     public IEnumerator<Dictionary<string, object?>> GetEnumerator()
     {
         var count = 0;

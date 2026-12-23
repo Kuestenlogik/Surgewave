@@ -11,6 +11,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
     private readonly string _basePath;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
 
+    /// <summary>Creates a provider that keeps the segments below the given directory.</summary>
     public LocalFileSystemStorageProvider(string basePath)
     {
         _basePath = basePath;
@@ -32,6 +33,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
     private string GetMetadataPath(string topic, int partition, long baseOffset) =>
         Path.Combine(GetSegmentDirectory(topic, partition), $"{baseOffset:D20}.meta.json");
 
+    /// <inheritdoc/>
     public async Task UploadSegmentAsync(
         string topic,
         int partition,
@@ -72,6 +74,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
         }
     }
 
+    /// <inheritdoc/>
     public async Task<(byte[] LogData, byte[] IndexData, byte[] TimeIndexData)> DownloadSegmentAsync(
         string topic,
         int partition,
@@ -94,6 +97,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
         return (logData, indexData, timeIndexData);
     }
 
+    /// <inheritdoc/>
     public Task DeleteSegmentAsync(
         string topic,
         int partition,
@@ -113,6 +117,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<RemoteSegmentInfo>> ListSegmentsAsync(
         string topic,
         int partition,
@@ -145,6 +150,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
         return segments.OrderBy(s => s.BaseOffset).ToList();
     }
 
+    /// <inheritdoc/>
     public Task<bool> SegmentExistsAsync(
         string topic,
         int partition,
@@ -155,6 +161,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
         return Task.FromResult(File.Exists(logPath));
     }
 
+    /// <inheritdoc/>
     public async Task<RemoteSegmentInfo?> GetSegmentInfoAsync(
         string topic,
         int partition,
@@ -183,6 +190,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
             metadata.UploadedAt);
     }
 
+    /// <inheritdoc/>
     public async Task<Stream> FetchLogSegmentAsync(
         string topic,
         int partition,
@@ -226,6 +234,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
         return new MemoryStream(buffer, 0, bytesRead);
     }
 
+    /// <inheritdoc/>
     public Task<Stream> FetchIndexAsync(
         string topic,
         int partition,
@@ -253,6 +262,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
         return Task.FromResult(stream);
     }
 
+    /// <inheritdoc/>
     public async Task<CustomMetadata?> CopyLogSegmentDataAsync(
         Guid segmentId,
         string topic,
@@ -317,6 +327,7 @@ public sealed class LocalFileSystemStorageProvider : IRemoteStorageProvider
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
         _semaphore.Dispose();

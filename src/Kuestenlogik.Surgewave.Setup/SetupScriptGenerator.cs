@@ -17,8 +17,10 @@ namespace Kuestenlogik.Surgewave.Setup;
 /// </summary>
 public static class SetupScriptGenerator
 {
+    /// <summary>Writes the setup as a Bash script.</summary>
     public static string RenderBash(SetupAnswers answers) => Render(answers, ShellFlavor.Bash);
 
+    /// <summary>Writes the setup as a PowerShell script.</summary>
     public static string RenderPowerShell(SetupAnswers answers) => Render(answers, ShellFlavor.PowerShell);
 
     private static string Render(SetupAnswers a, ShellFlavor flavor)

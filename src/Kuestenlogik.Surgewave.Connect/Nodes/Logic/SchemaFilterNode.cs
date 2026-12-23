@@ -19,8 +19,10 @@ using Kuestenlogik.Surgewave.Connect.Nodes.Transform;
     Tags = "logic,schema,filter,decode,registry")]
 public sealed class SchemaFilterNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(SchemaFilterNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for matching records")

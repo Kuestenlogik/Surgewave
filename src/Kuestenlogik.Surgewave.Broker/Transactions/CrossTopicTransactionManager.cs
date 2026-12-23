@@ -21,6 +21,7 @@ public sealed class CrossTopicTransactionManager : IAsyncDisposable
     private readonly CancellationTokenSource _cleanupCts = new();
     private readonly Task _cleanupTask;
 
+    /// <summary>Creates the cross topic transaction manager.</summary>
     public CrossTopicTransactionManager(
         LogManager logManager,
         RecordBatchSerializer serializer,
@@ -273,6 +274,7 @@ public sealed class CrossTopicTransactionManager : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await _cleanupCts.CancelAsync();

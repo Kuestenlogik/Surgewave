@@ -45,6 +45,7 @@ public sealed class AuditTopicSink
     private readonly SemaphoreSlim _topicCreationGuard = new(1, 1);
     private bool _topicReady;
 
+    /// <summary>Creates the audit topic sink.</summary>
     public AuditTopicSink(
         LogManager logManager,
         RecordBatchSerializer serializer,

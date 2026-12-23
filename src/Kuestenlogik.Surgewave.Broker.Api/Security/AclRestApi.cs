@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Broker.Security;
 /// </summary>
 public static class AclRestApi
 {
+    /// <summary>Maps the endpoints that list, add and remove access control entries.</summary>
     public static IEndpointRouteBuilder MapSurgewaveAcl(this IEndpointRouteBuilder app, AclAuthorizer authorizer)
     {
         var group = app.MapGroup("/admin/acls")

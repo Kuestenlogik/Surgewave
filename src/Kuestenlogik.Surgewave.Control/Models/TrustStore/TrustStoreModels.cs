@@ -10,6 +10,7 @@ public sealed record TrustStoreStatus(
     string ProviderName,
     IReadOnlyList<TrustedKeyInfo> Keys);
 
+/// <summary>A key Control trusts to sign plugin packages.</summary>
 public sealed record TrustedKeyInfo(
     string Name,
     string? Fingerprint,

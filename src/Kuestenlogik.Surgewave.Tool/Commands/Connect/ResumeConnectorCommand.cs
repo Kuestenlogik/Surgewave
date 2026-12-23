@@ -12,6 +12,7 @@ public class ResumeConnectorCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("name") { Description = "Connector name" };
 
+    /// <summary>Creates the <c>resume</c> command.</summary>
     public ResumeConnectorCommand() : base("resume", "Resume a paused connector")
     {
         Arguments.Add(_nameArg);

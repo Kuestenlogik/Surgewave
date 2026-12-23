@@ -12,6 +12,7 @@ public sealed class GetTelemetrySubscriptionsRequest : KafkaRequest
     /// </summary>
     public required Guid ClientInstanceId { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -22,6 +23,7 @@ public sealed class GetTelemetrySubscriptionsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static GetTelemetrySubscriptionsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var clientInstanceId = reader.ReadUuid();
@@ -85,6 +87,7 @@ public sealed class GetTelemetrySubscriptionsResponse : KafkaResponse
     /// </summary>
     public required List<string> RequestedMetrics { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -114,6 +117,7 @@ public sealed class GetTelemetrySubscriptionsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static GetTelemetrySubscriptionsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -192,6 +196,7 @@ public sealed class PushTelemetryRequest : KafkaRequest
     /// </summary>
     public required byte[] Metrics { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -206,6 +211,7 @@ public sealed class PushTelemetryRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static PushTelemetryRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var clientInstanceId = reader.ReadUuid();
@@ -242,6 +248,7 @@ public sealed class PushTelemetryResponse : KafkaResponse
     /// <summary>The error code, or 0 if there was no error.</summary>
     public ErrorCode ErrorCode { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -253,6 +260,7 @@ public sealed class PushTelemetryResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static PushTelemetryResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

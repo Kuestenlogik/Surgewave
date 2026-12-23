@@ -8,6 +8,7 @@ namespace Kuestenlogik.Surgewave.Core.Tools;
 /// </summary>
 public static class BatchAnalyzer
 {
+    /// <summary>Prints the header and the records of a batch to the console.</summary>
     public static void AnalyzeBatch(byte[] batch)
     {
         if (batch.Length < 61)
@@ -74,6 +75,7 @@ public static class BatchAnalyzer
         }
     }
 
+    /// <summary>Prints every batch of a log file to the console.</summary>
     public static void AnalyzeLogFile(string logFilePath)
     {
         if (!File.Exists(logFilePath))

@@ -21,6 +21,7 @@ public sealed class ControllerRegistrationRequest : KafkaRequest
     /// <summary>The features on this controller.</summary>
     public required List<FeatureInfo> Features { get; init; }
 
+    /// <summary>A listener, as the request carries it.</summary>
     public sealed class ListenerInfo
     {
         /// <summary>The name of the endpoint.</summary>
@@ -36,6 +37,7 @@ public sealed class ControllerRegistrationRequest : KafkaRequest
         public short SecurityProtocol { get; init; }
     }
 
+    /// <summary>A feature, as the request carries it.</summary>
     public sealed class FeatureInfo
     {
         /// <summary>The feature name.</summary>
@@ -48,6 +50,7 @@ public sealed class ControllerRegistrationRequest : KafkaRequest
         public short MaxSupportedVersion { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is flexible
@@ -79,6 +82,7 @@ public sealed class ControllerRegistrationRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ControllerRegistrationRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var controllerId = reader.ReadInt32();
@@ -152,6 +156,7 @@ public sealed class ControllerRegistrationResponse : KafkaResponse
     /// <summary>The response error message, or null if there was no error.</summary>
     public string? ErrorMessage { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -164,6 +169,7 @@ public sealed class ControllerRegistrationResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ControllerRegistrationResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

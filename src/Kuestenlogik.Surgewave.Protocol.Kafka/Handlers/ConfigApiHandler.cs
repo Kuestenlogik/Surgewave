@@ -36,10 +36,12 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
     private static readonly HashSet<string> ReplicationThrottles =
         ["leader.replication.throttled.replicas", "follower.replication.throttled.replicas"];
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys => [ApiKey.DescribeConfigs, ApiKey.AlterConfigs, ApiKey.IncrementalAlterConfigs];
 
     private ClusterState? _clusterState;
 
+    /// <summary>Creates the handler of the config requests.</summary>
     public ConfigApiHandler(IBrokerConfigView config, IDynamicBrokerConfig dynamicConfig, LogManager logManager, IShareGroupConfigStore? shareGroupCoordinator = null)
     {
         _config = config;
@@ -59,6 +61,7 @@ public sealed class ConfigApiHandler : IKafkaRequestHandler
     // describe a topic's configs (#240) and to change them.
     private TopicMetadata? KnownTopic(string topic) => _clusterState?.GetTopic(topic) ?? _logManager.GetTopicMetadata(topic);
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

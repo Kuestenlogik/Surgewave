@@ -18,6 +18,7 @@ public sealed class DeadLetterQueueExceptionHandler : IProcessingExceptionHandle
         _metrics = metrics;
     }
 
+    /// <inheritdoc/>
     public ProcessingHandlerResponse Handle(string topic, int partition, long offset, object? key, object? value, Exception exception)
     {
         // Serialize key/value to bytes for DLQ storage

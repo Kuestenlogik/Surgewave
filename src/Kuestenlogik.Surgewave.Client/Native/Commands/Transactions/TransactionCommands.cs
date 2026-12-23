@@ -11,6 +11,9 @@ public sealed class InitProducerIdCommand : ISurgewaveCommand<InitProducerIdResu
 {
     private readonly InitProducerIdRequestPayload _request;
 
+    /// <summary>
+    /// Creates the command that asks for a producer id. Without a transactional id the producer is only idempotent.
+    /// </summary>
     public InitProducerIdCommand(string? transactionalId, int transactionTimeoutMs)
     {
         _request = new InitProducerIdRequestPayload
@@ -22,12 +25,16 @@ public sealed class InitProducerIdCommand : ISurgewaveCommand<InitProducerIdResu
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.InitProducerId;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public InitProducerIdResult ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var responsePayload = InitProducerIdResponsePayload.Read(ref reader);
@@ -45,6 +52,7 @@ public sealed class AddPartitionsToTxnCommand : ISurgewaveCommand<Dictionary<str
 {
     private readonly AddPartitionsToTxnRequestPayload _request;
 
+    /// <summary>Creates the command that adds partitions to the producer's transaction.</summary>
     public AddPartitionsToTxnCommand(
         string transactionalId,
         long producerId,
@@ -60,12 +68,16 @@ public sealed class AddPartitionsToTxnCommand : ISurgewaveCommand<Dictionary<str
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.AddPartitionsToTxn;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public Dictionary<string, List<PartitionTxnResult>> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var responsePayload = AddPartitionsToTxnResponsePayload.Read(ref reader);
@@ -94,6 +106,7 @@ public sealed class EndTxnCommand : ISurgewaveCommand<SurgewaveErrorCode>
 {
     private readonly EndTxnRequestPayload _request;
 
+    /// <summary>Creates the command that commits or aborts the producer's transaction.</summary>
     public EndTxnCommand(string transactionalId, long producerId, short producerEpoch, bool commit)
     {
         _request = new EndTxnRequestPayload
@@ -105,12 +118,16 @@ public sealed class EndTxnCommand : ISurgewaveCommand<SurgewaveErrorCode>
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.EndTxn;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public SurgewaveErrorCode ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var responsePayload = EndTxnResponsePayload.Read(ref reader);
@@ -123,10 +140,16 @@ public sealed class EndTxnCommand : ISurgewaveCommand<SurgewaveErrorCode>
 /// </summary>
 public sealed class ListTransactionsCommand : ISurgewaveCommand<List<TransactionInfo>>
 {
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListTransactions;
+
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) { }
+
+    /// <inheritdoc/>
     public int EstimateRequestSize() => 0;
 
+    /// <inheritdoc/>
     public List<TransactionInfo> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var errorCode = (SurgewaveErrorCode)reader.ReadUInt16();
@@ -154,6 +177,7 @@ public sealed class AddOffsetsToTxnCommand : ISurgewaveCommand<SurgewaveErrorCod
 {
     private readonly AddOffsetsToTxnRequestPayload _request;
 
+    /// <summary>Creates the command that adds the offsets of a group to the producer's transaction.</summary>
     public AddOffsetsToTxnCommand(
         string transactionalId,
         long producerId,
@@ -169,12 +193,16 @@ public sealed class AddOffsetsToTxnCommand : ISurgewaveCommand<SurgewaveErrorCod
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.AddOffsetsToTxn;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public SurgewaveErrorCode ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var responsePayload = AddOffsetsToTxnResponsePayload.Read(ref reader);
@@ -190,6 +218,9 @@ public sealed class TxnOffsetCommitCommand : ISurgewaveCommand<Dictionary<string
 {
     private readonly TxnOffsetCommitRequestPayload _request;
 
+    /// <summary>
+    /// Creates the command that commits the offsets of a group as part of the producer's transaction.
+    /// </summary>
     public TxnOffsetCommitCommand(
         string transactionalId,
         string groupId,
@@ -211,12 +242,16 @@ public sealed class TxnOffsetCommitCommand : ISurgewaveCommand<Dictionary<string
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.TxnOffsetCommit;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public Dictionary<string, List<PartitionTxnResult>> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var responsePayload = TxnOffsetCommitResponsePayload.Read(ref reader);
@@ -245,6 +280,7 @@ public sealed class DescribeTransactionsCommand : ISurgewaveCommand<List<Operati
 {
     private readonly DescribeTransactionsRequestPayload _request;
 
+    /// <summary>Creates the command for the given transactional ids.</summary>
     public DescribeTransactionsCommand(List<string> transactionalIds)
     {
         _request = new DescribeTransactionsRequestPayload
@@ -253,12 +289,16 @@ public sealed class DescribeTransactionsCommand : ISurgewaveCommand<List<Operati
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DescribeTransactions;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public List<Operations.Transactions.TransactionDescription> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var responsePayload = DescribeTransactionsResponsePayload.Read(ref reader);

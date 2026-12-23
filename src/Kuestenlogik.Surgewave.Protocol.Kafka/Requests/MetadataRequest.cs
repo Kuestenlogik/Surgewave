@@ -5,12 +5,14 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class MetadataRequest : KafkaRequest
 {
+    /// <summary>The topics to fetch metadata for.</summary>
     public required List<MetadataRequestTopic>? Topics { get; init; } // null means all topics
     /// <summary>Allow auto topic creation (v4+)</summary>
     public bool AllowAutoTopicCreation { get; init; } = true;
     /// <summary>Include topic authorized operations (v8+)</summary>
     public bool IncludeTopicAuthorizedOperations { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class MetadataRequestTopic
     {
         /// <summary>Topic ID (v10+)</summary>
@@ -19,6 +21,7 @@ public sealed class MetadataRequest : KafkaRequest
         public string? Name { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 9;
@@ -74,6 +77,7 @@ public sealed class MetadataRequest : KafkaRequest
             writer.WriteVarInt(0);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static MetadataRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         List<MetadataRequestTopic>? topics = null;
@@ -179,47 +183,89 @@ public sealed class MetadataRequest : KafkaRequest
 /// </summary>
 public sealed class MetadataResponse : KafkaResponse
 {
+    /// <summary>
+    /// The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the
+    /// request did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>A list of brokers present in the cluster.</summary>
     public required List<MetadataResponseBroker> Brokers { get; init; }
+
+    /// <summary>The cluster ID that responding broker belongs to.</summary>
     public required string? ClusterId { get; init; }
+
+    /// <summary>The ID of the controller broker.</summary>
     public required int ControllerId { get; init; }
+
+    /// <summary>Each topic in the response.</summary>
     public required List<MetadataResponseTopic> Topics { get; init; }
     /// <summary>Top-level error code (v13+)</summary>
     public ErrorCode ErrorCode { get; init; } = ErrorCode.None;
 
+    /// <summary>A broker, as the response carries it.</summary>
     public sealed class MetadataResponseBroker
     {
+        /// <summary>The broker ID.</summary>
         public required int NodeId { get; init; }
+
+        /// <summary>The broker hostname.</summary>
         public required string Host { get; init; }
+
+        /// <summary>The broker port.</summary>
         public required int Port { get; init; }
+
+        /// <summary>The rack of the broker, or null if it has not been assigned to a rack.</summary>
         public string? Rack { get; init; }
     }
 
+    /// <summary>A topic, as the response carries it.</summary>
     public sealed class MetadataResponseTopic
     {
+        /// <summary>The topic error, or 0 if there was no error.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>
+        /// The topic name. Null for non-existing topics queried by ID. This is never null when ErrorCode is zero. One
+        /// of Name and TopicId is always populated.
+        /// </summary>
         public required string? Name { get; init; }
         /// <summary>Topic ID (v10+)</summary>
         public Guid TopicId { get; init; }
+
+        /// <summary><c>true</c> if the topic is internal.</summary>
         public bool IsInternal { get; init; }
+
+        /// <summary>Each partition in the topic.</summary>
         public required List<MetadataResponsePartition> Partitions { get; init; }
         /// <summary>Authorized operations bitfield (v8+)</summary>
         public int TopicAuthorizedOperations { get; init; } = int.MinValue;
     }
 
+    /// <summary>A partition, as the response carries it.</summary>
     public sealed class MetadataResponsePartition
     {
+        /// <summary>The partition error, or 0 if there was no error.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The partition index.</summary>
         public required int PartitionIndex { get; init; }
+
+        /// <summary>The ID of the leader broker.</summary>
         public required int LeaderId { get; init; }
         /// <summary>Leader epoch (v7+)</summary>
         public int LeaderEpoch { get; init; } = -1;
+
+        /// <summary>The set of all nodes that host this partition.</summary>
         public required List<int> ReplicaNodes { get; init; }
+
+        /// <summary>The set of nodes that are in sync with the leader for this partition.</summary>
         public required List<int> IsrNodes { get; init; }
         /// <summary>Offline replicas (v5+)</summary>
         public List<int>? OfflineReplicas { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Response Header v1 for flexible versions (v9+)

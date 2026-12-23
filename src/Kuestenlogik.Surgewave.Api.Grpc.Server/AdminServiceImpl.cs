@@ -68,6 +68,7 @@ public class AdminServiceImpl : AdminService.AdminServiceBase
     private readonly SetBrokerConfigDelegate? _setBrokerConfig;
     private readonly ElectLeaderDelegate? _electLeader;
 
+    /// <summary>Creates the service over the functions of the broker it exposes.</summary>
     public AdminServiceImpl(
         int brokerId,
         string host,
@@ -98,6 +99,7 @@ public class AdminServiceImpl : AdminService.AdminServiceBase
             ? attr.InformationalVersion.Split('+')[0]
             : typeof(AdminServiceImpl).Assembly.GetName().Version?.ToString(3) ?? "unknown";
 
+    /// <inheritdoc/>
     public override Task<GetBrokerInfoResponse> GetBrokerInfo(GetBrokerInfoRequest request, ServerCallContext context)
     {
         return Task.FromResult(new GetBrokerInfoResponse
@@ -111,6 +113,7 @@ public class AdminServiceImpl : AdminService.AdminServiceBase
         });
     }
 
+    /// <inheritdoc/>
     public override Task<GetPartitionInfoResponse> GetPartitionInfo(GetPartitionInfoRequest request, ServerCallContext context)
     {
         var info = _getPartitionInfo?.Invoke(request.Topic, request.Partition);
@@ -144,6 +147,7 @@ public class AdminServiceImpl : AdminService.AdminServiceBase
         });
     }
 
+    /// <inheritdoc/>
     public override async Task<ElectLeaderResponse> ElectLeader(ElectLeaderRequest request, ServerCallContext context)
     {
         var response = new ElectLeaderResponse();
@@ -189,6 +193,7 @@ public class AdminServiceImpl : AdminService.AdminServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override Task<DescribeBrokerConfigResponse> DescribeBrokerConfig(DescribeBrokerConfigRequest request, ServerCallContext context)
     {
         var response = new DescribeBrokerConfigResponse
@@ -256,6 +261,7 @@ public class AdminServiceImpl : AdminService.AdminServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<AlterBrokerConfigResponse> AlterBrokerConfig(AlterBrokerConfigRequest request, ServerCallContext context)
     {
         if (_setBrokerConfig is null)

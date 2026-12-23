@@ -23,8 +23,13 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ShareGroups;
 /// </summary>
 public readonly record struct ShareAcknowledgeRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>The topics.</summary>
     public ShareAcknowledgeTopic[] Topics { get; init; }
 
     /// <summary>
@@ -173,7 +178,10 @@ public readonly record struct ShareAcknowledgeRequestPayload
 /// </summary>
 public readonly record struct ShareAcknowledgeResponsePayload
 {
+    /// <summary>How long the client should wait because of a quota, in milliseconds.</summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>What became of each topic.</summary>
     public ShareAcknowledgeTopicResponse[] Responses { get; init; }
 
     /// <summary>

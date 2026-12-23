@@ -11,6 +11,7 @@ public sealed class Row : IReadOnlyList<object?>
     private readonly object?[] _values;
     private readonly StructType _schema;
 
+    /// <summary>Creates a row.</summary>
     public Row(object?[] values, StructType schema)
     {
         if (values.Length != schema.Fields.Count)
@@ -66,12 +67,26 @@ public sealed class Row : IReadOnlyList<object?>
     /// Gets the value as a specific type with convenience methods.
     /// </summary>
     public int GetInt(int index) => Convert.ToInt32(_values[index]);
+
+    /// <summary>The value as a <see cref="long"/>.</summary>
     public long GetLong(int index) => Convert.ToInt64(_values[index]);
+
+    /// <summary>The value as a <see cref="double"/>.</summary>
     public double GetDouble(int index) => Convert.ToDouble(_values[index]);
+
+    /// <summary>The value as a <see cref="float"/>.</summary>
     public float GetFloat(int index) => Convert.ToSingle(_values[index]);
+
+    /// <summary>The value as a <see cref="decimal"/>.</summary>
     public decimal GetDecimal(int index) => Convert.ToDecimal(_values[index]);
+
+    /// <summary>The value as text.</summary>
     public string? GetString(int index) => _values[index]?.ToString();
+
+    /// <summary>The value as a <see cref="bool"/>.</summary>
     public bool GetBoolean(int index) => Convert.ToBoolean(_values[index]);
+
+    /// <summary>The value as a <see cref="DateTime"/>.</summary>
     public DateTime GetDateTime(int index) => Convert.ToDateTime(_values[index]);
 
     /// <summary>
@@ -170,13 +185,17 @@ public sealed class Row : IReadOnlyList<object?>
         return new Row(newValues, _schema);
     }
 
+    /// <inheritdoc/>
     public override string ToString()
     {
         return $"[{string.Join(", ", _values.Select(v => v?.ToString() ?? "null"))}]";
     }
 
     // IReadOnlyList implementation
+    /// <inheritdoc/>
     public int Count => _values.Length;
+
+    /// <inheritdoc/>
     public IEnumerator<object?> GetEnumerator() => ((IEnumerable<object?>)_values).GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => _values.GetEnumerator();
 }

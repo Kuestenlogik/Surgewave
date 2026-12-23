@@ -71,6 +71,7 @@ public sealed class LogManager : IDisposable
 
     private bool _disposed;
 
+    /// <summary>Opens the log in the given directory with the segments that are there.</summary>
     public LogManager(
         string dataDirectory,
         ILogSegmentFactory? segmentFactory = null,
@@ -616,11 +617,14 @@ public sealed class LogManager : IDisposable
     /// it never touches a topic that is already registered locally: a real
     /// <see cref="CreateTopicAsync"/> carries the topic's configuration, this does not.</para>
     /// </summary>
+    /// <param name="topicName">The name of the topic.</param>
     /// <param name="topicId">
     /// The cluster-wide topic id if the caller knows it, otherwise <see cref="Guid.Empty"/>. Only a
     /// non-empty id is entered into the id→name map: a fabricated one would answer id lookups with
     /// a topic the rest of the cluster does not recognise under that id.
     /// </param>
+    /// <param name="partitionCount">The number of partitions.</param>
+    /// <param name="replicationFactor">The number of replicas of each partition.</param>
     /// <param name="config">
     /// The topic's configuration from the metadata log (#214), or null when the caller has none. It is taken when the
     /// topic is new here, or this broker knew it without one; a known configuration is not replaced.
@@ -1355,6 +1359,7 @@ public sealed class LogManager : IDisposable
     /// <summary>Throws once the logs are closed: a reader that waits on <see cref="TopicsChanged"/> is woken then.</summary>
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

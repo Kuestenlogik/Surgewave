@@ -9,8 +9,10 @@ namespace Kuestenlogik.Surgewave.Client.Native.Commands.Cluster;
 /// </summary>
 public sealed class GetClusterInfoCommand : NoRequestCommand<ClusterInfo>
 {
+    /// <inheritdoc/>
     public override SurgewaveOpCode OpCode => SurgewaveOpCode.GetClusterInfo;
 
+    /// <inheritdoc/>
     public override ClusterInfo ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var wirePayload = ClusterInfoPayload.Read(ref reader);

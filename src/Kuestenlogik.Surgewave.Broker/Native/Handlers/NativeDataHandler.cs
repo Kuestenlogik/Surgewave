@@ -31,6 +31,7 @@ public sealed class NativeDataHandler : INativeRequestHandler
     /// <summary>How long a request waits for a topic the cluster has and this broker is about to.</summary>
     private static readonly TimeSpan TopicArrival = TimeSpan.FromSeconds(5);
 
+    /// <inheritdoc/>
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
         SurgewaveOpCode.Produce,
@@ -63,6 +64,7 @@ public sealed class NativeDataHandler : INativeRequestHandler
     // As long as a Kafka producer that names no timeout of its own waits.
     private static readonly TimeSpan ReplicationTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>Creates the native data handler.</summary>
     public NativeDataHandler(
         BrokerConfig config,
         LogManager logManager,
@@ -109,6 +111,7 @@ public sealed class NativeDataHandler : INativeRequestHandler
     private bool HasNoReplicaHere(TopicPartition partition) =>
         IsTheClustersAndLedElsewhere(partition.Topic, partition.Partition) && _logManager.GetLog(partition) is null;
 
+    /// <inheritdoc/>
     public Task HandleAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         return context.Header.OpCode switch

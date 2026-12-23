@@ -13,6 +13,7 @@ public interface IRoleService
     /// <summary>Raised after any change to roles or assignments.</summary>
     event Action? Changed;
 
+    /// <summary>The roles.</summary>
     IReadOnlyList<RoleDefinition> GetRoles();
 
     /// <summary>All user→role-name assignments (user key → role names).</summary>

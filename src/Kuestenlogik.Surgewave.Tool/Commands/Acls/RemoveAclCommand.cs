@@ -19,6 +19,7 @@ public class RemoveAclCommand : CommandBase
     private readonly Option<string?> _operationOpt = new("--operation", "-o") { Description = "Filter by operation" };
     private readonly Option<bool> _yesOpt = new("--yes", "-y") { Description = "Skip confirmation prompt" };
 
+    /// <summary>Creates the <c>remove</c> command.</summary>
     public RemoveAclCommand() : base("remove", "Remove ACLs matching filter")
     {
         Options.Add(_principalOpt);

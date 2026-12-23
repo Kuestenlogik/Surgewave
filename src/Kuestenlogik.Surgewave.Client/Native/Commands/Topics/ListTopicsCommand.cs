@@ -9,8 +9,10 @@ namespace Kuestenlogik.Surgewave.Client.Native.Commands.Topics;
 /// </summary>
 public sealed class ListTopicsCommand : NoRequestCommand<List<TopicInfo>>
 {
+    /// <inheritdoc/>
     public override SurgewaveOpCode OpCode => SurgewaveOpCode.ListTopics;
 
+    /// <inheritdoc/>
     public override List<TopicInfo> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = ListTopicsResponsePayload.Read(ref reader);

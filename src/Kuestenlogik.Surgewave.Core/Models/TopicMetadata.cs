@@ -7,15 +7,24 @@ namespace Kuestenlogik.Surgewave.Core.Models;
 /// </summary>
 public sealed record TopicMetadata
 {
+    /// <summary>The name of the topic.</summary>
     public required string Name { get; init; }
     /// <summary>
     /// Unique topic identifier (UUID). Assigned on topic creation.
     /// Used by Kafka protocol v10+ for topic identification instead of name.
     /// </summary>
     public required Guid TopicId { get; init; }
+
+    /// <summary>The number of partitions.</summary>
     public required int PartitionCount { get; set; }
+
+    /// <summary>The number of replicas of each partition.</summary>
     public required short ReplicationFactor { get; init; }
+
+    /// <summary>The configuration set for the topic, by key.</summary>
     public required Dictionary<string, string> Config { get; init; }
+
+    /// <summary>When the topic was created.</summary>
     public required DateTime CreatedAt { get; init; }
 
     /// <summary>

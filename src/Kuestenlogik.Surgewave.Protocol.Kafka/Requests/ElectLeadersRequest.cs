@@ -22,6 +22,7 @@ public sealed class ElectLeadersRequest : KafkaRequest
     /// <summary>The time in ms to wait for the election to complete.</summary>
     public int TimeoutMs { get; init; } = 60000;
 
+    /// <summary>A topic with its partitions, as the request carries it.</summary>
     public sealed class TopicPartitions
     {
         /// <summary>The topic name.</summary>
@@ -31,6 +32,7 @@ public sealed class ElectLeadersRequest : KafkaRequest
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -94,6 +96,7 @@ public sealed class ElectLeadersRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static ElectLeadersRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -186,6 +189,7 @@ public sealed class ElectLeadersResponse : KafkaResponse
     /// <summary>The election results.</summary>
     public required List<ReplicaElectionResult> ReplicaElectionResults { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class ReplicaElectionResult
     {
         /// <summary>The topic name.</summary>
@@ -195,6 +199,7 @@ public sealed class ElectLeadersResponse : KafkaResponse
         public required List<PartitionResult> PartitionResults { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class PartitionResult
     {
         /// <summary>The partition id.</summary>
@@ -207,6 +212,7 @@ public sealed class ElectLeadersResponse : KafkaResponse
         public string? ErrorMessage { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -260,6 +266,7 @@ public sealed class ElectLeadersResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static ElectLeadersResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         bool isFlexible = apiVersion >= 2;

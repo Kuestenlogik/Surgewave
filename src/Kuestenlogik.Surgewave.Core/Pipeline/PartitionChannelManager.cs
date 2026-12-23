@@ -16,6 +16,7 @@ public sealed class PartitionChannelManager : IAsyncDisposable
     private readonly int _batchSize;
     private bool _disposed;
 
+    /// <summary>Creates the manager that keeps one write channel per partition.</summary>
     public PartitionChannelManager(
         Func<TopicPartition, IPartitionLog> logProvider,
         int channelCapacity = 1000,
@@ -59,6 +60,7 @@ public sealed class PartitionChannelManager : IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

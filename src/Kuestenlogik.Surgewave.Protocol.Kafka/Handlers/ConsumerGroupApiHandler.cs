@@ -24,6 +24,7 @@ public sealed partial class ConsumerGroupApiHandler : IKafkaRequestHandler
     private readonly IStreamsGroupCoordinator? _streamsGroups;
     private readonly ILogger<ConsumerGroupApiHandler> _logger;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.JoinGroup,
@@ -38,7 +39,9 @@ public sealed partial class ConsumerGroupApiHandler : IKafkaRequestHandler
         ApiKey.OffsetDelete,
     ];
 
+    /// <param name="coordinator">The coordinator the calls go to.</param>
     /// <param name="consumerGroups">The KIP-848 coordinator, whose groups ListGroups reports next to the classic ones.</param>
+    /// <param name="logger">Receives what is worth logging.</param>
     /// <param name="streamsGroups">The coordinator of streams groups (KIP-1071), whose groups it reports too.</param>
     public ConsumerGroupApiHandler(
         IConsumerGroupCoordinator coordinator,
@@ -52,6 +55,7 @@ public sealed partial class ConsumerGroupApiHandler : IKafkaRequestHandler
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         // The join barrier and the sync hand-off hold their answer until the group gets there (#216).

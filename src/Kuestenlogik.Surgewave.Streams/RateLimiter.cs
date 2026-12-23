@@ -12,9 +12,16 @@ public sealed class RateLimiter
     private long _throttleCount;
     private long _totalWaitTimeMs;
 
+    /// <summary>How often records had to wait.</summary>
     public long ThrottleCount => Interlocked.Read(ref _throttleCount);
+
+    /// <summary>How long records have waited, in milliseconds.</summary>
     public long TotalWaitTimeMs => Interlocked.Read(ref _totalWaitTimeMs);
+
+    /// <summary>How many records may go through now.</summary>
     public long AvailableTokens => Interlocked.Read(ref _availableTokens);
+
+    /// <summary>Whether nothing is held back.</summary>
     public bool IsUnlimited => _tokensPerSecond <= 0;
 
     /// <param name="tokensPerSecond">The rate; zero or less is unlimited.</param>

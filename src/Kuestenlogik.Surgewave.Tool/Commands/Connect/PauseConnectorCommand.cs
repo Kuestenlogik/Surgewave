@@ -12,6 +12,7 @@ public class PauseConnectorCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("name") { Description = "Connector name" };
 
+    /// <summary>Creates the <c>pause</c> command.</summary>
     public PauseConnectorCommand() : base("pause", "Pause a connector")
     {
         Arguments.Add(_nameArg);

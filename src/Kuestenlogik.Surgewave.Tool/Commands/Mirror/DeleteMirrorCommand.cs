@@ -14,6 +14,7 @@ public class DeleteMirrorCommand : CommandBase
 
     private readonly Option<bool> _yesOption = new("--yes", "-y") { Description = "Skip confirmation prompt" };
 
+    /// <summary>Creates the <c>delete</c> command.</summary>
     public DeleteMirrorCommand() : base("delete", "Delete a replication flow")
     {
         Arguments.Add(_nameArgument);

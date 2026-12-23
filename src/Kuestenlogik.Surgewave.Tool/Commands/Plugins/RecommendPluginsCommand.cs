@@ -36,6 +36,7 @@ public sealed class RecommendPluginsCommand : CommandBase
 
     private readonly Func<string[], CancellationToken, Task<int>> _runSurgewave;
 
+    /// <summary>Creates the <c>recommend</c> command.</summary>
     public RecommendPluginsCommand()
         : this(RunSurgewaveAsync)
     {

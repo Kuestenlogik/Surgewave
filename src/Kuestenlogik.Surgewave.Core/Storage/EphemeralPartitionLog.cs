@@ -30,10 +30,19 @@ public sealed class EphemeralPartitionLog : IPartitionLog
     // SpinLock for short critical sections
     private SpinLock _lock = new(enableThreadOwnerTracking: false);
 
+    /// <inheritdoc/>
     public TopicPartition TopicPartition { get; }
+
+    /// <inheritdoc/>
     public long NextOffset => Volatile.Read(ref _nextOffset);
+
+    /// <inheritdoc/>
     public long HighWatermark => Volatile.Read(ref _highWatermark);
+
+    /// <inheritdoc/>
     public long LogStartOffset => Volatile.Read(ref _logStartOffset);
+
+    /// <inheritdoc/>
     public long TotalSize => _ringBuffer.Length;
 
     /// <summary>
@@ -42,6 +51,7 @@ public sealed class EphemeralPartitionLog : IPartitionLog
     /// <param name="topicPartition">The topic-partition this log belongs to</param>
     /// <param name="bufferBytes">Size of the ring buffer in bytes (default 64MB)</param>
     /// <param name="maxEntries">Maximum number of batch index entries (default 1M)</param>
+    /// <param name="stampsAppendTime">Tells whether the topic replaces timestamps with the time of the append.</param>
     public EphemeralPartitionLog(TopicPartition topicPartition, long bufferBytes = 64 * 1024 * 1024, int maxEntries = 1_048_576, Func<bool>? stampsAppendTime = null)
     {
         _stampsAppendTime = stampsAppendTime;
@@ -51,11 +61,13 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         _batchEntries = new RingBatchEntry[maxEntries];
     }
 
+    /// <inheritdoc/>
     public ValueTask<long> AppendBatchAsync(byte[] recordBatch, CancellationToken cancellationToken = default)
     {
         return AppendBatchAsync(recordBatch, 0, recordBatch.Length, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public ValueTask<long> AppendBatchAsync(byte[] buffer, int offset, int length, CancellationToken cancellationToken = default)
     {
         return AppendBatchAsync(buffer, offset, length, BatchCrcMode.Recompute, cancellationToken);
@@ -106,6 +118,7 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         return new ValueTask<long>(baseOffset);
     }
 
+    /// <inheritdoc/>
     public ValueTask<long> AppendBatchAtOffsetAsync(byte[] recordBatch, long targetOffset, CancellationToken cancellationToken = default)
         => AppendBatchAtOffsetAsync(recordBatch, 0, recordBatch.Length, targetOffset, BatchCrcMode.Recompute, cancellationToken);
 
@@ -153,6 +166,7 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         return new ValueTask<long>(targetOffset);
     }
 
+    /// <inheritdoc/>
     public ValueTask<List<byte[]>> ReadBatchesAsync(long startOffset, int maxBytes = 1048576, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -198,6 +212,7 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         return new ValueTask<List<byte[]>>(batches);
     }
 
+    /// <inheritdoc/>
     public ValueTask<(ReadOnlyMemory<byte> Data, List<int> BatchOffsets)> ReadBatchesContiguousAsync(long startOffset, int maxBytes = 1048576, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -252,6 +267,7 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         return new ValueTask<(ReadOnlyMemory<byte>, List<int>)>((result, batchOffsets));
     }
 
+    /// <inheritdoc/>
     public async Task<bool> WaitForDataAsync(long offset, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         if (offset < Volatile.Read(ref _highWatermark))
@@ -290,8 +306,10 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         }
     }
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp) => null;
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -458,6 +476,9 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         return BinaryPrimitives.ReadInt32BigEndian(recordBatch.Slice(57, 4));
     }
 
+    /// <param name="recordBatch">The record batch.</param>
+    /// <param name="baseOffset">The offset of the first record.</param>
+    /// <param name="crc">The checksum of the batch.</param>
     /// <param name="writeCrc">
     /// False when the batch's own CRC must survive — see PartitionLog.WriteOffsetAndCrc.
     /// </param>

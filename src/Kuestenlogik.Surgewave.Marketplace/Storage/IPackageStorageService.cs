@@ -5,10 +5,19 @@ namespace Kuestenlogik.Surgewave.Marketplace.Storage;
 /// </summary>
 public interface IPackageStorageService
 {
+    /// <summary>Opens the package for reading.</summary>
     Task<Stream> GetPackageAsync(string id, string version, CancellationToken ct = default);
+
+    /// <summary>Stores the package.</summary>
     Task SavePackageAsync(string id, string version, Stream content, CancellationToken ct = default);
+
+    /// <summary>Removes the package.</summary>
     Task DeletePackageAsync(string id, string version, CancellationToken ct = default);
+
+    /// <summary>Whether the package is stored.</summary>
     Task<bool> ExistsAsync(string id, string version, CancellationToken ct = default);
+
+    /// <summary>The size of the package, in bytes.</summary>
     Task<long> GetPackageSizeAsync(string id, string version, CancellationToken ct = default);
 
     /// <summary>

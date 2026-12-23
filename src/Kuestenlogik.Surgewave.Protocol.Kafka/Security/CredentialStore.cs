@@ -13,6 +13,7 @@ public sealed class CredentialStore
     private readonly ConcurrentDictionary<string, UserCredential> _users = new(StringComparer.OrdinalIgnoreCase);
     private readonly string? _credentialsFilePath;
 
+    /// <summary>Creates an empty store.</summary>
     public CredentialStore(string? credentialsFilePath = null)
     {
         _credentialsFilePath = credentialsFilePath;

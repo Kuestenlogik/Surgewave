@@ -11,7 +11,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.StreamsGroups;
 /// </summary>
 public readonly record struct StreamsGroupDescribeRequestPayload
 {
+    /// <summary>Ids of the groups.</summary>
     public string[] GroupIds { get; init; }
+
+    /// <summary>Whether to say what the caller may do with each group.</summary>
     public bool IncludeAuthorizedOperations { get; init; }
 
     /// <summary>

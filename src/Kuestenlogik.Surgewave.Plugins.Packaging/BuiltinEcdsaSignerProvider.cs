@@ -14,8 +14,10 @@ namespace Kuestenlogik.Surgewave.Plugins.Packaging;
 /// </remarks>
 public sealed class BuiltinEcdsaSignerProvider : ISppSignerProvider
 {
+    /// <inheritdoc/>
     public string Name => "builtin-ecdsa";
 
+    /// <inheritdoc/>
     public ISppSigner Create(IReadOnlyDictionary<string, string> options)
     {
         ArgumentNullException.ThrowIfNull(options);

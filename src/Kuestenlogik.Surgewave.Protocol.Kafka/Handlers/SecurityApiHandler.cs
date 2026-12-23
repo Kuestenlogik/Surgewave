@@ -28,6 +28,7 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
     private const sbyte MechanismScramSha256 = 1;
     private const sbyte MechanismScramSha512 = 2;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.SaslHandshake, ApiKey.SaslAuthenticate,
@@ -35,6 +36,7 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
         ApiKey.DescribeUserScramCredentials, ApiKey.AlterUserScramCredentials,
     ];
 
+    /// <summary>Creates the handler of the security requests.</summary>
     public SecurityApiHandler(
         IBrokerConfigView config,
         SaslAuthenticator? saslAuthenticator,
@@ -53,6 +55,7 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return Task.FromResult<KafkaResponse>(request switch

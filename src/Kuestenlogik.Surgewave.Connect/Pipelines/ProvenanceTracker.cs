@@ -7,7 +7,10 @@ namespace Kuestenlogik.Surgewave.Connect.Pipelines;
 /// </summary>
 public static class ProvenanceTracker
 {
+    /// <summary>The header that holds the ids of the nodes a record has passed.</summary>
     public const string PathHeader = "_provenance_path";
+
+    /// <summary>The header that holds the times at which it passed them.</summary>
     public const string TimestampsHeader = "_provenance_timestamps";
 
     /// <summary>

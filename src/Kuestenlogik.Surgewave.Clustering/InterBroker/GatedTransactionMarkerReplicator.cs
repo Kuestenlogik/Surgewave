@@ -27,6 +27,10 @@ public sealed partial class GatedTransactionMarkerReplicator : ITransactionMarke
     private readonly ITransactionMarkerReplicator? _kafkaWireFallback;
     private readonly ILogger<GatedTransactionMarkerReplicator> _logger;
 
+    /// <summary>
+    /// Creates the replicator that uses the native protocol with brokers that speak it, and the Kafka protocol with
+    /// others.
+    /// </summary>
     public GatedTransactionMarkerReplicator(
         ClusterState clusterState,
         ITransactionMarkerReplicator nativeReplicator,
@@ -39,6 +43,7 @@ public sealed partial class GatedTransactionMarkerReplicator : ITransactionMarke
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public Task<MarkerReplicationResult> ReplicateMarkersAsync(
         string transactionalId, long producerId, short producerEpoch,
         IReadOnlyList<TopicPartition> partitions, bool commit, int coordinatorEpoch, CancellationToken cancellationToken)

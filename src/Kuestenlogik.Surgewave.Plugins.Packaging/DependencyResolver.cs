@@ -167,12 +167,22 @@ public sealed record ResolvedDependency(string Id, string Version)
 /// </summary>
 public sealed record DependencyResolutionResult
 {
+    /// <summary>Whether every required dependency was found.</summary>
     public bool IsSuccess { get; private init; }
+
+    /// <summary>The packages that have to be installed, dependencies first.</summary>
     public IReadOnlyList<ResolvedDependency> ToInstall { get; private init; } = [];
+
+    /// <summary>The dependencies that are installed already.</summary>
     public IReadOnlyList<ResolvedDependency> AlreadyInstalled { get; private init; } = [];
+
+    /// <summary>What could not be resolved.</summary>
     public IReadOnlyList<string> Errors { get; private init; } = [];
+
+    /// <summary>What is worth knowing but does not stop the installation.</summary>
     public IReadOnlyList<string> Warnings { get; private init; } = [];
 
+    /// <summary>Creates a result from the packages to install and those already there.</summary>
     public DependencyResolutionResult(IReadOnlyList<ResolvedDependency> toInstall, IReadOnlyList<ResolvedDependency> alreadyInstalled)
     {
         IsSuccess = true;
@@ -180,12 +190,14 @@ public sealed record DependencyResolutionResult
         AlreadyInstalled = alreadyInstalled;
     }
 
+    /// <summary>A resolution that found every required dependency.</summary>
     public static DependencyResolutionResult Succeeded(
         IReadOnlyList<ResolvedDependency> toInstall,
         IReadOnlyList<ResolvedDependency> alreadyInstalled,
         IReadOnlyList<string>? warnings = null) =>
         new(toInstall, alreadyInstalled) { Warnings = warnings ?? [] };
 
+    /// <summary>A resolution that failed, with the reasons.</summary>
     public static DependencyResolutionResult Failed(
         IReadOnlyList<string> errors,
         IReadOnlyList<string>? warnings = null) =>

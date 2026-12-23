@@ -32,6 +32,7 @@ public sealed partial class LogDirectory
     private readonly ILogger? _logger;
     private int _isOffline;
 
+    /// <summary>Opens the directory under the id it is known by in the cluster.</summary>
     public LogDirectory(string path, Guid id, ILogger? logger = null)
     {
         Path = path;

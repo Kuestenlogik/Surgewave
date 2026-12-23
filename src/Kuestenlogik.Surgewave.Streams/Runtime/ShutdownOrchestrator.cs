@@ -17,6 +17,7 @@ public sealed class ShutdownOrchestrator
     /// </summary>
     public event Action<ShutdownPhase>? PhaseChanged;
 
+    /// <summary>Creates an orchestrator that gives everything a time to end in.</summary>
     public ShutdownOrchestrator(ILogger logger, TimeSpan shutdownTimeout)
     {
         _logger = logger;

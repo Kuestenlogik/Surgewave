@@ -14,11 +14,13 @@ public sealed class TimelineService : ITimelineService
 
     private readonly ISurgewaveApiClient _apiClient;
 
+    /// <summary>Creates the timeline service.</summary>
     public TimelineService(ISurgewaveApiClient apiClient)
     {
         _apiClient = apiClient;
     }
 
+    /// <inheritdoc/>
     public async Task<TimelineSnapshot> GetSnapshotAsync(
         IReadOnlyList<string> topics,
         DateTimeOffset from,
@@ -48,6 +50,7 @@ public sealed class TimelineService : ITimelineService
         };
     }
 
+    /// <inheritdoc/>
     public async Task<MessageTrace> TraceMessageAsync(string topic, int partition, long offset)
     {
         // Fetch the origin message
@@ -104,6 +107,7 @@ public sealed class TimelineService : ITimelineService
         return trace;
     }
 
+    /// <inheritdoc/>
     public async Task<TimelineReplaySession> StartReplayAsync(
         IReadOnlyList<string> topics,
         DateTimeOffset from,

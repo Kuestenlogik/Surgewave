@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Kuestenlogik.Surgewave.Control.Hubs;
 
+/// <summary>Tells everybody who has a pipeline open what the others do there.</summary>
 public sealed class PipelineCollaborationHub(CollaborationStateService state) : Hub
 {
     /// <summary>Join a pipeline editing session.</summary>
@@ -154,6 +155,7 @@ public sealed class PipelineCollaborationHub(CollaborationStateService state) : 
         await Clients.Group(pipelineId).SendAsync("ApprovalReviewed", approvalId, status, reviewer);
     }
 
+    /// <inheritdoc/>
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         // The hub doesn't track which groups a user is in, but the state service

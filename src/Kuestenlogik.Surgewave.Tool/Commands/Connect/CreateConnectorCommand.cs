@@ -14,6 +14,7 @@ public class CreateConnectorCommand : CommandBase
     private readonly Option<string?> _configOpt = new("--config", "-c") { Description = "Configuration as JSON string" };
     private readonly Option<string?> _fileOpt = new("--file", "-f") { Description = "Read configuration from JSON file" };
 
+    /// <summary>Creates the <c>create</c> command.</summary>
     public CreateConnectorCommand() : base("create", "Create a new connector")
     {
         Arguments.Add(_nameArg);

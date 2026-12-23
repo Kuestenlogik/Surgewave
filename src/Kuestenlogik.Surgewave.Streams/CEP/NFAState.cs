@@ -178,8 +178,15 @@ internal sealed class NFATransitionResult<T>
 /// </summary>
 public sealed class NFAStateSnapshot
 {
+    /// <summary>Index of the pattern it waits for.</summary>
     public required int CurrentPatternIndex { get; init; }
+
+    /// <summary>How many records have matched that pattern.</summary>
     public required int MatchCount { get; init; }
+
+    /// <summary>Timestamp of the first record that matched, in Unix milliseconds.</summary>
     public required long StartTimestamp { get; init; }
+
+    /// <summary>How many records have matched each pattern, by its name.</summary>
     public required Dictionary<string, int> PatternMatchCounts { get; init; }
 }

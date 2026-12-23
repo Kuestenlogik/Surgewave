@@ -16,6 +16,7 @@ public sealed class RemoteLogMetadata : IDisposable
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private bool _disposed;
 
+    /// <summary>Opens the metadata at the given path and loads what is stored there.</summary>
     public RemoteLogMetadata(string metadataPath)
     {
         _metadataPath = metadataPath;
@@ -261,6 +262,7 @@ public sealed class RemoteLogMetadata : IDisposable
         public List<RemoteSegmentState> Segments { get; set; } = [];
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

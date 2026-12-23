@@ -11,6 +11,7 @@ public sealed class WebSocketSessionManager : IAsyncDisposable
     private readonly ConcurrentDictionary<string, WebSocketSession> _sessions = new();
     private readonly ILogger<WebSocketSessionManager> _logger;
 
+    /// <summary>Creates the WebSocket session manager.</summary>
     public WebSocketSessionManager(ILogger<WebSocketSessionManager> logger)
     {
         _logger = logger;
@@ -164,6 +165,7 @@ public sealed class WebSocketSessionManager : IAsyncDisposable
         await Task.WhenAll(closeTasks);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await CloseAllSessionsAsync();

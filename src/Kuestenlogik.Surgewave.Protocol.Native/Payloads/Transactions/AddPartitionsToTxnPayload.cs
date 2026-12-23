@@ -8,9 +8,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Transactions;
 /// </summary>
 public readonly record struct AddPartitionsToTxnRequestPayload
 {
+    /// <summary>Id of the transactional producer.</summary>
     public string TransactionalId { get; init; }
+
+    /// <summary>Id of the producer.</summary>
     public long ProducerId { get; init; }
+
+    /// <summary>Epoch of the producer, which shuts out older instances of it.</summary>
     public short ProducerEpoch { get; init; }
+
+    /// <summary>Partitions the transaction writes to, by topic.</summary>
     public Dictionary<string, List<int>> Topics { get; init; }
 
     /// <summary>
@@ -125,9 +132,13 @@ public readonly record struct AddPartitionsToTxnRequestPayload
 /// </summary>
 public readonly record struct PartitionResult
 {
+    /// <summary>Partition of the topic.</summary>
     public int Partition { get; init; }
+
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static PartitionResult Read(ref SurgewavePayloadReader reader)
     {
         return new PartitionResult
@@ -137,12 +148,14 @@ public readonly record struct PartitionResult
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(Partition);
         writer.WriteUInt16(ErrorCode);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(Partition);
@@ -156,6 +169,7 @@ public readonly record struct PartitionResult
 /// </summary>
 public readonly record struct AddPartitionsToTxnResponsePayload
 {
+    /// <summary>What became of each partition, by topic.</summary>
     public Dictionary<string, List<PartitionResult>> Results { get; init; }
 
     /// <summary>

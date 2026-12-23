@@ -29,6 +29,7 @@ public sealed class RoutingPartitionAppender : IPartitionAppender
     private readonly StatelessAgent? _statelessAgent;
     private readonly Func<TopicPartition, StorageMode?> _storageModeLookup;
 
+    /// <summary>Creates the router. Without an agent every batch goes to <paramref name="defaultAppender"/>.</summary>
     public RoutingPartitionAppender(
         IPartitionAppender defaultAppender,
         Func<TopicPartition, StorageMode?> storageModeLookup,
@@ -39,6 +40,7 @@ public sealed class RoutingPartitionAppender : IPartitionAppender
         _statelessAgent = statelessAgent;
     }
 
+    /// <inheritdoc/>
     public Task<long> AppendBatchAsync(
         TopicPartition partition,
         ReadOnlyMemory<byte> recordBatch,

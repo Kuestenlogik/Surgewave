@@ -59,6 +59,7 @@ public sealed partial class HeartbeatManager : IAsyncDisposable
     /// </summary>
     public event AsyncEventHandler<BrokerHealthEventArgs>? OnBrokerRecovered;
 
+    /// <summary>Creates the manager that sends heartbeats to the other brokers and watches theirs.</summary>
     public HeartbeatManager(
         ILogger<HeartbeatManager> logger,
         ClusterState clusterState,
@@ -103,6 +104,7 @@ public sealed partial class HeartbeatManager : IAsyncDisposable
         brokerId == _config.BrokerId ||
         (_brokerHealth.TryGetValue(brokerId, out var state) && state.IsAlive);
 
+    /// <summary>Starts sending heartbeats and watching those of the others.</summary>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -131,6 +133,7 @@ public sealed partial class HeartbeatManager : IAsyncDisposable
     // ObjectDisposedException ended the broker process with an unhandled exception instead of 0 (#304).
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

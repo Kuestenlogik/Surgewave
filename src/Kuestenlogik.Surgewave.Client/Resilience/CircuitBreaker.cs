@@ -47,21 +47,27 @@ public sealed class CircuitBreakerOpenException : Exception
     /// </summary>
     public TimeSpan RetryAfter { get; }
 
+    /// <summary>Creates a new <see cref="CircuitBreakerOpenException"/> with its default message.</summary>
     public CircuitBreakerOpenException() : base("Circuit breaker is open.")
     {
         RetryAfter = TimeSpan.Zero;
     }
 
+    /// <summary>Creates a new <see cref="CircuitBreakerOpenException"/> with the given message.</summary>
     public CircuitBreakerOpenException(string message) : base(message)
     {
         RetryAfter = TimeSpan.Zero;
     }
 
+    /// <summary>Creates a new <see cref="CircuitBreakerOpenException"/> with the given message and its cause.</summary>
     public CircuitBreakerOpenException(string message, Exception innerException) : base(message, innerException)
     {
         RetryAfter = TimeSpan.Zero;
     }
 
+    /// <summary>
+    /// Creates the exception with the time after which the circuit breaker lets a call through again.
+    /// </summary>
     public CircuitBreakerOpenException(TimeSpan retryAfter)
         : base($"Circuit breaker is open. Retry after {retryAfter.TotalSeconds:F1} seconds.")
     {

@@ -48,6 +48,7 @@ public sealed partial class ReplicationServer : IAsyncDisposable
     /// </summary>
     internal IPEndPoint? BoundEndPoint => _listener?.LocalEndPoint;
 
+    /// <summary>Creates the server that other brokers fetch their replicas from.</summary>
     public ReplicationServer(
         ILogger<ReplicationServer> logger,
         ClusterState clusterState,
@@ -91,6 +92,7 @@ public sealed partial class ReplicationServer : IAsyncDisposable
         _nativeInterBrokerServer = nativeInterBrokerServer;
     }
 
+    /// <summary>Starts listening on the replication port.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -108,6 +110,7 @@ public sealed partial class ReplicationServer : IAsyncDisposable
     // ObjectDisposedException ended the broker process with an unhandled exception instead of 0 (#304).
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

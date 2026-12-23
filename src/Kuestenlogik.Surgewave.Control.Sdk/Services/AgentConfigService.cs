@@ -11,18 +11,21 @@ public sealed class AgentConfigService(ILocalStorageService localStorage) : IAge
 {
     private const string StorageKey = "surgewave-agent-configs";
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<AgentConfig>> ListAsync()
     {
         var configs = await LoadAsync();
         return configs.OrderByDescending(c => c.CreatedAt).ToList();
     }
 
+    /// <inheritdoc/>
     public async Task<AgentConfig?> GetAsync(string id)
     {
         var configs = await LoadAsync();
         return configs.FirstOrDefault(c => c.Id == id);
     }
 
+    /// <inheritdoc/>
     public async Task SaveAsync(AgentConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -37,6 +40,7 @@ public sealed class AgentConfigService(ILocalStorageService localStorage) : IAge
         await PersistAsync(configs);
     }
 
+    /// <inheritdoc/>
     public async Task DeleteAsync(string id)
     {
         var configs = await LoadAsync();

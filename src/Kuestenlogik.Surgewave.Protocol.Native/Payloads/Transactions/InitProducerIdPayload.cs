@@ -8,9 +8,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Transactions;
 /// </summary>
 public readonly record struct InitProducerIdRequestPayload
 {
+    /// <summary>Id of the transactional producer; null for one that is only idempotent.</summary>
     public string? TransactionalId { get; init; }
+
+    /// <summary>How long a transaction may take before it is aborted, in milliseconds.</summary>
     public int TransactionTimeoutMs { get; init; }
+
+    /// <summary>Id the producer has; -1 for none yet.</summary>
     public long ProducerId { get; init; }
+
+    /// <summary>Epoch the producer has; -1 for none yet.</summary>
     public short ProducerEpoch { get; init; }
 
     /// <summary>
@@ -65,8 +72,13 @@ public readonly record struct InitProducerIdRequestPayload
 /// </summary>
 public readonly record struct InitProducerIdResponsePayload
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
+
+    /// <summary>Id of the producer.</summary>
     public long ProducerId { get; init; }
+
+    /// <summary>Epoch of the producer, which shuts out older instances of it.</summary>
     public short ProducerEpoch { get; init; }
 
     /// <summary>

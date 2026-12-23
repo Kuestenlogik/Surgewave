@@ -94,6 +94,7 @@ public sealed class SqlTopicSink : IAsyncDisposable
         Interlocked.Exchange(ref _pendingCount, 0);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_pendingCount > 0)

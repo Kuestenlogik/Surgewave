@@ -11,8 +11,13 @@ namespace Kuestenlogik.Surgewave.Broker;
 /// </summary>
 public sealed class ConfigChangedEventArgs : EventArgs
 {
+    /// <summary>Name of the setting.</summary>
     public required string Name { get; init; }
+
+    /// <summary>Value it had; null for the default.</summary>
     public string? OldValue { get; init; }
+
+    /// <summary>Value it has; null for the default.</summary>
     public string? NewValue { get; init; }
 }
 
@@ -136,6 +141,7 @@ public sealed class DynamicBrokerConfig : IDynamicBrokerConfig
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
+    /// <summary>Creates the dynamic broker configuration.</summary>
     public DynamicBrokerConfig(BrokerConfig staticConfig, ILogger<DynamicBrokerConfig> logger)
     {
         _staticConfig = staticConfig;

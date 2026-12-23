@@ -13,6 +13,7 @@ public class GetConfigCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("name") { Description = "Connector name" };
 
+    /// <summary>Creates the <c>get</c> command.</summary>
     public GetConfigCommand() : base("get", "Get connector configuration")
     {
         Arguments.Add(_nameArg);

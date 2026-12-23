@@ -5,10 +5,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Plugins;
 /// </summary>
 public readonly record struct SearchPluginsRequestPayload
 {
+    /// <summary>Words to look for.</summary>
     public string Query { get; init; }
+
+    /// <summary>How many results to leave out from the start.</summary>
     public int Skip { get; init; }
+
+    /// <summary>How many results to return.</summary>
     public int Take { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static SearchPluginsRequestPayload Read(ref SurgewavePayloadReader reader)
     {
         return new SearchPluginsRequestPayload
@@ -19,6 +25,7 @@ public readonly record struct SearchPluginsRequestPayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(Query);
@@ -26,6 +33,7 @@ public readonly record struct SearchPluginsRequestPayload
         writer.WriteInt32(Take);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(Query);
@@ -33,6 +41,7 @@ public readonly record struct SearchPluginsRequestPayload
         writer.WriteInt32(Take);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         return 2 + System.Text.Encoding.UTF8.GetByteCount(Query ?? "")
@@ -45,9 +54,13 @@ public readonly record struct SearchPluginsRequestPayload
 /// </summary>
 public readonly record struct SearchPluginsResponsePayload
 {
+    /// <summary>The plugins.</summary>
     public IReadOnlyList<PluginInfoPayload> Plugins { get; init; }
+
+    /// <summary>How many results there are.</summary>
     public int TotalCount { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static SearchPluginsResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var count = reader.ReadInt32();
@@ -64,6 +77,7 @@ public readonly record struct SearchPluginsResponsePayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(Plugins?.Count ?? 0);
@@ -77,6 +91,7 @@ public readonly record struct SearchPluginsResponsePayload
         writer.WriteInt32(TotalCount);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(Plugins?.Count ?? 0);
@@ -90,6 +105,7 @@ public readonly record struct SearchPluginsResponsePayload
         writer.WriteInt32(TotalCount);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         int size = 4 + 4; // count + totalCount

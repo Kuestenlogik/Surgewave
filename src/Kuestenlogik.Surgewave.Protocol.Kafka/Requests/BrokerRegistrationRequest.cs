@@ -37,6 +37,7 @@ public sealed class BrokerRegistrationRequest : KafkaRequest
     /// <summary>The epoch before a clean shutdown (v3+).</summary>
     public long PreviousBrokerEpoch { get; init; } = -1;
 
+    /// <summary>A listener, as the request carries it.</summary>
     public sealed class Listener
     {
         /// <summary>The name of the listener.</summary>
@@ -52,6 +53,7 @@ public sealed class BrokerRegistrationRequest : KafkaRequest
         public required short SecurityProtocol { get; init; }
     }
 
+    /// <summary>A feature, as the request carries it.</summary>
     public sealed class Feature
     {
         /// <summary>The feature name.</summary>
@@ -64,6 +66,7 @@ public sealed class BrokerRegistrationRequest : KafkaRequest
         public required short MaxSupportedVersion { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions of BrokerRegistration are flexible (v0+)
@@ -121,6 +124,7 @@ public sealed class BrokerRegistrationRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static BrokerRegistrationRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var brokerId = reader.ReadInt32();
@@ -217,6 +221,7 @@ public sealed class BrokerRegistrationResponse : KafkaResponse
     /// </summary>
     public long BrokerEpoch { get; init; } = -1;
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // All versions are flexible
@@ -230,6 +235,7 @@ public sealed class BrokerRegistrationResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static BrokerRegistrationResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

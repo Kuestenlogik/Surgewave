@@ -75,6 +75,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
     public void SetPartitionLeadership(IPartitionLeadership? leadership)
         => _partitionLeadership = leadership;
 
+    /// <summary>Sets the gate that a write with <c>acks=all</c> waits at.</summary>
     public void SetCommitGate(IPartitionCommitGate? commitGate) => _commitGate = commitGate;
 
     /// <summary>
@@ -138,6 +139,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
         };
     }
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.Produce,
@@ -145,6 +147,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
         ApiKey.ListOffsets
     ];
 
+    /// <summary>Creates the handler of the data requests.</summary>
     public DataApiHandler(
         IBrokerConfigView config,
         LogManager logManager,
@@ -229,6 +232,7 @@ public sealed partial class DataApiHandler : IKafkaRequestHandler
         BinaryPrimitives.WriteUInt32BigEndian(batch.Slice(RecordBatchValidator.CrcOffset, 4), crc);
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

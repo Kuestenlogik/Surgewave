@@ -56,7 +56,7 @@ Follow conventional commits:
 ### Code Style
 - Follow existing patterns in the codebase
 - One class/interface per file, named by content
-- Use `<summary>` XML docs on all public members
+- Use `<summary>` XML docs on all public members; under `src/` the build fails without (CS1591, CS1573)
 - What is public in the assemblies plugins build against is declared in `PublicAPI.*.txt`; see
   [docs/contributing/public-api.md](docs/contributing/public-api.md)
 - Feature toggles: `Surgewave:FeatureName:Enabled` (default false)

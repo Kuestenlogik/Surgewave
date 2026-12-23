@@ -15,6 +15,7 @@ public sealed class ScramAuthenticator
     private readonly HashAlgorithmName _hashAlgorithm;
     private readonly string _mechanism;
 
+    /// <summary>Creates the authenticator over the stored SCRAM credentials.</summary>
     public ScramAuthenticator(ScramCredentialStore credentialStore, string mechanism)
     {
         _credentialStore = credentialStore;
@@ -240,12 +241,22 @@ public sealed class ScramAuthenticator
 /// </summary>
 public sealed class ScramStepResult
 {
+    /// <summary>Whether the authentication has ended, one way or the other.</summary>
     public bool IsComplete { get; private init; }
+
+    /// <summary>Whether the authentication has succeeded.</summary>
     public bool IsSuccess { get; private init; }
+
+    /// <summary>What is sent to the client, or <c>null</c>.</summary>
     public byte[]? ResponseData { get; private init; }
+
+    /// <summary>The name of the user.</summary>
     public string? Username { get; private init; }
+
+    /// <summary>What went wrong, or <c>null</c> if nothing did.</summary>
     public string? ErrorMessage { get; private init; }
 
+    /// <summary>A step that the client has to answer.</summary>
     public static ScramStepResult Continue(byte[] responseData) => new()
     {
         IsComplete = false,
@@ -253,6 +264,7 @@ public sealed class ScramStepResult
         ResponseData = responseData
     };
 
+    /// <summary>The last step of an authentication that succeeded.</summary>
     public static ScramStepResult Success(byte[] responseData, string username) => new()
     {
         IsComplete = true,
@@ -261,6 +273,7 @@ public sealed class ScramStepResult
         Username = username
     };
 
+    /// <summary>An authentication that failed, with the reason.</summary>
     public static ScramStepResult Failed(string errorMessage) => new()
     {
         IsComplete = true,

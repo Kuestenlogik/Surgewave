@@ -10,12 +10,22 @@ namespace Kuestenlogik.Surgewave.Plugins.Marketplace;
 /// </summary>
 public sealed record PluginMarketplaceEntry
 {
+    /// <summary>The package as its repository describes it.</summary>
     public required ConnectorPackageInfo Package { get; init; }
+
+    /// <summary>The category the package is listed under.</summary>
     public required PluginCategory Category { get; init; }
 
+    /// <summary>The id of the package.</summary>
     public string PackageId => Package.PackageId;
+
+    /// <summary>The version of the package.</summary>
     public string Version => Package.Version;
+
+    /// <summary>The display name of the package.</summary>
     public string Name => Package.Name;
+
+    /// <summary>What the package is for, in the words of its author.</summary>
     public string? Description => Package.Description;
 
     /// <summary>

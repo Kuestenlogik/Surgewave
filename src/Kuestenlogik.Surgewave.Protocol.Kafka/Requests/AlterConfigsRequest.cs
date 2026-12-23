@@ -6,22 +6,36 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class AlterConfigsRequest : KafkaRequest
 {
+    /// <summary>The updates for each resource.</summary>
     public required List<AlterConfigResource> Resources { get; init; }
+
+    /// <summary><c>true</c> if we should validate the request, but not change the configurations.</summary>
     public bool ValidateOnly { get; init; }
 
+    /// <summary>A resource, as the request carries it.</summary>
     public sealed class AlterConfigResource
     {
+        /// <summary>The resource type.</summary>
         public required ConfigResourceType ResourceType { get; init; }
+
+        /// <summary>The resource name.</summary>
         public required string ResourceName { get; init; }
+
+        /// <summary>The configurations.</summary>
         public required List<AlterConfigEntry> Configs { get; init; }
     }
 
+    /// <summary>A configuration value, as the request carries it.</summary>
     public sealed class AlterConfigEntry
     {
+        /// <summary>The configuration key name.</summary>
         public required string Name { get; init; }
+
+        /// <summary>The value to set for the configuration key.</summary>
         public string? Value { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -70,6 +84,7 @@ public sealed class AlterConfigsRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AlterConfigsRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         bool isFlexible = apiVersion >= 2;
@@ -166,17 +181,32 @@ public sealed class AlterConfigsRequest : KafkaRequest
 /// </summary>
 public sealed class AlterConfigsResponse : KafkaResponse
 {
+    /// <summary>
+    /// Duration in milliseconds for which the request was throttled due to a quota violation, or zero if the request
+    /// did not violate any quota.
+    /// </summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The outcome of each resource.</summary>
     public required List<AlterConfigsResult> Results { get; init; }
 
+    /// <summary>A resource and its outcome, as the response carries it.</summary>
     public sealed class AlterConfigsResult
     {
+        /// <summary>The resource error code.</summary>
         public required ErrorCode ErrorCode { get; init; }
+
+        /// <summary>The resource error message, or null if there was no error.</summary>
         public string? ErrorMessage { get; init; }
+
+        /// <summary>The resource type.</summary>
         public required ConfigResourceType ResourceType { get; init; }
+
+        /// <summary>The resource name.</summary>
         public required string ResourceName { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;

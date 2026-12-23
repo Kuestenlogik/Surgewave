@@ -32,6 +32,9 @@ public sealed class ColdStartAutoTuneService : BackgroundService
 
     private int _hasReported;
 
+    /// <summary>
+    /// Creates the service that watches the first load after the start and works out the matching configuration.
+    /// </summary>
     public ColdStartAutoTuneService(
         ColdStartAutoTuneConfig config,
         BrokerConfig brokerConfig,

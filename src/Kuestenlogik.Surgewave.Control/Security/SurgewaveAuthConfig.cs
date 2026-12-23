@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Control.Security;
 /// </summary>
 public sealed class SurgewaveAuthConfig
 {
+    /// <summary>Section of the configuration these settings are read from.</summary>
     public const string SectionName = "Auth";
 
     /// <summary>

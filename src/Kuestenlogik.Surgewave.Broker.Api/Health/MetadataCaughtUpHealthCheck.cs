@@ -14,11 +14,13 @@ public sealed class MetadataCaughtUpHealthCheck : IHealthCheck
 {
     private readonly ClusterController _controller;
 
+    /// <summary>Creates the check over the controller whose metadata log it watches.</summary>
     public MetadataCaughtUpHealthCheck(ClusterController controller)
     {
         _controller = controller;
     }
 
+    /// <inheritdoc/>
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
         Task.FromResult(_controller.MetadataStanding switch
         {

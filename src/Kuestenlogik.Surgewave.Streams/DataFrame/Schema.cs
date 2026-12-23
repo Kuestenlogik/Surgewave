@@ -5,22 +5,49 @@ namespace Kuestenlogik.Surgewave.Streams.DataFrame;
 /// </summary>
 public abstract class DataType
 {
+    /// <summary>Name of the type.</summary>
     public abstract string TypeName { get; }
 
+    /// <summary>True or false.</summary>
     public static readonly DataType Boolean = new AtomicType("boolean");
+
+    /// <summary>A number of 1 byte.</summary>
     public static readonly DataType Byte = new AtomicType("byte");
+
+    /// <summary>A number of 2 bytes.</summary>
     public static readonly DataType Short = new AtomicType("short");
+
+    /// <summary>A number of 4 bytes.</summary>
     public static readonly DataType Int = new AtomicType("int");
+
+    /// <summary>A number of 8 bytes.</summary>
     public static readonly DataType Long = new AtomicType("long");
+
+    /// <summary>A floating point number of 4 bytes.</summary>
     public static readonly DataType Float = new AtomicType("float");
+
+    /// <summary>A floating point number of 8 bytes.</summary>
     public static readonly DataType Double = new AtomicType("double");
+
+    /// <summary>A decimal number.</summary>
     public static readonly DataType Decimal = new AtomicType("decimal");
+
+    /// <summary>Text.</summary>
     public static readonly DataType String = new AtomicType("string");
+
+    /// <summary>Bytes.</summary>
     public static readonly DataType Binary = new AtomicType("binary");
+
+    /// <summary>A date with a time.</summary>
     public static readonly DataType Timestamp = new AtomicType("timestamp");
+
+    /// <summary>A date.</summary>
     public static readonly DataType Date = new AtomicType("date");
+
+    /// <summary>Always null.</summary>
     public static readonly DataType Null = new AtomicType("null");
 
+    /// <inheritdoc/>
     public override string ToString() => TypeName;
 }
 
@@ -39,15 +66,20 @@ internal sealed class AtomicType : DataType
 /// </summary>
 public sealed class ArrayType : DataType
 {
+    /// <summary>Type of the entries.</summary>
     public DataType ElementType { get; }
+
+    /// <summary>Whether entries can be null.</summary>
     public bool ContainsNull { get; }
 
+    /// <summary>Creates the type of a list.</summary>
     public ArrayType(DataType elementType, bool containsNull = true)
     {
         ElementType = elementType;
         ContainsNull = containsNull;
     }
 
+    /// <inheritdoc/>
     public override string TypeName => $"array<{ElementType.TypeName}>";
 }
 
@@ -56,10 +88,16 @@ public sealed class ArrayType : DataType
 /// </summary>
 public sealed class MapType : DataType
 {
+    /// <summary>Type of the keys.</summary>
     public DataType KeyType { get; }
+
+    /// <summary>Type of the values.</summary>
     public DataType ValueType { get; }
+
+    /// <summary>Whether values can be null.</summary>
     public bool ValueContainsNull { get; }
 
+    /// <summary>Creates the type of a map.</summary>
     public MapType(DataType keyType, DataType valueType, bool valueContainsNull = true)
     {
         KeyType = keyType;
@@ -67,6 +105,7 @@ public sealed class MapType : DataType
         ValueContainsNull = valueContainsNull;
     }
 
+    /// <inheritdoc/>
     public override string TypeName => $"map<{KeyType.TypeName}, {ValueType.TypeName}>";
 }
 
@@ -75,11 +114,19 @@ public sealed class MapType : DataType
 /// </summary>
 public sealed class StructField
 {
+    /// <summary>Name of the column.</summary>
     public string Name { get; }
+
+    /// <summary>Type of the column.</summary>
     public DataType DataType { get; }
+
+    /// <summary>Whether values can be null.</summary>
     public bool Nullable { get; }
+
+    /// <summary>More about the column; null for nothing.</summary>
     public Dictionary<string, string>? Metadata { get; }
 
+    /// <summary>Creates a column of a schema.</summary>
     public StructField(string name, DataType dataType, bool nullable = true, Dictionary<string, string>? metadata = null)
     {
         Name = name;
@@ -88,6 +135,7 @@ public sealed class StructField
         Metadata = metadata;
     }
 
+    /// <inheritdoc/>
     public override string ToString() => $"{Name}: {DataType.TypeName}{(Nullable ? "" : " NOT NULL")}";
 }
 
@@ -99,17 +147,23 @@ public sealed class StructType : DataType
     private readonly List<StructField> _fields;
     private readonly Dictionary<string, int> _fieldIndex;
 
+    /// <summary>Creates a schema without columns.</summary>
     public StructType() : this(new List<StructField>()) { }
 
+    /// <summary>Creates a schema.</summary>
     public StructType(IEnumerable<StructField> fields)
     {
         _fields = fields.ToList();
         _fieldIndex = _fields.Select((f, i) => (f.Name, i)).ToDictionary(x => x.Name, x => x.i);
     }
 
+    /// <inheritdoc/>
     public override string TypeName => "struct";
 
+    /// <summary>The columns.</summary>
     public IReadOnlyList<StructField> Fields => _fields;
+
+    /// <summary>Names of the columns.</summary>
     public IReadOnlyCollection<string> FieldNames => _fieldIndex.Keys;
 
     /// <summary>
@@ -214,6 +268,7 @@ public sealed class StructType : DataType
         return String;
     }
 
+    /// <summary>The schema as text, a line for each column.</summary>
     public string TreeString()
     {
         var sb = new System.Text.StringBuilder();
@@ -249,5 +304,6 @@ public sealed class StructType : DataType
         }
     }
 
+    /// <inheritdoc/>
     public override string ToString() => $"StructType({string.Join(", ", _fields.Select(f => f.ToString()))})";
 }

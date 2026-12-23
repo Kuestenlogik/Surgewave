@@ -14,6 +14,7 @@ public class UpdateConfigCommand : CommandBase
     private readonly Option<string?> _configOpt = new("--config", "-c") { Description = "Configuration as JSON string" };
     private readonly Option<string?> _fileOpt = new("--file", "-f") { Description = "Read configuration from JSON file" };
 
+    /// <summary>Creates the <c>update</c> command.</summary>
     public UpdateConfigCommand() : base("update", "Update connector configuration")
     {
         Arguments.Add(_nameArg);

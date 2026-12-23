@@ -17,6 +17,7 @@ public class CheckCompatibilityCommand : CommandBase
     private readonly Option<string> _typeOpt = new("--type", "-t") { Description = "Schema type", DefaultValueFactory = _ => "AVRO" };
     private readonly Option<int?> _versionOpt = new("--version", "-v") { Description = "Check against specific version (default: latest)" };
 
+    /// <summary>Creates the <c>check</c> command.</summary>
     public CheckCompatibilityCommand() : base("check", "Check schema compatibility")
     {
         Arguments.Add(_subjectArg);

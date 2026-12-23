@@ -202,6 +202,7 @@ public sealed class CustomIndexerRegistry : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (_lock)

@@ -39,6 +39,7 @@ public sealed class StreamSubscription : IAsyncDisposable
     /// <summary>Gets whether the subscription is still active.</summary>
     public bool IsActive => !_cts.IsCancellationRequested;
 
+    /// <summary>Creates the stream subscription.</summary>
     public StreamSubscription(
         string subscriptionId,
         string topic,
@@ -118,6 +119,7 @@ public sealed class StreamSubscription : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

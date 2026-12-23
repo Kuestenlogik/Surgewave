@@ -10,11 +10,21 @@ public readonly struct Unit : IEquatable<Unit>
     /// </summary>
     public static readonly Unit Value = default;
 
+    /// <inheritdoc/>
     public bool Equals(Unit other) => true;
+
+    /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is Unit;
+
+    /// <inheritdoc/>
     public override int GetHashCode() => 0;
+
+    /// <inheritdoc/>
     public override string ToString() => "()";
 
+    /// <summary>Always true: there is only one value.</summary>
     public static bool operator ==(Unit left, Unit right) => true;
+
+    /// <summary>Always false: there is only one value.</summary>
     public static bool operator !=(Unit left, Unit right) => false;
 }

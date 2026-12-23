@@ -15,6 +15,7 @@ public readonly record struct VerifyTxnPartitionPayload(
     string TransactionalId, long ProducerId, short ProducerEpoch, TopicPartition Partition, TransactionVersion Version)
     : ISerializablePayload<VerifyTxnPartitionPayload>
 {
+    /// <inheritdoc/>
     public static VerifyTxnPartitionPayload Read(ref SurgewavePayloadReader reader)
     {
         var transactionalId = reader.ReadString() ?? string.Empty;
@@ -25,6 +26,7 @@ public readonly record struct VerifyTxnPartitionPayload(
         return new(transactionalId, producerId, producerEpoch, partition, version);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(TransactionalId);
@@ -34,6 +36,7 @@ public readonly record struct VerifyTxnPartitionPayload(
         writer.WriteInt16((short)Version);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(TransactionalId);
@@ -43,6 +46,7 @@ public readonly record struct VerifyTxnPartitionPayload(
         writer.WriteInt16((short)Version);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2 + TransactionalId.Length * 3 + 8 + 2 + InterBrokerWire.SizeOf(Partition) + 2;
 }
 
@@ -50,12 +54,16 @@ public readonly record struct VerifyTxnPartitionPayload(
 public readonly record struct VerifyTxnPartitionResponsePayload(TxnErrorStatus Status)
     : ISerializablePayload<VerifyTxnPartitionResponsePayload>
 {
+    /// <inheritdoc/>
     public static VerifyTxnPartitionResponsePayload Read(ref SurgewavePayloadReader reader)
         => new((TxnErrorStatus)reader.ReadInt16());
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer) => writer.WriteInt16((short)Status);
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer) => writer.WriteInt16((short)Status);
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2;
 }

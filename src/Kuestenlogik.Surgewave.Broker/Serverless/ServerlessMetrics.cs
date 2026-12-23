@@ -9,6 +9,7 @@ namespace Kuestenlogik.Surgewave.Broker.Serverless;
 /// </summary>
 public sealed class ServerlessMetrics : IDisposable
 {
+    /// <summary>Name of the meter the numbers are recorded under.</summary>
     public const string MeterName = "Kuestenlogik.Surgewave.Serverless";
 
     private readonly Meter _meter;
@@ -33,6 +34,7 @@ public sealed class ServerlessMetrics : IDisposable
     private Func<long>? _getUnflushedBytes;
     private Func<int>? _getActiveBrokers;
 
+    /// <summary>Creates the serverless metrics.</summary>
     public ServerlessMetrics()
     {
         _meter = new Meter(MeterName, "1.0.0");
@@ -116,6 +118,7 @@ public sealed class ServerlessMetrics : IDisposable
     public void RecordColdStartDuration(double durationMs) =>
         _coldStartDurationMs.Record(durationMs);
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _meter.Dispose();

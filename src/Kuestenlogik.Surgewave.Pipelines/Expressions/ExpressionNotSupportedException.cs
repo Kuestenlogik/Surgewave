@@ -10,6 +10,7 @@ namespace Kuestenlogik.Surgewave.Pipelines.Expressions;
 /// </summary>
 public sealed class ExpressionNotSupportedException : Exception
 {
+    /// <summary>Creates a new <see cref="ExpressionNotSupportedException"/> with the given message.</summary>
     public ExpressionNotSupportedException(string message)
         : base(message)
     {

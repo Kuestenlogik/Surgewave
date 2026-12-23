@@ -11,16 +11,21 @@ namespace Kuestenlogik.Surgewave.Core.Exceptions;
 /// </remarks>
 public sealed class LogDirOfflineException : IOException
 {
+    /// <summary>Creates a new <see cref="LogDirOfflineException"/> with its default message.</summary>
     public LogDirOfflineException()
         : base("The log directory is offline")
     {
     }
 
+    /// <summary>Creates a new <see cref="LogDirOfflineException"/> with the given message.</summary>
     public LogDirOfflineException(string message)
         : base(message)
     {
     }
 
+    /// <summary>
+    /// Creates a new <see cref="LogDirOfflineException"/> with the given message and its cause.
+    /// </summary>
     public LogDirOfflineException(string message, Exception innerException)
         : base(message, innerException)
     {

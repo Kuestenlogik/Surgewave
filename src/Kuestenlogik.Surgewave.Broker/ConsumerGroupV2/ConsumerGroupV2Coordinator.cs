@@ -33,6 +33,8 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
     private const int DefaultHeartbeatIntervalMs = 5000;
     private static readonly TimeSpan StaleHeartbeatTimeout = TimeSpan.FromSeconds(45);
 
+    /// <param name="logger">Receives what is worth logging.</param>
+    /// <param name="logManager">The logs of the broker.</param>
     /// <param name="offsets">
     /// The store of <c>__consumer_offsets</c> the group's records are kept in; without one, a store in memory that owns
     /// every group.
@@ -266,6 +268,7 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
     // ConsumerGroupDescribe (API Key 69)
     // ─────────────────────────────────────────────────────────────
 
+    /// <inheritdoc/>
     public IReadOnlyList<ConsumerGroupDescription> Describe(IReadOnlyList<string> groupIds)
     {
         lock (_groupLock)
@@ -321,6 +324,7 @@ public sealed class ConsumerGroupV2Coordinator : IConsumerGroupV2Coordinator
         }
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<GroupListing> ListGroups(IReadOnlyList<string>? statesFilter)
     {
         lock (_groupLock)

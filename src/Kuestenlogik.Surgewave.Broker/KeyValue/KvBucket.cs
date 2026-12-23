@@ -46,10 +46,16 @@ public sealed class KvBucket : IDisposable
     /// <summary>Topic-config key under which the bucket configuration is persisted as JSON.</summary>
     public const string ConfigTopicKey = "surgewave.kv.config";
 
+    /// <summary>Name of the bucket.</summary>
     public string Name => _name;
+
+    /// <summary>Settings of the bucket.</summary>
     public KvBucketConfig Config => _config;
+
+    /// <summary>Topic the bucket is kept in.</summary>
     public string BackingTopic => _backingTopic;
 
+    /// <summary>Creates the KV bucket.</summary>
     public KvBucket(
         string name,
         KvBucketConfig config,
@@ -470,6 +476,7 @@ public sealed class KvBucket : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

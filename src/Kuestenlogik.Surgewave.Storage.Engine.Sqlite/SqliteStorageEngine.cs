@@ -31,14 +31,28 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
     private SqliteCommand? _selectBatchCmd;
     private SqliteCommand? _selectBatchRangeCmd;
 
+    /// <inheritdoc/>
     public long BaseOffset => _baseOffset;
+
+    /// <inheritdoc/>
     public long CurrentOffset => Volatile.Read(ref _currentOffset);
+
+    /// <inheritdoc/>
     public long Size => Volatile.Read(ref _size);
+
+    /// <inheritdoc/>
     public bool IsFull => Size >= _maxSize;
+
+    /// <inheritdoc/>
     public DateTime CreatedAt { get; }
+
+    /// <inheritdoc/>
     public long MaxTimestamp => Volatile.Read(ref _maxTimestamp);
+
+    /// <inheritdoc/>
     public long? FirstOffset => _firstOffset;
 
+    /// <summary>Opens the segment kept in the SQLite database at the given path, or creates it.</summary>
     public SqliteStorageEngine(
         string dbPath,
         long baseOffset,
@@ -126,6 +140,7 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         _selectBatchRangeCmd.Parameters.Add("$startOffset", SqliteType.Integer);
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ReadOnlySpan<byte> recordBatch,
         CancellationToken cancellationToken = default)
@@ -163,6 +178,7 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         return ValueTask.FromResult((batchBaseOffset, recordCount));
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ISurgewaveBuffer recordBatch,
         CancellationToken cancellationToken = default)
@@ -170,6 +186,7 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         return AppendAsync(recordBatch.Span, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public ValueTask<IStorageReadLease> ReadAsync(
         long startOffset,
         int maxBytes,
@@ -233,6 +250,7 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         return ValueTask.FromResult<IStorageReadLease>(lease);
     }
 
+    /// <inheritdoc/>
     public ValueTask FlushAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -250,6 +268,7 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -262,6 +281,7 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         return result != null ? (long)result : null;
     }
 
+    /// <inheritdoc/>
     public void DeleteStorage()
     {
         if (File.Exists(_dbPath))
@@ -275,6 +295,7 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         if (File.Exists(shmPath)) File.Delete(shmPath);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -290,6 +311,7 @@ public sealed class SqliteStorageEngine : ISurgewaveStorageEngine
         _connection.Dispose();
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
         Dispose();

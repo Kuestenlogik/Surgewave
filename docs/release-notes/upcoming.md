@@ -1517,6 +1517,12 @@ default, and PLAIN was there twice. `["SCRAM-SHA-256"]` left PLAIN switched on b
 Creating or deleting an ACL over REST answered 500 on a broker without `Security:AclFile`, though it was done. The
 ACLs of such a broker are kept in memory, as those made over Kafka are.
 
+### Every public member has a doc comment (#185)
+
+IntelliSense and the API reference now say something about every public type and member of the libraries: around 8,900 members had no doc comment, among them the requests and responses of both protocols, the error codes and operations of the native protocol, the settings of the broker, and the streams DSL. From now on the build fails when a public member comes without one, or when a doc comment names only some of the parameters.
+
+The comments also say where a member does not do yet what its name promises, such as `DataFrameWriter.Save`, which prints what it would write, and `BrokerConfig.UseChannelPipeline`, which the broker does not read.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>

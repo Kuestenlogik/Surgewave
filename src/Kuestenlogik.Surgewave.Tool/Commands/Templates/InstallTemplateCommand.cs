@@ -20,6 +20,7 @@ public class InstallTemplateCommand : CommandBase
         Description = "Install from a specific repository URL"
     };
 
+    /// <summary>Creates the <c>install</c> command.</summary>
     public InstallTemplateCommand() : base("install", "Install a pipeline template locally")
     {
         Arguments.Add(_idArg);

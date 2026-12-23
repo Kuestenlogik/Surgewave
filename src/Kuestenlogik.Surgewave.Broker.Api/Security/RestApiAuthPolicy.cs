@@ -16,8 +16,13 @@ public sealed class RestApiAuthPolicy
 {
     private readonly RestApiAuthConfig _config;
 
+    /// <summary>Creates the policy from the configuration of the REST API's authentication.</summary>
     public RestApiAuthPolicy(RestApiAuthConfig config) => _config = config;
 
+    /// <summary>
+    /// Decides whether a request to the path may go ahead: open paths always, others for a signed-in caller who, for
+    /// a change, holds a fitting role.
+    /// </summary>
     public RestApiAuthDecision Evaluate(string path, RequestRights rights, bool isAuthenticated, Func<string, bool> isInRole)
     {
         ArgumentNullException.ThrowIfNull(rights);

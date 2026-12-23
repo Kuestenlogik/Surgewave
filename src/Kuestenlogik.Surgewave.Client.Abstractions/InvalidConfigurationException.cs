@@ -27,14 +27,17 @@ public class InvalidConfigurationException : SurgewaveClientException, IRecovera
     /// </summary>
     public string? RecoverySuggestion => Diagnostics.RecoverySuggestion.ForConfigurationError(PropertyName);
 
+    /// <summary>Creates a new <see cref="InvalidConfigurationException"/> with its default message.</summary>
     public InvalidConfigurationException() : this("Configuration") { }
 
+    /// <summary>Creates the exception for a property that is required but not set.</summary>
     public InvalidConfigurationException(string propertyName)
         : base($"Invalid configuration: {propertyName} is required")
     {
         PropertyName = propertyName;
     }
 
+    /// <summary>Creates the exception for a property with a value that is not allowed.</summary>
     public InvalidConfigurationException(string propertyName, object? invalidValue)
         : base(FormatMessage(propertyName, invalidValue, null))
     {
@@ -42,6 +45,7 @@ public class InvalidConfigurationException : SurgewaveClientException, IRecovera
         InvalidValue = invalidValue;
     }
 
+    /// <summary>Creates the exception for a property with a value that is not allowed, and why.</summary>
     public InvalidConfigurationException(string propertyName, object? invalidValue, string? reason)
         : base(FormatMessage(propertyName, invalidValue, reason))
     {
@@ -50,6 +54,7 @@ public class InvalidConfigurationException : SurgewaveClientException, IRecovera
         Reason = reason;
     }
 
+    /// <summary>Creates a new <see cref="InvalidConfigurationException"/> with the given message and its cause.</summary>
     public InvalidConfigurationException(string message, Exception innerException)
         : base(message, innerException)
     {

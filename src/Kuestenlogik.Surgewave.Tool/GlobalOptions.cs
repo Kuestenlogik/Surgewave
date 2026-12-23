@@ -74,9 +74,15 @@ public static class GlobalOptions
     };
 }
 
+/// <summary>How a command prints its result.</summary>
 public enum OutputFormat
 {
+    /// <summary>A table for people to read.</summary>
     Table,
+
+    /// <summary>JSON for other programs to read.</summary>
     Json,
+
+    /// <summary>Plain lines without decoration.</summary>
     Plain
 }

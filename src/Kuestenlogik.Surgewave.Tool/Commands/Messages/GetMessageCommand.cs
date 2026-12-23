@@ -25,6 +25,7 @@ public class GetMessageCommand : CommandBase
     private readonly Option<bool> _headersOpt = new("--headers") { Description = "Include headers in output", DefaultValueFactory = _ => false };
     private readonly Option<bool> _decodeOpt = new("--decode") { Description = "Auto-detect and decode format (MessagePack->JSON, Schema Registry->JSON)", DefaultValueFactory = _ => false };
 
+    /// <summary>Creates the <c>get</c> command.</summary>
     public GetMessageCommand() : base("get", "Fetch a single message by offset")
     {
         Arguments.Add(_topicArg);

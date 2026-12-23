@@ -40,6 +40,7 @@ public sealed class PartitionLogWalSegmentSource : IWalSegmentSource
     private readonly Func<TopicPartition, IReadOnlyList<ILogSegment>?> _segmentLookup;
     private readonly Func<TopicPartition, string> _segmentDirectory;
 
+    /// <summary>Creates the source over the segments of the broker's partition logs.</summary>
     public PartitionLogWalSegmentSource(
         Func<TopicPartition, IReadOnlyList<ILogSegment>?> segmentLookup,
         Func<TopicPartition, string> segmentDirectory)
@@ -48,6 +49,7 @@ public sealed class PartitionLogWalSegmentSource : IWalSegmentSource
         _segmentDirectory = segmentDirectory;
     }
 
+    /// <inheritdoc/>
     public ValueTask<IReadOnlyList<WalSealedSegment>> ListSealedAsync(
         TopicPartition partition,
         CancellationToken cancellationToken = default)

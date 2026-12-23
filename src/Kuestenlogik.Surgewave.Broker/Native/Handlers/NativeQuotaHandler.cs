@@ -9,6 +9,7 @@ public sealed class NativeQuotaHandler : INativeRequestHandler
 {
     private readonly QuotaManager? _quotaManager;
 
+    /// <inheritdoc/>
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
         SurgewaveOpCode.GetQuotaConfig,
@@ -17,11 +18,13 @@ public sealed class NativeQuotaHandler : INativeRequestHandler
         SurgewaveOpCode.ListClientQuotas
     ];
 
+    /// <summary>Creates the native quota handler.</summary>
     public NativeQuotaHandler(QuotaManager? quotaManager)
     {
         _quotaManager = quotaManager;
     }
 
+    /// <inheritdoc/>
     public Task HandleAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         return context.Header.OpCode switch

@@ -11,6 +11,7 @@ public sealed class FailureDomainValidator
     private readonly ClusterState _clusterState;
     private readonly FailureDomainValidatorOptions _options;
 
+    /// <summary>Creates the validator that checks how replicas are spread over the failure domains.</summary>
     public FailureDomainValidator(ClusterState clusterState, FailureDomainValidatorOptions? options = null)
     {
         _clusterState = clusterState;

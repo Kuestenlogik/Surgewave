@@ -12,6 +12,9 @@ public sealed class GrpcProducer : IAsyncDisposable
     private readonly GrpcChannel _channel;
     private readonly ProducerService.ProducerServiceClient _client;
 
+    /// <summary>
+    /// Creates a producer for the broker at the given gRPC address, such as <c>http://localhost:9093</c>.
+    /// </summary>
     public GrpcProducer(string address)
     {
         _channel = GrpcChannel.ForAddress(address);
@@ -107,6 +110,7 @@ public sealed class GrpcProducer : IAsyncDisposable
         return new ProduceStreamHandle(call);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await _channel.ShutdownAsync();

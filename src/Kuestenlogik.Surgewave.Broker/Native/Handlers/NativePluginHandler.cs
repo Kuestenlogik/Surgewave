@@ -13,6 +13,7 @@ public sealed class NativePluginHandler : NativeHandlerBase
 {
     private readonly bool _pluginsEnabled;
 
+    /// <summary>Creates the native plugin handler.</summary>
     public NativePluginHandler(ConnectorRepositoryManager? repositoryManager = null, bool pluginsEnabled = false, PluginDiscovery? pluginDiscovery = null)
     {
         _pluginsEnabled = pluginsEnabled && repositoryManager != null;
@@ -34,6 +35,7 @@ public sealed class NativePluginHandler : NativeHandlerBase
         }
     }
 
+    /// <inheritdoc/>
     protected override Task? PreExecuteCheck(NativeRequestContext context, CancellationToken cancellationToken)
     {
         if (!_pluginsEnabled)

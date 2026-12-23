@@ -24,6 +24,7 @@ public sealed class BrokerRepositoryClient : IDisposable
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
 
+    /// <summary>Creates a client for the broker at an address.</summary>
     public BrokerRepositoryClient(string baseUrl, TimeSpan? timeout = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(baseUrl);
@@ -57,12 +58,14 @@ public sealed class BrokerRepositoryClient : IDisposable
     // Test seam: caller supplies a pre-configured HttpClient (typically
     // with a stub handler) so we can unit-test request shape without a
     // running broker.
+    /// <summary>Creates a client over a configured HTTP client, which tests use to answer without a broker.</summary>
     public BrokerRepositoryClient(HttpClient http)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _ownsHttp = false;
     }
 
+    /// <summary>The package repositories the broker knows.</summary>
     public async Task<IReadOnlyList<RepositoryEntry>> ListAsync(CancellationToken ct = default)
     {
         var resp = await SendAsync(HttpMethod.Get, $"{BasePath}/", null, ct);
@@ -70,6 +73,7 @@ public sealed class BrokerRepositoryClient : IDisposable
         return payload?.Repositories ?? [];
     }
 
+    /// <summary>Adds a repository to the broker's list.</summary>
     public async Task<RepositoryEntry> AddAsync(RepositoryEntry entry, CancellationToken ct = default)
     {
         using var body = JsonContent.Create(entry);
@@ -78,6 +82,7 @@ public sealed class BrokerRepositoryClient : IDisposable
             ?? throw new InvalidOperationException("Broker returned an empty add response.");
     }
 
+    /// <summary>Replaces the repository of this name.</summary>
     public async Task<RepositoryEntry> UpdateAsync(string name, RepositoryEntry entry, CancellationToken ct = default)
     {
         using var body = JsonContent.Create(entry);
@@ -86,6 +91,7 @@ public sealed class BrokerRepositoryClient : IDisposable
             ?? throw new InvalidOperationException("Broker returned an empty update response.");
     }
 
+    /// <summary>Takes a repository off the broker's list.</summary>
     public async Task RemoveAsync(string name, CancellationToken ct = default)
     {
         await SendAsync(HttpMethod.Delete, $"{BasePath}/{Uri.EscapeDataString(name)}", null, ct);
@@ -125,6 +131,7 @@ public sealed class BrokerRepositoryClient : IDisposable
         return resp;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_ownsHttp) _http.Dispose();
@@ -133,13 +140,17 @@ public sealed class BrokerRepositoryClient : IDisposable
     private sealed record ListResponse(string ConfigPath, IReadOnlyList<RepositoryEntry> Repositories);
 }
 
+/// <summary>The broker could not be reached.</summary>
 public sealed class BrokerUnreachableException : Exception
 {
+    /// <summary>Creates the exception for a broker address.</summary>
     public BrokerUnreachableException(string url, Exception inner)
         : base($"Could not reach the broker at {url}. Is it running? Override with --broker-url or $SURGEWAVE_BROKER_URL.", inner) { }
 }
 
+/// <summary>The broker knows no repository of this name.</summary>
 public sealed class RepositoryNotFoundException : Exception
 {
+    /// <summary>Creates the exception for the path that was asked for.</summary>
     public RepositoryNotFoundException(string path) : base($"Repository not found at {path}.") { }
 }

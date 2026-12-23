@@ -27,8 +27,10 @@ public sealed class RocksDbKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore
     private string _dbPath = "";
     private bool _disposed;
 
+    /// <inheritdoc/>
     public override bool Persistent => true;
 
+    /// <summary>Creates the RocksDB key value store.</summary>
     public RocksDbKeyValueStore(
         string name,
         ISerde<TKey> keySerde,
@@ -44,6 +46,7 @@ public sealed class RocksDbKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore
         _storeConfig = config ?? new RocksDbStoreConfig();
     }
 
+    /// <inheritdoc/>
     protected override void InitBackend(ProcessorContext context)
     {
         var stateDir = context.Config.StateDir ?? Path.Combine(Path.GetTempPath(), "surgewave-streams");
@@ -79,9 +82,11 @@ public sealed class RocksDbKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore
         RefreshApproximateEntriesFromBackend();
     }
 
+    /// <inheritdoc/>
     protected override byte[]? GetBytes(byte[] keyBytes)
         => _db?.Get(keyBytes);
 
+    /// <inheritdoc/>
     protected override bool PutBytes(byte[] keyBytes, byte[] valueBytes)
     {
         if (_db == null) return false;
@@ -94,6 +99,7 @@ public sealed class RocksDbKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore
         return true;
     }
 
+    /// <inheritdoc/>
     public override void PutAll(IEnumerable<KeyValue<TKey, TValue>> entries)
     {
         // RocksDB ships a native WriteBatch — dramatically faster than per-key Puts because
@@ -116,6 +122,7 @@ public sealed class RocksDbKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore
         Metrics?.RecordPut(count);
     }
 
+    /// <inheritdoc/>
     protected override byte[]? DeleteBytes(byte[] keyBytes)
     {
         if (_db == null) return null;
@@ -127,6 +134,7 @@ public sealed class RocksDbKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore
         return existing;
     }
 
+    /// <inheritdoc/>
     protected override IEnumerable<(byte[] key, byte[] value)> RangeBytes(byte[] fromBytes, byte[] toBytes)
     {
         if (_db == null) yield break;
@@ -147,6 +155,7 @@ public sealed class RocksDbKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore
         }
     }
 
+    /// <inheritdoc/>
     protected override IEnumerable<(byte[] key, byte[] value)> AllBytes()
     {
         if (_db == null) yield break;
@@ -161,12 +170,14 @@ public sealed class RocksDbKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore
         }
     }
 
+    /// <inheritdoc/>
     protected override void FlushBackend()
     {
         _db?.Flush(new FlushOptions());
         RefreshApproximateEntriesFromBackend();
     }
 
+    /// <inheritdoc/>
     protected override void CloseBackend()
     {
         if (_disposed) return;

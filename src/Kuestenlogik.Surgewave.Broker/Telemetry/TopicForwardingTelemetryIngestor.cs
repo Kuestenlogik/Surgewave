@@ -14,12 +14,14 @@ public sealed class TopicForwardingTelemetryIngestor : ITelemetryIngestor
     private readonly ITelemetryIngestor _inner;
     private readonly TelemetryTopicSink _sink;
 
+    /// <summary>Creates the topic forwarding telemetry ingestor.</summary>
     public TopicForwardingTelemetryIngestor(ITelemetryIngestor inner, TelemetryTopicSink sink)
     {
         _inner = inner;
         _sink = sink;
     }
 
+    /// <inheritdoc/>
     public async ValueTask IngestAsync(TelemetryPushEvent push, CancellationToken cancellationToken)
     {
         await _inner.IngestAsync(push, cancellationToken).ConfigureAwait(false);

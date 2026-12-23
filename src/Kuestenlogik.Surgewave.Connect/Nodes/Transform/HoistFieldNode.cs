@@ -14,8 +14,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,hoist,wrap,field")]
 public sealed class HoistFieldNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(HoistFieldNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for hoisted records")

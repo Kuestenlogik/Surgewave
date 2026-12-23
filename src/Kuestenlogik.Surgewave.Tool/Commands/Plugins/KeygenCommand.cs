@@ -4,6 +4,7 @@ using Kuestenlogik.Surgewave.Plugins.Packaging;
 
 namespace Kuestenlogik.Surgewave.Cli.Commands.Plugins;
 
+/// <summary>Generates a signing key pair for plugin packages.</summary>
 public class KeygenCommand : CommandBase
 {
     private readonly Argument<string> _nameArg = new("name") { Description = "Key pair name (e.g. publisher name)" };
@@ -13,6 +14,7 @@ public class KeygenCommand : CommandBase
         DefaultValueFactory = _ => "."
     };
 
+    /// <summary>Creates the <c>keygen</c> command.</summary>
     public KeygenCommand() : base("keygen", "Generate a signing key pair for plugin packages")
     {
         Arguments.Add(_nameArg);

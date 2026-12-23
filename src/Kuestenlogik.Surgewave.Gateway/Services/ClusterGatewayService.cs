@@ -15,6 +15,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
     private readonly ClusterRegistry _registry;
     private readonly ILogger<ClusterGatewayService> _logger;
 
+    /// <summary>Creates the cluster gateway service.</summary>
     public ClusterGatewayService(
         ClusterRegistry registry,
         ILogger<ClusterGatewayService> logger)
@@ -23,6 +24,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public override async Task<PingResponse> Ping(PingRequest request, ServerCallContext context)
     {
         var client = _registry.GetClient(null); // Ping uses default cluster
@@ -30,6 +32,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
         return new PingResponse { Timestamp = timestamp };
     }
 
+    /// <inheritdoc/>
     public override async Task<GetMetadataResponse> GetMetadata(GetMetadataRequest request, ServerCallContext context)
     {
         try
@@ -80,6 +83,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<GetClusterInfoResponse> GetClusterInfo(GetClusterInfoRequest request, ServerCallContext context)
     {
         try
@@ -121,6 +125,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<ListBrokersResponse> ListBrokers(ListBrokersRequest request, ServerCallContext context)
     {
         try
@@ -156,6 +161,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<AlterReassignmentsResponse> AlterPartitionReassignments(
         AlterReassignmentsRequest request,
         ServerCallContext context)
@@ -196,6 +202,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<ListReassignmentsResponse> ListPartitionReassignments(
         ListReassignmentsRequest request,
         ServerCallContext context)
@@ -234,6 +241,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<TriggerCompactionResponse> TriggerLogCompaction(
         TriggerCompactionRequest request,
         ServerCallContext context)
@@ -258,6 +266,7 @@ public sealed class ClusterGatewayService : ClusterService.ClusterServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<GetCompactionStatusResponse> GetCompactionStatus(
         GetCompactionStatusRequest request,
         ServerCallContext context)

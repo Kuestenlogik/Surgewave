@@ -17,8 +17,10 @@ public sealed class ObjectStore
     private readonly ILogger? _logger;
     private KvBucket? _bucket;
 
+    /// <summary>Name of the store.</summary>
     public string StoreName => _storeName;
 
+    /// <summary>Creates the object store.</summary>
     public ObjectStore(string storeName, KvBucketManager bucketManager, ILogger? logger = null)
     {
         _storeName = storeName;

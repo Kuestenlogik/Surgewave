@@ -12,8 +12,10 @@ public sealed class AvroSchemaHandler : ISchemaTypeHandler
 {
     private readonly JsonSchemaReader _avroReader = new();
 
+    /// <inheritdoc/>
     public string TypeName => "AVRO";
 
+    /// <inheritdoc/>
     public (bool IsValid, string? Error) Validate(string schemaString)
     {
         try
@@ -36,6 +38,7 @@ public sealed class AvroSchemaHandler : ISchemaTypeHandler
         }
     }
 
+    /// <inheritdoc/>
     public CompatibilityResult CheckCompatibility(
         string newSchemaString,
         IReadOnlyList<Schema> existingSchemas,

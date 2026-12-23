@@ -24,6 +24,7 @@ public sealed class SurgewaveSourceOffsetStore : ISourceOffsetStore, IAsyncDispo
     private IProducer<string, string?>? _producer;
     private readonly object _producerLock = new();
 
+    /// <summary>Creates the store that keeps source offsets in the given topic.</summary>
     public SurgewaveSourceOffsetStore(
         ISurgewaveClient client,
         string offsetsTopic,
@@ -196,6 +197,7 @@ public sealed class SurgewaveSourceOffsetStore : ISourceOffsetStore, IAsyncDispo
         return $"{connectorName}:{sourcePartition}";
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_producer != null)

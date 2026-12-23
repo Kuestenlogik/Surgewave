@@ -12,6 +12,7 @@ public sealed class SaslAuthenticateRequest : KafkaRequest
     /// </summary>
     public required byte[] AuthBytes { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         WriteHeader(writer);
@@ -28,6 +29,7 @@ public sealed class SaslAuthenticateRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static SaslAuthenticateRequest ReadFrom(BinaryReader reader, short apiVersion, int correlationId, string clientId)
     {
         byte[] authBytes;
@@ -67,7 +69,10 @@ public sealed class SaslAuthenticateRequest : KafkaRequest
 /// </summary>
 public sealed class SaslAuthenticateResponse : KafkaResponse
 {
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
+
+    /// <summary>The error message, or null if there was no error.</summary>
     public string? ErrorMessage { get; init; }
 
     /// <summary>
@@ -82,6 +87,7 @@ public sealed class SaslAuthenticateResponse : KafkaResponse
     /// </summary>
     public long SessionLifetimeMs { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         bool isFlexible = ApiVersion >= 2;
@@ -120,6 +126,7 @@ public sealed class SaslAuthenticateResponse : KafkaResponse
         }
     }
 
+    /// <summary>The response to a step that succeeded.</summary>
     public static SaslAuthenticateResponse CreateSuccess(int correlationId, short apiVersion, byte[]? authBytes = null, long sessionLifetimeMs = 0)
     {
         return new SaslAuthenticateResponse
@@ -149,6 +156,7 @@ public sealed class SaslAuthenticateResponse : KafkaResponse
         };
     }
 
+    /// <summary>The response to an authentication that failed.</summary>
     public static SaslAuthenticateResponse CreateError(int correlationId, short apiVersion, ErrorCode errorCode, string? errorMessage)
     {
         return new SaslAuthenticateResponse

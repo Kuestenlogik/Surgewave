@@ -37,6 +37,7 @@ public sealed partial class QuicBrokerAdapter : BackgroundService
     // Clients must advertise this ALPN value to negotiate a session. One ALPN
     // covers every Surgewave wire protocol — the first 4 bytes of each bidirectional
     // stream select between Surgewave-native and Kafka, same as the TCP path.
+    /// <summary>The ALPN identifier of Surgewave over QUIC. A client has to offer it to open a connection.</summary>
     public static readonly SslApplicationProtocol SurgewaveAlpn = new("surgewave/1");
 
     private readonly QuicConfig _config;

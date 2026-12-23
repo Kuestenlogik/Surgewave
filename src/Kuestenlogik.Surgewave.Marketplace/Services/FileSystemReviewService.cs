@@ -23,6 +23,7 @@ public sealed class FileSystemReviewService : IReviewService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
+    /// <summary>Creates a service that keeps the reviews below the given directory.</summary>
     public FileSystemReviewService(string dataDir)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDir);
@@ -30,8 +31,10 @@ public sealed class FileSystemReviewService : IReviewService
         Directory.CreateDirectory(_reviewsDir);
     }
 
+    /// <summary>The directory the reviews are kept in.</summary>
     public string ReviewsDirectory => _reviewsDir;
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ConnectorReview>> GetReviewsAsync(string connectorId, CancellationToken ct = default)
     {
         ValidateConnectorId(connectorId);
@@ -46,12 +49,14 @@ public sealed class FileSystemReviewService : IReviewService
         finally { gate.Release(); }
     }
 
+    /// <inheritdoc/>
     public async Task<ConnectorRatingSummary> GetRatingSummaryAsync(string connectorId, CancellationToken ct = default)
     {
         var reviews = await GetReviewsAsync(connectorId, ct).ConfigureAwait(false);
         return Summarise(connectorId, reviews);
     }
 
+    /// <inheritdoc/>
     public async Task<ConnectorReview> SubmitReviewAsync(ConnectorReview review, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(review);
@@ -81,6 +86,7 @@ public sealed class FileSystemReviewService : IReviewService
         return canonical;
     }
 
+    /// <inheritdoc/>
     public async Task<ConnectorReview?> UpdateReviewAsync(
         string connectorId, string reviewId, int rating, string? title, string? comment, List<string>? tags,
         CancellationToken ct = default)
@@ -116,6 +122,7 @@ public sealed class FileSystemReviewService : IReviewService
         return updated;
     }
 
+    /// <inheritdoc/>
     public async Task<bool> DeleteReviewAsync(string connectorId, string reviewId, CancellationToken ct = default)
     {
         ValidateConnectorId(connectorId);
@@ -129,6 +136,7 @@ public sealed class FileSystemReviewService : IReviewService
         return removed;
     }
 
+    /// <inheritdoc/>
     public async Task<bool> MarkHelpfulAsync(string connectorId, string reviewId, CancellationToken ct = default)
     {
         ValidateConnectorId(connectorId);
@@ -145,6 +153,7 @@ public sealed class FileSystemReviewService : IReviewService
         return hit;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ConnectorRatingSummary>> GetTopRatedAsync(int limit = 10, CancellationToken ct = default)
     {
         if (limit <= 0) return [];

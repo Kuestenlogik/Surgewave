@@ -17,12 +17,14 @@ public sealed class ReplicaCommitGate : IPartitionCommitGate
     private readonly ClusterState _clusterState;
     private readonly ReplicaManager? _replicaManager;
 
+    /// <summary>Creates the gate that lets a write through once enough replicas hold it.</summary>
     public ReplicaCommitGate(ClusterState clusterState, ReplicaManager? replicaManager = null)
     {
         _clusterState = clusterState;
         _replicaManager = replicaManager;
     }
 
+    /// <inheritdoc/>
     public bool CanAdmitDurableWrite(in TopicPartition partition)
     {
         var state = _clusterState.GetPartitionState(partition);
@@ -36,6 +38,7 @@ public sealed class ReplicaCommitGate : IPartitionCommitGate
         return state.Isr.Count >= state.MinInSyncReplicas;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<bool> WaitForDurableCommitAsync(
         TopicPartition partition,
         long committedThroughOffset,

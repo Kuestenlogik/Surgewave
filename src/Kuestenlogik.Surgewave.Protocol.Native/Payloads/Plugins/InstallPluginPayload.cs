@@ -5,10 +5,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Plugins;
 /// </summary>
 public readonly record struct InstallPluginRequestPayload
 {
+    /// <summary>Id of the package.</summary>
     public string PackageId { get; init; }
+
+    /// <summary>Version of the package; null for the newest.</summary>
     public string? Version { get; init; }
+
+    /// <summary>Whether to install what it needs as well.</summary>
     public bool IncludeDependencies { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static InstallPluginRequestPayload Read(ref SurgewavePayloadReader reader)
     {
         return new InstallPluginRequestPayload
@@ -19,6 +25,7 @@ public readonly record struct InstallPluginRequestPayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(PackageId);
@@ -26,6 +33,7 @@ public readonly record struct InstallPluginRequestPayload
         writer.WriteBoolean(IncludeDependencies);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(PackageId);
@@ -33,6 +41,7 @@ public readonly record struct InstallPluginRequestPayload
         writer.WriteBoolean(IncludeDependencies);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         return 2 + System.Text.Encoding.UTF8.GetByteCount(PackageId ?? "")
@@ -46,10 +55,16 @@ public readonly record struct InstallPluginRequestPayload
 /// </summary>
 public readonly record struct InstalledPackageInfoPayload
 {
+    /// <summary>Id of the package.</summary>
     public string PackageId { get; init; }
+
+    /// <summary>Version of it.</summary>
     public string Version { get; init; }
+
+    /// <summary>Whether it came along because another package needs it.</summary>
     public bool WasDependency { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static InstalledPackageInfoPayload Read(ref SurgewavePayloadReader reader)
     {
         return new InstalledPackageInfoPayload
@@ -60,6 +75,7 @@ public readonly record struct InstalledPackageInfoPayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(PackageId);
@@ -67,6 +83,7 @@ public readonly record struct InstalledPackageInfoPayload
         writer.WriteBoolean(WasDependency);
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(PackageId);
@@ -74,6 +91,7 @@ public readonly record struct InstalledPackageInfoPayload
         writer.WriteBoolean(WasDependency);
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         return 2 + System.Text.Encoding.UTF8.GetByteCount(PackageId ?? "")
@@ -87,11 +105,19 @@ public readonly record struct InstalledPackageInfoPayload
 /// </summary>
 public readonly record struct InstallPluginResponsePayload
 {
+    /// <summary>Whether it worked.</summary>
     public bool IsSuccess { get; init; }
+
+    /// <summary>Whether only some of the packages were installed.</summary>
     public bool IsPartialSuccess { get; init; }
+
+    /// <summary>Packages that were installed.</summary>
     public IReadOnlyList<InstalledPackageInfoPayload> InstalledPackages { get; init; }
+
+    /// <summary>Why packages could not be installed.</summary>
     public IReadOnlyList<string> Errors { get; init; }
 
+    /// <summary>Reads it from the reader's position on.</summary>
     public static InstallPluginResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var isSuccess = reader.ReadBoolean();
@@ -122,6 +148,7 @@ public readonly record struct InstallPluginResponsePayload
         };
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteBoolean(IsSuccess);
@@ -148,6 +175,7 @@ public readonly record struct InstallPluginResponsePayload
         }
     }
 
+    /// <summary>Writes it at the writer's position.</summary>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteBoolean(IsSuccess);
@@ -174,6 +202,7 @@ public readonly record struct InstallPluginResponsePayload
         }
     }
 
+    /// <summary>How many bytes it takes once written.</summary>
     public int EstimateSize()
     {
         int size = 1 + 1 + 4 + 4; // bools + counts

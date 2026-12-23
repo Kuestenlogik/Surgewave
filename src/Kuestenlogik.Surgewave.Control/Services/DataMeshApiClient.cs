@@ -6,12 +6,16 @@ public interface IDataMeshApiClient
     /// <summary>The data products, or null where the broker has no catalog of them.</summary>
     Task<IReadOnlyList<DataProductInfo>?> ListAsync(CancellationToken ct = default);
 
+    /// <summary>Registers a data product.</summary>
     Task RegisterAsync(NewDataProduct product, CancellationToken ct = default);
 
+    /// <summary>Offers the product to others.</summary>
     Task PublishAsync(string id, CancellationToken ct = default);
 
+    /// <summary>Marks the product as one not to build on any more.</summary>
     Task DeprecateAsync(string id, CancellationToken ct = default);
 
+    /// <summary>Deletes the product.</summary>
     Task DeleteAsync(string id, CancellationToken ct = default);
 
     /// <summary>Holds the product against its contract.</summary>
@@ -21,9 +25,16 @@ public interface IDataMeshApiClient
 /// <summary>Where a data product is in its life.</summary>
 public enum DataProductStatus
 {
+    /// <summary>Being worked on, not offered yet.</summary>
     Draft,
+
+    /// <summary>Offered to others.</summary>
     Published,
+
+    /// <summary>Still there, though nothing new should build on it.</summary>
     Deprecated,
+
+    /// <summary>No longer offered.</summary>
     Archived,
 }
 

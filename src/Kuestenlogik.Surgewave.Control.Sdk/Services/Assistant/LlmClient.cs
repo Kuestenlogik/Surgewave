@@ -24,6 +24,7 @@ public sealed class LlmClient : ILlmClient
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
+    /// <summary>Creates the LLM client.</summary>
     public LlmClient(HttpClient httpClient, AssistantSettings settings, ILogger<LlmClient> logger)
     {
         _httpClient = httpClient;

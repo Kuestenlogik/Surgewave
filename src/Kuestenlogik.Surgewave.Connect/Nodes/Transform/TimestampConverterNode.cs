@@ -14,8 +14,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,timestamp,convert,date,time")]
 public sealed class TimestampConverterNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(TimestampConverterNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for converted records")

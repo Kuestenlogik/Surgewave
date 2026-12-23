@@ -14,6 +14,7 @@ public sealed class InMemoryPartitionManifestStore : IPartitionManifestStore
     private readonly ConcurrentDictionary<TopicPartition, PartitionManifest> _manifests = new();
     private readonly ConcurrentDictionary<TopicPartition, SemaphoreSlim> _locks = new();
 
+    /// <inheritdoc/>
     public ValueTask<PartitionManifest> GetAsync(TopicPartition partition, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -23,6 +24,7 @@ public sealed class InMemoryPartitionManifestStore : IPartitionManifestStore
         return ValueTask.FromResult(manifest);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<PartitionManifest> AppendObjectAsync(
         TopicPartition partition,
         StreamObjectRef newObject,
@@ -45,6 +47,7 @@ public sealed class InMemoryPartitionManifestStore : IPartitionManifestStore
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask<IReadOnlyList<TopicPartition>> ListPartitionsAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

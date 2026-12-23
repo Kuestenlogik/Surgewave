@@ -10,6 +10,7 @@ public class ResumeLinkCommand : CommandBase
 {
     private readonly Option<string> _linkIdOption = new("--link-id", "-l") { Description = "Link ID to resume", Required = true };
 
+    /// <summary>Creates the <c>resume</c> command.</summary>
     public ResumeLinkCommand() : base("resume", "Resume a paused cluster link")
     {
         Options.Add(_linkIdOption);

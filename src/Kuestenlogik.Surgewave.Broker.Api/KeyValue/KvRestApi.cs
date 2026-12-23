@@ -311,12 +311,25 @@ public static class KvRestApi
 /// </summary>
 public sealed record CreateBucketRequest
 {
+    /// <summary>The name of the bucket.</summary>
     public string Name { get; init; } = "";
+
+    /// <summary>How many versions of a key are kept, or <c>null</c> for the default.</summary>
     public int? MaxHistoryPerKey { get; init; }
+
+    /// <summary>After how many seconds an entry expires, or <c>null</c> for never.</summary>
     public double? TtlSeconds { get; init; }
+
+    /// <summary>The most bytes a value may have, or <c>null</c> for the default.</summary>
     public int? MaxValueSize { get; init; }
+
+    /// <summary>The most bytes the bucket may hold, or <c>null</c> for no limit.</summary>
     public long? MaxBucketSize { get; init; }
+
+    /// <summary>The replication factor of the bucket, or <c>null</c> for one replica.</summary>
     public int? Replicas { get; init; }
+
+    /// <summary>What the bucket is for.</summary>
     public string? Description { get; init; }
 }
 

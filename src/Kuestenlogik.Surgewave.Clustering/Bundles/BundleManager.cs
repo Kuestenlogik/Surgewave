@@ -15,6 +15,7 @@ public sealed partial class BundleManager
     private readonly List<TopicBundle> _bundles = [];
     private readonly object _lock = new();
 
+    /// <summary>Creates the manager that groups the partitions of a topic into bundles.</summary>
     public BundleManager(
         ILogger<BundleManager> logger,
         ClusterState clusterState,

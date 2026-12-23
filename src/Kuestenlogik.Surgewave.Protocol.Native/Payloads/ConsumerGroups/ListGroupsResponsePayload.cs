@@ -8,7 +8,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct ListGroupsResponsePayload
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
+
+    /// <summary>The groups.</summary>
     public GroupInfoPayload[] Groups { get; init; }
 
     /// <summary>
@@ -97,7 +100,12 @@ public readonly record struct ListGroupsResponsePayload
 /// </summary>
 public readonly record struct GroupInfoPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Kind of group, such as <c>consumer</c>.</summary>
     public string ProtocolType { get; init; }
+
+    /// <summary>State it is in.</summary>
     public string State { get; init; }
 }

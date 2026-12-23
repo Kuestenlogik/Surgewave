@@ -13,8 +13,10 @@ using Kuestenlogik.Surgewave.Connect.Nodes;
     Tags = "trigger,topic,source")]
 public sealed class TopicTrigger : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(TopicTriggerTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("topics", ConfigType.String, "", Importance.High,
             "Source topics to read from")

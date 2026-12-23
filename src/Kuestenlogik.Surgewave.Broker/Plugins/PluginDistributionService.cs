@@ -13,6 +13,7 @@ public sealed class PluginDistributionService
     private readonly string _packageCacheDir;
     private readonly ILogger<PluginDistributionService> _logger;
 
+    /// <summary>Creates the plugin distribution service.</summary>
     public PluginDistributionService(string packageCacheDir, ILogger<PluginDistributionService> logger)
     {
         _packageCacheDir = packageCacheDir;
@@ -88,7 +89,12 @@ public sealed class PluginDistributionService
 /// </summary>
 public sealed class PluginDistributionInfo
 {
+    /// <summary>Id of the plugin.</summary>
     public required string PluginId { get; init; }
+
+    /// <summary>Version of the plugin.</summary>
     public required string Version { get; init; }
+
+    /// <summary>SHA-256 of the package.</summary>
     public required string Sha256 { get; init; }
 }

@@ -10,6 +10,8 @@ namespace Kuestenlogik.Surgewave.Broker.Native.Handlers;
 /// </summary>
 public sealed class NativeClusterHandler : NativeHandlerBase
 {
+    /// <param name="logManager">The logs of the broker.</param>
+    /// <param name="reassignmentManager">Carries out the reassignments.</param>
     /// <param name="cluster">The view of the cluster as it is when a request arrives; null on a broker that runs alone.</param>
     public NativeClusterHandler(
         LogManager logManager, PartitionReassignmentManager? reassignmentManager = null, Func<ClusterView?>? cluster = null)

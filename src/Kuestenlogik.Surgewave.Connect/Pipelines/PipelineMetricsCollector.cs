@@ -10,6 +10,7 @@ public sealed class PipelineMetricsCollector
 {
     private readonly ConcurrentDictionary<string, PipelineMetricsState> _pipelines = new();
 
+    /// <summary>Counts a record that a node has processed, and how long it took.</summary>
     public void RecordProcessed(string pipelineId, string nodeId, double latencyMs)
     {
         var state = _pipelines.GetOrAdd(pipelineId, _ => new PipelineMetricsState());
@@ -19,6 +20,7 @@ public sealed class PipelineMetricsCollector
         nodeState.Latency.Record(latencyMs);
     }
 
+    /// <summary>Counts a record that a node has failed on.</summary>
     public void RecordError(string pipelineId, string nodeId)
     {
         var state = _pipelines.GetOrAdd(pipelineId, _ => new PipelineMetricsState());
@@ -27,6 +29,7 @@ public sealed class PipelineMetricsCollector
         Interlocked.Increment(ref nodeState.ErrorCount);
     }
 
+    /// <summary>Counts another attempt at a record.</summary>
     public void RecordRetryAttempt(string pipelineId, string nodeId)
     {
         var state = _pipelines.GetOrAdd(pipelineId, _ => new PipelineMetricsState());
@@ -35,6 +38,7 @@ public sealed class PipelineMetricsCollector
         Interlocked.Increment(ref nodeState.RetryAttempts);
     }
 
+    /// <summary>Counts a record that failed even at the last attempt.</summary>
     public void RecordRetryExhausted(string pipelineId, string nodeId)
     {
         var state = _pipelines.GetOrAdd(pipelineId, _ => new PipelineMetricsState());
@@ -43,6 +47,7 @@ public sealed class PipelineMetricsCollector
         Interlocked.Increment(ref nodeState.RetryExhausted);
     }
 
+    /// <summary>The metrics of the pipeline, or <c>null</c> if there are none.</summary>
     public PipelineMetrics? GetMetrics(string pipelineId)
     {
         if (!_pipelines.TryGetValue(pipelineId, out var state))
@@ -84,6 +89,7 @@ public sealed class PipelineMetricsCollector
         };
     }
 
+    /// <summary>The metrics of the node, or <c>null</c> if there are none.</summary>
     public NodeMetrics? GetNodeMetrics(string pipelineId, string nodeId)
     {
         if (!_pipelines.TryGetValue(pipelineId, out var state))
@@ -108,6 +114,7 @@ public sealed class PipelineMetricsCollector
         };
     }
 
+    /// <summary>Forgets the metrics of the pipeline.</summary>
     public void Reset(string pipelineId)
     {
         _pipelines.TryRemove(pipelineId, out _);

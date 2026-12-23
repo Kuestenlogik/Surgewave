@@ -8,9 +8,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Transactions;
 /// </summary>
 public readonly record struct EndTxnRequestPayload
 {
+    /// <summary>Id of the transactional producer.</summary>
     public string TransactionalId { get; init; }
+
+    /// <summary>Id of the producer.</summary>
     public long ProducerId { get; init; }
+
+    /// <summary>Epoch of the producer, which shuts out older instances of it.</summary>
     public short ProducerEpoch { get; init; }
+
+    /// <summary>Whether to commit; otherwise the transaction is aborted.</summary>
     public bool Committed { get; init; }
 
     /// <summary>
@@ -65,6 +72,7 @@ public readonly record struct EndTxnRequestPayload
 /// </summary>
 public readonly record struct EndTxnResponsePayload
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
 
     /// <summary>

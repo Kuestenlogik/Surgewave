@@ -21,6 +21,7 @@ public sealed class MarketplaceReviewService : IReviewService
     private readonly HttpClient _http;
     private readonly ILogger<MarketplaceReviewService> _logger;
 
+    /// <summary>Creates the marketplace review service.</summary>
     public MarketplaceReviewService(
         HttpClient http,
         MarketplaceConfig config,
@@ -32,6 +33,7 @@ public sealed class MarketplaceReviewService : IReviewService
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ConnectorReview>> GetReviewsAsync(string connectorId)
     {
         try
@@ -47,6 +49,7 @@ public sealed class MarketplaceReviewService : IReviewService
         }
     }
 
+    /// <inheritdoc/>
     public async Task<ConnectorRatingSummary> GetRatingSummaryAsync(string connectorId)
     {
         try
@@ -62,6 +65,7 @@ public sealed class MarketplaceReviewService : IReviewService
         }
     }
 
+    /// <inheritdoc/>
     public async Task<ConnectorReview> SubmitReviewAsync(ConnectorReview review)
     {
         ArgumentNullException.ThrowIfNull(review);
@@ -72,6 +76,7 @@ public sealed class MarketplaceReviewService : IReviewService
         return saved ?? throw new InvalidOperationException("Empty submit response.");
     }
 
+    /// <inheritdoc/>
     public async Task UpdateReviewAsync(string connectorId, string reviewId, int rating, string? title, string? comment, List<string>? tags)
     {
         var body = new UpdateReviewRequest(rating, title, comment, tags);
@@ -80,6 +85,7 @@ public sealed class MarketplaceReviewService : IReviewService
         await EnsureOkAsync(resp, "update review");
     }
 
+    /// <inheritdoc/>
     public async Task DeleteReviewAsync(string connectorId, string reviewId)
     {
         using var resp = await _http.DeleteAsync(
@@ -88,6 +94,7 @@ public sealed class MarketplaceReviewService : IReviewService
         await EnsureOkAsync(resp, "delete review");
     }
 
+    /// <inheritdoc/>
     public async Task MarkHelpfulAsync(string connectorId, string reviewId)
     {
         using var resp = await _http.PostAsync(
@@ -97,6 +104,7 @@ public sealed class MarketplaceReviewService : IReviewService
         await EnsureOkAsync(resp, "mark helpful");
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ConnectorRatingSummary>> GetTopRatedAsync(int limit = 10)
     {
         try

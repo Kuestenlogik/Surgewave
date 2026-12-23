@@ -38,6 +38,9 @@ public sealed partial class NativeControllerClient : Replication.IIsrChangeNotif
     private readonly ILogger<NativeControllerClient> _logger;
     private Replication.IIsrUpdateApplier? _isrApplier;
 
+    /// <summary>
+    /// Creates the client that controllers and leaders talk to other brokers with over the native protocol.
+    /// </summary>
     public NativeControllerClient(
         ConnectionPool connectionPool,
         ClusterState clusterState,

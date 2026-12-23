@@ -15,12 +15,14 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
     private readonly ClusterRegistry _registry;
     private readonly ILogger<TopicGatewayService> _logger;
 
+    /// <summary>Creates the topic gateway service.</summary>
     public TopicGatewayService(ClusterRegistry registry, ILogger<TopicGatewayService> logger)
     {
         _registry = registry;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public override async Task<CreateTopicResponse> CreateTopic(CreateTopicRequest request, ServerCallContext context)
     {
         try
@@ -53,6 +55,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<DeleteTopicResponse> DeleteTopic(DeleteTopicRequest request, ServerCallContext context)
     {
         try
@@ -75,6 +78,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<ListTopicsResponse> ListTopics(ListTopicsRequest request, ServerCallContext context)
     {
         try
@@ -101,6 +105,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<DescribeTopicResponse> DescribeTopic(DescribeTopicRequest request, ServerCallContext context)
     {
         var client = _registry.GetClient(request.ClusterId);
@@ -149,6 +154,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
         return response;
     }
 
+    /// <inheritdoc/>
     public override async Task<AlterConfigResponse> AlterConfig(AlterConfigRequest request, ServerCallContext context)
     {
         try
@@ -184,6 +190,7 @@ public sealed class TopicGatewayService : TopicService.TopicServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<DescribeConfigResponse> DescribeConfig(DescribeConfigRequest request, ServerCallContext context)
     {
         var client = _registry.GetClient(request.ClusterId);

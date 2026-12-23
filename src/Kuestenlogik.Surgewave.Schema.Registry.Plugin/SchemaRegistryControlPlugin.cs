@@ -3,13 +3,19 @@ using Kuestenlogik.Surgewave.Plugins;
 
 namespace Kuestenlogik.Surgewave.Schema.Registry.Plugin;
 
+/// <summary>Adds the pages of the Schema Registry to the Control UI.</summary>
 public sealed class SchemaRegistryControlPlugin : IControlPlugin
 {
+    /// <inheritdoc/>
     public string FeatureId => "Surgewave.SchemaRegistry.Control";
+
+    /// <inheritdoc/>
     public string DisplayName => "Schema Registry UI";
 
+    /// <inheritdoc/>
     public Assembly PageAssembly => typeof(SchemaRegistryControlPlugin).Assembly;
 
+    /// <inheritdoc/>
     public IEnumerable<ControlNavItem> GetNavItems()
     {
         yield return new ControlNavItem("Schema Registry", "/schemas", "Schema", "Integration", 30);

@@ -44,16 +44,30 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
     private long? _firstOffset;
     private bool _disposed;
 
+    /// <inheritdoc/>
     public long BaseOffset => _baseOffset;
+
+    /// <inheritdoc/>
     public long CurrentOffset => Volatile.Read(ref _currentOffset);
+
+    /// <inheritdoc/>
     public long Size => Volatile.Read(ref _size);
+
+    /// <inheritdoc/>
     public bool IsFull => Size >= _maxSize;
+
+    /// <inheritdoc/>
     public DateTime CreatedAt { get; }
+
+    /// <inheritdoc/>
     public long MaxTimestamp => Volatile.Read(ref _maxTimestamp);
+
+    /// <inheritdoc/>
     public long? FirstOffset => _firstOffset;
 
     private sealed record BatchRecord(long Offset, long Timestamp, int RecordCount, byte[] Data);
 
+    /// <summary>Opens the segment kept below the given prefix of the bucket, or creates it.</summary>
     public S3StorageEngine(
         IAmazonS3 s3Client,
         string bucketName,
@@ -82,6 +96,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ReadOnlySpan<byte> recordBatch,
         CancellationToken cancellationToken = default)
@@ -124,6 +139,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
         return ValueTask.FromResult((batchBaseOffset, recordCount));
     }
 
+    /// <inheritdoc/>
     public ValueTask<(long baseOffset, int recordCount)> AppendAsync(
         ISurgewaveBuffer recordBatch,
         CancellationToken cancellationToken = default)
@@ -131,6 +147,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
         return AppendAsync(recordBatch.Span, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async ValueTask<IStorageReadLease> ReadAsync(
         long startOffset,
         int maxBytes,
@@ -217,6 +234,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
         return lease;
     }
 
+    /// <inheritdoc/>
     public async ValueTask FlushAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -224,6 +242,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
         await FlushToS3Async(cancellationToken);
     }
 
+    /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp)
     {
         lock (_writeLock)
@@ -238,6 +257,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public void DeleteStorage()
     {
         // Delete all objects with prefix
@@ -254,6 +274,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;
@@ -268,6 +289,7 @@ public sealed class S3StorageEngine : ISurgewaveStorageEngine
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

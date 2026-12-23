@@ -14,6 +14,7 @@ public sealed class RepositoryStore
     private readonly string _configPath;
     private readonly Lock _gate = new();
 
+    /// <summary>Opens the store over the given file. The file is created with the first change.</summary>
     public RepositoryStore(string configPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
@@ -21,6 +22,7 @@ public sealed class RepositoryStore
         Directory.CreateDirectory(Path.GetDirectoryName(configPath) ?? ".");
     }
 
+    /// <summary>The file the repositories are kept in.</summary>
     public string ConfigPath => _configPath;
 
     /// <summary>
@@ -46,6 +48,10 @@ public sealed class RepositoryStore
         }
     }
 
+    /// <summary>
+    /// The repository of the given name, or <c>null</c> if there is none. The name is compared without regard to
+    /// case.
+    /// </summary>
     public RepositoryEntry? Get(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

@@ -36,7 +36,10 @@ internal static class TxnStatusMapper
 /// </summary>
 public readonly record struct InitProducerIdResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required InitProducerIdResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -48,19 +51,24 @@ public sealed class InitProducerIdOperation : IOperationHandler<InitProducerIdRe
     private readonly TransactionCoordinator _coordinator;
     private readonly uint _requestId;
 
+    /// <summary>Creates the operation.</summary>
     public InitProducerIdOperation(TransactionCoordinator coordinator, uint requestId)
     {
         _coordinator = coordinator;
         _requestId = requestId;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.InitProducerId;
 
+    /// <inheritdoc/>
     public InitProducerIdRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => InitProducerIdRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in InitProducerIdRequestPayload request) { }
 
+    /// <inheritdoc/>
     public async Task<InitProducerIdResult> ExecuteAsync(InitProducerIdRequestPayload request, CancellationToken cancellationToken)
     {
         var command = new InitProducerIdCommand
@@ -84,6 +92,7 @@ public sealed class InitProducerIdOperation : IOperationHandler<InitProducerIdRe
         return new InitProducerIdResult { Response = responsePayload, ErrorCode = errorCode };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in InitProducerIdResult response)
         => response.Response.WriteTo(writer);
 }
@@ -93,6 +102,7 @@ public sealed class InitProducerIdOperation : IOperationHandler<InitProducerIdRe
 /// </summary>
 public readonly record struct AddPartitionsToTxnResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required AddPartitionsToTxnResponsePayload Response { get; init; }
 }
 
@@ -104,19 +114,24 @@ public sealed class AddPartitionsToTxnOperation : IOperationHandler<AddPartition
     private readonly TransactionCoordinator _coordinator;
     private readonly uint _requestId;
 
+    /// <summary>Creates the operation.</summary>
     public AddPartitionsToTxnOperation(TransactionCoordinator coordinator, uint requestId)
     {
         _coordinator = coordinator;
         _requestId = requestId;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.AddPartitionsToTxn;
 
+    /// <inheritdoc/>
     public AddPartitionsToTxnRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => AddPartitionsToTxnRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in AddPartitionsToTxnRequestPayload request) { }
 
+    /// <inheritdoc/>
     public async Task<AddPartitionsToTxnResult> ExecuteAsync(AddPartitionsToTxnRequestPayload request, CancellationToken cancellationToken)
     {
         var commandTopics = new List<AddPartitionsTopic>();
@@ -154,6 +169,7 @@ public sealed class AddPartitionsToTxnOperation : IOperationHandler<AddPartition
         return new AddPartitionsToTxnResult { Response = responsePayload };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in AddPartitionsToTxnResult response)
         => response.Response.WriteTo(writer);
 }
@@ -163,11 +179,19 @@ public sealed class AddPartitionsToTxnOperation : IOperationHandler<AddPartition
 /// </summary>
 public readonly record struct AddOffsetsToTxnRequest
 {
+    /// <summary>Id of the transactional producer.</summary>
     public required string TransactionalId { get; init; }
+
+    /// <summary>Id of the producer.</summary>
     public required long ProducerId { get; init; }
+
+    /// <summary>Epoch of the producer, which shuts out older instances of it.</summary>
     public required short ProducerEpoch { get; init; }
+
+    /// <summary>Id of the group.</summary>
     public required string GroupId { get; init; }
 
+    /// <summary>Reads the request.</summary>
     public static AddOffsetsToTxnRequest Read(ref SurgewavePayloadReader reader)
         => new()
         {
@@ -183,6 +207,7 @@ public readonly record struct AddOffsetsToTxnRequest
 /// </summary>
 public readonly record struct AddOffsetsToTxnResult : IOperationResult
 {
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -194,19 +219,24 @@ public sealed class AddOffsetsToTxnOperation : IOperationHandler<AddOffsetsToTxn
     private readonly TransactionCoordinator _coordinator;
     private readonly uint _requestId;
 
+    /// <summary>Creates the operation.</summary>
     public AddOffsetsToTxnOperation(TransactionCoordinator coordinator, uint requestId)
     {
         _coordinator = coordinator;
         _requestId = requestId;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.AddOffsetsToTxn;
 
+    /// <inheritdoc/>
     public AddOffsetsToTxnRequest ParseRequest(ref SurgewavePayloadReader reader)
         => AddOffsetsToTxnRequest.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in AddOffsetsToTxnRequest request) { }
 
+    /// <inheritdoc/>
     public async Task<AddOffsetsToTxnResult> ExecuteAsync(AddOffsetsToTxnRequest request, CancellationToken cancellationToken)
     {
         var command = new AddOffsetsToTxnCommand
@@ -223,6 +253,7 @@ public sealed class AddOffsetsToTxnOperation : IOperationHandler<AddOffsetsToTxn
         return new AddOffsetsToTxnResult { ErrorCode = errorCode };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in AddOffsetsToTxnResult response)
         => writer.WriteUInt16((ushort)response.ErrorCode);
 }
@@ -232,6 +263,7 @@ public sealed class AddOffsetsToTxnOperation : IOperationHandler<AddOffsetsToTxn
 /// </summary>
 public readonly record struct TxnOffsetCommitResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required TxnOffsetCommitResponsePayload Response { get; init; }
 }
 
@@ -244,6 +276,7 @@ public sealed class TxnOffsetCommitOperation : IOperationHandler<TxnOffsetCommit
     private readonly NativeGroupCoordinator _groups;
     private readonly uint _requestId;
 
+    /// <summary>Creates the operation.</summary>
     public TxnOffsetCommitOperation(TransactionCoordinator coordinator, NativeGroupCoordinator groups, uint requestId)
     {
         _groups = groups;
@@ -251,13 +284,17 @@ public sealed class TxnOffsetCommitOperation : IOperationHandler<TxnOffsetCommit
         _requestId = requestId;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.TxnOffsetCommit;
 
+    /// <inheritdoc/>
     public TxnOffsetCommitRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => TxnOffsetCommitRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in TxnOffsetCommitRequestPayload request) { }
 
+    /// <inheritdoc/>
     public async Task<TxnOffsetCommitResult> ExecuteAsync(TxnOffsetCommitRequestPayload request, CancellationToken cancellationToken)
     {
         // A member the group has replaced must not commit: its successor has processed the same records (KIP-447).
@@ -323,6 +360,7 @@ public sealed class TxnOffsetCommitOperation : IOperationHandler<TxnOffsetCommit
         return new TxnOffsetCommitResult { Response = responsePayload };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in TxnOffsetCommitResult response)
         => response.Response.WriteTo(writer);
 }
@@ -332,7 +370,10 @@ public sealed class TxnOffsetCommitOperation : IOperationHandler<TxnOffsetCommit
 /// </summary>
 public readonly record struct EndTxnResult : IOperationResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required EndTxnResponsePayload Response { get; init; }
+
+    /// <inheritdoc/>
     public required SurgewaveErrorCode ErrorCode { get; init; }
 }
 
@@ -344,19 +385,24 @@ public sealed class EndTxnOperation : IOperationHandler<EndTxnRequestPayload, En
     private readonly TransactionCoordinator _coordinator;
     private readonly uint _requestId;
 
+    /// <summary>Creates the operation.</summary>
     public EndTxnOperation(TransactionCoordinator coordinator, uint requestId)
     {
         _coordinator = coordinator;
         _requestId = requestId;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.EndTxn;
 
+    /// <inheritdoc/>
     public EndTxnRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => EndTxnRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in EndTxnRequestPayload request) { }
 
+    /// <inheritdoc/>
     public async Task<EndTxnResult> ExecuteAsync(EndTxnRequestPayload request, CancellationToken cancellationToken)
     {
         var command = new EndTxnCommand
@@ -374,6 +420,7 @@ public sealed class EndTxnOperation : IOperationHandler<EndTxnRequestPayload, En
         return new EndTxnResult { Response = responsePayload, ErrorCode = errorCode };
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in EndTxnResult response)
         => response.Response.WriteTo(writer);
 }
@@ -383,7 +430,10 @@ public sealed class EndTxnOperation : IOperationHandler<EndTxnRequestPayload, En
 /// </summary>
 public readonly record struct ListTransactionsResult
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public required SurgewaveErrorCode ErrorCode { get; init; }
+
+    /// <summary>How many transactions there are.</summary>
     public required int TransactionCount { get; init; }
 }
 
@@ -392,8 +442,10 @@ public readonly record struct ListTransactionsResult
 /// </summary>
 public sealed class ListTransactionsOperation : INoRequestOperationHandler<ListTransactionsResult>
 {
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListTransactions;
 
+    /// <inheritdoc/>
     public Task<ListTransactionsResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         return Task.FromResult(new ListTransactionsResult
@@ -403,6 +455,7 @@ public sealed class ListTransactionsOperation : INoRequestOperationHandler<ListT
         });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in ListTransactionsResult response)
     {
         writer.WriteUInt16((ushort)response.ErrorCode);
@@ -415,6 +468,7 @@ public sealed class ListTransactionsOperation : INoRequestOperationHandler<ListT
 /// </summary>
 public readonly record struct DescribeTransactionsResult
 {
+    /// <summary>The answer as it is sent.</summary>
     public required DescribeTransactionsResponsePayload Response { get; init; }
 }
 
@@ -423,13 +477,17 @@ public readonly record struct DescribeTransactionsResult
 /// </summary>
 public sealed class DescribeTransactionsOperation : IOperationHandler<DescribeTransactionsRequestPayload, DescribeTransactionsResult>
 {
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.DescribeTransactions;
 
+    /// <inheritdoc/>
     public DescribeTransactionsRequestPayload ParseRequest(ref SurgewavePayloadReader reader)
         => DescribeTransactionsRequestPayload.Read(ref reader);
 
+    /// <inheritdoc/>
     public void ValidateRequest(in DescribeTransactionsRequestPayload request) { }
 
+    /// <inheritdoc/>
     public Task<DescribeTransactionsResult> ExecuteAsync(DescribeTransactionsRequestPayload request, CancellationToken cancellationToken)
     {
         var transactions = new List<TxnDescription>();
@@ -455,6 +513,7 @@ public sealed class DescribeTransactionsOperation : IOperationHandler<DescribeTr
         return Task.FromResult(new DescribeTransactionsResult { Response = responsePayload });
     }
 
+    /// <inheritdoc/>
     public void WriteResponse(IPayloadWriter writer, in DescribeTransactionsResult response)
         => response.Response.WriteTo(writer);
 }

@@ -19,17 +19,29 @@ public abstract record ChaosOperation
 /// <summary>A producer began sending a record and is awaiting acknowledgement.</summary>
 public sealed record ProduceInvoke : ChaosOperation
 {
+    /// <summary>The topic the record is sent to.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>The partition the record is sent to.</summary>
     public required int Partition { get; init; }
+
+    /// <summary>The value of the record.</summary>
     public required byte[] Value { get; init; }
 }
 
 /// <summary>A previously-invoked produce was acknowledged with a committed offset.</summary>
 public sealed record ProduceOk : ChaosOperation
 {
+    /// <summary>The topic the record was written to.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>The partition the record was written to.</summary>
     public required int Partition { get; init; }
+
+    /// <summary>The offset the broker acknowledged.</summary>
     public required long Offset { get; init; }
+
+    /// <summary>The value of the record.</summary>
     public required byte[] Value { get; init; }
 }
 
@@ -40,34 +52,60 @@ public sealed record ProduceOk : ChaosOperation
 /// </summary>
 public sealed record ProduceFail : ChaosOperation
 {
+    /// <summary>The topic the record was sent to.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>The partition the record was sent to.</summary>
     public required int Partition { get; init; }
+
+    /// <summary>The value of the record.</summary>
     public required byte[] Value { get; init; }
+
+    /// <summary>Why the record was not acknowledged.</summary>
     public required string Reason { get; init; }
 }
 
 /// <summary>A consumer began polling from <see cref="FromOffset"/>.</summary>
 public sealed record ConsumeInvoke : ChaosOperation
 {
+    /// <summary>The topic that is read.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>The partition that is read.</summary>
     public required int Partition { get; init; }
+
+    /// <summary>The offset the read starts from.</summary>
     public required long FromOffset { get; init; }
 }
 
 /// <summary>A consume call returned a single record at a specific offset.</summary>
 public sealed record ConsumeOk : ChaosOperation
 {
+    /// <summary>The topic that was read.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>The partition that was read.</summary>
     public required int Partition { get; init; }
+
+    /// <summary>The offset of the record that was read.</summary>
     public required long Offset { get; init; }
+
+    /// <summary>The value of the record that was read.</summary>
     public required byte[] Value { get; init; }
 }
 
 /// <summary>A consume call failed (timeout, error, broker down).</summary>
 public sealed record ConsumeFail : ChaosOperation
 {
+    /// <summary>The topic that should have been read.</summary>
     public required string Topic { get; init; }
+
+    /// <summary>The partition that should have been read.</summary>
     public required int Partition { get; init; }
+
+    /// <summary>The offset the read started from.</summary>
     public required long FromOffset { get; init; }
+
+    /// <summary>Why the read failed.</summary>
     public required string Reason { get; init; }
 }

@@ -14,12 +14,16 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 public readonly record struct InterBrokerStatusPayload(ClusterRpcStatus Status)
     : ISerializablePayload<InterBrokerStatusPayload>
 {
+    /// <inheritdoc/>
     public static InterBrokerStatusPayload Read(ref SurgewavePayloadReader reader)
         => new((ClusterRpcStatus)reader.ReadInt16());
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer) => writer.WriteInt16((short)Status);
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer) => writer.WriteInt16((short)Status);
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2;
 }

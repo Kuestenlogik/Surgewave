@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Connect;
 /// </summary>
 public class ListConnectorsCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListConnectorsCommand() : base("list", "List all connectors")
     {
         Aliases.Add("ls");

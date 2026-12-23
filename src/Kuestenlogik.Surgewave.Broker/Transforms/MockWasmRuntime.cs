@@ -34,6 +34,7 @@ public sealed class MockWasmRuntime : IWasmRuntime
     /// </summary>
     public string? LoadedModulePath { get; private set; }
 
+    /// <inheritdoc/>
     public void LoadModule(string wasmPath)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -41,6 +42,7 @@ public sealed class MockWasmRuntime : IWasmRuntime
         _moduleLoaded = true;
     }
 
+    /// <inheritdoc/>
     public byte[] CallTransform(byte[] input)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -53,6 +55,7 @@ public sealed class MockWasmRuntime : IWasmRuntime
         return _transformFunc!(input);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _disposed = true;

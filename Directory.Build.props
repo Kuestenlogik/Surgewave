@@ -91,12 +91,11 @@
     XML documentation for the shipped libraries under src/ (API reference). Tests, benchmarks and samples
     generate none: IsPackable / IsTestProject are only set in the project file, after this file is evaluated,
     so the condition goes by location.
-    CS1591 / CS1573 stay off for now: 8 898 public members have no doc comment and 58 doc comments lack a
-    <param> tag; the documented members ship their comments. Tracked for removal in #185.
+    A public member without a doc comment (CS1591) and a doc comment that names only some of the parameters
+    (CS1573) fail the build.
   -->
   <PropertyGroup Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))">
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
 
   <!-- Common metadata for library projects.

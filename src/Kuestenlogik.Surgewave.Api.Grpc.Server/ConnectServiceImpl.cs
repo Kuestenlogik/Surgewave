@@ -90,6 +90,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
     private readonly RestartConnectorTaskDelegate _restartConnectorTask;
     private readonly ListConnectorPluginsDelegate _listConnectorPlugins;
 
+    /// <summary>Creates the service over the functions of the connect host it exposes.</summary>
     public ConnectServiceImpl(
         ListConnectorsDelegate listConnectors,
         GetConnectorDelegate getConnector,
@@ -114,6 +115,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         _listConnectorPlugins = listConnectorPlugins;
     }
 
+    /// <inheritdoc/>
     public override Task<ListConnectorsResponse> ListConnectors(ListConnectorsRequest request, ServerCallContext context)
     {
         var connectors = _listConnectors();
@@ -127,6 +129,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override Task<GetConnectorResponse> GetConnector(GetConnectorRequest request, ServerCallContext context)
     {
         var info = _getConnector(request.Name);
@@ -162,6 +165,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override async Task<CreateConnectorResponse> CreateConnector(CreateConnectorRequest request, ServerCallContext context)
     {
         try
@@ -210,6 +214,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<DeleteConnectorResponse> DeleteConnector(DeleteConnectorRequest request, ServerCallContext context)
     {
         try
@@ -233,6 +238,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override Task<GetConnectorConfigResponse> GetConnectorConfig(GetConnectorConfigRequest request, ServerCallContext context)
     {
         var info = _getConnector(request.Name);
@@ -258,6 +264,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override async Task<UpdateConnectorConfigResponse> UpdateConnectorConfig(UpdateConnectorConfigRequest request, ServerCallContext context)
     {
         try
@@ -308,6 +315,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override Task<GetConnectorStatusResponse> GetConnectorStatus(GetConnectorStatusRequest request, ServerCallContext context)
     {
         var info = _getConnector(request.Name);
@@ -350,6 +358,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override async Task<RestartConnectorResponse> RestartConnector(RestartConnectorRequest request, ServerCallContext context)
     {
         try
@@ -373,6 +382,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<PauseConnectorResponse> PauseConnector(PauseConnectorRequest request, ServerCallContext context)
     {
         try
@@ -396,6 +406,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override async Task<ResumeConnectorResponse> ResumeConnector(ResumeConnectorRequest request, ServerCallContext context)
     {
         try
@@ -419,6 +430,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override Task<GetConnectorTasksResponse> GetConnectorTasks(GetConnectorTasksRequest request, ServerCallContext context)
     {
         var info = _getConnector(request.Name);
@@ -458,6 +470,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         return Task.FromResult(response);
     }
 
+    /// <inheritdoc/>
     public override async Task<RestartConnectorTaskResponse> RestartConnectorTask(RestartConnectorTaskRequest request, ServerCallContext context)
     {
         try
@@ -481,6 +494,7 @@ public class ConnectServiceImpl : ConnectService.ConnectServiceBase
         }
     }
 
+    /// <inheritdoc/>
     public override Task<ListConnectorPluginsResponse> ListConnectorPlugins(ListConnectorPluginsRequest request, ServerCallContext context)
     {
         var plugins = _listConnectorPlugins(request.IncludeSink, request.IncludeSource);

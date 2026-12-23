@@ -14,8 +14,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,header,field,inject")]
 public sealed class HeaderToNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(HeaderToNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for transformed records")

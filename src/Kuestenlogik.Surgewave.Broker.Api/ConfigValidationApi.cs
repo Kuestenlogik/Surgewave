@@ -144,17 +144,28 @@ public static class ConfigValidationApi
         return field.GetRawConstantValue() as string ?? field.GetValue(null) as string;
     }
 
+    /// <summary>
+    /// The outcome for one configuration section: the class it is bound to, whether it is valid, and its errors.
+    /// </summary>
     public sealed record SectionResult(
         string Section,
         string Class,
         string Status,
         IReadOnlyList<string> Errors);
 
+    /// <summary>The answer of <c>GET /api/config/validate</c>.</summary>
     public sealed class ConfigValidationResponse
     {
+        /// <summary>The sections that were checked.</summary>
         public int Total { get; init; }
+
+        /// <summary>The sections without an error.</summary>
         public int Passed { get; init; }
+
+        /// <summary>The sections with at least one error.</summary>
         public int Failed { get; init; }
+
+        /// <summary>The outcome of each section.</summary>
         public IReadOnlyList<SectionResult> Sections { get; init; } = [];
     }
 }

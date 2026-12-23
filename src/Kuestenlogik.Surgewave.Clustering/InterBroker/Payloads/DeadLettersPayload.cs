@@ -9,13 +9,17 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 /// A share partition's leader handing undeliverable records to the leader of the dead letter topic's partition
 /// (KIP-1191, #193), where Kafka's brokers send each other a Produce. The answer is the generic status frame.
 /// </summary>
+/// <param name="Topic">The name of the topic.</param>
+/// <param name="Partition">The partition.</param>
 /// <param name="RecordBatch">One record batch (magic 2).</param>
 public readonly record struct DeadLettersPayload(string Topic, int Partition, ReadOnlyMemory<byte> RecordBatch)
     : ISerializablePayload<DeadLettersPayload>
 {
+    /// <inheritdoc/>
     public static DeadLettersPayload Read(ref SurgewavePayloadReader reader)
         => new(reader.ReadString() ?? string.Empty, reader.ReadInt32(), reader.ReadBytes().ToArray());
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -23,6 +27,7 @@ public readonly record struct DeadLettersPayload(string Topic, int Partition, Re
         writer.WriteBytes(RecordBatch.Span);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteString(Topic);
@@ -31,5 +36,6 @@ public readonly record struct DeadLettersPayload(string Topic, int Partition, Re
         writer.WriteBytes(RecordBatch.Span);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2 + Encoding.UTF8.GetByteCount(Topic) + 4 + 4 + RecordBatch.Length;
 }

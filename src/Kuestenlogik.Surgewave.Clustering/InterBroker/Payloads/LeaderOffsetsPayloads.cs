@@ -15,6 +15,7 @@ public readonly record struct LeaderOffsetsPayload(IReadOnlyList<TopicPartition>
     // An empty topic name's length, and the partition.
     private const int SmallestEntry = 2 + 4;
 
+    /// <inheritdoc/>
     public static LeaderOffsetsPayload Read(ref SurgewavePayloadReader reader)
     {
         var count = reader.ReadInt32();
@@ -27,6 +28,7 @@ public readonly record struct LeaderOffsetsPayload(IReadOnlyList<TopicPartition>
         return new(partitions);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(Partitions.Count);
@@ -34,6 +36,7 @@ public readonly record struct LeaderOffsetsPayload(IReadOnlyList<TopicPartition>
             InterBrokerWire.Write(ref writer, partition);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(Partitions.Count);
@@ -41,6 +44,7 @@ public readonly record struct LeaderOffsetsPayload(IReadOnlyList<TopicPartition>
             InterBrokerWire.Write(writer, partition);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 4 + Partitions.Sum(InterBrokerWire.SizeOf);
 }
 
@@ -50,6 +54,7 @@ public readonly record struct LeaderOffsetsResponsePayload(IReadOnlyList<KeyValu
 {
     private const int SmallestEntry = 2 + 4 + 8 + 8;
 
+    /// <inheritdoc/>
     public static LeaderOffsetsResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var count = reader.ReadInt32();
@@ -62,6 +67,7 @@ public readonly record struct LeaderOffsetsResponsePayload(IReadOnlyList<KeyValu
         return new(offsets);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt32(Offsets.Count);
@@ -73,6 +79,7 @@ public readonly record struct LeaderOffsetsResponsePayload(IReadOnlyList<KeyValu
         }
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt32(Offsets.Count);
@@ -84,5 +91,6 @@ public readonly record struct LeaderOffsetsResponsePayload(IReadOnlyList<KeyValu
         }
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 4 + Offsets.Sum(o => InterBrokerWire.SizeOf(o.Key) + 8 + 8);
 }

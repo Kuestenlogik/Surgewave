@@ -13,8 +13,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,mask,field,redact,privacy")]
 public sealed class MaskFieldNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(MaskFieldNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for masked records")

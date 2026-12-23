@@ -14,6 +14,7 @@ public sealed class VerifyLogIntegrityCommand : ISurgewaveCommand<LogVerificatio
     private readonly int _maxCorruptedBatches;
     private readonly bool _includeDetails;
 
+    /// <summary>Creates the command for one partition, one topic or, without either, the whole broker.</summary>
     public VerifyLogIntegrityCommand(
         string? topic = null,
         int? partition = null,
@@ -26,8 +27,10 @@ public sealed class VerifyLogIntegrityCommand : ISurgewaveCommand<LogVerificatio
         _includeDetails = includeDetails;
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.VerifyLogIntegrity;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer)
     {
         writer.WriteString(_topic ?? string.Empty);
@@ -36,12 +39,14 @@ public sealed class VerifyLogIntegrityCommand : ISurgewaveCommand<LogVerificatio
         writer.WriteUInt8(_includeDetails ? (byte)1 : (byte)0);
     }
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() =>
         2 + System.Text.Encoding.UTF8.GetByteCount(_topic ?? "") + // Topic
         4 + // Partition
         4 + // MaxCorruptedBatches
         1;  // IncludeDetails
 
+    /// <inheritdoc/>
     public LogVerificationInfo ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var wirePayload = VerifyLogIntegrityResponsePayload.Read(ref reader);

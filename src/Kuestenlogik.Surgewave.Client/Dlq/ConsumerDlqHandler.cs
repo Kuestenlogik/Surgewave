@@ -16,6 +16,7 @@ public sealed class ConsumerDlqHandler<TKey, TValue>
     private readonly Func<TKey?, byte[]?> _keySerializer;
     private readonly Func<TValue, byte[]> _valueSerializer;
 
+    /// <summary>Creates the handler that retries failed records and then sends them to the dead letter topic.</summary>
     public ConsumerDlqHandler(
         ConsumerDlqConfig config,
         IDlqRouter router,

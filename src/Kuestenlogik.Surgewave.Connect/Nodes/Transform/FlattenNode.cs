@@ -13,8 +13,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,flatten,nested,json")]
 public sealed class FlattenNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(FlattenNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for flattened records")

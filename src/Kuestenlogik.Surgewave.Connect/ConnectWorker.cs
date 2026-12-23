@@ -30,6 +30,7 @@ public sealed class ConnectWorker : IAsyncDisposable
     private readonly bool _ownsClient;
     private SurgewaveSourceOffsetStore? _eosOffsetStore;
 
+    /// <summary>Creates the worker that runs connectors over the given client.</summary>
     public ConnectWorker(
         ConnectWorkerConfig config,
         ISurgewaveClient surgewaveClient,
@@ -825,6 +826,7 @@ public sealed class ConnectWorker : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

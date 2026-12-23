@@ -18,6 +18,9 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
     private readonly ClusterMembershipService _membership;
     private readonly Replication.ReplicationTransitionQueue? _transitions;
 
+    /// <param name="logger">Receives what is worth logging.</param>
+    /// <param name="clusterState">The state of the cluster.</param>
+    /// <param name="membership">The registrations of the brokers.</param>
     /// <param name="transitions">
     /// Carries out the replication transitions a committed entry implies (#165). Null in
     /// tests and wherever the log is applied without a replica manager; the apply then does
@@ -35,6 +38,7 @@ public sealed partial class MetadataStateMachine : IRaftStateMachine
         _transitions = transitions;
     }
 
+    /// <inheritdoc/>
     public void Apply(RaftLogEntry entry)
     {
         try
@@ -468,6 +472,7 @@ public sealed record TopicCreatedCommand(
 /// them, whose logs are as empty as the leader's. Null in an entry written before 0.8.0, which starts with the leader
 /// alone as it did then. Not applied to a partition that exists: its ISR is what its leader reported since.
 /// </param>
+/// <param name="Leader">The broker that leads the partition, or <c>null</c> for the first replica.</param>
 public sealed record PartitionAssignment(
     int Partition,
     List<int> Replicas,

@@ -16,6 +16,7 @@ internal static class TransactionsJsonOptions
 /// </summary>
 public class TransactionsCommand : CommandBase
 {
+    /// <summary>Creates the <c>transactions</c> command.</summary>
     public TransactionsCommand() : base("transactions", "Transaction management operations")
     {
         Aliases.Add("txn");
@@ -29,6 +30,7 @@ public class TransactionsCommand : CommandBase
 /// </summary>
 public class ListTransactionsCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListTransactionsCommand() : base("list", "List active transactions")
     {
         Aliases.Add("ls");
@@ -121,6 +123,7 @@ public class DescribeTransactionCommand : CommandBase
 {
     private readonly Argument<string> _txnIdArg = new("transactional-id") { Description = "The transactional ID to describe" };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeTransactionCommand() : base("describe", "Describe a transaction")
     {
         Aliases.Add("show");

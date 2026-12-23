@@ -14,6 +14,7 @@ public sealed class ClusterPartitionsCommand : CommandBase
 {
     private readonly Option<string?> _topicOption = new("--topic", "-t") { Description = "Filter by topic name (optional)" };
 
+    /// <summary>Creates the <c>partitions</c> command.</summary>
     public ClusterPartitionsCommand() : base("partitions", "Show partition assignments and ISR")
     {
         Options.Add(_topicOption);

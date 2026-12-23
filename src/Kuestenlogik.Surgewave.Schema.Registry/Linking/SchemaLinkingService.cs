@@ -80,6 +80,7 @@ public sealed class SchemaLinkingService : BackgroundService
         PersistState();
     }
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!_config.Enabled)

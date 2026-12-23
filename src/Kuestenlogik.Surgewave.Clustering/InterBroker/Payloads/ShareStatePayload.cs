@@ -8,9 +8,16 @@ namespace Kuestenlogik.Surgewave.Clustering.InterBroker.Payloads;
 /// <summary>What a share-state request asks of the key's share coordinator — Kafka's Read/Write/Initialize/DeleteShareGroupState.</summary>
 public enum ShareStateOperation : short
 {
+    /// <summary>Reads the state.</summary>
     Read = 0,
+
+    /// <summary>Writes a change of the state.</summary>
     Write = 1,
+
+    /// <summary>Sets the state up from the given offset.</summary>
     Initialize = 2,
+
+    /// <summary>Deletes the state.</summary>
     Delete = 3,
 }
 
@@ -21,6 +28,7 @@ public enum ShareStateOperation : short
 public readonly record struct ShareStatePayload(ShareStateOperation Operation, ShareStateKey Key, long StartOffset, ShareStateSnapshot? State)
     : ISerializablePayload<ShareStatePayload>
 {
+    /// <inheritdoc/>
     public static ShareStatePayload Read(ref SurgewavePayloadReader reader)
     {
         var operation = (ShareStateOperation)reader.ReadInt16();
@@ -30,6 +38,7 @@ public readonly record struct ShareStatePayload(ShareStateOperation Operation, S
         return new(operation, key, startOffset, state);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt16((short)Operation);
@@ -40,6 +49,7 @@ public readonly record struct ShareStatePayload(ShareStateOperation Operation, S
             ShareStateWire.WriteState(ref writer, State);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt16((short)Operation);
@@ -50,6 +60,7 @@ public readonly record struct ShareStatePayload(ShareStateOperation Operation, S
             ShareStateWire.WriteState(writer, State);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2 + ShareStateWire.SizeOf(Key) + 8 + 1 + (State is null ? 0 : ShareStateWire.SizeOf(State));
 }
 
@@ -57,6 +68,7 @@ public readonly record struct ShareStatePayload(ShareStateOperation Operation, S
 public readonly record struct ShareStateResponsePayload(ShareStateStatus Status, int StateEpoch, ShareStateSnapshot? State)
     : ISerializablePayload<ShareStateResponsePayload>
 {
+    /// <inheritdoc/>
     public static ShareStateResponsePayload Read(ref SurgewavePayloadReader reader)
     {
         var status = (ShareStateStatus)reader.ReadInt16();
@@ -65,6 +77,7 @@ public readonly record struct ShareStateResponsePayload(ShareStateStatus Status,
         return new(status, stateEpoch, state);
     }
 
+    /// <inheritdoc/>
     public void Write(ref SurgewavePayloadWriter writer)
     {
         writer.WriteInt16((short)Status);
@@ -74,6 +87,7 @@ public readonly record struct ShareStateResponsePayload(ShareStateStatus Status,
             ShareStateWire.WriteState(ref writer, State);
     }
 
+    /// <inheritdoc/>
     public void WriteTo(IPayloadWriter writer)
     {
         writer.WriteInt16((short)Status);
@@ -83,6 +97,7 @@ public readonly record struct ShareStateResponsePayload(ShareStateStatus Status,
             ShareStateWire.WriteState(writer, State);
     }
 
+    /// <inheritdoc/>
     public int EstimateSize() => 2 + 4 + 1 + (State is null ? 0 : ShareStateWire.SizeOf(State));
 }
 

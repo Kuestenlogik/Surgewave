@@ -25,6 +25,7 @@ public interface IOAuthBearerTokenValidator
 /// </summary>
 public sealed record OAuthBearerValidationResult
 {
+    /// <summary>Whether the token was accepted.</summary>
     public bool IsValid { get; init; }
 
     /// <summary>The authenticated principal — null when <see cref="IsValid"/> is false.</summary>
@@ -40,9 +41,11 @@ public sealed record OAuthBearerValidationResult
     /// <summary>Diagnostic detail when validation failed. Safe to log but NOT to send to the client.</summary>
     public string? FailureReason { get; init; }
 
+    /// <summary>A token that was accepted.</summary>
     public static OAuthBearerValidationResult Success(ClaimsPrincipal principal, DateTimeOffset expiresAt) =>
         new() { IsValid = true, Principal = principal, ExpiresAt = expiresAt };
 
+    /// <summary>A token that was refused, with the reason.</summary>
     public static OAuthBearerValidationResult Failure(string reason) =>
         new() { IsValid = false, FailureReason = reason };
 }

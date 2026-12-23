@@ -9,15 +9,18 @@ namespace Kuestenlogik.Surgewave.Control.Components.Pipeline;
 /// </summary>
 public sealed class PipelineLink : LinkModel
 {
+    /// <summary>Creates a link between two ports; without a target it follows the pointer.</summary>
     public PipelineLink(PortModel sourcePort, PortModel? targetPort = null)
         : base(sourcePort, targetPort!)
     {
     }
 
+    /// <summary>Creates a link between two anchors.</summary>
     public PipelineLink(Anchor source, Anchor target) : base(source, target)
     {
     }
 
+    /// <summary>Id of the connection in the pipeline.</summary>
     public required string ConnectionId { get; init; }
 
     /// <summary>

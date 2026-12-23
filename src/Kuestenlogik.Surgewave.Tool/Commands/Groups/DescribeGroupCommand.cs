@@ -13,6 +13,7 @@ public class DescribeGroupCommand : CommandBase
 {
     private readonly Argument<string> _groupArg = new("group") { Description = "Consumer group ID" };
 
+    /// <summary>Creates the <c>describe</c> command.</summary>
     public DescribeGroupCommand() : base("describe", "Describe a consumer group")
     {
         Aliases.Add("show");

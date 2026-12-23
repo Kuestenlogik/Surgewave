@@ -11,6 +11,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Pipelines;
 /// </summary>
 public class ListPipelinesCommand : CommandBase
 {
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListPipelinesCommand() : base("list", "List pipelines on the broker")
     {
         Aliases.Add("ls");

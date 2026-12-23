@@ -27,8 +27,10 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
 
     private bool _disposed;
 
+    /// <inheritdoc/>
     public override bool Persistent => true;
 
+    /// <summary>Creates the SQLite key value store.</summary>
     public SqliteKeyValueStore(
         string name,
         ISerde<TKey> keySerde,
@@ -39,6 +41,7 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
         _config = config ?? new SqliteStoreConfig();
     }
 
+    /// <inheritdoc/>
     protected override void InitBackend(ProcessorContext context)
     {
         var stateDir = context.Config.StateDir ?? Path.Combine(Path.GetTempPath(), "surgewave-streams");
@@ -88,6 +91,7 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
         RefreshApproximateEntriesFromBackend();
     }
 
+    /// <inheritdoc/>
     protected override byte[]? GetBytes(byte[] keyBytes)
     {
         if (_connection == null) return null;
@@ -95,6 +99,7 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
         return _getCmd.ExecuteScalar() as byte[];
     }
 
+    /// <inheritdoc/>
     protected override bool PutBytes(byte[] keyBytes, byte[] valueBytes)
     {
         if (_connection == null) return false;
@@ -107,6 +112,7 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
         return true;
     }
 
+    /// <inheritdoc/>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100",
         Justification = "SQL is hardcoded")]
     public override void PutAll(IEnumerable<KeyValue<TKey, TValue>> entries)
@@ -137,6 +143,7 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
             Metrics?.RecordPut(count);
     }
 
+    /// <inheritdoc/>
     protected override byte[]? DeleteBytes(byte[] keyBytes)
     {
         if (_connection == null) return null;
@@ -144,6 +151,7 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
         return _deleteCmd.ExecuteScalar() as byte[];
     }
 
+    /// <inheritdoc/>
     protected override IEnumerable<(byte[] key, byte[] value)> RangeBytes(byte[] fromBytes, byte[] toBytes)
     {
         if (_connection == null) yield break;
@@ -158,6 +166,7 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
         }
     }
 
+    /// <inheritdoc/>
     protected override IEnumerable<(byte[] key, byte[] value)> AllBytes()
     {
         if (_connection == null) yield break;
@@ -169,6 +178,7 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
         }
     }
 
+    /// <inheritdoc/>
     protected override void FlushBackend()
     {
         // WAL checkpoint — forces WAL content into the main database
@@ -176,6 +186,7 @@ public sealed class SqliteKeyValueStore<TKey, TValue> : ByteBackedKeyValueStore<
         RefreshApproximateEntriesFromBackend();
     }
 
+    /// <inheritdoc/>
     protected override void CloseBackend()
     {
         if (_disposed) return;
@@ -252,10 +263,18 @@ public sealed class SqliteStoreConfig
     public long MmapSizeBytes { get; init; } = 256 * 1024 * 1024;
 }
 
+/// <summary>How much SQLite waits for the disk.</summary>
 public enum SqliteSynchronousMode
 {
+    /// <summary>It does not wait: a power loss can damage the database.</summary>
     Off = 0,
+
+    /// <summary>It waits at the important moments.</summary>
     Normal = 1,
+
+    /// <summary>It waits for every transaction.</summary>
     Full = 2,
+
+    /// <summary>As <see cref="Full"/>, and it also waits for the directory when the journal is removed.</summary>
     Extra = 3
 }

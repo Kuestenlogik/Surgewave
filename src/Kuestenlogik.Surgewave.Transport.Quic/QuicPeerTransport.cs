@@ -25,6 +25,7 @@ namespace Kuestenlogik.Surgewave.Transport.Quic;
 [SupportedOSPlatform("macos")]
 public sealed class QuicPeerTransport : IPeerTransport
 {
+    /// <summary>The name the transport is registered and configured under.</summary>
     public const string TransportName = "quic";
     internal static readonly SslApplicationProtocol PeerAlpn = new("surgewave-peer/1");
 
@@ -63,11 +64,19 @@ public sealed class QuicPeerTransport : IPeerTransport
 
     // Retained for backwards compatibility with the earlier single-cert API.
     // New code should use BrokerCertificatePath instead.
+    /// <summary>
+    /// The certificate file of the broker. Kept for older callers, new code sets <see cref="BrokerCertificatePath"/>.
+    /// </summary>
     public static string? CertificatePath
     {
         get => BrokerCertificatePath;
         set => BrokerCertificatePath = value;
     }
+
+    /// <summary>
+    /// The password of the broker's certificate file. Kept for older callers, new code sets
+    /// <see cref="BrokerCertificatePassword"/>.
+    /// </summary>
     public static string? CertificatePassword
     {
         get => BrokerCertificatePassword;
@@ -89,15 +98,19 @@ public sealed class QuicPeerTransport : IPeerTransport
 
     private readonly QuicPeerTransportOptions? _options;
 
+    /// <summary>Creates the transport with its default options.</summary>
     public QuicPeerTransport() { }
 
+    /// <summary>Creates the transport with the given options.</summary>
     public QuicPeerTransport(QuicPeerTransportOptions options)
     {
         _options = options;
     }
 
+    /// <inheritdoc/>
     public string Name => TransportName;
 
+    /// <inheritdoc/>
     public async ValueTask<IPeerConnection> ConnectAsync(
         string host,
         int port,
@@ -155,6 +168,7 @@ public sealed class QuicPeerTransport : IPeerTransport
         }
     }
 
+    /// <inheritdoc/>
     public IPeerListener CreateListener(IPEndPoint endpoint)
     {
         ArgumentNullException.ThrowIfNull(endpoint);

@@ -25,6 +25,7 @@ public sealed class ValidatePluginManifestTask : MsBuildTask
     [Required]
     public string ManifestPath { get; set; } = "";
 
+    /// <inheritdoc/>
     public override bool Execute()
     {
         if (!File.Exists(ManifestPath))

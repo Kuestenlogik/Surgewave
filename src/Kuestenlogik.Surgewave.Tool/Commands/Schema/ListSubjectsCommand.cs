@@ -13,6 +13,7 @@ public class ListSubjectsCommand : CommandBase
 {
     private readonly Option<bool> _includeDeletedOpt = new("--include-deleted", "-d") { Description = "Include soft-deleted subjects" };
 
+    /// <summary>Creates the <c>list</c> command.</summary>
     public ListSubjectsCommand() : base("list", "List all subjects")
     {
         Aliases.Add("ls");

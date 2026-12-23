@@ -14,6 +14,7 @@ public class StartPipelineCommand : CommandBase
         Description = "Pipeline id or name"
     };
 
+    /// <summary>Creates the <c>start</c> command.</summary>
     public StartPipelineCommand() : base("start", "Start a pipeline")
     {
         Arguments.Add(_pipelineArg);

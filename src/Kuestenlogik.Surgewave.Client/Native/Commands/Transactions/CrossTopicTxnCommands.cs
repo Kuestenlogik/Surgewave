@@ -11,6 +11,7 @@ public sealed class CrossTopicTxnBeginCommand : ISurgewaveCommand<CrossTopicTxnB
 {
     private readonly CrossTopicTxnBeginRequestPayload _request;
 
+    /// <summary>Creates the command that begins a transaction the broker aborts after the given time.</summary>
     public CrossTopicTxnBeginCommand(string? producerId, int timeoutSeconds)
     {
         _request = new CrossTopicTxnBeginRequestPayload
@@ -20,12 +21,16 @@ public sealed class CrossTopicTxnBeginCommand : ISurgewaveCommand<CrossTopicTxnB
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CrossTopicTxnBegin;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public CrossTopicTxnBeginResponse ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = CrossTopicTxnBeginResponsePayload.Read(ref reader);
@@ -40,6 +45,7 @@ public sealed class CrossTopicTxnAddWriteCommand : ISurgewaveCommand<CrossTopicT
 {
     private readonly CrossTopicTxnAddWriteRequestPayload _request;
 
+    /// <summary>Creates the command that adds a record to the transaction.</summary>
     public CrossTopicTxnAddWriteCommand(string transactionId, string topic, int partition, byte[]? key, byte[] value)
     {
         _request = new CrossTopicTxnAddWriteRequestPayload
@@ -52,12 +58,16 @@ public sealed class CrossTopicTxnAddWriteCommand : ISurgewaveCommand<CrossTopicT
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CrossTopicTxnAddWrite;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public CrossTopicTxnAddWriteResponse ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = CrossTopicTxnAddWriteResponsePayload.Read(ref reader);
@@ -72,6 +82,7 @@ public sealed class CrossTopicTxnCommitCommand : ISurgewaveCommand<CrossTopicTxn
 {
     private readonly CrossTopicTxnCommitRequestPayload _request;
 
+    /// <summary>Creates the command for the given transaction.</summary>
     public CrossTopicTxnCommitCommand(string transactionId)
     {
         _request = new CrossTopicTxnCommitRequestPayload
@@ -80,12 +91,16 @@ public sealed class CrossTopicTxnCommitCommand : ISurgewaveCommand<CrossTopicTxn
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CrossTopicTxnCommit;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public CrossTopicTxnCommitResponse ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = CrossTopicTxnCommitResponsePayload.Read(ref reader);
@@ -105,6 +120,7 @@ public sealed class CrossTopicTxnAbortCommand : ISurgewaveCommand<SurgewaveError
 {
     private readonly CrossTopicTxnAbortRequestPayload _request;
 
+    /// <summary>Creates the command for the given transaction.</summary>
     public CrossTopicTxnAbortCommand(string transactionId)
     {
         _request = new CrossTopicTxnAbortRequestPayload
@@ -113,12 +129,16 @@ public sealed class CrossTopicTxnAbortCommand : ISurgewaveCommand<SurgewaveError
         };
     }
 
+    /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.CrossTopicTxnAbort;
 
+    /// <inheritdoc/>
     public void WriteRequest(ref SurgewavePayloadWriter writer) => _request.Write(ref writer);
 
+    /// <inheritdoc/>
     public int EstimateRequestSize() => _request.EstimateSize();
 
+    /// <inheritdoc/>
     public SurgewaveErrorCode ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = CrossTopicTxnAbortResponsePayload.Read(ref reader);

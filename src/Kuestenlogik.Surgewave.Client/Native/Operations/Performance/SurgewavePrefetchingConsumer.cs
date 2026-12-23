@@ -49,6 +49,7 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
     private ReceiveResult? _currentBatch;
     private int _currentIndex;
 
+    /// <summary>Creates a consumer that fetches one partition ahead, from the given offset on.</summary>
     public SurgewavePrefetchingConsumer(
         SurgewaveNativeClient client,
         string topic,
@@ -90,8 +91,13 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
         _fetcherTask = Task.Run(FetcherLoopAsync);
     }
 
+    /// <summary>The offset after the last record that consumers may read, as of the last fetch.</summary>
     public long HighWatermark => Volatile.Read(ref _highWatermark);
+
+    /// <summary>Whether the last fetch reached the end of the partition.</summary>
     public bool EndOfPartition => _endOfPartition;
+
+    /// <summary>The batches that are fetched but not consumed.</summary>
     public int BufferedBatches => _bufferedBatches;
 
     /// <summary>
@@ -379,6 +385,7 @@ public sealed class SurgewavePrefetchingConsumer : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

@@ -31,12 +31,14 @@ public sealed class ClusterMembershipHandler : IKafkaRequestHandler
     private readonly ClusterMembershipService _membership;
     private readonly BrokerRegistrationCoordinator? _registrationCoordinator;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.BrokerRegistration,
         ApiKey.BrokerHeartbeat
     ];
 
+    /// <summary>Creates the handler of the cluster membership requests.</summary>
     public ClusterMembershipHandler(
         ClusterMembershipService membership,
         BrokerRegistrationCoordinator? registrationCoordinator = null)
@@ -45,6 +47,7 @@ public sealed class ClusterMembershipHandler : IKafkaRequestHandler
         _registrationCoordinator = registrationCoordinator;
     }
 
+    /// <inheritdoc/>
     public Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

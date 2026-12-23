@@ -9,8 +9,10 @@ namespace Kuestenlogik.Surgewave.Client.Native.Commands.ConsumerGroups;
 /// </summary>
 public sealed class ListGroupsCommand : NoRequestCommand<List<ConsumerGroupInfo>>
 {
+    /// <inheritdoc/>
     public override SurgewaveOpCode OpCode => SurgewaveOpCode.ListGroups;
 
+    /// <inheritdoc/>
     public override List<ConsumerGroupInfo> ReadResponse(ref SurgewavePayloadReader reader, SurgewaveResponseHeader header)
     {
         var response = ListGroupsResponsePayload.Read(ref reader);

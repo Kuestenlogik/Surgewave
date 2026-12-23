@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Topics;
 /// </summary>
 public class TopicsCommand : CommandBase
 {
+    /// <summary>Creates the <c>topics</c> command.</summary>
     public TopicsCommand() : base("topics", "Manage topics")
     {
         Subcommands.Add(new ListTopicsCommand());

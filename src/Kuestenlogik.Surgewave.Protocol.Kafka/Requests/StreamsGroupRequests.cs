@@ -63,6 +63,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
 
     // ─── Nested types ───────────────────────────────────────────
 
+    /// <summary>A topology, as the request carries it.</summary>
     public sealed class TopologyInfo
     {
         /// <summary>The epoch of the topology.</summary>
@@ -72,6 +73,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
         public required List<SubtopologyInfo> Subtopologies { get; init; }
     }
 
+    /// <summary>A subtopology, as the request carries it.</summary>
     public sealed class SubtopologyInfo
     {
         /// <summary>String to uniquely identify the subtopology.</summary>
@@ -96,6 +98,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
         public required List<CopartitionGroupInfo> CopartitionGroups { get; init; }
     }
 
+    /// <summary>A copartition group, as the request carries it.</summary>
     public sealed class CopartitionGroupInfo
     {
         /// <summary>Source topic indices into the subtopology-level array.</summary>
@@ -108,6 +111,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
         public required List<short> RepartitionSourceTopics { get; init; }
     }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicInfo
     {
         /// <summary>The name of the topic.</summary>
@@ -123,6 +127,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
         public required List<KeyValuePair> TopicConfigs { get; init; }
     }
 
+    /// <summary>A key value pair, as the request carries it.</summary>
     public sealed class KeyValuePair
     {
         /// <summary>Key of the config.</summary>
@@ -132,6 +137,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
         public required string Value { get; init; }
     }
 
+    /// <summary>An endpoint, as the request carries it.</summary>
     public sealed class EndpointInfo
     {
         /// <summary>Host of the endpoint.</summary>
@@ -141,6 +147,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
         public ushort Port { get; init; }
     }
 
+    /// <summary>A set of tasks, as the request carries it.</summary>
     public sealed class TaskIds
     {
         /// <summary>The subtopology identifier.</summary>
@@ -150,6 +157,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
         public required List<int> Partitions { get; init; }
     }
 
+    /// <summary>A task offset, as the request carries it.</summary>
     public sealed class TaskOffsetInfo
     {
         /// <summary>The subtopology identifier.</summary>
@@ -162,6 +170,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
         public long Offset { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Flexible from v0
@@ -329,6 +338,7 @@ public sealed class StreamsGroupHeartbeatRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static StreamsGroupHeartbeatRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadCompactString() ?? "";
@@ -594,6 +604,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
 
     // ─── Nested types ───────────────────────────────────────────
 
+    /// <summary>A status, as the response carries it.</summary>
     public sealed class StatusInfo
     {
         /// <summary>A code to indicate a particular status is active for the group membership.</summary>
@@ -603,6 +614,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         public required string StatusDetail { get; init; }
     }
 
+    /// <summary>A set of tasks, as the response carries it.</summary>
     public sealed class TaskIds
     {
         /// <summary>The subtopology identifier.</summary>
@@ -612,6 +624,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         public required List<int> Partitions { get; init; }
     }
 
+    /// <summary>An instance with the partitions it serves, as the response carries it.</summary>
     public sealed class EndpointToPartitionsInfo
     {
         /// <summary>User-defined endpoint to connect to the node.</summary>
@@ -624,6 +637,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         public required List<TopicPartition> StandbyPartitions { get; init; }
     }
 
+    /// <summary>An endpoint, as the response carries it.</summary>
     public sealed class EndpointInfo
     {
         /// <summary>Host of the endpoint.</summary>
@@ -633,6 +647,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         public ushort Port { get; init; }
     }
 
+    /// <summary>A topic with its partitions, as the response carries it.</summary>
     public sealed class TopicPartition
     {
         /// <summary>Topic name.</summary>
@@ -642,6 +657,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -739,6 +755,7 @@ public sealed class StreamsGroupHeartbeatResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static StreamsGroupHeartbeatResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields
@@ -879,6 +896,7 @@ public sealed class StreamsGroupDescribeRequest : KafkaRequest
     /// <summary>Whether to include the description of the topology (v1, KIP-1331).</summary>
     public bool IncludeTopologyDescription { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Flexible from v0
@@ -897,6 +915,7 @@ public sealed class StreamsGroupDescribeRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static StreamsGroupDescribeRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupCount = reader.ReadVarInt() - 1;
@@ -935,6 +954,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
     /// <summary>Each described group.</summary>
     public required List<DescribedGroup> Groups { get; init; }
 
+    /// <summary>A group, as the response carries it.</summary>
     public sealed class DescribedGroup
     {
         /// <summary>The describe error, or 0 if there was no error.</summary>
@@ -977,12 +997,20 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
     /// <summary>Whether a group's topology description is in the answer; the values are Kafka's.</summary>
     public enum TopologyDescriptionStatus : sbyte
     {
+        /// <summary>The description was not asked for.</summary>
         NotRequested = 0,
+
+        /// <summary>The group has not stored a description.</summary>
         NotStored = 1,
+
+        /// <summary>The description could not be read.</summary>
         Error = 2,
+
+        /// <summary>The description is part of the response.</summary>
         Available = 3,
     }
 
+    /// <summary>A topology, as the response carries it.</summary>
     public sealed class TopologyInfo
     {
         /// <summary>The epoch of the currently initialized topology.</summary>
@@ -992,6 +1020,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         public List<SubtopologyInfo>? Subtopologies { get; init; }
     }
 
+    /// <summary>A subtopology, as the response carries it.</summary>
     public sealed class SubtopologyInfo
     {
         /// <summary>String to uniquely identify the subtopology.</summary>
@@ -1010,6 +1039,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         public required List<TopicInfo> RepartitionSourceTopics { get; init; }
     }
 
+    /// <summary>A topic, as the response carries it.</summary>
     public sealed class TopicInfo
     {
         /// <summary>The name of the topic.</summary>
@@ -1025,6 +1055,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         public required List<KeyValuePairInfo> TopicConfigs { get; init; }
     }
 
+    /// <summary>A key value pair, as the response carries it.</summary>
     public sealed class KeyValuePairInfo
     {
         /// <summary>Key of the config.</summary>
@@ -1034,6 +1065,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         public required string Value { get; init; }
     }
 
+    /// <summary>A member, as the response carries it.</summary>
     public sealed class Member
     {
         /// <summary>The member ID.</summary>
@@ -1082,6 +1114,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         public bool IsClassic { get; init; }
     }
 
+    /// <summary>An endpoint, as the response carries it.</summary>
     public sealed class EndpointInfo
     {
         /// <summary>Host of the endpoint.</summary>
@@ -1091,6 +1124,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         public ushort Port { get; init; }
     }
 
+    /// <summary>A task offset, as the response carries it.</summary>
     public sealed class TaskOffsetInfo
     {
         /// <summary>The subtopology identifier.</summary>
@@ -1103,6 +1137,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         public long Offset { get; init; }
     }
 
+    /// <summary>An assignment, as the response carries it.</summary>
     public sealed class AssignmentInfo
     {
         /// <summary>Active tasks for this client.</summary>
@@ -1115,6 +1150,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         public required List<TaskIds> WarmupTasks { get; init; }
     }
 
+    /// <summary>A set of tasks, as the response carries it.</summary>
     public sealed class TaskIds
     {
         /// <summary>The subtopology identifier.</summary>
@@ -1124,6 +1160,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         public required List<int> Partitions { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -1299,6 +1336,7 @@ public sealed class StreamsGroupDescribeResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static StreamsGroupDescribeResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

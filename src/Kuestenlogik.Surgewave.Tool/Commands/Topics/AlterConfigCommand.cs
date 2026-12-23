@@ -18,6 +18,7 @@ public class AlterConfigCommand : CommandBase
         AllowMultipleArgumentsPerToken = true
     };
 
+    /// <summary>Creates the <c>alter-config</c> command.</summary>
     public AlterConfigCommand() : base("alter-config", "Alter topic configuration")
     {
         Arguments.Add(_topicArg);

@@ -13,8 +13,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "transform,replace,field,rename,project")]
 public sealed class ReplaceFieldNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(ReplaceFieldNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for transformed records")

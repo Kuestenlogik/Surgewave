@@ -226,14 +226,23 @@ public sealed class LdapAuthenticationService(ILogger<LdapAuthenticationService>
 /// </summary>
 public sealed class LdapAuthResult
 {
+    /// <summary>Whether the user signed in.</summary>
     public bool Succeeded { get; private init; }
+
+    /// <summary>Distinguished name of the user; null when the sign-in failed.</summary>
     public string? UserDn { get; private init; }
+
+    /// <summary>Why the sign-in failed; null when it did not.</summary>
     public string? ErrorMessage { get; private init; }
+
+    /// <summary>What the directory says about the user.</summary>
     public LdapUserAttributes Attributes { get; private init; } = new();
 
+    /// <summary>A successful sign-in.</summary>
     public static LdapAuthResult Success(string userDn, LdapUserAttributes attributes) =>
         new() { Succeeded = true, UserDn = userDn, Attributes = attributes };
 
+    /// <summary>A failed sign-in.</summary>
     public static LdapAuthResult Failure(string error) =>
         new() { Succeeded = false, ErrorMessage = error };
 }
@@ -243,7 +252,12 @@ public sealed class LdapAuthResult
 /// </summary>
 public sealed class LdapUserAttributes
 {
+    /// <summary>Name to show for the user.</summary>
     public string? DisplayName { get; init; }
+
+    /// <summary>Mail address of the user.</summary>
     public string? Email { get; init; }
+
+    /// <summary>Groups the user belongs to.</summary>
     public string[] Groups { get; init; } = [];
 }

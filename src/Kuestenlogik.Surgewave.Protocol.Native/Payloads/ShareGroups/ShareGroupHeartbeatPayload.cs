@@ -16,10 +16,19 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ShareGroups;
 /// </summary>
 public readonly record struct ShareGroupHeartbeatRequestPayload
 {
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Epoch of the member; 0 to join, -1 to leave.</summary>
     public int MemberEpoch { get; init; }
+
+    /// <summary>Rack the member is in; null when it did not say.</summary>
     public string? RackId { get; init; }
+
+    /// <summary>Topics the member subscribes to; null when they have not changed.</summary>
     public string[]? SubscribedTopicNames { get; init; }
 
     /// <summary>
@@ -135,11 +144,22 @@ public readonly record struct ShareGroupHeartbeatRequestPayload
 /// </summary>
 public readonly record struct ShareGroupHeartbeatResponsePayload
 {
+    /// <summary>How long the client should wait because of a quota, in milliseconds.</summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public short ErrorCode { get; init; }
+
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Epoch of the member; 0 to join, -1 to leave.</summary>
     public int MemberEpoch { get; init; }
+
+    /// <summary>How often the member should send a heartbeat, in milliseconds.</summary>
     public int HeartbeatIntervalMs { get; init; }
+
+    /// <summary>What the member has been given.</summary>
     public HeartbeatTopicPartition[] Assignment { get; init; }
 
     /// <summary>

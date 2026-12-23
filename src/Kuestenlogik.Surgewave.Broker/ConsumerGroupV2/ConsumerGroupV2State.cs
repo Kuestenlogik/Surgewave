@@ -10,6 +10,7 @@ namespace Kuestenlogik.Surgewave.Broker.ConsumerGroupV2;
 /// </summary>
 public sealed class ConsumerGroupV2State
 {
+    /// <summary>Id of the group.</summary>
     [JsonInclude]
     public string GroupId { get; set; } = "";
 
@@ -67,14 +68,29 @@ public sealed class ConsumerGroupV2State
 /// </summary>
 public sealed class ConsumerGroupV2Member
 {
+    /// <summary>Id of the member.</summary>
     [JsonInclude]
     public string MemberId { get; set; } = "";
+
+    /// <summary>Id a static member keeps over restarts; null for a dynamic member.</summary>
     public string? InstanceId { get; set; }
+
+    /// <summary>Rack the member is in; null when it did not say.</summary>
     public string? RackId { get; set; }
+
+    /// <summary>Client id the member gave.</summary>
     public string? ClientId { get; set; }
+
+    /// <summary>Host the member connects from.</summary>
     public string? ClientHost { get; set; }
+
+    /// <summary>Epoch of the member, which rises with every change to its partitions.</summary>
     public int MemberEpoch { get; set; }
+
+    /// <summary>Topics the member subscribes to.</summary>
     public List<string> SubscribedTopicNames { get; set; } = [];
+
+    /// <summary>Expression for the topics the member subscribes to; null for none.</summary>
     public string? SubscribedTopicRegex { get; set; }
 
     /// <summary>The server assignor the member asks for; null for one that leaves it to the broker.</summary>
@@ -100,6 +116,7 @@ public sealed class ConsumerGroupV2Member
     /// </summary>
     public List<TopicPartitionAssignment> OwnedTopicPartitions { get; set; } = [];
 
+    /// <summary>When the member was heard from last.</summary>
     public DateTime LastHeartbeat { get; set; } = DateTime.UtcNow;
 }
 
@@ -109,9 +126,11 @@ public sealed class ConsumerGroupV2Member
 /// </summary>
 public sealed class TopicPartitionAssignment
 {
+    /// <summary>Id of the topic.</summary>
     [JsonInclude]
     public Guid TopicId { get; set; }
 
+    /// <summary>Partitions of the topic.</summary>
     [JsonInclude]
     public List<int> Partitions { get; set; } = [];
 

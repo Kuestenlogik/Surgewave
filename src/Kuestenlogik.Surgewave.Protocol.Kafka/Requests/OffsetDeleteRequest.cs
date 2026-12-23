@@ -13,6 +13,7 @@ public sealed class OffsetDeleteRequest : KafkaRequest
     /// <summary>The topics to delete offsets for.</summary>
     public required List<OffsetDeleteTopic> Topics { get; init; }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class OffsetDeleteTopic
     {
         /// <summary>The topic name.</summary>
@@ -22,12 +23,14 @@ public sealed class OffsetDeleteRequest : KafkaRequest
         public required List<OffsetDeletePartition> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class OffsetDeletePartition
     {
         /// <summary>The partition index.</summary>
         public required int PartitionIndex { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is non-flexible
@@ -47,6 +50,7 @@ public sealed class OffsetDeleteRequest : KafkaRequest
         }
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static OffsetDeleteRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var groupId = reader.ReadString() ?? "";
@@ -101,6 +105,7 @@ public sealed class OffsetDeleteResponse : KafkaResponse
     /// <summary>The responses for each topic.</summary>
     public required List<OffsetDeleteTopicResponse> Topics { get; init; }
 
+    /// <summary>A topic and its outcome, as the response carries it.</summary>
     public sealed class OffsetDeleteTopicResponse
     {
         /// <summary>The topic name.</summary>
@@ -110,6 +115,7 @@ public sealed class OffsetDeleteResponse : KafkaResponse
         public required List<OffsetDeletePartitionResponse> Partitions { get; init; }
     }
 
+    /// <summary>A partition and its outcome, as the response carries it.</summary>
     public sealed class OffsetDeletePartitionResponse
     {
         /// <summary>The partition index.</summary>
@@ -119,6 +125,7 @@ public sealed class OffsetDeleteResponse : KafkaResponse
         public ErrorCode ErrorCode { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0 is non-flexible
@@ -140,6 +147,7 @@ public sealed class OffsetDeleteResponse : KafkaResponse
         }
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static OffsetDeleteResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         var errorCode = (ErrorCode)reader.ReadInt16();

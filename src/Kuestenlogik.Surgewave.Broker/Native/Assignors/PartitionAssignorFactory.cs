@@ -43,6 +43,7 @@ public static class PartitionAssignorFactory
     public static IPartitionAssignor GetAssignor(string name)
         => Assignors.TryGetValue(name, out var assignor) ? assignor : Assignors[DefaultAssignorName];
 
+    /// <summary>Names of the ways partitions can be handed out.</summary>
     public static IReadOnlyList<string> AvailableStrategies => Assignors.Keys.ToList();
 }
 

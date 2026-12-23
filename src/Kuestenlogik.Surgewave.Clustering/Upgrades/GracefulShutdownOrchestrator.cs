@@ -32,6 +32,9 @@ public sealed partial class GracefulShutdownOrchestrator
     /// </summary>
     public ShutdownProgress Progress => _progress;
 
+    /// <summary>
+    /// Creates the orchestrator that hands over leadership and drains connections before the broker stops.
+    /// </summary>
     public GracefulShutdownOrchestrator(
         ILogger<GracefulShutdownOrchestrator> logger,
         ClusteringConfig config,

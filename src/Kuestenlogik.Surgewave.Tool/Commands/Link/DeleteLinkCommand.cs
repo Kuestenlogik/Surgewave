@@ -11,6 +11,7 @@ public class DeleteLinkCommand : CommandBase
     private readonly Option<string> _linkIdOption = new("--link-id", "-l") { Description = "Link ID to delete", Required = true };
     private readonly Option<bool> _yesOption = new("--yes", "-y") { Description = "Skip confirmation prompt" };
 
+    /// <summary>Creates the <c>delete</c> command.</summary>
     public DeleteLinkCommand() : base("delete", "Delete a cluster link")
     {
         Options.Add(_linkIdOption);

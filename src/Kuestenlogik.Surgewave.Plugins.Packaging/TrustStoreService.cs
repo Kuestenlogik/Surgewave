@@ -17,6 +17,7 @@ namespace Kuestenlogik.Surgewave.Plugins.Packaging;
 /// </summary>
 public sealed partial class TrustStoreService
 {
+    /// <summary>The file extension of a trusted public key.</summary>
     public const string PublicKeyExtension = ".pub";
 
     private static readonly Regex KeyNamePattern = MyKeyNameRegex();
@@ -30,12 +31,14 @@ public sealed partial class TrustStoreService
 
     private readonly string _trustedKeysDir;
 
+    /// <summary>Opens the store that keeps the trusted keys in the given directory.</summary>
     public TrustStoreService(string trustedKeysDir)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(trustedKeysDir);
         _trustedKeysDir = trustedKeysDir;
     }
 
+    /// <summary>The directory the trusted keys are kept in.</summary>
     public string TrustedKeysDir => _trustedKeysDir;
 
     /// <summary>
@@ -170,6 +173,8 @@ public sealed partial class TrustStoreService
     }
 }
 
+/// <summary>A trusted key: its name, its fingerprint and its file.</summary>
 public sealed record TrustedKeyInfo(string Name, string? Fingerprint, DateTimeOffset LastModifiedUtc, long SizeBytes);
 
+/// <summary>A new key pair, with both keys as PEM and the fingerprint of the public one.</summary>
 public sealed record GeneratedKeyPair(string KeyName, string PrivateKeyPem, string PublicKeyPem, string Fingerprint);

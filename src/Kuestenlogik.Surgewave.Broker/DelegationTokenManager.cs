@@ -21,6 +21,7 @@ public sealed class DelegationTokenManager : IDelegationTokenService
     private readonly ILogger<DelegationTokenManager>? _logger;
     private readonly Lock _persistenceLock = new();
 
+    /// <summary>Creates the delegation token manager.</summary>
     public DelegationTokenManager(DelegationTokenConfig config, string dataDirectory, ILogger<DelegationTokenManager>? logger = null)
     {
         _config = config;

@@ -35,16 +35,29 @@ public sealed class WorkerCoordinator : IAsyncDisposable
     private int _generation;
     private bool _disposed;
 
+    /// <summary>The id of this worker.</summary>
     public string WorkerId => _workerId;
+
+    /// <summary>Whether this worker leads the group.</summary>
     public bool IsLeader => _isLeader;
+
+    /// <summary>The worker that leads the group, or <c>null</c> if it is not known.</summary>
     public string? LeaderId { get; private set; }
+
+    /// <summary>The generation of the group. It grows with every rebalance.</summary>
     public int Generation => _generation;
+
+    /// <summary>The workers of the group.</summary>
     public IReadOnlyCollection<WorkerInfo> Workers => _workers.Values.ToList();
 
+    /// <summary>The address of this worker's REST API.</summary>
     [SuppressMessage("Design", "CA1056:URI-like properties should not be strings", Justification = "REST URL stored as string for simplicity")]
     public string RestUrl => _restUrl;
 
+    /// <summary>Raised when this worker is given tasks.</summary>
     public event EventHandler<TasksAssignedEventArgs>? TasksAssigned;
+
+    /// <summary>Raised when tasks are taken from this worker.</summary>
     public event EventHandler<TasksRevokedEventArgs>? TasksRevoked;
 
     /// <summary>
@@ -52,6 +65,7 @@ public sealed class WorkerCoordinator : IAsyncDisposable
     /// </summary>
     public event EventHandler<WorkerDisconnectedEventArgs>? WorkerDisconnected;
 
+    /// <summary>Creates the coordinator for the worker that is reached at the given address.</summary>
     [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings", Justification = "REST URL stored as string for simplicity")]
     public WorkerCoordinator(
         ConnectWorkerConfig config,
@@ -407,6 +421,7 @@ public sealed class WorkerCoordinator : IAsyncDisposable
         _workers.TryRemove(_workerId, out _);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
@@ -447,8 +462,10 @@ public sealed class WorkerCoordinator : IAsyncDisposable
 /// </summary>
 public sealed class TasksAssignedEventArgs : EventArgs
 {
+    /// <summary>The connector and the tasks this worker was given.</summary>
     public ConnectorTaskAssignment Assignment { get; }
 
+    /// <summary>Creates the event for the given assignment.</summary>
     public TasksAssignedEventArgs(ConnectorTaskAssignment assignment)
     {
         Assignment = assignment;
@@ -460,8 +477,10 @@ public sealed class TasksAssignedEventArgs : EventArgs
 /// </summary>
 public sealed class TasksRevokedEventArgs : EventArgs
 {
+    /// <summary>The ids of the tasks that were taken.</summary>
     public IReadOnlyList<string> TaskIds { get; }
 
+    /// <summary>Creates the event for the given tasks.</summary>
     public TasksRevokedEventArgs(IEnumerable<string> taskIds)
     {
         TaskIds = taskIds.ToList();
@@ -484,6 +503,7 @@ public sealed class WorkerDisconnectedEventArgs : EventArgs
     [SuppressMessage("Design", "CA1056:URI-like properties should not be strings", Justification = "REST URL stored as string for simplicity")]
     public string RestUrl { get; }
 
+    /// <summary>Creates the event for a worker that has left or gone silent.</summary>
     public WorkerDisconnectedEventArgs(string workerId, string restUrl)
     {
         WorkerId = workerId;
@@ -496,12 +516,17 @@ public sealed class WorkerDisconnectedEventArgs : EventArgs
 /// </summary>
 public sealed class WorkerInfo
 {
+    /// <summary>The id of the worker.</summary>
     public required string WorkerId { get; init; }
 
+    /// <summary>The address of the worker's REST API.</summary>
     [SuppressMessage("Design", "CA1056:URI-like properties should not be strings", Justification = "REST URL stored as string for JSON serialization")]
     public string RestUrl { get; set; } = "";
 
+    /// <summary>When the worker was last heard of, in milliseconds since the epoch.</summary>
     public long LastHeartbeat { get; set; }
+
+    /// <summary>The connectors the worker runs.</summary>
     public IList<string> AssignedConnectors { get; set; } = [];
 
     /// <summary>
@@ -525,14 +550,23 @@ public sealed class WorkerInfo
 /// </summary>
 public sealed class WorkerHeartbeat
 {
+    /// <summary>The id of the worker.</summary>
     public required string WorkerId { get; init; }
 
+    /// <summary>The address of the worker's REST API.</summary>
     [SuppressMessage("Design", "CA1056:URI-like properties should not be strings", Justification = "REST URL stored as string for JSON serialization")]
     public required string RestUrl { get; init; }
 
+    /// <summary>When the heartbeat was sent, in milliseconds since the epoch.</summary>
     public long Timestamp { get; init; }
+
+    /// <summary>The generation the worker belongs to.</summary>
     public int Generation { get; init; }
+
+    /// <summary>Whether the worker is about to leave the group.</summary>
     public bool IsLeaving { get; init; }
+
+    /// <summary>The connectors the worker runs.</summary>
     public IList<string> AssignedConnectors { get; init; } = [];
 
     /// <summary>

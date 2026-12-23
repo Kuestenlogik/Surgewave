@@ -7,6 +7,7 @@ namespace Kuestenlogik.Surgewave.Schema.Registry;
 /// </summary>
 public sealed class ModeResponse
 {
+    /// <summary>The mode the registry runs in.</summary>
     [JsonPropertyName("mode")]
     public string Mode { get; set; } = "READWRITE";
 }

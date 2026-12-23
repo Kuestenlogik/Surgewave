@@ -12,8 +12,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Tags = "logic,rate-limit,throttle,backpressure")]
 public sealed class RateLimiterNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(RateLimiterNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("output.topic", ConfigType.String, "", Importance.High,
             "Output topic for rate-limited records")

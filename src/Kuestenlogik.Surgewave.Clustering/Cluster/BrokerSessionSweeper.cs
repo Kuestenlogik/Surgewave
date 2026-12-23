@@ -34,6 +34,9 @@ public sealed class BrokerSessionSweeper : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
 
+    /// <summary>
+    /// Creates the sweeper that fences brokers whose heartbeats stay away longer than the session timeout.
+    /// </summary>
     public BrokerSessionSweeper(
         ClusterMembershipService membership,
         TimeSpan sessionTimeout,
@@ -82,6 +85,7 @@ public sealed class BrokerSessionSweeper : IAsyncDisposable
 
     private int _disposedOnce;
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposedOnce, 1) != 0)

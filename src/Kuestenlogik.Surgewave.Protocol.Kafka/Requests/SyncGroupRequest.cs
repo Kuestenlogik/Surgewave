@@ -5,9 +5,16 @@ namespace Kuestenlogik.Surgewave.Protocol.Kafka.Requests;
 /// </summary>
 public sealed class SyncGroupRequest : KafkaRequest
 {
+    /// <summary>The unique group identifier.</summary>
     public required string GroupId { get; init; }
+
+    /// <summary>The generation of the group.</summary>
     public required int GenerationId { get; init; }
+
+    /// <summary>The member ID assigned by the group.</summary>
     public required string MemberId { get; init; }
+
+    /// <summary>The unique identifier of the consumer instance provided by end user.</summary>
     public string? GroupInstanceId { get; init; }
 
     /// <summary>v5+: the group's protocol type (e.g. "consumer"), as the member saw it in JoinGroup.</summary>
@@ -16,14 +23,20 @@ public sealed class SyncGroupRequest : KafkaRequest
     /// <summary>v5+: the group's chosen protocol (e.g. "range"), as the member saw it in JoinGroup.</summary>
     public string? ProtocolName { get; init; }
 
+    /// <summary>Each assignment.</summary>
     public required GroupAssignment[] Assignments { get; init; }
 
+    /// <summary>A member with its assignment, as the request carries it.</summary>
     public sealed class GroupAssignment
     {
+        /// <summary>The id of the member.</summary>
         public required string MemberId { get; init; }
+
+        /// <summary>The member assignment.</summary>
         public required byte[] Assignment { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         var flexible = ProtocolVersions.IsFlexible(ApiKey, ApiVersion);
@@ -54,6 +67,7 @@ public sealed class SyncGroupRequest : KafkaRequest
         writer.WriteNoTaggedFields(flexible);
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static SyncGroupRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         // Version 4+ uses flexible format (compact strings/arrays)
@@ -150,6 +164,7 @@ public sealed class SyncGroupRequest : KafkaRequest
 /// </summary>
 public sealed class SyncGroupResponse : KafkaResponse
 {
+    /// <summary>The error code, or 0 if there was no error.</summary>
     public required ErrorCode ErrorCode { get; init; }
 
     /// <summary>v5+: the group's protocol type; the client checks it against the one it joined with.</summary>
@@ -158,8 +173,10 @@ public sealed class SyncGroupResponse : KafkaResponse
     /// <summary>v5+: the group's chosen protocol; the client checks it against the one it joined with.</summary>
     public string? ProtocolName { get; init; }
 
+    /// <summary>The member assignment.</summary>
     public required byte[] Assignment { get; init; }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // Response header

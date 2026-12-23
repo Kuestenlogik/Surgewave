@@ -16,8 +16,10 @@ using Kuestenlogik.Surgewave.Connect.Configuration;
     Icon = "DoorSliding")]
 public sealed class GateNode : ProcessorConnector
 {
+    /// <inheritdoc/>
     public override Type TaskClass => typeof(GateNodeTask);
 
+    /// <inheritdoc/>
     public override ConfigDef Config => new ConfigDef()
         .Define("signal.topic", ConfigType.String, "", Importance.High,
             "Topic for open/close signals")

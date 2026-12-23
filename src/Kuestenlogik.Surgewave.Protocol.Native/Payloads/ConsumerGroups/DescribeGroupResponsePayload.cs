@@ -8,12 +8,25 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct DescribeGroupResponsePayload
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public ushort ErrorCode { get; init; }
+
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>State it is in.</summary>
     public string State { get; init; }
+
+    /// <summary>Kind of group, such as <c>consumer</c>.</summary>
     public string ProtocolType { get; init; }
+
+    /// <summary>Assignment protocol the group chose.</summary>
     public string ProtocolName { get; init; }
+
+    /// <summary>Generation of the group, which rises with every rebalance.</summary>
     public int GenerationId { get; init; }
+
+    /// <summary>Members of the group.</summary>
     public GroupMemberPayload[] Members { get; init; }
 
     /// <summary>
@@ -144,9 +157,18 @@ public readonly record struct DescribeGroupResponsePayload
 /// </summary>
 public readonly record struct GroupMemberPayload
 {
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Id a static member keeps over restarts; null for a dynamic member.</summary>
     public string? GroupInstanceId { get; init; }
+
+    /// <summary>Client id the member gave.</summary>
     public string ClientId { get; init; }
+
+    /// <summary>What the member tells the assignor.</summary>
     public byte[] Metadata { get; init; }
+
+    /// <summary>What the member has been given.</summary>
     public byte[] Assignment { get; init; }
 }

@@ -24,6 +24,7 @@ public sealed class NativeStreamingHandler : INativeRequestHandler
 {
     private readonly ILogger<NativeStreamingHandler> _logger;
 
+    /// <inheritdoc/>
     public IEnumerable<SurgewaveOpCode> SupportedOpCodes =>
     [
         SurgewaveOpCode.Subscribe,
@@ -31,11 +32,13 @@ public sealed class NativeStreamingHandler : INativeRequestHandler
         SurgewaveOpCode.StreamAck
     ];
 
+    /// <summary>Creates the native streaming handler.</summary>
     public NativeStreamingHandler(ILogger<NativeStreamingHandler> logger)
     {
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public Task HandleAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
         return context.Header.OpCode switch

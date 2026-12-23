@@ -11,12 +11,14 @@ public sealed partial class MetricsClient : IMetricsClient
     private readonly HttpClient _httpClient;
     private readonly ILogger<MetricsClient> _logger;
 
+    /// <summary>Creates the metrics client.</summary>
     public MetricsClient(HttpClient httpClient, ILogger<MetricsClient> logger)
     {
         _httpClient = httpClient;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<MetricsSnapshot> GetMetricsAsync(CancellationToken cancellationToken = default)
     {
         // The BaseAddress is configured in Program.cs

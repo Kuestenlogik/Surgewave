@@ -16,6 +16,7 @@ public sealed class SchemaImpactAnalyzer
     private readonly ISchemaLineageSource? _lineage;
     private readonly ILogger<SchemaImpactAnalyzer> _logger;
 
+    /// <summary>Creates the analyzer. Without a lineage source it knows the compatibility but no readers.</summary>
     public SchemaImpactAnalyzer(
         SchemaStore store,
         CompatibilityChecker checker,
@@ -28,6 +29,7 @@ public sealed class SchemaImpactAnalyzer
         _lineage = lineage;
     }
 
+    /// <summary>Works out what registering the schema for the subject would mean, without registering it.</summary>
     public SchemaChangeImpact Analyze(string subject, string schemaString, SchemaType schemaType)
     {
         var mode = _store.GetCompatibility(subject);

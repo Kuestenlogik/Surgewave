@@ -20,6 +20,7 @@ public sealed class DeadLetterQueueDeserializationHandler : IDeserializationExce
         _metrics = metrics;
     }
 
+    /// <inheritdoc/>
     public DeserializationHandlerResponse Handle(string topic, int partition, long offset, byte[]? rawKey, byte[]? rawValue, Exception exception)
     {
         var dlqConfig = _config.DeadLetterQueue;

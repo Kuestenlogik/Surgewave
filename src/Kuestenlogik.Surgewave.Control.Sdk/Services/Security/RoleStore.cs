@@ -23,6 +23,7 @@ public sealed class RoleStore : IStateStore<RoleManagementState>
     private readonly string _path;
     private readonly ILogger<RoleStore>? _logger;
 
+    /// <summary>Creates a store in a file.</summary>
     public RoleStore(string path, ILogger<RoleStore>? logger = null)
     {
         _path = path;

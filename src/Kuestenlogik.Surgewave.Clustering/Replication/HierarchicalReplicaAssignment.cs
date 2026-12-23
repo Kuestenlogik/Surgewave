@@ -16,6 +16,7 @@ public sealed partial class HierarchicalReplicaAssignment
     private readonly ILogger<HierarchicalReplicaAssignment> _logger;
     private readonly HierarchicalReplicaAssignmentOptions _options;
 
+    /// <summary>Creates the strategy that spreads replicas over the levels of the failure domains.</summary>
     public HierarchicalReplicaAssignment(
         ClusterState clusterState,
         FailureDomainHierarchy domainHierarchy,

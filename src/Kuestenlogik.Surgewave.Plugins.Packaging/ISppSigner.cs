@@ -42,7 +42,12 @@ public interface ISppSigner
 /// </summary>
 public sealed record SignatureVerification(bool IsValid, string? SignerIdentity, string? Reason)
 {
+    /// <summary>A signature that was checked and accepted.</summary>
     public static SignatureVerification Valid(string signer) => new(true, signer, null);
+
+    /// <summary>A signature that was refused, with the reason.</summary>
     public static SignatureVerification Invalid(string reason) => new(false, null, reason);
+
+    /// <summary>A package that carries no signature.</summary>
     public static readonly SignatureVerification Unsigned = new(false, null, "Package has no signature");
 }

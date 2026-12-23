@@ -15,6 +15,7 @@ public sealed class AssignReplicasToDirsRequest : KafkaRequest
     /// <summary>The directories to assign replicas to.</summary>
     public required List<DirectoryData> Directories { get; init; }
 
+    /// <summary>A directory, as the request carries it.</summary>
     public sealed class DirectoryData
     {
         /// <summary>The ID of the directory.</summary>
@@ -24,6 +25,7 @@ public sealed class AssignReplicasToDirsRequest : KafkaRequest
         public required List<TopicData> Topics { get; init; }
     }
 
+    /// <summary>A topic, as the request carries it.</summary>
     public sealed class TopicData
     {
         /// <summary>The ID of the topic.</summary>
@@ -33,12 +35,14 @@ public sealed class AssignReplicasToDirsRequest : KafkaRequest
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the request carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
         public int PartitionIndex { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         // v0+ is flexible
@@ -73,6 +77,7 @@ public sealed class AssignReplicasToDirsRequest : KafkaRequest
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the request in the given version.</summary>
     public static AssignReplicasToDirsRequest ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId, string clientId)
     {
         var brokerId = reader.ReadInt32();
@@ -153,6 +158,7 @@ public sealed class AssignReplicasToDirsResponse : KafkaResponse
     /// <summary>The directories.</summary>
     public required List<DirectoryData> Directories { get; init; }
 
+    /// <summary>A directory, as the response carries it.</summary>
     public sealed class DirectoryData
     {
         /// <summary>The ID of the directory.</summary>
@@ -162,6 +168,7 @@ public sealed class AssignReplicasToDirsResponse : KafkaResponse
         public required List<TopicData> Topics { get; init; }
     }
 
+    /// <summary>A topic, as the response carries it.</summary>
     public sealed class TopicData
     {
         /// <summary>The ID of the topic.</summary>
@@ -171,6 +178,7 @@ public sealed class AssignReplicasToDirsResponse : KafkaResponse
         public required List<PartitionData> Partitions { get; init; }
     }
 
+    /// <summary>A partition, as the response carries it.</summary>
     public sealed class PartitionData
     {
         /// <summary>The partition index.</summary>
@@ -180,6 +188,7 @@ public sealed class AssignReplicasToDirsResponse : KafkaResponse
         public ErrorCode ErrorCode { get; init; }
     }
 
+    /// <inheritdoc/>
     public override void WriteTo(KafkaProtocolWriter writer)
     {
         writer.WriteInt32(CorrelationId);
@@ -215,6 +224,7 @@ public sealed class AssignReplicasToDirsResponse : KafkaResponse
         writer.WriteVarInt(0); // Body tagged fields
     }
 
+    /// <summary>Reads the body of the response in the given version.</summary>
     public static AssignReplicasToDirsResponse ReadFrom(KafkaProtocolReader reader, short apiVersion, int correlationId)
     {
         reader.SkipTaggedFields(); // Response header tagged fields

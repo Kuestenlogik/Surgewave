@@ -8,7 +8,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.Schema;
 /// </summary>
 public readonly record struct SchemaRegistrationPayload
 {
+    /// <summary>Id of the schema.</summary>
     public int SchemaId { get; init; }
+
+    /// <summary>Version of the schema in its subject.</summary>
     public int Version { get; init; }
 
     /// <summary>

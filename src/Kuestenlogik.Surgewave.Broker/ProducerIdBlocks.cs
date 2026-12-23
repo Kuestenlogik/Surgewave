@@ -50,6 +50,7 @@ public sealed class ProducerIdBlocks : IProducerIdSource
         _reservedEnd = _next;
     }
 
+    /// <inheritdoc/>
     public long Next()
     {
         lock (_lock)
@@ -61,6 +62,7 @@ public sealed class ProducerIdBlocks : IProducerIdSource
     }
 
     // Every id this broker handed out lies below the stored end; ids of other brokers are in other ranges.
+    /// <inheritdoc/>
     public void Observe(long producerId)
     {
     }
@@ -97,8 +99,10 @@ public sealed class InMemoryProducerIds : IProducerIdSource
 {
     private long _next;
 
+    /// <inheritdoc/>
     public long Next() => Interlocked.Increment(ref _next);
 
+    /// <inheritdoc/>
     public void Observe(long producerId)
     {
         long current;

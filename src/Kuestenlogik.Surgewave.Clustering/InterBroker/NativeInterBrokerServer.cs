@@ -33,6 +33,7 @@ public sealed partial class NativeInterBrokerServer
     private readonly ILogger<NativeInterBrokerServer> _logger;
     private readonly INativeInterBrokerService? _service;
 
+    /// <summary>Creates the server. Without a service it refuses every request.</summary>
     public NativeInterBrokerServer(ILogger<NativeInterBrokerServer> logger, INativeInterBrokerService? service = null)
     {
         _logger = logger;

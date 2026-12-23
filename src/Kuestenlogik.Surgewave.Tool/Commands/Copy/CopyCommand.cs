@@ -24,6 +24,7 @@ public class CopyCommand : CommandBase
     private readonly Option<bool> _dryRunOpt = new("--dry-run") { Description = "Show what would be copied without actually copying", DefaultValueFactory = _ => false };
     private readonly Option<int> _batchSizeOpt = new("--batch-size") { Description = "Number of messages to fetch per batch", DefaultValueFactory = _ => 100 };
 
+    /// <summary>Creates the <c>copy</c> command.</summary>
     public CopyCommand() : base("copy", "Copy messages from one topic to another")
     {
         Arguments.Add(_sourceTopicArg);

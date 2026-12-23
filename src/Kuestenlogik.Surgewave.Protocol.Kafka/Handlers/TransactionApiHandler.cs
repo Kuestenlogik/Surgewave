@@ -19,6 +19,7 @@ public sealed class TransactionApiHandler : IKafkaRequestHandler
     private readonly ITransactionCoordinator _coordinator;
     private readonly ILogger<TransactionApiHandler> _logger;
 
+    /// <inheritdoc/>
     public IEnumerable<ApiKey> SupportedApiKeys =>
     [
         ApiKey.InitProducerId,
@@ -31,6 +32,7 @@ public sealed class TransactionApiHandler : IKafkaRequestHandler
         ApiKey.ListTransactions,
     ];
 
+    /// <summary>Creates the handler of the transaction requests.</summary>
     public TransactionApiHandler(
         ITransactionCoordinator coordinator,
         ILogger<TransactionApiHandler> logger)
@@ -39,6 +41,7 @@ public sealed class TransactionApiHandler : IKafkaRequestHandler
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<KafkaResponse> HandleAsync(KafkaRequest request, RequestContext context, CancellationToken cancellationToken)
     {
         return request switch

@@ -64,6 +64,9 @@ public sealed class ControllerEndpointResolver
     private bool _resolvedTheNamedController;
     private int _failuresSinceAbandoned;
 
+    /// <summary>
+    /// Creates the resolver that finds the controller through the cluster state, or the configured nodes.
+    /// </summary>
     public ControllerEndpointResolver(ClusteringConfig config, ClusterState clusterState)
     {
         _config = config;

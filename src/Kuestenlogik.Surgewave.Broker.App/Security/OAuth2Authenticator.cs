@@ -43,6 +43,7 @@ public sealed class OAuth2ValidationResult
     /// </summary>
     public DateTimeOffset? ExpiresAt { get; init; }
 
+    /// <summary>A token that was accepted, with the principal, groups and claims taken from it.</summary>
     public static OAuth2ValidationResult Success(
         string principal,
         IReadOnlyList<string> groups,
@@ -56,6 +57,7 @@ public sealed class OAuth2ValidationResult
         ExpiresAt = expiresAt
     };
 
+    /// <summary>A token that was refused, with the reason.</summary>
     public static OAuth2ValidationResult Failure(string error) => new()
     {
         IsValid = false,
@@ -83,6 +85,7 @@ public sealed class OAuth2Authenticator : IDisposable
     /// </summary>
     public bool IsEnabled => _config.Enabled && !string.IsNullOrEmpty(_config.Issuer);
 
+    /// <summary>Creates the authenticator with the given configuration.</summary>
     public OAuth2Authenticator(OAuth2Config config, ILogger<OAuth2Authenticator>? logger = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -331,6 +334,7 @@ public sealed class OAuth2Authenticator : IDisposable
         return groups.Distinct().ToList();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_disposed) return;

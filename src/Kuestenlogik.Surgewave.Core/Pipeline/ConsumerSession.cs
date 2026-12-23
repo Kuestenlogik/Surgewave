@@ -18,6 +18,7 @@ public sealed class ConsumerSession : IDisposable
     private readonly CancellationTokenSource _sessionCts;
     private long _currentOffset;
 
+    /// <summary>Creates a session that reads the partition ahead of its consumer, from the given offset on.</summary>
     public ConsumerSession(
         string consumerId,
         TopicPartition topicPartition,
@@ -95,6 +96,7 @@ public sealed class ConsumerSession : IDisposable
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _sessionCts.Cancel();

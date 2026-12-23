@@ -5,6 +5,7 @@ namespace Kuestenlogik.Surgewave.Cli.Commands.Pipelines;
 /// </summary>
 public class PipelinesCommand : CommandBase
 {
+    /// <summary>Creates the <c>pipelines</c> command.</summary>
     public PipelinesCommand() : base("pipelines", "Manage broker pipelines — deploy pipeline-as-code builds, list, export, start and stop")
     {
         Subcommands.Add(new ListPipelinesCommand());

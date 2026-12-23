@@ -29,7 +29,10 @@ namespace Kuestenlogik.Surgewave.Protocol.Native.Payloads.ConsumerGroups;
 /// </summary>
 public readonly record struct ConsumerGroupDescribeResponsePayload
 {
+    /// <summary>How long the client should wait because of a quota, in milliseconds.</summary>
     public int ThrottleTimeMs { get; init; }
+
+    /// <summary>The groups.</summary>
     public DescribedConsumerGroup[] Groups { get; init; }
 
     /// <summary>
@@ -286,12 +289,25 @@ public readonly record struct ConsumerGroupDescribeResponsePayload
 /// </summary>
 public readonly record struct DescribedConsumerGroup
 {
+    /// <summary>Why it failed; 0 when it did not.</summary>
     public short ErrorCode { get; init; }
+
+    /// <summary>Id of the group.</summary>
     public string GroupId { get; init; }
+
+    /// <summary>State the group is in.</summary>
     public string GroupState { get; init; }
+
+    /// <summary>Epoch of the group, which rises with every change to its members.</summary>
     public int GroupEpoch { get; init; }
+
+    /// <summary>Epoch of the group the assignment was worked out for.</summary>
     public int AssignmentEpoch { get; init; }
+
+    /// <summary>Name of the assignor.</summary>
     public string AssignorName { get; init; }
+
+    /// <summary>Members of the group.</summary>
     public ConsumerGroupMember[] Members { get; init; }
 }
 
@@ -300,13 +316,30 @@ public readonly record struct DescribedConsumerGroup
 /// </summary>
 public readonly record struct ConsumerGroupMember
 {
+    /// <summary>Id of the member.</summary>
     public string MemberId { get; init; }
+
+    /// <summary>Id a static member keeps over restarts; null for a dynamic member.</summary>
     public string? InstanceId { get; init; }
+
+    /// <summary>Rack the member is in; null when it did not say.</summary>
     public string? RackId { get; init; }
+
+    /// <summary>Client id the member gave.</summary>
     public string ClientId { get; init; }
+
+    /// <summary>Host the member connects from.</summary>
     public string ClientHost { get; init; }
+
+    /// <summary>Topics the member subscribes to.</summary>
     public string[] SubscribedTopicNames { get; init; }
+
+    /// <summary>Expression for the topics the member subscribes to; null for none.</summary>
     public string? SubscribedTopicRegex { get; init; }
+
+    /// <summary>Partitions the member has.</summary>
     public TopicPartitionAssignment[] Assignment { get; init; }
+
+    /// <summary>Partitions the member should have.</summary>
     public TopicPartitionAssignment[] TargetAssignment { get; init; }
 }
