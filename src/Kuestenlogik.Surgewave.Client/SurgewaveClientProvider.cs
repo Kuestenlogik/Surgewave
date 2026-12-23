@@ -21,10 +21,10 @@ public sealed class SurgewaveClientProvider : ISurgewaveClientProvider
         {
             // Native-first: probe the Surgewave native protocol and, if it
             // connects, reuse that connection (no second connect). The native
-            // protocol has no TLS/SASL yet (see CreateNativeClient), so a secured
-            // Auto build skips the probe and uses Kafka directly. Anything else
-            // falls back to Kafka.
-            if (settings.Ssl is null && settings.Sasl is null)
+            // protocol has no TLS yet (see CreateNativeClient) and does not sign in with
+            // OAUTHBEARER, so such an Auto build skips the probe and uses Kafka directly.
+            // Anything else falls back to Kafka.
+            if (settings.Ssl is null && settings.Sasl is not { Mechanism: SaslMechanism.OAuthBearer })
             {
                 var native = await TryConnectNativeAsync(settings, cancellationToken);
                 if (native is not null)
@@ -73,16 +73,12 @@ public sealed class SurgewaveClientProvider : ISurgewaveClientProvider
 
     private static SurgewaveClient CreateNativeClient(SurgewaveClientSettings settings)
     {
-        // Surgewave-native TLS / SASL aren't wired yet — bail loudly so the
-        // caller gets a clear error instead of a silent unauthenticated
-        // connection. Kafka-mode is the supported path for SSL/SASL today.
+        // Surgewave-native TLS isn't wired yet — bail loudly so the caller gets a clear
+        // error instead of a silent connection in clear text.
         if (settings.Ssl is not null)
             throw new NotSupportedException(
                 "TLS for the Surgewave-native protocol is not implemented yet. Use UseKafkaProtocol() for TLS-secured connections.");
-        if (settings.Sasl is not null)
-            throw new NotSupportedException(
-                "SASL for the Surgewave-native protocol is not implemented yet. Use UseKafkaProtocol() for SASL-authenticated connections.");
-        return new SurgewaveClient(settings.BootstrapServers, settings.ClientId, settings.Transport, settings.ConnectTimeout);
+        return new SurgewaveClient(settings.BootstrapServers, settings.ClientId, settings.Transport, settings.ConnectTimeout, settings.Sasl);
     }
 
     /// <summary>
@@ -104,7 +100,7 @@ public sealed class SurgewaveClientProvider : ISurgewaveClientProvider
 
     private static async Task<ISurgewaveClient?> TryConnectNativeAsync(SurgewaveClientSettings settings, CancellationToken cancellationToken)
     {
-        var client = new SurgewaveClient(settings.BootstrapServers, settings.ClientId, settings.Transport, settings.ConnectTimeout);
+        var client = new SurgewaveClient(settings.BootstrapServers, settings.ClientId, settings.Transport, settings.ConnectTimeout, settings.Sasl);
         try
         {
             await client.DetectAsync(DetectionTimeout, cancellationToken);
@@ -112,6 +108,12 @@ public sealed class SurgewaveClientProvider : ISurgewaveClientProvider
         }
         catch (BrokerUnreachableException ex) when (!ex.SomethingAnswered)
         {
+            await client.DisposeAsync();
+            throw;
+        }
+        catch (BrokerAuthenticationException)
+        {
+            // It speaks the native protocol and knows its users: the Kafka protocol has the same ones.
             await client.DisposeAsync();
             throw;
         }

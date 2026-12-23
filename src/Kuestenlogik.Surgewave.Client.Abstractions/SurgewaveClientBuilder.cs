@@ -139,11 +139,9 @@ public sealed class SurgewaveClientBuilder
     }
 
     /// <summary>
-    /// Configure SASL authentication. Sent during the Kafka SASL
-    /// handshake (<c>SaslHandshakeRequest</c> + <c>SaslAuthenticateRequest</c>)
-    /// before any produce/fetch frame. <see cref="SaslMechanism.Plain"/>
-    /// is implemented today; SCRAM and OAUTHBEARER are reserved for
-    /// follow-up slices and throw at handshake time.
+    /// The user the client, and every producer and consumer it creates, signs in as before its first request. The native
+    /// protocol takes <see cref="SaslMechanism.Plain"/> and SCRAM, the Kafka protocol <see cref="SaslMechanism.Plain"/>;
+    /// another mechanism throws <see cref="NotSupportedException"/> on connecting.
     /// </summary>
     public SurgewaveClientBuilder WithSasl(SaslMechanism mechanism, string username, string password)
     {

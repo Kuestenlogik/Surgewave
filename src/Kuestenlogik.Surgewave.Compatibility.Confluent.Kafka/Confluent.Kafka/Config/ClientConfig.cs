@@ -28,7 +28,7 @@ public class ClientConfig : IEnumerable<KeyValuePair<string, string>>
     /// <summary>
     /// Gets or sets a configuration property.
     /// </summary>
-    protected string? GetOrDefault(string key) =>
+    protected internal string? GetOrDefault(string key) =>
         _properties.TryGetValue(key, out var value) ? value : null;
 
     /// <summary>

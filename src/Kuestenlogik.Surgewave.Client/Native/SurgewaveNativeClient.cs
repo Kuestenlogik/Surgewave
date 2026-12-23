@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Security;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Admin;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Cluster;
 using Kuestenlogik.Surgewave.Client.Native.Operations.Connect;
@@ -173,6 +174,13 @@ public sealed class SurgewaveNativeClient : IAsyncDisposable
     {
         get => _connectionManager.ResponseTimeout;
         set => _connectionManager.ResponseTimeout = value;
+    }
+
+    /// <inheritdoc cref="SurgewaveConnectionManager.Sasl"/>
+    public SaslOptions? Sasl
+    {
+        get => _connectionManager.Sasl;
+        set => _connectionManager.Sasl = value;
     }
 
     /// <inheritdoc cref="SurgewaveConnectionManager.AutoReconnect"/>

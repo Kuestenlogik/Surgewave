@@ -2,6 +2,9 @@
 
 Complete reference for all Surgewave CLI commands.
 
+For a broker with [SASL](../security/sasl.md#the-surgewave-tool), every command takes `--sasl-username`, `--sasl-password`
+and `--sasl-mechanism`, or reads `SURGEWAVE_SASL_USERNAME`, `SURGEWAVE_SASL_PASSWORD` and `SURGEWAVE_SASL_MECHANISM`.
+
 ## Topics
 
 ### List Topics

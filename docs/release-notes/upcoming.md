@@ -1714,8 +1714,31 @@ anyone could create and delete topics, change configurations, read and change AC
   port only. The replication port has to be open between all brokers, and closed to clients.
 - The users in `Surgewave:Security:Users` sign in with SCRAM too, no longer with PLAIN alone: with only SCRAM on, nobody
   could sign in to add the first user. A password may contain colons; such an entry was ignored without a word.
-- The native protocol does not check ACLs or a sign-in yet.
 - `IBrokerConfigView` has a new member, `AllowAnonymous`, for those who implement the interface.
+
+### Clients of the native protocol have to sign in, and every request takes its right
+
+On the same port, the native protocol asked for neither: with SASL and ACLs on, whoever spoke it read and changed
+everything. It now asks for both.
+
+- With `SaslEnabled`, `Surgewave.Client`, the `surgewave` tool, Connect, Streams, the gateway, Edge and Control need a
+  user. [Client Configuration](../security/sasl.md#client-configuration) says where each of them has it. `AllowAnonymous: true`
+  serves those without one as before. The clients for Python, Go and Rust cannot sign in yet.
+- With `AclEnabled`, each request takes the right its Kafka counterpart takes;
+  [In the native protocol](../security/acl.md#in-the-native-protocol) says what is different. Topic and group lists leave
+  out what the client may not see.
+- The Connect worker in the broker needs `Surgewave:Connect:SaslUsername` with SASL. Without it, it does not start, and
+  the broker stops with it.
+- `SurgewaveClientBuilder.WithSasl` reached Kafka clients only, and made the client use the Kafka protocol. It now signs in over
+  the native protocol too. The Confluent-compatible client did not pass its SASL settings on at all.
+- `surgewave acls` and the ACL methods of the native client were always answered `SecurityDisabled`. Had they been
+  served, the client's numbers would have made a denial of every permission. `AclResourceType`, `AclPatternType`,
+  `AclOperation` and `AclPermission` in `Kuestenlogik.Surgewave.Client.Native.Operations.Admin` now have the numbers of the broker; code that
+  stored them as numbers has to convert them.
+- `client.Topics.Create(...).ExecuteAsync()` ignored the broker's answer. It throws a `ProtocolException` now when the topic
+  was not created, because it exists for example.
+- The setup assistant wrote the key `SaslMechanism`, which the broker does not have. It writes `SaslMechanisms`, and an empty
+  list `Users` to fill in.
 
 ### <Title of the breaking change> (#issue)
 

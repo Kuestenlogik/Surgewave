@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Kuestenlogik.Surgewave.Clustering.Cluster;
 using Kuestenlogik.Surgewave.Broker.KeyValue;
+using Kuestenlogik.Surgewave.Broker.Native.Access;
 using Kuestenlogik.Surgewave.Broker.Native.Handlers;
 using Kuestenlogik.Surgewave.Broker.Native.Streaming;
 using Kuestenlogik.Surgewave.Broker.Security;
@@ -14,7 +15,9 @@ using Kuestenlogik.Surgewave.Plugins;
 using Kuestenlogik.Surgewave.Plugins.Repository;
 using Kuestenlogik.Surgewave.Core.Models;
 using Kuestenlogik.Surgewave.Core.Storage;
+using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Protocol.Native;
+using Kuestenlogik.Surgewave.Protocol.Native.Payloads.Security;
 using Kuestenlogik.Surgewave.Schema.Registry;
 using Microsoft.Extensions.Logging;
 
@@ -39,6 +42,7 @@ public sealed class SurgewaveNativeHandler
     /// </summary>
     public NativeRequestDispatcher Dispatcher => _dispatcher;
 
+    private readonly NativeAuthorization _authorization = NativeAuthorization.None;
     private readonly NativeDataHandler? _dataHandler;
 
     /// <summary>
@@ -95,8 +99,10 @@ public sealed class SurgewaveNativeHandler
         DlqManager? dlqManager = null,
         CrossTopicTransactionManager? crossTopicTxnManager = null,
         KvBucketManager? kvBucketManager = null,
-        Kuestenlogik.Surgewave.Core.Monitoring.ILagCalculator? lagCalculator = null)
+        Kuestenlogik.Surgewave.Core.Monitoring.ILagCalculator? lagCalculator = null,
+        ISaslSignIn? signIn = null)
     {
+        _authorization = NativeAuthorization.For(config, aclAuthorizer, signIn, logManager);
         _config = config;
         _logger = loggerFactory.CreateLogger<SurgewaveNativeHandler>();
         _logManager = logManager;
@@ -185,9 +191,11 @@ public sealed class SurgewaveNativeHandler
     /// <param name="draining">Cancelled when the broker stops.</param>
     /// <param name="cancellationToken">Cancelled when the broker gives up on the connection.</param>
     /// <param name="listener">The further client listener the connection came in on (#273); none for the broker's own.</param>
+    /// <param name="clientHost">The address the client connected from, against which ACLs are held.</param>
     public async Task HandleConnectionAsync(
-        Stream stream, CancellationToken draining, CancellationToken cancellationToken, string? listener = null)
+        Stream stream, CancellationToken draining, CancellationToken cancellationToken, string? listener = null, string clientHost = "unknown")
     {
+        var caller = new NativeCaller(_authorization, clientHost);
         // Create PipeWriter for efficient response writes (managed buffer pool, zero-allocation)
         var pipeWriter = PipeWriter.Create(stream, new StreamPipeWriterOptions(minimumBufferSize: 4096));
 
@@ -252,7 +260,7 @@ public sealed class SurgewaveNativeHandler
 
                 var readerTask = ReadRequestsAsync(pipeReader, requestChannel.Writer, readerStop.Token);
                 var processorTask = ProcessPipelinedRequestsAsync(responder, subscriptionManager, requestChannel.Reader,
-                    readerStop, listener, draining, cancellationToken);
+                    readerStop, listener, caller, draining, cancellationToken);
 
                 // Wait for either to complete (reader finishes on disconnect, processor on channel completion)
                 var first = await Task.WhenAny(readerTask, processorTask);
@@ -420,6 +428,7 @@ public sealed class SurgewaveNativeHandler
         ChannelReader<PendingNativeRequest> reader,
         CancellationTokenSource readerStop,
         string? listener,
+        NativeCaller caller,
         CancellationToken draining,
         CancellationToken cancellationToken)
     {
@@ -428,7 +437,7 @@ public sealed class SurgewaveNativeHandler
         var beside = new List<Task>();
 
         // Reused from request to request, since each is carried out to its end before the next (#83).
-        var context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token, listener);
+        var context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token, listener, caller);
         try
         {
             await foreach (var request in reader.ReadAllAsync(cancellationToken))
@@ -447,7 +456,7 @@ public sealed class SurgewaveNativeHandler
                 beside.Add(StopReadingOnFailureAsync(carriedOut.AsTask()));
                 if (beside.Count >= _config.NativeProtocolPipelineDepth)
                     await Task.WhenAny(beside);
-                context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token, listener);
+                context = new NativeRequestContext(responder, _config, subscriptionManager, waitsOver.Token, listener, caller);
             }
         }
         finally
@@ -497,6 +506,15 @@ public sealed class SurgewaveNativeHandler
             bool handled;
             try
             {
+                if (request.Header.OpCode == SurgewaveOpCode.Authenticate)
+                {
+                    var (complete, answer) = _authorization.SignIn(context.Caller, actualPayload);
+                    await responder.SendResponseAsync(request.Header.RequestId, SurgewaveOpCode.Authenticate, SurgewaveErrorCode.None,
+                        AuthenticatePayload.Answer(complete, answer.Span), cancellationToken);
+                    return;
+                }
+
+                _authorization.Require(context.Caller, request.Header.OpCode, actualPayload);
                 handled = await _dispatcher.TryDispatchAsync(context, actualPayload, linked?.Token ?? cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -514,6 +532,14 @@ public sealed class SurgewaveNativeHandler
                 // The handler failed on writing its answer: the client has gone, or a frame is partly on
                 // the wire. That is the connection's end, which the caller logs, not a failed request.
                 throw;
+            }
+            catch (NativeRequestRefusedException ex)
+            {
+                _logger.LogInformation("Native request {RequestId} ({OpCode}) of {Principal} from {Host} was answered {ErrorCode}: {Reason}",
+                    request.Header.RequestId, request.Header.OpCode, LogSanitizer.Sanitize(context.Caller.Principal), context.Caller.Host,
+                    ex.Code, LogSanitizer.Sanitize(ex.Message));
+                await responder.SendErrorAsync(request.Header.RequestId, request.Header.OpCode, ex.Code, ex.Message, cancellationToken);
+                return;
             }
             catch (SurgewavePayloadException ex)
             {

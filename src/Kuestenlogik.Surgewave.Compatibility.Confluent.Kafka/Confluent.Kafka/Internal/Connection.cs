@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Security;
 using System.Net.Sockets;
 using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Abstractions;
@@ -27,6 +28,10 @@ internal sealed class Connection : IAsyncDisposable
             _builder.WithClientId(config.ClientId);
         if (config.SocketConnectionSetupTimeoutMs is { } timeout)
             _builder.WithConnectTimeout(TimeSpan.FromMilliseconds(timeout));
+
+        if (config.SecurityProtocol is SecurityProtocol.SaslPlaintext or SecurityProtocol.SaslSsl
+            && SaslOptions.From(config.GetOrDefault("sasl.mechanism"), config.SaslUsername, config.SaslPassword) is { } user)
+            _builder.WithSasl(user.Mechanism, user.Username, user.Password);
 
         _builder = config.SurgewaveProtocol?.ToLowerInvariant() switch
         {

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using Kuestenlogik.Surgewave.Broker.KeyValue;
+using Kuestenlogik.Surgewave.Broker.Native.Access;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Microsoft.Extensions.Logging;
 
@@ -140,7 +141,7 @@ public sealed class NativeKvStoreHandler : INativeRequestHandler
 
     private async Task HandleListBucketsAsync(NativeRequestContext context, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
-        var names = _bucketManager.ListBuckets();
+        var names = _bucketManager.ListBuckets().Where(name => context.Caller.MaySee(NativeAuthorization.BucketTopic(name))).ToList();
 
         // Response: [int32 count] [string name]*
         var buffer = new byte[4 + names.Sum(n => 2 + Encoding.UTF8.GetByteCount(n))];

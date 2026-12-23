@@ -232,6 +232,7 @@ echo, e.g. malformed header).
 | `0x0002` | Ping                          |                                        |
 | `0x0003` | Pong                          |                                        |
 | `0x0004` | GetMetadata                   |                                        |
+| `0x0005` | Authenticate                  | Signs the connection in, see [Sign-in](#sign-in) |
 | `0x0100` | Produce                       | Records of one partition; an INT16 `acks` may follow them: `-1` answers once every in-sync replica has them, without it the leader answers. An INT64 per record may follow the `acks`: its timestamp in Unix milliseconds, or -1 for the broker's time |
 | `0x0101` | ProduceBatch                  | Multiple records in one request        |
 | `0x0102` | ProduceAck                    | Response to Produce/ProduceBatch       |
@@ -381,6 +382,20 @@ own OpCode and a payload that may be empty. Look at the header's `ErrorCode` fir
 
 **Handshake**, the broker's greeting with RequestId 0: `uint8` version, `boolean` compression, `boolean` streaming, two
 bytes that are reserved.
+
+### Sign-in
+
+Where the broker has [SASL](../security/sasl.md) on, a client signs in before it asks for anything but `Ping`; every other
+request is answered with `AuthenticationFailed`.
+
+| Operation | Request | Answer |
+|---|---|---|
+| Authenticate | `string` mechanism, `bytes` what the mechanism says | `boolean` whether the sign-in is over, `bytes` what the mechanism answers |
+
+PLAIN takes one request, whose bytes are a zero, the user, a zero and the password. SCRAM takes two: the client-first message, answered with the
+server-first message, and the client-final message, answered with the server-final message, which the client checks. A
+sign-in that fails is answered with `AuthenticationFailed` and the reason, and the connection stays open. The user counts for
+the rest of the connection.
 
 ### Records
 

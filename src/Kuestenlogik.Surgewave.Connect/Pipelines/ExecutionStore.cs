@@ -40,7 +40,7 @@ public sealed class ExecutionStore : IAsyncDisposable
     /// </summary>
     private async Task EnsureConnectedAsync(CancellationToken cancellationToken = default)
     {
-        _client ??= new SurgewaveNativeClient(_config.BootstrapServers) { AutoReconnect = true };
+        _client ??= new SurgewaveNativeClient(_config.BootstrapServers) { Sasl = _config.Sasl, AutoReconnect = true };
         await _client.ConnectAsync(cancellationToken);
     }
 

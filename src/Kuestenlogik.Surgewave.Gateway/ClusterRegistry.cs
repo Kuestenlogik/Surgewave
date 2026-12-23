@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Security;
 using Kuestenlogik.Surgewave.Client.Native;
 
 namespace Kuestenlogik.Surgewave.Gateway;
@@ -39,7 +40,8 @@ public sealed class ClusterRegistry : IAsyncDisposable
                 clusterConfig.BrokerPort,
                 clusterConfig.EnablePipelining)
             {
-                AutoReconnect = true
+                AutoReconnect = true,
+                Sasl = SaslOptions.From(clusterConfig.SaslMechanism, clusterConfig.SaslUsername, clusterConfig.SaslPassword)
             };
             _clients[clusterId] = client;
             _logger.LogDebug("Created client for cluster {ClusterId}: {Host}:{Port}",

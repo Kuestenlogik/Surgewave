@@ -1622,6 +1622,18 @@ public sealed class ConnectConfig
     public bool Enabled { get; set; } = false;
 
     /// <summary>
+    /// The user the worker signs in to the brokers as. With SASL it needs one; with ACLs, that user needs the rights to
+    /// the topics of Connect and of the connectors.
+    /// </summary>
+    public string? SaslUsername { get; set; }
+
+    /// <summary>The password of <see cref="SaslUsername"/>.</summary>
+    public string? SaslPassword { get; set; }
+
+    /// <summary>How the worker signs in: <c>PLAIN</c>, <c>SCRAM-SHA-256</c> or <c>SCRAM-SHA-512</c>, one of those the brokers have on.</summary>
+    public string SaslMechanism { get; set; } = "PLAIN";
+
+    /// <summary>
     /// Consumer group ID for connector offset management
     /// </summary>
     public string GroupId { get; set; } = "surgewave-connect";

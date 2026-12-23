@@ -356,7 +356,7 @@ internal sealed class StreamsProducer : IStreamsOutput, IDisposable
             return connected;
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var candidate = new SurgewaveNativeClient(_config.BootstrapServers, SurgewaveTransportType.Auto);
+        var candidate = new SurgewaveNativeClient(_config.BootstrapServers, SurgewaveTransportType.Auto) { Sasl = _config.Sasl };
         try
         {
             await candidate.ConnectAsync(cancellationToken).ConfigureAwait(false);

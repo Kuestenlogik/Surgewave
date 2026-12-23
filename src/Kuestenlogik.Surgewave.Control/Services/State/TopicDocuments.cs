@@ -155,11 +155,13 @@ public sealed partial class TopicDocuments : BackgroundService, ISharedDocuments
 
     private async Task FollowAsync(CancellationToken cancellationToken)
     {
-        await using var connection = await new SurgewaveClientBuilder(_options.BootstrapServers!)
+        var builder = new SurgewaveClientBuilder(_options.BootstrapServers!)
             .UseSurgewaveProtocol()
             .WithClientId("surgewave-control")
-            .WithConnectTimeout(ConnectTimeout)
-            .BuildAsync(cancellationToken).ConfigureAwait(false);
+            .WithConnectTimeout(ConnectTimeout);
+        if (_options.Sasl is { } user)
+            builder.WithSasl(user.Mechanism, user.Username, user.Password);
+        await using var connection = await builder.BuildAsync(cancellationToken).ConfigureAwait(false);
         var client = connection.NativeClient!;
         await EnsureTopicAsync(client, cancellationToken).ConfigureAwait(false);
 

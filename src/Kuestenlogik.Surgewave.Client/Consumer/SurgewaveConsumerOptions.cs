@@ -14,6 +14,11 @@ public sealed class SurgewaveConsumerOptions<TKey, TValue>
     public string? BootstrapServers { get; set; }
 
     /// <summary>
+    /// The user to sign in as, where the broker takes requests of its users only. Default: none.
+    /// </summary>
+    public Security.SaslOptions? Sasl { get; set; }
+
+    /// <summary>
     /// Consumer group ID (optional for simple consumers).
     /// </summary>
     public string? GroupId { get; set; }

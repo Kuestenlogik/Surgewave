@@ -47,12 +47,18 @@ var rootCommand = new RootCommand("Surgewave - Kafka-compatible streaming platfo
 
 // Add global options that propagate to all subcommands
 GlobalOptions.BootstrapServers.Recursive = true;
+GlobalOptions.SaslUsername.Recursive = true;
+GlobalOptions.SaslPassword.Recursive = true;
+GlobalOptions.SaslMechanism.Recursive = true;
 GlobalOptions.Verbose.Recursive = true;
 GlobalOptions.Format.Recursive = true;
 GlobalOptions.Timeout.Recursive = true;
 GlobalOptions.AssumeYes.Recursive = true;
 GlobalOptions.BrokerUrl.Recursive = true;
 rootCommand.Options.Add(GlobalOptions.BootstrapServers);
+rootCommand.Options.Add(GlobalOptions.SaslUsername);
+rootCommand.Options.Add(GlobalOptions.SaslPassword);
+rootCommand.Options.Add(GlobalOptions.SaslMechanism);
 rootCommand.Options.Add(GlobalOptions.Verbose);
 rootCommand.Options.Add(GlobalOptions.Format);
 rootCommand.Options.Add(GlobalOptions.Timeout);

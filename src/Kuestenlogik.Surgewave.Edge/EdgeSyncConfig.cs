@@ -25,6 +25,15 @@ public sealed class EdgeSyncConfig : IValidatableConfig
     [MinLength(1)]
     public string CloudBrokerAddress { get; set; } = "localhost:9092";
 
+    /// <summary>The user the edge signs in to the cloud broker as; none if empty.</summary>
+    public string? SaslUsername { get; set; }
+
+    /// <summary>The password of <see cref="SaslUsername"/>.</summary>
+    public string? SaslPassword { get; set; }
+
+    /// <summary>How to sign in: <c>PLAIN</c>, <c>SCRAM-SHA-256</c> or <c>SCRAM-SHA-512</c>, one of those the cloud broker has on.</summary>
+    public string SaslMechanism { get; set; } = "PLAIN";
+
     /// <summary>
     /// Transport used to reach the cloud broker. Defaults to <see cref="SurgewaveTransportType.Tcp"/>.
     /// Set to <see cref="SurgewaveTransportType.Quic"/> on edge nodes sitting on lossy or

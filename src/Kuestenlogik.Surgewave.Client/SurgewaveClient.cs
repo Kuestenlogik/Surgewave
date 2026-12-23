@@ -1,6 +1,7 @@
 using Kuestenlogik.Surgewave.Client.Abstractions;
 using Kuestenlogik.Surgewave.Client.Consumer;
 using Kuestenlogik.Surgewave.Client.Native;
+using Kuestenlogik.Surgewave.Client.Security;
 using Kuestenlogik.Surgewave.Client.Serialization;
 using Kuestenlogik.Surgewave.Transport;
 
@@ -16,6 +17,7 @@ public sealed class SurgewaveClient : ISurgewaveClient, INativeClientSource
     private readonly string? _clientId;
     private readonly SurgewaveTransportType _transport;
     private readonly TimeSpan _connectTimeout;
+    private readonly SaslOptions? _sasl;
     private SurgewaveNativeClient? _nativeClient;
     private bool _disposed;
 
@@ -37,11 +39,12 @@ public sealed class SurgewaveClient : ISurgewaveClient, INativeClientSource
     /// </summary>
     public SurgewaveNativeClient? NativeClient => _nativeClient;
 
-    internal SurgewaveClient(string bootstrapServers, string? clientId, SurgewaveTransportType transport, TimeSpan? connectTimeout = null)
+    internal SurgewaveClient(string bootstrapServers, string? clientId, SurgewaveTransportType transport, TimeSpan? connectTimeout = null, SaslOptions? sasl = null)
     {
         _bootstrapServers = bootstrapServers;
         _clientId = clientId;
         _transport = transport;
+        _sasl = sasl;
         _connectTimeout = connectTimeout ?? SurgewaveConnectionManager.DefaultConnectTimeout;
     }
 
@@ -61,7 +64,8 @@ public sealed class SurgewaveClient : ISurgewaveClient, INativeClientSource
         => _nativeClient ??= new SurgewaveNativeClient(_bootstrapServers, _transport)
         {
             ConnectTimeout = _connectTimeout,
-            AutoReconnect = true
+            AutoReconnect = true,
+            Sasl = _sasl
         };
 
     /// <inheritdoc />
@@ -78,6 +82,7 @@ public sealed class SurgewaveClient : ISurgewaveClient, INativeClientSource
             producerOpts.BootstrapServers = _bootstrapServers;
             producerOpts.ClientId = _clientId;
             producerOpts.Transport = _transport;
+            producerOpts.Sasl = _sasl;
             producerOpts.BatchSize = options.BatchSize;
             producerOpts.LingerMs = options.LingerMs;
             producerOpts.RequestTimeoutMs = options.RequestTimeoutMs;
@@ -105,6 +110,7 @@ public sealed class SurgewaveClient : ISurgewaveClient, INativeClientSource
             consumerOpts.BootstrapServers = _bootstrapServers;
             consumerOpts.ClientId = _clientId;
             consumerOpts.Transport = _transport;
+            consumerOpts.Sasl = _sasl;
             consumerOpts.GroupId = options.GroupId;
             consumerOpts.AutoOffsetReset = options.AutoOffsetReset;
             consumerOpts.EnableAutoCommit = options.EnableAutoCommit;

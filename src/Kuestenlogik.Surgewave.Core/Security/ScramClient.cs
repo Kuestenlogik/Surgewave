@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Kuestenlogik.Surgewave.Clustering.GeoReplication.Remote;
+namespace Kuestenlogik.Surgewave.Core.Security;
 
-/// <summary>The client's side of SCRAM (RFC 5802), with which a cluster link signs in to the remote cluster.</summary>
-internal sealed class ScramClient
+/// <summary>The client's side of SCRAM (RFC 5802): it shows that it knows the password without sending it.</summary>
+public sealed class ScramClient
 {
     // What RFC 7677 asks for at least, and Kafka of its own credentials.
     private const int LeastIterations = 4096;
@@ -17,6 +17,11 @@ internal sealed class ScramClient
     private readonly string _clientFirstBare;
     private byte[]? _serverSignature;
 
+    /// <summary>Begins to sign in.</summary>
+    /// <param name="mechanism"><c>SCRAM-SHA-256</c> or <c>SCRAM-SHA-512</c>.</param>
+    /// <param name="username">The user.</param>
+    /// <param name="password">Its password.</param>
+    /// <param name="nonce">What makes this exchange unlike any other; a random one if null.</param>
     public ScramClient(string mechanism, string username, string password, string? nonce = null)
     {
         (_hash, _hashSize) = mechanism switch
@@ -31,17 +36,20 @@ internal sealed class ScramClient
         _clientFirstBare = $"n={name},r={_nonce}";
     }
 
+    /// <summary>The first message to the broker.</summary>
     public byte[] First() => Encoding.UTF8.GetBytes("n,," + _clientFirstBare);
 
+    /// <summary>The second message to the broker, made of its answer to the first.</summary>
+    /// <exception cref="CryptographicException">The answer is not one to go on with.</exception>
     public byte[] Final(ReadOnlySpan<byte> serverFirst)
     {
         var challenge = Encoding.UTF8.GetString(serverFirst);
         var fields = Fields(challenge);
         var nonce = fields.GetValueOrDefault('r', "");
         if (nonce.Length <= _nonce.Length || !nonce.StartsWith(_nonce, StringComparison.Ordinal))
-            throw new CryptographicException("The remote cluster answered with another nonce than it was sent");
+            throw new CryptographicException("The broker answered with another nonce than it was sent");
         if (!int.TryParse(fields.GetValueOrDefault('i'), NumberStyles.None, CultureInfo.InvariantCulture, out var iterations) || iterations < LeastIterations)
-            throw new CryptographicException($"The remote cluster asks for fewer than {LeastIterations} SCRAM iterations");
+            throw new CryptographicException($"The broker asks for fewer than {LeastIterations} SCRAM iterations");
         var salt = Convert.FromBase64String(fields.GetValueOrDefault('s', ""));
 
         var withoutProof = $"c=biws,r={nonce}";
@@ -55,12 +63,13 @@ internal sealed class ScramClient
         return Encoding.UTF8.GetBytes($"{withoutProof},p={Convert.ToBase64String(proof)}");
     }
 
-    /// <summary>Checks that the remote knows the password too, rather than only having taken the link's word.</summary>
+    /// <summary>Checks by its last answer that the broker knows the password too, rather than only having taken the client's word.</summary>
+    /// <exception cref="CryptographicException">It does not.</exception>
     public void Verify(ReadOnlySpan<byte> serverFinal)
     {
         var signature = Fields(Encoding.UTF8.GetString(serverFinal)).GetValueOrDefault('v', "");
         if (_serverSignature is null || !CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(signature), _serverSignature))
-            throw new CryptographicException("The remote cluster did not prove that it knows the password");
+            throw new CryptographicException("The broker did not prove that it knows the password");
     }
 
     private byte[] Hmac(ReadOnlySpan<byte> key, ReadOnlySpan<byte> data) => CryptographicOperations.HmacData(_hash, key, data);

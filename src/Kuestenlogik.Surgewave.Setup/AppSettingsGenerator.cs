@@ -35,8 +35,10 @@ public static class AppSettingsGenerator
                 ["SaslEnabled"] = answers.Auth is SetupAuthMethod.SaslPlain or SetupAuthMethod.SaslScram,
                 ["TlsEnabled"] = answers.Auth is SetupAuthMethod.Tls or SetupAuthMethod.MutualTls,
             };
-            if (answers.Auth == SetupAuthMethod.SaslPlain) security["SaslMechanism"] = "PLAIN";
-            else if (answers.Auth == SetupAuthMethod.SaslScram) security["SaslMechanism"] = "SCRAM-SHA-256";
+            if (answers.Auth == SetupAuthMethod.SaslPlain) security["SaslMechanisms"] = new JsonArray("PLAIN");
+            else if (answers.Auth == SetupAuthMethod.SaslScram) security["SaslMechanisms"] = new JsonArray("SCRAM-SHA-256");
+            // Nobody can sign in before there are users, so the file shows where they go.
+            if (answers.Auth is SetupAuthMethod.SaslPlain or SetupAuthMethod.SaslScram) security["Users"] = new JsonArray();
             if (answers.Auth == SetupAuthMethod.MutualTls) security["RequireClientCertificate"] = true;
             surgewave["Security"] = security;
         }

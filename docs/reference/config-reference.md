@@ -170,7 +170,7 @@ Section: `Surgewave`
 | `SaslMechanisms` | string[] | `["PLAIN"]` | Enabled mechanisms: `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` |
 | `CredentialsFile` | string | `null` | File with users for PLAIN: `username:passwordHash:salt` per line |
 | `Users` | string[] | `[]` | Users for PLAIN and SCRAM: `"username:password"` |
-| `AllowAnonymous` | bool | `false` | With SASL, also serve Kafka clients that do not [sign in](../security/sasl.md#anonymous-access) |
+| `AllowAnonymous` | bool | `false` | With SASL, also serve clients that do not [sign in](../security/sasl.md#anonymous-access) |
 | `TlsEnabled` | bool | `false` | Enable TLS |
 | `CertificatePath` | string | `null` | Path to PFX/PKCS12 certificate |
 | `CertificatePassword` | string | `null` | Certificate password |
@@ -270,6 +270,9 @@ Section: `Surgewave`
 | `StatusTopicPartitions` | int | `5` | Partitions of the status topic when the worker creates it |
 | `InternalTopicReplicationFactor` | short | `DefaultReplicationFactor` in a cluster, else `1` | Replication factor of the config, offsets and status topics, the pipeline store and the topics between the nodes of a pipeline when the worker creates them. A standalone worker has `1` |
 | `PluginsDirectory` | string | `plugins` | Directory to scan for connector DLLs |
+| `SaslUsername` | string | `null` | User the worker signs in to the brokers as. With `SaslEnabled` it needs one, with ACLs one that has the [rights](../security/acl.md#what-is-checked) to these topics and to those of the connectors |
+| `SaslPassword` | string | `null` | Its password |
+| `SaslMechanism` | string | `PLAIN` | `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512`, one of those the broker has on |
 
 ---
 
@@ -468,6 +471,9 @@ Settings of the Control UI, not of a broker. See [Several instances of Control](
 | `Key` | string | - | Secret of at least 32 characters, the same for all instances; encrypts the topic. Required with `BootstrapServers` |
 | `Topic` | string | `__surgewave_control` | Compacted topic with one partition, created if it is missing |
 | `ReplicationFactor` | short | `1` | Replicas of the topic when it is created |
+| `SaslUsername` | string | `null` | User Control signs in to these brokers as |
+| `SaslPassword` | string | `null` | Its password |
+| `SaslMechanism` | string | `PLAIN` | `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512`, one of those the broker has on |
 
 ---
 

@@ -152,9 +152,16 @@ public readonly record struct EmptyRequest;
 public sealed class ListTopicsOperation : INoRequestOperationHandler<ListTopicsResult>
 {
     private readonly LogManager _logManager;
+    private readonly Func<string, bool> _maySee;
 
     /// <summary>Creates the operation.</summary>
-    public ListTopicsOperation(LogManager logManager) => _logManager = logManager;
+    /// <param name="logManager">The topics.</param>
+    /// <param name="maySee">Whether the client may see the topic of this name; every one if null.</param>
+    public ListTopicsOperation(LogManager logManager, Func<string, bool>? maySee = null)
+    {
+        _logManager = logManager;
+        _maySee = maySee ?? (_ => true);
+    }
 
     /// <inheritdoc/>
     public SurgewaveOpCode OpCode => SurgewaveOpCode.ListTopics;
@@ -164,6 +171,7 @@ public sealed class ListTopicsOperation : INoRequestOperationHandler<ListTopicsR
     {
         // The cluster's, not only those this broker holds a replica of (#299).
         var topics = _logManager.KnownTopics()
+            .Where(t => _maySee(t.Name))
             .Select(t => new TopicInfoPayload
             {
                 Name = t.Name,

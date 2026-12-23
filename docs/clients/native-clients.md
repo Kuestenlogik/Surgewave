@@ -14,8 +14,8 @@ alike; this page says what they have in common. For any other language, use a [K
 | Client | Topics, metadata, offsets by time, and the plain requests for producing and fetching |
 | Connections | One per broker with many requests at a time, TLS |
 
-They do not have transactions, SASL, share groups or push streaming. For a broker that asks for SASL, use a Kafka
-client.
+They do not have transactions, SASL, share groups or push streaming. For a broker that asks for
+[SASL](../security/sasl.md), use a Kafka client: these are refused with `AuthenticationFailed`.
 
 ## Which broker a request goes to
 
