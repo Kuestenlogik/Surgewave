@@ -220,9 +220,14 @@ jobs:
             artifacts/coverage/report/badge_methodcoverage.svg
           retention-days: 90
 
+      # The report's own summary lists every class and has outgrown what GitHub takes for a comment.
+      - name: Shorten the summary for the PR comment
+        if: github.event_name == 'pull_request'
+        run: node scripts/coverage-comment.mjs artifacts/coverage/report/SummaryGithub.md artifacts/coverage/comment.md
+
       - name: Add coverage to PR comment
         if: github.event_name == 'pull_request'
         uses: marocchino/sticky-pull-request-comment@v3
         with:
           header: coverage
-          path: artifacts/coverage/report/SummaryGithub.md
+          path: artifacts/coverage/comment.md
