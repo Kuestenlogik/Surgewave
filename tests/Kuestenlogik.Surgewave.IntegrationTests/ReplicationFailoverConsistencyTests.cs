@@ -189,7 +189,9 @@ public sealed class ReplicationFailoverConsistencyTests : IAsyncLifetime
         // Oracle 2: the follower stored N separate, individually CRC-valid batches at the leader's
         // own offsets. This is the assertion #92 would fail: a whole-blob append writes one CRC
         // over the concatenation into batch 1's header, and #93 would show up as a short log.
-        var stored = await follower.LogManager.ReadBatchesAsync(tp, 0, maxBytes: 8 * 1024 * 1024, cancellationToken: cancellationToken);
+        // Read from the log itself: consumers are given only what the leader has said to be replicated, which it says with
+        // its next answer.
+        var stored = await follower.LogManager.GetLog(tp)!.ReadBatchesAsync(0, maxBytes: 8 * 1024 * 1024, cancellationToken);
         Assert.Equal(MessageCount, stored.Count);
         for (var i = 0; i < stored.Count; i++)
         {

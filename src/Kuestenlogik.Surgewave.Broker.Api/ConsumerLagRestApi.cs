@@ -116,14 +116,14 @@ public static class ConsumerLagRestApi
                     newOffset = log?.LogStartOffset ?? 0;
                     break;
                 case "latest" or "end":
-                    newOffset = log?.NextOffset ?? 0;
+                    newOffset = log?.HighWatermark ?? 0;
                     break;
                 case "timestamp":
                     if (request.Timestamp is not long ts)
                     {
                         return Results.BadRequest(new { message = "timestamp (unix ms) is required for strategy 'timestamp'" });
                     }
-                    newOffset = log?.FindOffsetByTimestamp(ts) ?? log?.NextOffset ?? 0;
+                    newOffset = log?.FindOffsetByTimestamp(ts) ?? log?.HighWatermark ?? 0;
                     break;
                 case "offset" or "specific":
                     if (request.Offset is not long target || target < 0)

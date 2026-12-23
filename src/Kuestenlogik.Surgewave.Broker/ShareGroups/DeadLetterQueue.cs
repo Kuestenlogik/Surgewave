@@ -140,7 +140,7 @@ internal sealed partial class DeadLetterQueue(LogManager logManager, ShareGroupD
     {
         if (logManager.GetLog(source) is not { } log)
             return ([], last);
-        var batches = await log.ReadBatchesAsync(first, ReadBytes, cancellationToken).ConfigureAwait(false);
+        var batches = await log.ReadReplicatedBatchesAsync(first, ReadBytes, cancellationToken).ConfigureAwait(false);
         // Nothing to read, the records are gone: the letters go without them.
         var through = batches.Count == 0 ? last : Math.Clamp(LogRecords.NextOffset(batches, first) - 1, first, last);
         return (LogRecords.From(batches, first).Where(r => r.Offset <= through).ToDictionary(r => r.Offset), through);

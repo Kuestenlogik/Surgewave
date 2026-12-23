@@ -26,14 +26,13 @@ public sealed partial class PartitionLog : IPartitionLog
 #pragma warning restore CA2213
     private readonly Func<bool>? _stampsAppendTime;
     private long _nextOffset;
-    private long _highWatermark;
+    private readonly LogProgress _progress = new();
     private long _dirtyBytes;  // Use Interlocked for thread-safe updates
     private readonly ReaderWriterLockSlim _appendLock = new();  // Read=append, Write=segment roll
     private readonly SemaphoreSlim _segmentWriteLock = new(1, 1);  // Serialize actual segment writes
     private readonly Lock _segmentLock = new();  // For read-only segment lookup
-    private readonly Lock _waiterLock = new();  // For data waiters
-    private readonly List<DataWaiter> _dataWaiters = [];  // Long-polling waiters
     private bool _disposed;
+    private LeaderEpochs _epochs = null!;  // Set by Open
 
     // Data integrity settings
     private bool _validateCrcOnRead;
@@ -47,7 +46,7 @@ public sealed partial class PartitionLog : IPartitionLog
     public long NextOffset => Volatile.Read(ref _nextOffset);
 
     /// <inheritdoc/>
-    public long HighWatermark => Volatile.Read(ref _highWatermark);
+    public long HighWatermark => Math.Max(_progress.HighWatermark, LogStartOffset);
 
     /// <inheritdoc/>
     public long LogStartOffset { get; private set; }
@@ -136,6 +135,7 @@ public sealed partial class PartitionLog : IPartitionLog
         }
 
         DiscardUnfinishedCompaction();
+        DiscardUnfinished(Path.Combine(_baseDirectory, TruncationDirectoryName));
         LoadExistingSegments();
 
         if (_activeSegment == null)
@@ -145,7 +145,8 @@ public sealed partial class PartitionLog : IPartitionLog
         }
 
         _nextOffset = _activeSegment.CurrentOffset;
-        Volatile.Write(ref _highWatermark, _nextOffset);
+        _progress.EndsAt(_nextOffset);
+        _knownHighWatermark = LoadHighWatermark();
 
         // Get the actual first message offset - find first segment with actual data
         bool foundData = false;
@@ -169,6 +170,8 @@ public sealed partial class PartitionLog : IPartitionLog
         }
 
         LogStartOffset = LoadLogStartOffset() ?? LogStartOffset;
+        _epochs = new LeaderEpochs(_segmentFactory.IsPersistent ? _baseDirectory : null);
+        _epochs.CutAt(_nextOffset);
 
         // Initialize clean bytes as current total size (assume existing data is clean)
         CleanBytes = TotalSize;
@@ -253,6 +256,8 @@ public sealed partial class PartitionLog : IPartitionLog
             // Atomically claim offset range - lock-free!
             baseOffset = Interlocked.Add(ref _nextOffset, recordCount) - recordCount;
 
+            StampLeaderEpoch(buffer.AsSpan(offset, length));
+
             // Write offset and CRC into batch (fast, just 12 bytes) - modifies buffer in place
             WriteOffsetAndCrc(buffer.AsSpan(offset, length), baseOffset, crc, writeCrc: crcMode == BatchCrcMode.Recompute);
 
@@ -277,8 +282,7 @@ public sealed partial class PartitionLog : IPartitionLog
             _segmentWriteLock.Release();
         }
 
-        // Update high watermark atomically
-        UpdateHighWatermark(baseOffset + recordCount);
+        _progress.Wrote(baseOffset + recordCount);
 
         // Track dirty bytes atomically
         Interlocked.Add(ref _dirtyBytes, length);
@@ -334,6 +338,9 @@ public sealed partial class PartitionLog : IPartitionLog
                 _appendLock.EnterReadLock();
             }
 
+            // Whose record it is, noted before it is there (KIP-101).
+            NoteLeaderEpoch(buffer.AsSpan(offset, length), targetOffset);
+
             // Set the offset to targetOffset atomically
             Interlocked.Exchange(ref _nextOffset, targetOffset + recordCount);
 
@@ -355,7 +362,7 @@ public sealed partial class PartitionLog : IPartitionLog
             _segmentWriteLock.Release();
         }
 
-        UpdateHighWatermark(targetOffset + recordCount);
+        _progress.Wrote(targetOffset + recordCount);
         Interlocked.Add(ref _dirtyBytes, length);
 
         return targetOffset;
@@ -371,43 +378,6 @@ public sealed partial class PartitionLog : IPartitionLog
     }
 
     /// <summary>
-    /// Atomically update high watermark to the maximum of current and new value.
-    /// Notifies any waiters that are waiting for data at or below the new watermark.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void UpdateHighWatermark(long newValue)
-    {
-        long current;
-        do
-        {
-            current = Volatile.Read(ref _highWatermark);
-            if (newValue <= current) return;
-        } while (Interlocked.CompareExchange(ref _highWatermark, newValue, current) != current);
-
-        // Notify waiters that new data is available
-        NotifyWaiters(newValue);
-    }
-
-    /// <summary>
-    /// Notify any waiters that data is now available up to the given offset.
-    /// </summary>
-    private void NotifyWaiters(long availableOffset)
-    {
-        lock (_waiterLock)
-        {
-            for (int i = _dataWaiters.Count - 1; i >= 0; i--)
-            {
-                var waiter = _dataWaiters[i];
-                if (waiter.WaitingForOffset <= availableOffset)
-                {
-                    waiter.Tcs.TrySetResult(true);
-                    _dataWaiters.RemoveAt(i);
-                }
-            }
-        }
-    }
-
-    /// <summary>
     /// Wait for data to be available at the specified offset.
     /// Returns true if data became available, false if timeout or cancellation.
     /// </summary>
@@ -415,60 +385,8 @@ public sealed partial class PartitionLog : IPartitionLog
     /// <param name="timeout">Maximum time to wait</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>True if data is available at or after the offset, false on timeout</returns>
-    public async Task<bool> WaitForDataAsync(long offset, TimeSpan timeout, CancellationToken cancellationToken = default)
-    {
-        // Check if data is already available
-        if (offset < Volatile.Read(ref _highWatermark))
-        {
-            return true;
-        }
-
-        // Create a waiter
-        var waiter = new DataWaiter(offset);
-
-        lock (_waiterLock)
-        {
-            // Double-check after acquiring lock
-            if (offset < Volatile.Read(ref _highWatermark))
-            {
-                return true;
-            }
-            _dataWaiters.Add(waiter);
-        }
-
-        try
-        {
-            // Wait with timeout and cancellation
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(timeout);
-
-            // Not by an exception: a fetch of many partitions waits on all of them and gives up on all but one.
-            await ((Task)waiter.Tcs.Task.WaitAsync(cts.Token)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            return waiter.Tcs.Task.IsCompletedSuccessfully;
-        }
-        finally
-        {
-            // Clean up waiter if still registered
-            lock (_waiterLock)
-            {
-                _dataWaiters.Remove(waiter);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Internal class to track waiting consumers for long-polling.
-    /// </summary>
-    private sealed class DataWaiter
-    {
-        public long WaitingForOffset { get; }
-        public TaskCompletionSource<bool> Tcs { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public DataWaiter(long offset)
-        {
-            WaitingForOffset = offset;
-        }
-    }
+    public Task<bool> WaitForDataAsync(long offset, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => _progress.WaitToReadAsync(offset, timeout, cancellationToken);
 
     /// <summary>
     /// Roll to a new segment. Takes exclusive write lock.
@@ -845,55 +763,6 @@ public sealed partial class PartitionLog : IPartitionLog
     }
 
     /// <summary>
-    /// Truncate the log to the specified offset
-    /// </summary>
-    public void TruncateTo(long offset)
-    {
-        _logDirectory?.ThrowIfOffline(_topicPartition);
-        try
-        {
-            TruncateToCore(offset);
-        }
-        catch (Exception ex) when (_logDirectory is not null && LogDirectory.IsStorageFailure(ex))
-        {
-            throw _logDirectory.Fail("truncate", _topicPartition, ex);
-        }
-    }
-
-    private void TruncateToCore(long offset)
-    {
-        _appendLock.EnterWriteLock();
-        try
-        {
-            // Find segments to remove
-            var segmentsToRemove = _segments.Where(s => s.BaseOffset >= offset).ToList();
-
-            foreach (var segment in segmentsToRemove)
-            {
-                segment.Dispose();
-                _segments.Remove(segment);
-            }
-
-            if (_segments.Count == 0)
-            {
-                _activeSegment = _segmentFactory.CreateSegment(_baseDirectory, offset, createNew: true, _maxSegmentBytes);
-                _segments.Add(_activeSegment);
-            }
-            else
-            {
-                _activeSegment = _segments[^1];
-            }
-
-            Volatile.Write(ref _nextOffset, offset);
-            Volatile.Write(ref _highWatermark, offset);
-        }
-        finally
-        {
-            _appendLock.ExitWriteLock();
-        }
-    }
-
-    /// <summary>
     /// <paramref name="operation"/>, with an I/O failure taking this log's directory offline (#162): what Kafka's
     /// <c>maybeHandleIOException</c> does around every log operation. A completed operation is returned as it is, so
     /// the guard costs nothing on the path that did not fail.
@@ -1078,7 +947,8 @@ public sealed partial class PartitionLog : IPartitionLog
                     shouldDelete = true;
                 }
 
-                if (shouldDelete)
+                // A replica that is behind still copies it, unless the retention takes it there as well.
+                if (shouldDelete && segment.CurrentOffset <= HighWatermark)
                 {
                     // Update LogStartOffset before deleting
                     var nextSegmentIndex = _segments.IndexOf(segment) + 1;
@@ -1142,13 +1012,10 @@ public sealed partial class PartitionLog : IPartitionLog
         try
         {
             // Handle -1 meaning "delete everything up to high watermark"
-            var targetOffset = offset == -1 ? Volatile.Read(ref _nextOffset) : offset;
+            var targetOffset = offset == -1 ? HighWatermark : offset;
 
-            // Can't delete beyond what exists
-            if (targetOffset > Volatile.Read(ref _nextOffset))
-            {
-                targetOffset = Volatile.Read(ref _nextOffset);
-            }
+            // Can't delete beyond what exists; at the leader, not what the replicas do not have yet either
+            targetOffset = Math.Min(targetOffset, Leads ? HighWatermark : Volatile.Read(ref _nextOffset));
 
             // Can't set LogStartOffset lower than it already is
             if (targetOffset <= LogStartOffset)
@@ -1204,14 +1071,15 @@ public sealed partial class PartitionLog : IPartitionLog
         try
         {
             // Everything was deleted.
-            if (LogStartOffset >= NextOffset)
+            var end = HighWatermark;
+            if (LogStartOffset >= end)
                 return null;
 
             // Search segments in order (oldest to newest)
             foreach (var segment in _segments)
             {
                 if (segment.FindOffsetByTimestamp(targetTimestamp) is { } offset)
-                    return Math.Max(offset, LogStartOffset);
+                    return offset < end ? Math.Max(offset, LogStartOffset) : null;
             }
 
             return null;
@@ -1230,6 +1098,8 @@ public sealed partial class PartitionLog : IPartitionLog
         _appendLock.EnterWriteLock();
         try
         {
+            SaveHighWatermark();
+
             // Dispose reader (clears mmap readers)
             _reader.Dispose();
 

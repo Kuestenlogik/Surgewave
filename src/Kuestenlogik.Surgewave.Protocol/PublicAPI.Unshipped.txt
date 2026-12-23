@@ -8,6 +8,7 @@ Kuestenlogik.Surgewave.Protocol.ConnectionContext.Listener.init -> void
 Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.DuplicateVoter = 126 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
 Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.EligibleLeadersNotAvailable = 83 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
 Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.FencedInstanceId = 82 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
+Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.OffsetNotAvailable = 78 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
 Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StreamsInvalidTopology = 130 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
 Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StreamsInvalidTopologyEpoch = 131 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode
 Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode.StreamsTopologyDescriptionUpdateFailed = 135 -> Kuestenlogik.Surgewave.Protocol.Kafka.ErrorCode

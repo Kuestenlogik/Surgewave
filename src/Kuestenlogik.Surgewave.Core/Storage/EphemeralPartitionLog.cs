@@ -18,14 +18,10 @@ public sealed class EphemeralPartitionLog : IPartitionLog
     private int _writePosition; // Current write position in _ringBuffer
     private readonly Func<bool>? _stampsAppendTime;
     private long _nextOffset;
-    private long _highWatermark;
+    private readonly LogProgress _progress = new();
     private long _logStartOffset;
     private readonly int _maxEntries;
     private bool _disposed;
-
-    // Long-polling waiters
-    private readonly Lock _waiterLock = new();
-    private readonly List<DataWaiter> _dataWaiters = [];
 
     // SpinLock for short critical sections
     private SpinLock _lock = new(enableThreadOwnerTracking: false);
@@ -37,7 +33,7 @@ public sealed class EphemeralPartitionLog : IPartitionLog
     public long NextOffset => Volatile.Read(ref _nextOffset);
 
     /// <inheritdoc/>
-    public long HighWatermark => Volatile.Read(ref _highWatermark);
+    public long HighWatermark => Math.Max(_progress.HighWatermark, LogStartOffset);
 
     /// <inheritdoc/>
     public long LogStartOffset => Volatile.Read(ref _logStartOffset);
@@ -112,8 +108,8 @@ public sealed class EphemeralPartitionLog : IPartitionLog
             if (lockTaken) _lock.Exit(false);
         }
 
-        // Update high watermark and notify waiters (outside SpinLock)
-        UpdateHighWatermark(baseOffset + recordCount);
+        // Outside of the SpinLock, because it wakes who waits
+        _progress.Wrote(baseOffset + recordCount);
 
         return new ValueTask<long>(baseOffset);
     }
@@ -161,7 +157,7 @@ public sealed class EphemeralPartitionLog : IPartitionLog
             if (lockTaken) _lock.Exit(false);
         }
 
-        UpdateHighWatermark(targetOffset + recordCount);
+        _progress.Wrote(targetOffset + recordCount);
 
         return new ValueTask<long>(targetOffset);
     }
@@ -268,37 +264,21 @@ public sealed class EphemeralPartitionLog : IPartitionLog
     }
 
     /// <inheritdoc/>
-    public async Task<bool> WaitForDataAsync(long offset, TimeSpan timeout, CancellationToken cancellationToken = default)
-    {
-        if (offset < Volatile.Read(ref _highWatermark))
-            return true;
+    public Task<bool> WaitForDataAsync(long offset, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => _progress.WaitToReadAsync(offset, timeout, cancellationToken);
 
-        var waiter = new DataWaiter(offset);
+    /// <inheritdoc/>
+    public Task<bool> WaitForAppendAsync(long offset, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => _progress.WaitForWrittenAsync(offset, timeout, cancellationToken);
 
-        lock (_waiterLock)
-        {
-            if (offset < Volatile.Read(ref _highWatermark))
-                return true;
-            _dataWaiters.Add(waiter);
-        }
+    /// <inheritdoc/>
+    public void HoldHighWatermark() => _progress.Hold(known: null);
 
-        try
-        {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(timeout);
+    /// <inheritdoc/>
+    public void AdvanceHighWatermark(long offset) => _progress.Replicated(offset);
 
-            // Not by an exception: a fetch of many partitions waits on all of them and gives up on all but one.
-            await ((Task)waiter.Tcs.Task.WaitAsync(cts.Token)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            return waiter.Tcs.Task.IsCompletedSuccessfully;
-        }
-        finally
-        {
-            lock (_waiterLock)
-            {
-                _dataWaiters.Remove(waiter);
-            }
-        }
-    }
+    /// <inheritdoc/>
+    public void ReleaseHighWatermark() => _progress.Release();
 
     /// <inheritdoc/>
     public long? FindOffsetByTimestamp(long targetTimestamp) => null;
@@ -309,14 +289,7 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         if (_disposed) return;
         _disposed = true;
 
-        lock (_waiterLock)
-        {
-            foreach (var waiter in _dataWaiters)
-            {
-                waiter.Tcs.TrySetCanceled();
-            }
-            _dataWaiters.Clear();
-        }
+        _progress.Cancel();
     }
 
     // --- Private helpers ---
@@ -484,41 +457,6 @@ public sealed class EphemeralPartitionLog : IPartitionLog
         {
             BinaryPrimitives.WriteUInt32BigEndian(recordBatch.Slice(17, 4), crc);
         }
-    }
-
-    private void UpdateHighWatermark(long newValue)
-    {
-        long current;
-        do
-        {
-            current = Volatile.Read(ref _highWatermark);
-            if (newValue <= current) return;
-        } while (Interlocked.CompareExchange(ref _highWatermark, newValue, current) != current);
-
-        NotifyWaiters(newValue);
-    }
-
-    private void NotifyWaiters(long availableOffset)
-    {
-        lock (_waiterLock)
-        {
-            for (int i = _dataWaiters.Count - 1; i >= 0; i--)
-            {
-                var waiter = _dataWaiters[i];
-                if (waiter.WaitingForOffset <= availableOffset)
-                {
-                    waiter.Tcs.TrySetResult(true);
-                    _dataWaiters.RemoveAt(i);
-                }
-            }
-        }
-    }
-
-    private sealed class DataWaiter
-    {
-        public long WaitingForOffset { get; }
-        public TaskCompletionSource<bool> Tcs { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public DataWaiter(long offset) => WaitingForOffset = offset;
     }
 
     private struct RingBatchEntry

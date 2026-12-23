@@ -11,13 +11,17 @@ public sealed partial class PartitionLog
     // A segment's age for time-based retention is that of its records, not that of the file compaction wrote them to.
     private readonly Dictionary<long, DateTime> _createdBeforeCompaction = [];
 
-    /// <summary>The segments compaction may rewrite: those that are closed, and kept in a file of record batches.</summary>
+    /// <summary>
+    /// The segments compaction may rewrite: those that are closed, on all in-sync replicas, and kept in a file of record
+    /// batches. A record that is not replicated yet may be dropped again, and what it replaced must still be there then.
+    /// </summary>
     internal List<ILogSegment> CompactableSegments()
     {
         lock (_segmentLock)
         {
             return [.. _segments
                 .Where(segment => segment != _activeSegment)
+                .TakeWhile(segment => segment.CurrentOffset <= HighWatermark)
                 .TakeWhile(segment => segment is IFileLogSegment { LogFilePath.Length: > 0 } file && File.Exists(file.LogFilePath))];
         }
     }
@@ -130,9 +134,10 @@ public sealed partial class PartitionLog
         return true;
     }
 
-    private void DiscardUnfinishedCompaction()
+    private void DiscardUnfinishedCompaction() => DiscardUnfinished(Path.Combine(_baseDirectory, CompactionDirectoryName));
+
+    private void DiscardUnfinished(string directory)
     {
-        var directory = Path.Combine(_baseDirectory, CompactionDirectoryName);
         if (_segmentFactory.IsPersistent && Directory.Exists(directory))
             Directory.Delete(directory, recursive: true);
     }

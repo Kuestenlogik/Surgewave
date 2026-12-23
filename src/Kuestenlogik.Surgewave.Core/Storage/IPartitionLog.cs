@@ -14,7 +14,10 @@ public interface IPartitionLog : IDisposable
     /// <summary>Gets the next offset that will be assigned to an appended record.</summary>
     long NextOffset { get; }
 
-    /// <summary>Gets the high watermark (last committed offset visible to consumers).</summary>
+    /// <summary>
+    /// Gets the high watermark, the offset behind the last record a consumer may read: the end of the log, or, once it is
+    /// held, what the in-sync replicas have as well.
+    /// </summary>
     long HighWatermark { get; }
 
     /// <summary>Gets the earliest available offset (may advance due to retention policies).</summary>
@@ -99,7 +102,43 @@ public interface IPartitionLog : IDisposable
         return new ContiguousBatchRead(data, batchOffsets);
     }
 
-    /// <summary>Waits for data to become available at the specified offset.</summary>
+    /// <summary>
+    /// Waits for a record to be written at the specified offset, whether or not consumers may read it yet: what a
+    /// replica that copies this log waits for.
+    /// </summary>
+    /// <param name="offset">The offset to wait for.</param>
+    /// <param name="timeout">Maximum time to wait.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>True if the record is there; false if the timeout elapsed.</returns>
+    Task<bool> WaitForAppendAsync(long offset, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => WaitForDataAsync(offset, timeout, cancellationToken);
+
+    /// <summary>
+    /// Other replicas are in sync from now on: the high watermark stays where it is until
+    /// <see cref="AdvanceHighWatermark"/> says that they have more.
+    /// </summary>
+    void HoldHighWatermark()
+    {
+    }
+
+    /// <summary>The in-sync replicas have the records before <paramref name="offset"/>. Does nothing where the high watermark is not held.</summary>
+    /// <param name="offset">The offset behind the last record they all have.</param>
+    void AdvanceHighWatermark(long offset)
+    {
+    }
+
+    /// <summary>No other replica is in sync: the high watermark is the end of the log again.</summary>
+    void ReleaseHighWatermark()
+    {
+    }
+
+    /// <summary>
+    /// Whether the high watermark is past what this leader took over. Before that it can be behind what consumers have
+    /// read already, so it is no answer to where the log ends for them.
+    /// </summary>
+    bool IsHighWatermarkKnown => true;
+
+    /// <summary>Waits for data to become available to consumers at the specified offset.</summary>
     /// <param name="offset">The offset to wait for.</param>
     /// <param name="timeout">Maximum time to wait.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -110,4 +149,47 @@ public interface IPartitionLog : IDisposable
     /// <param name="targetTimestamp">The target timestamp in Unix milliseconds.</param>
     /// <returns>The matching offset, or null if no matching record exists.</returns>
     long? FindOffsetByTimestamp(long targetTimestamp);
+
+    /// <summary>
+    /// The leader epoch of the last record, or -1 where the log does not know: it is not replicated, or has only records
+    /// of a version that did not note it.
+    /// </summary>
+    int LastLeaderEpoch => -1;
+
+    /// <summary>
+    /// Where the records of a leader epoch end in this log, or those of the last epoch before it that this log has
+    /// records of (KIP-101). Null where the log does not know.
+    /// </summary>
+    /// <param name="epoch">The leader epoch.</param>
+    EpochEnd? EndOfLeaderEpoch(int epoch) => null;
+
+    /// <summary>This broker leads the partition from now on: what is appended is of <paramref name="leaderEpoch"/>.</summary>
+    /// <param name="leaderEpoch">The epoch of the leader.</param>
+    void Lead(int leaderEpoch)
+    {
+    }
+
+    /// <summary>This broker copies the partition from now on: what is appended is of the epoch its batch names.</summary>
+    void Follow()
+    {
+    }
+
+    /// <summary>
+    /// Drops the records from <paramref name="offset"/> on, which the leader does not have. A log that cannot, or that
+    /// leads itself, keeps them.
+    /// </summary>
+    /// <param name="offset">The first offset to drop.</param>
+    /// <returns>
+    /// The end of the log. It is behind the offset where not everything could be dropped yet, because a reader holds a
+    /// file open; dropping it again goes on from there.
+    /// </returns>
+    long DropFrom(long offset) => NextOffset;
+
+    /// <summary>
+    /// Drops all records and goes on at <paramref name="offset"/>: the leader has none any more of what follows on the
+    /// last one here.
+    /// </summary>
+    /// <param name="offset">The offset of the next record.</param>
+    /// <returns>The end of the log, <paramref name="offset"/> where all could be dropped.</returns>
+    long RestartAt(long offset) => NextOffset;
 }

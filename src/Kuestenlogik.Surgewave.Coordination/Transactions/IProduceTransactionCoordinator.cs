@@ -70,6 +70,12 @@ public interface IProduceTransactionCoordinator
     /// </summary>
     void RecordTransactionalBatch(TopicPartition partition, long producerId, long baseOffset);
 
+    /// <summary>
+    /// The offset of the first record whose transaction is open still, <paramref name="highWatermark"/> where none is:
+    /// the end of the partition for READ_COMMITTED isolation.
+    /// </summary>
+    long GetLastStableOffset(TopicPartition partition, long highWatermark) => highWatermark;
+
     /// <summary>Filters record batches for READ_COMMITTED isolation.</summary>
     List<byte[]> FilterForReadCommitted(TopicPartition partition, List<byte[]> batches, long highWatermark);
 
