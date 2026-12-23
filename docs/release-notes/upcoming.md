@@ -1117,6 +1117,15 @@ A transaction the coordinator aborts for its timeout stays prepared until every 
 where a leader has just gone. A commit that arrived in that time was answered `INVALID_TXN_STATE`, which is fatal to the
 producer: a Kafka Streams instance shut down. It is answered `CONCURRENT_TRANSACTIONS`, as Kafka does, and
 `PRODUCER_FENCED` once the abort is complete, from which the application recovers.
+
+### A transaction ended while a broker fails is completed
+
+When a broker fails, `__transaction_state` takes no record until its replica is out of the in-sync set. A transaction
+that was committed or aborted in that time stayed prepared for good: its producer was answered
+`CONCURRENT_TRANSACTIONS` from then on, and consumers of committed records stopped before its records. The same
+happened where the client went away while its transaction ended. The coordinator now records the outcome as soon as it
+can and completes the transaction, and no partition gets a marker before the outcome is recorded.
+
 ### A share group's configs can be set and read over the Kafka protocol (#193)
 
 The shipped broker refused every change of a share group's config with "Share-group coordinator not available on this
