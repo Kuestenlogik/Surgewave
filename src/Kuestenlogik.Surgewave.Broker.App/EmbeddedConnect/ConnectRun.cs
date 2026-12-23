@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Security;
 using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Abstractions;
 using Kuestenlogik.Surgewave.Connect;
@@ -80,10 +81,10 @@ internal sealed partial class ConnectRun : IAsyncDisposable
     /// </summary>
     public static async Task<ISurgewaveClient> ConnectAsync(BrokerConfig config, CancellationToken cancellationToken)
     {
-        var client = await SurgewaveClient
-            .Create(config.LocalListenerAddress())
-            .UseSurgewaveProtocol()
-            .BuildAsync(cancellationToken).ConfigureAwait(false);
+        var builder = SurgewaveClient.Create(config.LocalListenerAddress()).UseSurgewaveProtocol();
+        if (SaslOptions.From(config.Connect.SaslMechanism, config.Connect.SaslUsername, config.Connect.SaslPassword) is { } user)
+            builder.WithSasl(user.Mechanism, user.Username, user.Password);
+        var client = await builder.BuildAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await client.ConnectAsync(cancellationToken).ConfigureAwait(false);

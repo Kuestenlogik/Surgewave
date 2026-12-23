@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Broker.Native.Access;
 using Kuestenlogik.Surgewave.Broker.Native.Streaming;
 using Kuestenlogik.Surgewave.Protocol.Native;
 
@@ -20,14 +21,19 @@ public sealed class NativeRequestContext
         BrokerConfig config,
         StreamSubscriptionManager? subscriptionManager,
         CancellationToken waitsOver = default,
-        string? listener = null)
+        string? listener = null,
+        NativeCaller? caller = null)
     {
+        Caller = caller ?? new NativeCaller(NativeAuthorization.None, "unknown");
         _responder = responder;
         Config = config;
         SubscriptionManager = subscriptionManager;
         WaitsOver = waitsOver;
         Listener = listener;
     }
+
+    /// <summary>The client whose requests these are, and what it may do.</summary>
+    internal NativeCaller Caller { get; }
 
     /// <summary>
     /// The name of the further client listener the connection came in on (#273), which decides the addresses its

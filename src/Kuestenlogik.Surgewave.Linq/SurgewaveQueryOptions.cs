@@ -13,6 +13,11 @@ public sealed class SurgewaveQueryOptions
     public required string BootstrapServers { get; init; }
 
     /// <summary>
+    /// The user to sign in as, where the broker takes requests of its users only. Default: none.
+    /// </summary>
+    public Client.Security.SaslOptions? Sasl { get; init; }
+
+    /// <summary>
     /// Maximum number of messages to scan per partition per query.
     /// Default: 10_000. Set to -1 for unlimited.
     /// </summary>

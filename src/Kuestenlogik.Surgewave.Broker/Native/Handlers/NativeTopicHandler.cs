@@ -18,7 +18,7 @@ public sealed class NativeTopicHandler : NativeHandlerBase
     {
         RegisterVoid<CreateTopicRequestPayload>(SurgewaveOpCode.CreateTopic, _ => new CreateTopicOperation(logManager));
         RegisterVoid<DeleteTopicRequestPayload>(SurgewaveOpCode.DeleteTopic, _ => new DeleteTopicOperation(logManager));
-        RegisterNoRequest<ListTopicsResult>(SurgewaveOpCode.ListTopics, _ => new ListTopicsOperation(logManager));
+        RegisterNoRequest<ListTopicsResult>(SurgewaveOpCode.ListTopics, ctx => new ListTopicsOperation(logManager, ctx.Caller.MaySee));
         RegisterVoid<AlterConfigRequestPayload>(SurgewaveOpCode.AlterConfig, _ => new AlterConfigOperation(logManager));
         Register<DescribeConfigRequestPayload, DescribeConfigResult>(SurgewaveOpCode.DescribeConfig, _ => new DescribeConfigOperation(logManager));
         Register<DescribeTopicRequestPayload, DescribeTopicResult>(SurgewaveOpCode.DescribeTopic, ctx => new DescribeTopicOperation(logManager, ctx, cluster?.Invoke()));

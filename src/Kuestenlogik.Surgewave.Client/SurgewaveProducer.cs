@@ -79,7 +79,8 @@ public sealed class SurgewaveProducer<TKey, TValue> : IProducer<TKey, TValue>
             ConnectTimeout = TimeSpan.FromMilliseconds(options.ConnectTimeoutMs),
             ResponseTimeout = TimeSpan.FromMilliseconds(options.ResponseTimeoutMs),
             AutoReconnect = options.EnableAutoReconnect,
-            RequiredAcks = options.RequiredAcks
+            RequiredAcks = options.RequiredAcks,
+            Sasl = options.Sasl
         };
 
     private SurgewaveProducer(SurgewaveProducerOptions<TKey, TValue> options, SurgewaveNativeClient client)
@@ -389,6 +390,11 @@ public sealed class SurgewaveProducerOptions<TKey, TValue>
 
     /// <inheritdoc cref="SurgewaveNativeClient.RequiredAcks"/>
     public short RequiredAcks { get; set; } = 1;
+
+    /// <summary>
+    /// The user to sign in as, where the broker takes requests of its users only. Default: none.
+    /// </summary>
+    public Security.SaslOptions? Sasl { get; set; }
 
     /// <summary>
     /// How long to try for a connection in milliseconds, over all attempts and brokers, before giving up with a

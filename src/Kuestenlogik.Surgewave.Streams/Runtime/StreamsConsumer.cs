@@ -580,7 +580,7 @@ internal sealed class StreamsConsumer : IDisposable
         if (_disposed || Environment.TickCount64 < Interlocked.Read(ref _nextConnectAttemptTick))
             return null;
 
-        var candidate = new SurgewaveNativeClient(_config.BootstrapServers, SurgewaveTransportType.Auto);
+        var candidate = new SurgewaveNativeClient(_config.BootstrapServers, SurgewaveTransportType.Auto) { Sasl = _config.Sasl };
         try
         {
             await candidate.ConnectAsync(cancellationToken).ConfigureAwait(false);

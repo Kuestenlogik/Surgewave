@@ -1,3 +1,4 @@
+using Kuestenlogik.Surgewave.Client.Security;
 using Kuestenlogik.Surgewave.Plugins.Packaging;
 using System.Reflection;
 using Kuestenlogik.Surgewave.Api.Grpc.Server;
@@ -116,6 +117,13 @@ else if (protocol == "kafka")
 else
     clientBuilder.UseAutoDetect();
 
+var sasl = SaslOptions.From(
+    builder.Configuration["Surgewave:Connect:SaslMechanism"],
+    builder.Configuration["Surgewave:Connect:SaslUsername"],
+    builder.Configuration["Surgewave:Connect:SaslPassword"]);
+if (sasl is not null)
+    clientBuilder.WithSasl(sasl.Mechanism, sasl.Username, sasl.Password);
+
 var surgewaveClient = await clientBuilder.BuildAsync();
 await surgewaveClient.ConnectAsync();
 logger.LogInformation("Connected using {Protocol} protocol", surgewaveClient.Protocol);
@@ -124,6 +132,7 @@ logger.LogInformation("Connected using {Protocol} protocol", surgewaveClient.Pro
 var workerConfig = new ConnectWorkerConfig
 {
     BootstrapServers = bootstrapServers,
+    Sasl = sasl,
     GroupId = "surgewave-connect",
     ConfigTopic = "_connect-configs",
     OffsetsTopic = "_connect-offsets",

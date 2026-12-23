@@ -25,7 +25,7 @@ public sealed class NativeConsumerGroupHandler : NativeHandlerBase
         Register<LeaveGroupRequestPayload, ConsumerGroupOps.LeaveGroupResult>(
             SurgewaveOpCode.LeaveGroup, _ => new ConsumerGroupOps.LeaveGroupOperation(groupCoordinator));
         RegisterNoRequest<ConsumerGroupOps.ListGroupsResult>(
-            SurgewaveOpCode.ListGroups, _ => new ConsumerGroupOps.ListGroupsOperation(groupCoordinator));
+            SurgewaveOpCode.ListGroups, ctx => new ConsumerGroupOps.ListGroupsOperation(groupCoordinator, ctx.Caller.MaySeeGroup));
         Register<DescribeGroupRequestPayload, ConsumerGroupOps.DescribeGroupResult>(
             SurgewaveOpCode.DescribeGroup, _ => new ConsumerGroupOps.DescribeGroupOperation(groupCoordinator));
         Register<DeleteGroupRequestPayload, ConsumerGroupOps.DeleteGroupResult>(
@@ -41,7 +41,7 @@ public sealed class NativeConsumerGroupHandler : NativeHandlerBase
             Register<GetGroupLagRequestPayload, ConsumerGroupOps.GetGroupLagResult>(
                 SurgewaveOpCode.GetGroupLag, _ => new ConsumerGroupOps.GetGroupLagOperation(lagCalculator));
             RegisterNoRequest<ConsumerGroupOps.GetLagSummaryResult>(
-                SurgewaveOpCode.GetLagSummary, _ => new ConsumerGroupOps.GetLagSummaryOperation(lagCalculator));
+                SurgewaveOpCode.GetLagSummary, ctx => new ConsumerGroupOps.GetLagSummaryOperation(lagCalculator, ctx.Caller.MaySeeGroup));
         }
     }
 }

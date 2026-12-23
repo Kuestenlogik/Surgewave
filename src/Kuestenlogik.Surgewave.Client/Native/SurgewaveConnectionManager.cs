@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Kuestenlogik.Surgewave.Client.Security;
 using Kuestenlogik.Surgewave.Core.Util;
 using Kuestenlogik.Surgewave.Protocol.Native;
 using Kuestenlogik.Surgewave.Protocol.Native.Payloads.Streaming;
@@ -133,6 +134,12 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
     public bool AutoReconnect { get; set; }
 
     /// <summary>
+    /// The user to sign in as on every connection, where the broker takes requests of its users only; null to connect
+    /// without. Applies to connections made after it is set.
+    /// </summary>
+    public SaslOptions? Sasl { get; set; }
+
+    /// <summary>
     /// Maximum number of connection attempts before giving up. One attempt tries every broker once.
     /// </summary>
     public int MaxConnectRetries { get; set; } = 10;
@@ -187,6 +194,7 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
         {
             // A transport that was handed in is the only one there is.
             await _transport!.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            await SignInAsync(_transport, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -209,7 +217,7 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
                     await ConnectToAsync(broker, limit.Token).ConfigureAwait(false);
                     return;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not (BrokerAuthenticationException or NotSupportedException))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     answered |= ex is not System.Net.Sockets.SocketException && !limit.IsCancellationRequested;
@@ -267,6 +275,7 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
         if ((DetectionTimeout ?? (_brokers.Length > 1 ? BrokerConnectTimeout : null)) is not { } patience)
         {
             await _transport.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            await SignInAsync(_transport, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -275,12 +284,16 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
         try
         {
             await _transport.ConnectAsync(turn.Token).ConfigureAwait(false);
+            await SignInAsync(_transport, turn.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException($"{broker} did not answer within {patience.TotalSeconds} s");
         }
     }
+
+    private Task SignInAsync(ISurgewaveTransport transport, CancellationToken cancellationToken)
+        => Sasl is { } user ? NativeSignIn.SignInAsync(transport, user, cancellationToken) : Task.CompletedTask;
 
     /// <summary>Whether there is another broker to connect to: not over a transport that was handed in.</summary>
     internal bool CanConnectElsewhere => _brokers.Length > 0;
@@ -296,6 +309,7 @@ public sealed class SurgewaveConnectionManager : IAsyncDisposable
         MaxConnectRetries = 1,
         ResponseTimeout = ResponseTimeout,
         CompressionEnabled = CompressionEnabled,
+        Sasl = Sasl,
     };
 
     private bool IsUsable => _transport is { IsConnected: true, ConnectionEnded.IsCompleted: false };

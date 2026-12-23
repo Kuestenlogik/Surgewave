@@ -43,6 +43,9 @@ Options:
   -f, --format             Output format: table, json, plain
   -v, --verbose            Verbose output
   --timeout                How long to try for a connection (ms, default: 30000)
+  --sasl-username          User to sign in as (or $SURGEWAVE_SASL_USERNAME)
+  --sasl-password          Its password (or $SURGEWAVE_SASL_PASSWORD, which others on the machine cannot see)
+  --sasl-mechanism         PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512 (or $SURGEWAVE_SASL_MECHANISM, default: PLAIN)
 ```
 
 ## Configuration

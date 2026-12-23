@@ -50,8 +50,50 @@ The users of the configuration sign in with every mechanism that is on. Everythi
 
 ### Surgewave.Client
 
-The native protocol has no sign-in yet, and SASL does not keep its clients out. Where every client has to sign in, let
-clients reach the broker through a proxy or a network that passes the Kafka protocol only.
+```csharp
+await using var client = await new SurgewaveClientBuilder("localhost:9092")
+    .WithSasl(SaslMechanism.ScramSha256, "app", "app-secret")
+    .BuildAsync();
+```
+
+`SurgewaveNativeClient`, `SurgewaveProducerOptions` and `SurgewaveConsumerOptions` have a property `Sasl` for the same:
+
+```csharp
+await using var client = new SurgewaveNativeClient("localhost:9092")
+{
+    Sasl = SaslOptions.From("SCRAM-SHA-256", "app", "app-secret")
+};
+```
+
+The client signs in on every connection it opens, to other brokers of the cluster too. When the broker does not take the
+user or the mechanism, connecting fails with a `BrokerAuthenticationException` and is not tried again. The native protocol
+knows PLAIN and SCRAM, and has no TLS yet: over a network that others can read, use SCRAM.
+
+### The surgewave tool
+
+```bash
+export SURGEWAVE_SASL_USERNAME=admin
+export SURGEWAVE_SASL_PASSWORD=admin-secret
+export SURGEWAVE_SASL_MECHANISM=SCRAM-SHA-256
+surgewave topics list
+```
+
+`--sasl-username`, `--sasl-password` and `--sasl-mechanism` do the same for one command. Other users of the machine can
+read a password on the command line, but not one in a variable.
+
+### Connect, Streams and the others
+
+| What | Where its user is set |
+|------|-----------------------|
+| Connect in the broker, and the standalone worker | [`Surgewave:Connect:SaslUsername`](../reference/config-reference.md#surgewaveconnect), `SaslPassword`, `SaslMechanism` |
+| Surgewave Streams | `StreamsConfig.Sasl` |
+| Linq queries | `SurgewaveQueryOptions.Sasl` |
+| Gateway | `SaslUsername`, `SaslPassword`, `SaslMechanism` of each entry in `Gateway:Clusters` |
+| Edge | `SaslUsername`, `SaslPassword`, `SaslMechanism` beside `CloudBrokerAddress` |
+| Control, shared state | [`Surgewave:SharedState:SaslUsername`](../reference/config-reference.md#surgewavesharedstate-surgewave-control), `SaslPassword`, `SaslMechanism` |
+| Control, connector marketplace | `Surgewave:SaslUsername`, `Surgewave:SaslPassword`, `Surgewave:SaslMechanism` |
+
+With ACLs, each of these users needs the [rights](acl.md#what-is-checked) to what it does.
 
 ### Confluent.Kafka
 
@@ -97,8 +139,9 @@ file with one `username:passwordHash:salt` per line instead.
 
 ## Anonymous Access
 
-With `SaslEnabled`, a client of the Kafka protocol has to sign in before anything else: until then the broker answers
-`ApiVersions` and the sign-in itself, and closes the connection on every other request, with a warning in its log.
+With `SaslEnabled`, a client has to sign in before anything else. Until then the broker answers a client of the Kafka
+protocol `ApiVersions` and the sign-in itself, and closes the connection on every other request, with a warning in its
+log. A client of the native protocol it answers `Ping` and the sign-in, and everything else with `AuthenticationFailed`.
 
 To move clients over one after the other, let those that do not sign in through for a while:
 

@@ -19,4 +19,13 @@ public sealed class ClusterConfig
     /// Enable request pipelining for better performance.
     /// </summary>
     public bool EnablePipelining { get; set; } = true;
+
+    /// <summary>The user the gateway signs in to the cluster as; none if empty.</summary>
+    public string? SaslUsername { get; set; }
+
+    /// <summary>The password of <see cref="SaslUsername"/>.</summary>
+    public string? SaslPassword { get; set; }
+
+    /// <summary>How to sign in: <c>PLAIN</c>, <c>SCRAM-SHA-256</c> or <c>SCRAM-SHA-512</c>, one of those its brokers have on.</summary>
+    public string SaslMechanism { get; set; } = "PLAIN";
 }

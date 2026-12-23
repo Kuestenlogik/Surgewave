@@ -34,6 +34,9 @@ public sealed class StreamsConfig : IValidatableConfig
     [MinLength(1)]
     public required string BootstrapServers { get; init; }
 
+    /// <summary>The user to sign in as, where the broker takes requests of its users only. If null, does not sign in.</summary>
+    public Client.Security.SaslOptions? Sasl { get; init; }
+
     /// <summary>Directory for local state store data. If null, uses in-memory stores only.</summary>
     public string? StateDir { get; init; }
 

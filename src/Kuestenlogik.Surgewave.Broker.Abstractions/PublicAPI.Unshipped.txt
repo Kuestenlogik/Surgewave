@@ -15,6 +15,7 @@ Kuestenlogik.Surgewave.Broker.Abstractions.Routing.IPartitionLeadership.Endpoint
 Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.VoterAdded = 22 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
 Kuestenlogik.Surgewave.Broker.Audit.AuditEventType.VoterRemoved = 23 -> Kuestenlogik.Surgewave.Broker.Audit.AuditEventType
 Kuestenlogik.Surgewave.Broker.Audit.IAuditLogger.LogClusterEvent(Kuestenlogik.Surgewave.Broker.Audit.AuditEventType eventType, string! resourceName, string? principal, string? clientAddress, string? clientId, bool success = true, string? errorMessage = null, System.Collections.Generic.Dictionary<string!, string!>? details = null) -> void
+Kuestenlogik.Surgewave.Broker.IBrokerConfigView.AllowAnonymous.get -> bool
 Kuestenlogik.Surgewave.Broker.IBrokerConfigView.DescribeAdvertisedListeners() -> string!
 Kuestenlogik.Surgewave.Broker.IBrokerConfigView.DescribeListeners() -> string!
 Kuestenlogik.Surgewave.Broker.IBrokerConfigView.EndpointFor(string? listener) -> (string! Host, int Port)
@@ -23,6 +24,11 @@ Kuestenlogik.Surgewave.Broker.IBrokerConfigView.LogMessageTimestampAfterMaxMs.ge
 Kuestenlogik.Surgewave.Broker.IBrokerConfigView.LogMessageTimestampBeforeMaxMs.get -> long
 Kuestenlogik.Surgewave.Broker.IBrokerConfigView.MessageMaxBytes.get -> int
 Kuestenlogik.Surgewave.Broker.IBrokerConfigView.UncleanLeaderElectionEnable.get -> bool
+Kuestenlogik.Surgewave.Broker.Security.ISaslExchange
+Kuestenlogik.Surgewave.Broker.Security.ISaslExchange.Next(System.ReadOnlyMemory<byte> fromClient) -> Kuestenlogik.Surgewave.Broker.Security.SaslStep
+Kuestenlogik.Surgewave.Broker.Security.ISaslSignIn
+Kuestenlogik.Surgewave.Broker.Security.ISaslSignIn.Begin(string! mechanism) -> Kuestenlogik.Surgewave.Broker.Security.ISaslExchange?
+Kuestenlogik.Surgewave.Broker.Security.ISaslSignIn.Mechanisms.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Kuestenlogik.Surgewave.Broker.Security.QuorumAccess
 Kuestenlogik.Surgewave.Broker.Security.QuorumAccess.MayChange(Kuestenlogik.Surgewave.Broker.Security.QuorumCaller caller) -> bool
 Kuestenlogik.Surgewave.Broker.Security.QuorumAccess.MayDescribe(Kuestenlogik.Surgewave.Broker.Security.QuorumCaller caller) -> bool
@@ -39,6 +45,17 @@ Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.QuorumCaller() -> void
 Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.QuorumCaller(string? User, string? Host, string? ClientId = null) -> void
 Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.User.get -> string?
 Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.User.init -> void
+Kuestenlogik.Surgewave.Broker.Security.SaslStep
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.Deconstruct(out System.ReadOnlyMemory<byte> ToClient, out string? User, out string? Refusal) -> void
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.Equals(Kuestenlogik.Surgewave.Broker.Security.SaslStep other) -> bool
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.Refusal.get -> string?
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.Refusal.init -> void
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.SaslStep() -> void
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.SaslStep(System.ReadOnlyMemory<byte> ToClient, string? User = null, string? Refusal = null) -> void
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.ToClient.get -> System.ReadOnlyMemory<byte>
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.ToClient.init -> void
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.User.get -> string?
+Kuestenlogik.Surgewave.Broker.Security.SaslStep.User.init -> void
 Kuestenlogik.Surgewave.Broker.ShareGroups.IShareGroupConfigStore.DescribeShareGroupConfigs(string! groupId) -> System.Collections.Generic.IReadOnlyList<Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry>!
 Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry
 Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry.Deconstruct(out string! Name, out string! Value, out bool IsDefault) -> void
@@ -55,18 +72,22 @@ const Kuestenlogik.Surgewave.Broker.Security.QuorumAccess.Anonymous = "User:anon
 const Kuestenlogik.Surgewave.Broker.Security.QuorumAccess.ClusterResource = "kafka-cluster" -> string!
 override Kuestenlogik.Surgewave.Broker.Abstractions.Routing.BrokerEndpoint.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.GetHashCode() -> int
+override Kuestenlogik.Surgewave.Broker.Security.SaslStep.GetHashCode() -> int
 override Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry.GetHashCode() -> int
 static Kuestenlogik.Surgewave.Broker.Abstractions.Routing.BrokerEndpoint.operator !=(Kuestenlogik.Surgewave.Broker.Abstractions.Routing.BrokerEndpoint left, Kuestenlogik.Surgewave.Broker.Abstractions.Routing.BrokerEndpoint right) -> bool
 static Kuestenlogik.Surgewave.Broker.Abstractions.Routing.BrokerEndpoint.operator ==(Kuestenlogik.Surgewave.Broker.Abstractions.Routing.BrokerEndpoint left, Kuestenlogik.Surgewave.Broker.Abstractions.Routing.BrokerEndpoint right) -> bool
 static Kuestenlogik.Surgewave.Broker.Security.QuorumAccess.Refusal(Kuestenlogik.Surgewave.Broker.Security.QuorumCaller caller, bool change) -> string!
 static Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.operator !=(Kuestenlogik.Surgewave.Broker.Security.QuorumCaller left, Kuestenlogik.Surgewave.Broker.Security.QuorumCaller right) -> bool
 static Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.operator ==(Kuestenlogik.Surgewave.Broker.Security.QuorumCaller left, Kuestenlogik.Surgewave.Broker.Security.QuorumCaller right) -> bool
+static Kuestenlogik.Surgewave.Broker.Security.SaslStep.operator !=(Kuestenlogik.Surgewave.Broker.Security.SaslStep left, Kuestenlogik.Surgewave.Broker.Security.SaslStep right) -> bool
+static Kuestenlogik.Surgewave.Broker.Security.SaslStep.operator ==(Kuestenlogik.Surgewave.Broker.Security.SaslStep left, Kuestenlogik.Surgewave.Broker.Security.SaslStep right) -> bool
 static Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry.operator !=(Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry left, Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry right) -> bool
 static Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry.operator ==(Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry left, Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry right) -> bool
 ~override Kuestenlogik.Surgewave.Broker.Abstractions.Routing.BrokerEndpoint.Equals(object obj) -> bool
 ~override Kuestenlogik.Surgewave.Broker.Abstractions.Routing.BrokerEndpoint.ToString() -> string
 ~override Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.Equals(object obj) -> bool
 ~override Kuestenlogik.Surgewave.Broker.Security.QuorumCaller.ToString() -> string
+~override Kuestenlogik.Surgewave.Broker.Security.SaslStep.Equals(object obj) -> bool
+~override Kuestenlogik.Surgewave.Broker.Security.SaslStep.ToString() -> string
 ~override Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry.Equals(object obj) -> bool
 ~override Kuestenlogik.Surgewave.Broker.ShareGroups.ShareGroupConfigEntry.ToString() -> string
-Kuestenlogik.Surgewave.Broker.IBrokerConfigView.AllowAnonymous.get -> bool

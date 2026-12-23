@@ -170,6 +170,10 @@ Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Topic.get -> str
 Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.Topic.init -> void
 Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.TopicPartitionOffset() -> void
 Kuestenlogik.Surgewave.Client.Abstractions.TopicPartitionOffset.TopicPartitionOffset(string! topic, int partition, long offset) -> void
+Kuestenlogik.Surgewave.Client.BrokerAuthenticationException
+Kuestenlogik.Surgewave.Client.BrokerAuthenticationException.BrokerAuthenticationException() -> void
+Kuestenlogik.Surgewave.Client.BrokerAuthenticationException.BrokerAuthenticationException(string! message) -> void
+Kuestenlogik.Surgewave.Client.BrokerAuthenticationException.BrokerAuthenticationException(string! message, System.Exception! innerException) -> void
 Kuestenlogik.Surgewave.Client.BrokerConnectionException
 Kuestenlogik.Surgewave.Client.BrokerConnectionException.BrokerConnectionException() -> void
 Kuestenlogik.Surgewave.Client.BrokerConnectionException.BrokerConnectionException(string! message) -> void
@@ -414,6 +418,7 @@ static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.operato
 static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo.operator ==(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo? left, Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaInfo? right) -> bool
 static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.operator !=(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult? left, Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult? right) -> bool
 static Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult.operator ==(Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult? left, Kuestenlogik.Surgewave.Client.Native.Operations.Schema.SchemaRegistrationResult? right) -> bool
+static Kuestenlogik.Surgewave.Client.Security.SaslOptions.From(string? mechanism, string? username, string? password) -> Kuestenlogik.Surgewave.Client.Security.SaslOptions?
 static Kuestenlogik.Surgewave.Client.Security.SaslOptions.operator !=(Kuestenlogik.Surgewave.Client.Security.SaslOptions? left, Kuestenlogik.Surgewave.Client.Security.SaslOptions? right) -> bool
 static Kuestenlogik.Surgewave.Client.Security.SaslOptions.operator ==(Kuestenlogik.Surgewave.Client.Security.SaslOptions? left, Kuestenlogik.Surgewave.Client.Security.SaslOptions? right) -> bool
 static Kuestenlogik.Surgewave.Client.Security.SslOptions.operator !=(Kuestenlogik.Surgewave.Client.Security.SslOptions? left, Kuestenlogik.Surgewave.Client.Security.SslOptions? right) -> bool
