@@ -133,8 +133,10 @@ kafka-configs.sh --bootstrap-server localhost:9092 --command-config admin.proper
     --entity-type users --entity-name app
 ```
 
-The broker keeps them in memory: after a restart only the users of the configuration are left, and a broker of a cluster
-does not tell the others. Users that have to last belong in `Users`, on every broker. For PLAIN, `CredentialsFile` names a
+`ScramCredentialsFile` is where the broker keeps them, without the passwords; without it only the users of the
+configuration are left after a restart. The broker creates the file, reads it at its start, and refuses a change it cannot
+write there. A user that is in `Users` as well has the password that was set last while the broker ran; removed, it is back
+after a restart, for as long as `Users` names it. A broker of a cluster does not tell the others: make the change on each. For PLAIN, `CredentialsFile` names a
 file with one `username:passwordHash:salt` per line instead.
 
 ## Anonymous Access

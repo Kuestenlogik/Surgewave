@@ -166,6 +166,16 @@ public class SecurityServiceImpl : SecurityService.SecurityServiceBase
             ErrorCode = ErrorCode.SecurityDisabled,
             ErrorMessage = "ACL authorization is not enabled on this broker.",
         },
+        AclErrorCodes.InvalidRequest => new ResponseStatus
+        {
+            ErrorCode = ErrorCode.InvalidRequest,
+            ErrorMessage = "The access rule is not valid.",
+        },
+        AclErrorCodes.NotSaved => new ResponseStatus
+        {
+            ErrorCode = ErrorCode.Unknown,
+            ErrorMessage = "In effect until the broker restarts: the access rules could not be saved.",
+        },
         _ => new ResponseStatus { ErrorCode = ErrorCode.Unknown },
     };
 }

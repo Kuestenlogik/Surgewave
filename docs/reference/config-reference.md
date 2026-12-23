@@ -169,6 +169,7 @@ Section: `Surgewave`
 | `SaslEnabled` | bool | `false` | Enable SASL authentication |
 | `SaslMechanisms` | string[] | `["PLAIN"]` | Enabled mechanisms: `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` |
 | `CredentialsFile` | string | `null` | File with users for PLAIN: `username:passwordHash:salt` per line |
+| `ScramCredentialsFile` | string | `null` | File the SCRAM users [added while the broker runs](../security/sasl.md#user-management) are kept in; without it they last until the restart |
 | `Users` | string[] | `[]` | Users for PLAIN and SCRAM: `"username:password"` |
 | `AllowAnonymous` | bool | `false` | With SASL, also serve clients that do not [sign in](../security/sasl.md#anonymous-access) |
 | `TlsEnabled` | bool | `false` | Enable TLS |

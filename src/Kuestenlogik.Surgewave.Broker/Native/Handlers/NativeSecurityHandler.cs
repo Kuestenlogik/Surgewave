@@ -150,12 +150,8 @@ public sealed class NativeSecurityHandler : INativeRequestHandler
                 }
             }
 
-            // Save to file if configured
-            if (_config.Security.AclFile != null)
-            {
-                try { _aclAuthorizer.SaveToFile(_config.Security.AclFile); }
-                catch { /* Ignore save errors */ }
-            }
+            if (SaveAcls() is { } unsaved)
+                results = results.ConvertAll(r => r.ErrorCode == SurgewaveErrorCode.None ? (SurgewaveErrorCode.InternalError, unsaved) : r);
         }
 
         using var writer = new BigEndianWriter();
@@ -207,15 +203,10 @@ public sealed class NativeSecurityHandler : INativeRequestHandler
         // Delete matching ACLs
         _aclAuthorizer.RemoveAcls(acl => matchingAcls.Contains(acl));
 
-        // Save to file if configured
-        if (_config.Security.AclFile != null)
-        {
-            try { _aclAuthorizer.SaveToFile(_config.Security.AclFile); }
-            catch { /* Ignore save errors */ }
-        }
+        var result = matchingAcls.Count > 0 && SaveAcls() is not null ? SurgewaveErrorCode.InternalError : SurgewaveErrorCode.None;
 
         using var writer = new BigEndianWriter();
-        writer.Write((ushort)SurgewaveErrorCode.None);
+        writer.Write((ushort)result);
         writer.Write(matchingAcls.Count);
 
         foreach (var acl in matchingAcls)
@@ -230,6 +221,20 @@ public sealed class NativeSecurityHandler : INativeRequestHandler
         }
 
         await context.SendResponseAsync(context.Header.RequestId, SurgewaveOpCode.DeleteAcls,
-            SurgewaveErrorCode.None, writer.AsMemory(), cancellationToken);
+            result, writer.AsMemory(), cancellationToken);
+    }
+
+    // What the answer says where the change is in effect and not in the file, or null.
+    private string? SaveAcls()
+    {
+        try
+        {
+            _aclAuthorizer!.SaveToFile(_config.Security.AclFile);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "In effect until the broker restarts: the ACLs could not be saved";
+        }
     }
 }

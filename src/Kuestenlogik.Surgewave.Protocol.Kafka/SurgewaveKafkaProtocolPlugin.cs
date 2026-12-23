@@ -182,7 +182,8 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 sp.GetService<IAuditLogger>(),
                 sp.GetRequiredService<ILogger<SecurityApiHandler>>(),
                 scramSha256Store: scram.Sha256,
-                scramSha512Store: scram.Sha512);
+                scramSha512Store: scram.Sha512,
+                scramFile: scram.File);
         });
 
         if (clustered)
@@ -351,7 +352,7 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
         {
             var view = sp.GetRequiredService<IBrokerConfigView>();
             if (!view.SaslEnabled)
-                return new ScramStores(null, null);
+                return new ScramStores(null, null, null);
 
             var logger = sp.GetRequiredService<ILogger<SaslAuthenticator>>();
             var mechanisms = view.SaslMechanisms;
@@ -360,12 +361,12 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
             if (mechanisms.Contains(SaslAuthenticator.MechanismScramSha256, StringComparer.OrdinalIgnoreCase))
             {
                 sha256 = new ScramCredentialStore(hashAlgorithm: HashAlgorithmName.SHA256);
-                logger.LogInformation("SCRAM-SHA-256 store initialised (in-memory)");
+                logger.LogInformation("SCRAM-SHA-256 store initialised");
             }
             if (mechanisms.Contains(SaslAuthenticator.MechanismScramSha512, StringComparer.OrdinalIgnoreCase))
             {
                 sha512 = new ScramCredentialStore(hashAlgorithm: HashAlgorithmName.SHA512);
-                logger.LogInformation("SCRAM-SHA-512 store initialised (in-memory)");
+                logger.LogInformation("SCRAM-SHA-512 store initialised");
             }
             // Who is allowed to add users has to sign in first, so with SCRAM alone the first ones come from here.
             foreach (var (user, password) in InlineUsers(configuration, logger))
@@ -373,7 +374,19 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
                 sha256?.AddUser(user, password);
                 sha512?.AddUser(user, password);
             }
-            return new ScramStores(sha256, sha512);
+
+            // Behind the users of the configuration: a password that was changed while the broker ran is the later one.
+            ScramCredentialFile? file = null;
+            if (configuration.GetValue<string?>("Surgewave:Security:ScramCredentialsFile") is { Length: > 0 } path)
+            {
+                file = new ScramCredentialFile(path);
+                if (sha256 is not null)
+                    file.LoadInto(sha256, SaslAuthenticator.MechanismScramSha256);
+                if (sha512 is not null)
+                    file.LoadInto(sha512, SaslAuthenticator.MechanismScramSha512);
+            }
+
+            return new ScramStores(sha256, sha512, file);
         });
 
         var saslEnabled = configuration.GetValue<bool>("Surgewave:Security:SaslEnabled", false);
@@ -443,8 +456,8 @@ public sealed class SurgewaveKafkaProtocolPlugin : IProtocolPlugin
 }
 
 /// <summary>
-/// Holds the two optional in-memory SCRAM credential stores as a single DI service so the
+/// Holds the two optional SCRAM credential stores, and the file their users are kept in, as a single DI service so the
 /// <see cref="SaslAuthenticator"/> and the SecurityApiHandler (AlterUserScramCredentials, KIP-554)
 /// share the SAME instances. Either entry is null when the mechanism is not in the allow-list.
 /// </summary>
-internal sealed record ScramStores(ScramCredentialStore? Sha256, ScramCredentialStore? Sha512);
+internal sealed record ScramStores(ScramCredentialStore? Sha256, ScramCredentialStore? Sha512, ScramCredentialFile? File);

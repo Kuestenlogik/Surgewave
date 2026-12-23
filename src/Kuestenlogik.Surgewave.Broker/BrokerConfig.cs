@@ -1382,6 +1382,12 @@ public sealed class SecurityConfig
     public string? CredentialsFile { get; set; }
 
     /// <summary>
+    /// File for the SCRAM users that are added or changed while the broker runs; without it they last until the restart.
+    /// The broker creates it.
+    /// </summary>
+    public string? ScramCredentialsFile { get; set; }
+
+    /// <summary>
     /// In-memory user credentials for simple setups
     /// Format: "username:password" pairs
     /// </summary>
