@@ -33,6 +33,9 @@ User:shop|*|Topic|Prefixed|orders.|Write|Allow
 User:billing|*|Group|Literal|billing|Read|Allow
 ```
 
+In a name, the broker writes `|` as `%7C` and `%` as `%25`, and reads them so; a resource name or pattern may have a `|` as
+it is. Where the file cannot be written, the answer to the change says so: it is in effect until the restart.
+
 A client that did not sign in is `User:anonymous`. Without SASL that is every client. With SASL, the broker answers it
 only where [`AllowAnonymous`](sasl.md#anonymous-access) says so.
 

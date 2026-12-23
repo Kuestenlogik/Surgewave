@@ -18,6 +18,7 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
     private readonly IAuditLogger? _auditLogger;
     private readonly ScramCredentialStore? _scramSha256Store;
     private readonly ScramCredentialStore? _scramSha512Store;
+    private readonly ScramCredentialFile? _scramFile;
     private readonly ILogger<SecurityApiHandler> _logger;
 
     /// <summary>
@@ -44,7 +45,8 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
         IAuditLogger? auditLogger,
         ILogger<SecurityApiHandler> logger,
         ScramCredentialStore? scramSha256Store = null,
-        ScramCredentialStore? scramSha512Store = null)
+        ScramCredentialStore? scramSha512Store = null,
+        ScramCredentialFile? scramFile = null)
     {
         _config = config;
         _saslAuthenticator = saslAuthenticator;
@@ -52,6 +54,7 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
         _auditLogger = auditLogger;
         _scramSha256Store = scramSha256Store;
         _scramSha512Store = scramSha512Store;
+        _scramFile = scramFile;
         _logger = logger;
     }
 
@@ -133,10 +136,9 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
     /// <summary>
     /// KIP-554 upsert / delete SCRAM credentials. Each row in the request is
     /// treated independently — the per-row error code communicates outcome
-    /// so a partial-success batch is preserved. Surgewave currently persists
-    /// credentials in-memory only (the store has a SaveToFile path the
-    /// operator can wire up via config); persisting via the AlterUser flow
-    /// is a follow-up.
+    /// so a partial-success batch is preserved. A change is in
+    /// <c>Security:ScramCredentialsFile</c> before it is answered; without that
+    /// setting it lasts until the restart.
     /// </summary>
     private AlterUserScramCredentialsResponse HandleAlterUserScramCredentials(AlterUserScramCredentialsRequest request)
     {
@@ -179,13 +181,16 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
         if (store is null) return UnknownMechanism(mechanism);
         if (string.IsNullOrEmpty(user)) return (ErrorCode.InvalidRequest, "User name must not be empty");
 
-        if (store.RemoveUser(user))
+        if (store.UserExists(user))
         {
+            if (Keep(file => file.Remove(MechanismName(mechanism), user)) is { } failed)
+                return failed;
+            store.RemoveUser(user);
             _auditLogger?.LogAuthenticationEvent(
                 AuditEventType.AuthorizationCheck,
                 principal: user,
                 clientAddress: null,
-                mechanism: mechanism == MechanismScramSha256 ? "SCRAM-SHA-256" : "SCRAM-SHA-512",
+                mechanism: MechanismName(mechanism),
                 success: true);
             return (ErrorCode.None, null);
         }
@@ -226,15 +231,37 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
             StoredKey = storedKey,
             ServerKey = serverKey,
         };
+        if (Keep(file => file.Set(MechanismName(upsert.Mechanism), credential)) is { } failed)
+            return failed;
         store.AddCredential(credential);
         _auditLogger?.LogAuthenticationEvent(
             AuditEventType.AuthorizationCheck,
             principal: upsert.Name,
             clientAddress: null,
-            mechanism: upsert.Mechanism == MechanismScramSha256 ? "SCRAM-SHA-256" : "SCRAM-SHA-512",
+            mechanism: MechanismName(upsert.Mechanism),
             success: true);
         return (ErrorCode.None, null);
     }
+
+    // The file first: what it does not take is refused, rather than gone with the next restart.
+    private (ErrorCode error, string? message)? Keep(Action<ScramCredentialFile> change)
+    {
+        if (_scramFile is null)
+            return null;
+        try
+        {
+            change(_scramFile);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "The SCRAM credentials could not be saved");
+            return (ErrorCode.KafkaStorageError, "The credentials could not be saved; nothing was changed");
+        }
+    }
+
+    private static string MechanismName(sbyte mechanism) =>
+        mechanism == MechanismScramSha256 ? SaslAuthenticator.MechanismScramSha256 : SaslAuthenticator.MechanismScramSha512;
 
     private ScramCredentialStore? ResolveScramStore(sbyte mechanism) => mechanism switch
     {
@@ -419,10 +446,11 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
             }
         }
 
-        if (_config.AclFile != null)
+        if (SaveAcls() is { } unsaved)
         {
-            try { _aclAuthorizer.SaveToFile(_config.AclFile); }
-            catch (Exception ex) { _logger.LogWarning(ex, "Failed to save ACLs to file"); }
+            results = results.ConvertAll(r => r.ErrorCode == ErrorCode.None
+                ? new CreateAclsResponse.AclCreationResult { ErrorCode = ErrorCode.KafkaStorageError, ErrorMessage = unsaved }
+                : r);
         }
 
         return new CreateAclsResponse { CorrelationId = request.CorrelationId, ApiVersion = request.ApiVersion, ThrottleTimeMs = 0, Results = results };
@@ -490,12 +518,28 @@ public sealed class SecurityApiHandler : IKafkaRequestHandler
             }
         }
 
-        if (_config.AclFile != null)
+        if (SaveAcls() is { } unsaved)
         {
-            try { _aclAuthorizer.SaveToFile(_config.AclFile); }
-            catch (Exception ex) { _logger.LogWarning(ex, "Failed to save ACLs to file"); }
+            filterResults = filterResults.ConvertAll(r => r.ErrorCode == ErrorCode.None && r.MatchingAcls.Count > 0
+                ? new DeleteAclsResponse.AclFilterResult { ErrorCode = ErrorCode.KafkaStorageError, ErrorMessage = unsaved, MatchingAcls = r.MatchingAcls }
+                : r);
         }
 
         return new DeleteAclsResponse { CorrelationId = request.CorrelationId, ApiVersion = request.ApiVersion, ThrottleTimeMs = 0, FilterResults = filterResults };
+    }
+
+    // What the answer says where the change is in effect and not in the file, or null.
+    private string? SaveAcls()
+    {
+        try
+        {
+            _aclAuthorizer!.SaveToFile(_config.AclFile);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "The ACLs could not be saved");
+            return "In effect until the broker restarts: the ACLs could not be saved";
+        }
     }
 }

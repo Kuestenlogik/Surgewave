@@ -1674,6 +1674,19 @@ The engines themselves are fixed along the way:
 
 What each engine can lose when the process is killed: `docs/storage/index.md`.
 
+### Users and rights given while the broker runs are there after a restart
+
+- **SCRAM users** added with `AlterUserScramCredentials` (`kafka-configs.sh --entity-type users`) were in memory alone. The
+  new setting `Security:ScramCredentialsFile` names a file they are kept in, with the derived keys and not the
+  passwords. A change that cannot be written there is refused with `KAFKA_STORAGE_ERROR`.
+- **ACLs** added or removed over gRPC and `/v3/acls` were not written to `AclFile`. They are, and a rule that is not valid is
+  refused there as over the other APIs.
+- A **pattern with a `|`** in it (`^(salaries|bonus)$`) was cut off at that point when the file was read, so that a denial no
+  longer held. The file is replaced in one step now, so that a crash does not leave a part of it.
+- Removing an ACL took all rules out for a moment. With `AllowIfNoAclFound` a denied client got through meanwhile.
+- Where `AclFile` cannot be written, the answer says so instead of reporting success. A rule there is already is not
+  added a second time.
+
 ### <Grouped fix headline> (#issue, #issue)
 
 <1-3 sentences per group.>
