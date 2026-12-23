@@ -160,7 +160,7 @@ departure from Kafka.
 | boolean | 1 byte (`0x00` = false, `0x01` = true)                          |
 | string  | int16 byte-length prefix + UTF-8 bytes. Length `-1` denotes null. Length `0` denotes an empty string. |
 | bytes   | int32 byte-length prefix + raw bytes                            |
-| array   | int32 element-count prefix + that many elements (each in the element's wire format) |
+| array   | element-count prefix + that many elements (each in the element's wire format). The count is an int32 for records, partitions and record headers and an int16 elsewhere; [Payloads](#payloads) names it for each array |
 
 ## Compression
 
@@ -186,7 +186,9 @@ Rules:
 
 The broker advertises whether it accepts compressed input via the
 handshake-response flags. Clients MUST honour that flag — do not send
-compressed frames to a broker that has not advertised support.
+compressed frames to a broker that has not advertised support. A client
+need not compress at all, but it has to read compressed answers: the broker
+does not ask whether it can.
 
 ## OpCodes
 
@@ -367,6 +369,64 @@ echo, e.g. malformed header).
 The authoritative source for OpCode values is
 `src/Kuestenlogik.Surgewave.Protocol.Native/SurgewaveOpCode.cs`.
 
+## Payloads
+
+The payloads of the operations a producer and a consumer need, in the order of their fields. The notation is that of
+the [primitive types](#primitive-type-encoding); `[]` is an array with the type of its count in front, and a field in
+brackets may be left out together with everything behind it. The [clients for Python, Go and
+Rust](../clients/native-clients.md) are made of these.
+
+A request whose answer is an error is answered with an Error frame (`0xFF00`), whose payload is a string, or with its
+own OpCode and a payload that may be empty. Look at the header's `ErrorCode` first.
+
+**Handshake**, the broker's greeting with RequestId 0: `uint8` version, `boolean` compression, `boolean` streaming, two
+bytes that are reserved.
+
+### Records
+
+A **header block** is an `int32` count and, for each header, its key as `bytes` in UTF-8 and its value as `bytes`,
+with a length of `-1` for none.
+
+| Operation | Request | Answer |
+|---|---|---|
+| Produce | `string` topic, `int32` partition, `int32[]` of (`bytes` key, `bytes` value, header block), [`int16` acks], [`int64` timestamp per record] | `int64` offset of the first record, `int32` count |
+| Fetch | `string` topic, `int32` partition, `int64` offset, `int32` maxBytes, [`int32` maxWaitMs], [`boolean` committed records only] | `int64` high watermark, `int32[]` of (`int64` offset, `int64` timestamp, `bytes` key, `bytes` value, header block), `int64` offset to fetch from next |
+| ListOffsets | `string` topic, `int32` partition, `int64` timestamp, `-1` for the end, `-2` for the beginning | `int64` offset |
+
+- A Produce writes all of its records or none. A key or value of length 0 is stored as none.
+- A Fetch answers with whole batches: the first records may be before the offset that was asked for. Without a
+  maxWaitMs the broker waits up to 5 seconds for a record.
+- The offset to fetch from next may be beyond the last record, where the broker has left out records of an aborted
+  transaction.
+
+### Metadata and topics
+
+| Operation | Request | Answer |
+|---|---|---|
+| GetMetadata | `int16[]` of `string` topic, none for all | `int16[]` of (`int32` broker, `string` host, `int32` port), `int16[]` of (`int16` error, `string` topic, `int32[]` of (`int16` error, `int32` partition, `int32` leader)) |
+| CreateTopic | `string` topic, `int32` partitions, `int16` replication factor, `int16[]` of (`string` key, `string` value) | |
+| DeleteTopic | `string` topic | |
+
+A topic that does not exist is left out of the metadata; the leader is `-1` where there is none.
+
+### Consumer groups
+
+Every answer begins with a `uint16` error code, which is that of the header.
+
+| Operation | Request | Answer behind the code |
+|---|---|---|
+| FindCoordinator | `string` group, `uint8` key type, 0 for a group | `int32` broker, `string` host, `int32` port |
+| JoinGroup | `string` group, `string` member, null for a new one, `string` static id or null, `string` client id, `string` protocol type, `int32` session timeout in ms, `int32` rebalance timeout in ms, `int16[]` of (`string` protocol, `bytes` subscription) | `int32` generation, `string` protocol, `string` leader, `string` member, `int16[]` of (`string` member, `string` static id, `bytes` subscription), for the leader only |
+| SyncGroup | `string` group, `string` member, `int32` generation, `int16[]` of (`string` member, `bytes` assignment), from the leader only | `bytes` assignment |
+| Heartbeat | `string` group, `string` member, `int32` generation | |
+| LeaveGroup | `string` group, `string` member | |
+| CommitOffset | `string` group, `string` member, `int32` generation, `string` topic, `int32` partition, `int64` offset | |
+| FetchOffset | `string` group, `string` topic, `int32` partition, [`boolean` stable] | `int64` offset, `-1` for none |
+
+Surgewave's clients have the protocol type `consumer`, offer the protocols `range` and `roundrobin`, and write
+subscriptions and assignments in version 0 of Kafka's consumer protocol. A client that does the same can be a member of
+one group with them.
+
 ## Error codes
 
 The `ErrorCode` field of the response header is a 16-bit unsigned integer.
@@ -443,7 +503,7 @@ short summary of where Surgewave Native diverges:
 | Versioning            | Per-RPC (API key + API version), `ApiVersions` RPC | One global protocol version byte at connect   |
 | Integer encoding      | Mix of fixed-width and varints (zigzag for signed) | All fixed-width big-endian. No varints.       |
 | String encoding       | int16 length + UTF-8 (`-1` null), or compact-string varint | int16 length + UTF-8 (`-1` null). No compact form. |
-| Array encoding        | int32 length, or compact-array varint              | int32 length. No compact form.                |
+| Array encoding        | int32 length, or compact-array varint              | int16 or int32 length, fixed per field. No compact form. |
 | Tagged fields         | Yes (KIP-482 flexible versions)                    | No                                            |
 | Error reporting       | Per-record / per-partition inside payload          | Single `ErrorCode` in response header (plus per-record in payloads where it makes sense) |
 | Correlation           | int32 correlation ID inside request header         | uint32 RequestId in fixed header position 2-5 |
@@ -457,7 +517,9 @@ short summary of where Surgewave Native diverges:
 The .NET reference client (`Kuestenlogik.Surgewave.Client`) implements
 this specification. The protocol primitives live in the
 `Kuestenlogik.Surgewave.Protocol.Native` assembly — when in doubt about a
-detail not covered here, that assembly is the ground truth.
+detail not covered here, that assembly is the ground truth. The
+[clients for Python, Go and Rust](../clients/native-clients.md) are written
+after this page and are a shorter read.
 
 ## Next steps
 

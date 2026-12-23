@@ -1,0 +1,37 @@
+[package]
+name = "surgewave-client"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Client of Surgewave brokers over their native protocol, on tokio"
+license = "Apache-2.0"
+repository = "https://github.com/Kuestenlogik/Surgewave"
+documentation = "https://github.com/Kuestenlogik/Surgewave/blob/main/docs/clients/rust.md"
+readme = "README.md"
+keywords = ["surgewave", "kafka", "streaming", "messaging", "tokio"]
+categories = ["network-programming", "asynchronous"]
+
+[lib]
+name = "surgewave"
+
+[features]
+# TLS with rustls, configured with a `rustls::ClientConfig`.
+tls = ["dep:tokio-rustls"]
+
+[dependencies]
+bytes = "1.10"
+lz4_flex = { version = "0.13", default-features = false, features = ["std", "safe-decode"] }
+tokio = { version = "1.44", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["aws_lc_rs", "tls12"] }
+
+[dev-dependencies]
+tokio = { version = "1.44", features = ["rt-multi-thread"] }
+futures-util = { version = "0.3.31", default-features = false, features = ["std"] }
+lz4_flex = { version = "0.13", default-features = false, features = ["std", "safe-encode"] }
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
