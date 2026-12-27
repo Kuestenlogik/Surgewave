@@ -20,14 +20,14 @@ tls = ["dep:tokio-rustls"]
 
 [dependencies]
 bytes = "1.10"
-lz4_flex = { version = "0.13", default-features = false, features = ["std", "safe-decode"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-decode"] }
 tokio = { version = "1.44", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["aws_lc_rs", "tls12"] }
 
 [dev-dependencies]
 tokio = { version = "1.44", features = ["rt-multi-thread"] }
 futures-util = { version = "0.3.31", default-features = false, features = ["std"] }
-lz4_flex = { version = "0.13", default-features = false, features = ["std", "safe-encode"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode"] }
 
 [lints.rust]
 missing_docs = "warn"
