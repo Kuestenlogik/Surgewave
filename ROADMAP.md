@@ -32,12 +32,19 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 
 - [#173](https://github.com/Kuestenlogik/Surgewave/issues/173) **deps: the same package is pinned at different versions across the repos** `area:multi`
 - [#147](https://github.com/Kuestenlogik/Surgewave/issues/147) **Dependency structure: unverified findings for triage** 
+- [#394](https://github.com/Kuestenlogik/Surgewave/issues/394) **Defaults that differ from Apache Kafka: decide and align them before v1.0** 
+- [#396](https://github.com/Kuestenlogik/Surgewave/issues/396) **Settings that have no effect** 
+- [#397](https://github.com/Kuestenlogik/Surgewave/issues/397) **Streams: aggregations without a changelog, threads share processor nodes** 
+- [#398](https://github.com/Kuestenlogik/Surgewave/issues/398) **DataFrame API: Save and Join do not do what their names say** 
+- [#400](https://github.com/Kuestenlogik/Surgewave/issues/400) **Publish the Python, Go and Rust clients** 
 
 ### v0.9 — Protocol plugins & transport
 
 - [#24](https://github.com/Kuestenlogik/Surgewave/issues/24) **QUIC transport benchmark on real LAN/WAN** `area:broker` `track:transport`
 - [#25](https://github.com/Kuestenlogik/Surgewave/issues/25) **QUIC retransmit statistics** `area:observability` `track:transport`
 - [#81](https://github.com/Kuestenlogik/Surgewave/issues/81) **perf(transport): sendfile (SendFileAsync) for closed-segment fetch via the dormant DataSource seam** 
+- [#395](https://github.com/Kuestenlogik/Surgewave/issues/395) **.NET native client: TLS, and correct docs/security/tls.md** 
+- [#399](https://github.com/Kuestenlogik/Surgewave/issues/399) **Protocol and broker gaps: AMQP returns and prefetch, gateway transactions, topic creation, leader election** 
 
 ### v1.0 — First stable
 
@@ -61,4 +68,4 @@ Field conventions live in [`docs/contributing/project-board.md`](docs/contributi
 
 ---
 
-*Generated 2026-12-29 from [Project #4](https://github.com/orgs/Kuestenlogik/projects/4).*
+*Generated 2026-12-30 from [Project #4](https://github.com/orgs/Kuestenlogik/projects/4).*
